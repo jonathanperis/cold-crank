@@ -1,0 +1,66 @@
+# 12 — Direção de Áudio e Paisagem Sonora
+
+Em **Cold Crank**, o áudio não é pano de fundo — ele atua como **extensão auditiva do HUD** quando a nevasca derruba a visibilidade óptica para quase zero, além de ancorar o peso físico do dieselpunk brutalista (1920–1950).
+
+---
+
+## 1. Assinatura Sonora Central
+
+- **O Som *Cold Crank*:** Motor diesel pesado lutando para dar partida no frio extremo (*giro metálico lento e pesado → tosse de escape → explosão grave contínua ao pegar*, ou *engasgo seco seguido de silêncio* quando o combustível gelifica).
+- **Textura Geral:** Aço rebitado, válvulas hidráulicas, vento uivando em concreto, óleo fervendo/queimando, esteiras esmagando neve compactada e rádio analógico de válvula com estática — **zero sintetizadores futuristas ou eletrônica moderna**.
+
+---
+
+## 2. Trilha Musical Adaptativa (Decisão Fechada)
+
+**Estilo:** **Industrial Melancólico com Metais e Cordas Graves + Percussão Mecânica** (ferro, bigorna abafada, ritmo de pistão dos anos 1920–1950).
+
+| Estado da Partida | Perfil Musical | Comportamento no Mix |
+| :--- | :--- | :--- |
+| **Frio Moderado / Construção** | Minimalista e espaçoso — drones graves de cordas baixas + pausas longas de silêncio | Deixa a cidade industrial e o vento respirarem em primeiro plano |
+| **Frio Intenso / Nevasca Severa** | Pulso mecânico lento e metálico + metais graves sustentados | Aumenta tensão proporcional ao degrau térmico |
+| **Combate RTS / Cerco** | Percussão pesada ritmada + ataques de metais graves | Entra com *crossfade* rápido quando unidades engajam ou Alarme Local dispara |
+| **Zero Branco (`-60°C+`)** | Sub-graves opressores + melodia esparsa e solitária em corda grave | Contraste dramático com o rugido abafado da tempestade |
+
+---
+
+## 3. Sinais Funcionais e Rádio Analógico (Decisão Fechada)
+
+**Modelo Híbrido Pragmático:** Toda comunicação crítica funciona primeiro por **sinais mecânicos universais** (permitindo validação completa já no *greybox* sem depender de dublagem), complementados por **chamadas curtas de Rádio Analógico 1940s** (com filtro passa-banda + estática) apenas para eventos-chave.
+
+| Evento de Gameplay | Sinal Mecânico (Base Obrigatória) | Chamada Curta de Rádio (Camada Final) |
+| :--- | :--- | :--- |
+| **Troca de Turno (`2×12h`)** | Apito grave de fábrica/caldeira (2 tons distintos: Dia vs. Noite) | — *(puramente diegético)* |
+| **Previsão de Nevasca / Zero Branco** | Sequência curta em código Morse + chiado de barômetro | *"Frente severa em 36 horas — preparar aditivado."* |
+| **Gelificação (*Cold Crank*)** | Engasgo metálico + estalo seco de gelo na tubulação | *"Pressão zerada — linha gelificada!"* |
+| **Ruptura de Duto / Reserva Baixa** | Válvula apitando sob pressão + clique rítmico da contagem regressiva | *"Tanque local em reserva crítica."* |
+| **Detecção no Radar (Nevasca)** | Ping analógico seco de radar (tom mais grave para massa pesada/trem) | *"Contato blindado no radar — setor norte."* |
+| **Alarme Local / Ataque ao Distrito** | Sirene industrial rotativa curta (2 ciclos, sem loop irritante) | *"Setor sob fogo — civis em abrigo!"* |
+| **Chamado Diplomático Rival** | Estática de rádio + 3 bipes de frequência externa | Transmissão curta filtrada característica da facção |
+| **Trem Blindado (Partida / Bloqueio)** | Buzina diesel profunda de dois tons / frenagem metálica brusca | *"Linha férrea interrompida!"* |
+
+---
+
+## 4. Mixagem Dinâmica por Zoom e Escala Ilimitada
+
+Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canais de áudio ou vire ruído branco caótico, o sistema adota **4 Buses com *Ducking* e Agregação por Densidade**:
+
+| Bus / Camada | Prioridade | Estratégia de Escala Ilimitada | Comportamento por Zoom (`45° → 80°`) |
+| :--- | :---: | :--- | :--- |
+| **1. Alertas, Rádio & UI** | **Máxima** *(aplica ducking suave nos demais)* | Fila anti-spam com *cooldown* por tipo de evento (nunca toca 5 sirenes juntas) | Volume constante em qualquer zoom |
+| **2. Combate & Eventos Ativos** | **Alta** | Limite de polifonia por classe de som + distância real; artilharia ganha atraso e eco grave conforme distância | Nítido no Zoom Tático (`45°`); filtrado para impacto grave distante no Zoom Estratégico (`80°`) |
+| **3. Cidade, Motores & Clima** | **Média** | **Agregação por Distrito/Chunk:** em vez de 1 emissor por prédio, um emissor ambiental ajusta intensidade pela densidade de caldeiras/fábricas no raio da câmera | Detalhe de passos, esteiras e válvulas em `45°`; funde em ronco industrial + vento glacial em `80°` |
+| **4. Música Adaptativa** | **Base** | 4 stems horizontais em sincronia suave | Recua automaticamente durante alertas de rádio e explosões |
+
+### Escala Sonora dos 4 Degraus Climáticos
+1. **Frio Moderado:** Vento leve entre concreto, estalos raros de metal frio.
+2. **Frio Intenso:** Assobio contínuo nas tubulações e chaminés; ruído de neve sendo raspada por limpa-neves.
+3. **Nevasca Severa:** Ruído de vento pesado com filtro passa-baixa abafando sons distantes (reforça auditivamente a perda de visibilidade óptica!).
+4. **Zero Branco:** Pressão sub-grave constante + estalos agudos de geada; qualquer disparo ou sirene corta o fundo com contraste máximo.
+
+---
+
+## 5. Assinatura Auditiva das 3 Facções Rivais
+- **Nômades Motorizados:** Motores irregulares/barulhentos de escapamento aberto + buzinas estridentes saindo de dentro do vento da nevasca.
+- **Estados Industriais de Trincheira:** Trovão rítmico de artilharia pesada ao longe + apitos militares secos + marcha cadenciada.
+- **Consórcios Ferroviários:** Buzina de locomotiva monumental + rugido contínuo de lança-chamas e sibilo de bombas de fumaça química.
