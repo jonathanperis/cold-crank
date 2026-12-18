@@ -87,5 +87,5 @@ Em qualquer ruína, o jogador pode escolher entre três destinos:
 
 - [x] **Facções Rivais:** Definidos os 3 arquétipos (*Nômades Motorizados*, *Estados Industriais de Trincheira* e *Consórcios Ferroviários*), simetria tática, presença híbrida e diplomacia pragmática leve em [06-rival-factions-and-units.md](06-rival-factions-and-units.md).
 - [x] **Elenco Base de Unidades:** Definido com requisitos reais de tripulação, diesel e munição em [06-rival-factions-and-units.md](06-rival-factions-and-units.md).
-- [ ] **Visão e Detecção:** Regras exatas de alcance visual vs. radar/rádio na nevasca e efeito da fumaça de incêndio químico.
-- [ ] **Cobertura e Destruição Parcial:** Como danos intermediários degradam eficiência de prédios antes do colapso total em escombros.
+- [x] **Visão e Detecção:** Definidas as 3 camadas (Óptica, Radar e Fumaça Química) + regra de Artilharia (barragem imprecisa no blip vs. tiro cirúrgico com observador) em [07-climate-and-visibility.md](07-climate-and-visibility.md).
+- [x] **Cobertura, Alarme Civil e Destruição Parcial:** Definidas as 3 faixas de integridade (`Íntegro / Danificado / Crítico`), fila automática de reparo, Alarme Local e cobertura urbana em [08-command-and-urban-combat.md](08-command-and-urban-combat.md).

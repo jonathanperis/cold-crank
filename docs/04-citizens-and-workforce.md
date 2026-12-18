@@ -108,6 +108,11 @@ flowchart LR
 - **Efeito:** Operários locais largam imediatamente seus postos civis, pegam armas e assumem defesa de emergência.
 - **Trade-off:** Resposta instantânea que pode salvar um distrito, mas a Milícia tem moral frágil, menor eficácia em combate, congela mais rápido em campo aberto e **paralisa na hora** as fábricas/caldeiras de onde saiu.
 
+### 4.6. Proteção Anti-Softlock de Especialistas
+Como a **Escola Técnica**, o **Centro de Condução** e o **Quartel** normalmente usam um instrutor da respectiva classe, perder os últimos especialistas em um bombardeio poderia travar a cidade permanentemente. Duas válvulas de segurança impedem esse softlock:
+1. **Formação Autodidata (Sem Instrutor):** Qualquer centro de formação continua operando mesmo sem instrutor da classe, mas a **~25% da velocidade normal** (*treinamento por manuais técnicos/prática de campo*).
+2. **Aquisição Externa em Crise:** Comboios raros de refugiados podem trazer especialistas isolados, e trocas de emergência de alto custo com **Consórcios Ferroviários** permitem recrutar especialistas externos em aço/diesel.
+
 ### Matriz de Tripulação Compartilhada (Resumo)
 | Ativo / Estrutura Crítica | Operários | Engenheiros | Motoristas | Soldados |
 | :--- | :---: | :---: | :---: | :---: |

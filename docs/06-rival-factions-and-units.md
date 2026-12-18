@@ -96,3 +96,22 @@ Todas as unidades do jogador nascem do **pool único de cidadãos** (Quartel / P
 | **Trem Blindado** | Estação de Trem *(Tier 3)* | `Motorista` + `Soldados` *(+ `Engenheiro` opc.)* | Alto Diesel; vagões modulares (carga, pessoal, canhão, limpa-neve) | Plataforma estratégica de escala ilimitada: combina logística massiva, transporte seguro de turnos e poder de fogo pesado sobre trilhos |
 
 > **Nota sobre Veículos Civis sob Fogo:** Limpa-Neves, Tratores de Escombros e *Half-Tracks* de Carga/Tanque não são unidades de combate, mas operam no mesmo campo de batalha — precisando de escolta e rotas protegidas para manter a cidade viva durante cercos.
+
+---
+
+## 6. Cadência de Entrada, Mundo Vivo e Herança de Bases
+
+### 6.1. Cadência de Entrada por Fase da Partida
+Para não sufocar o jogador cedo demais e manter a escala ilimitada interessante no longo prazo:
+- **Tier 1 (Início):** Apenas batedores e raids leves de **Nômades Motorizados** nas bordas (ensinam Radar, Válvulas, Limpa-Neves e Escolta).
+- **Tier 2 (Primeira Expansão):** Conforme a exaustão progressiva das jazidas iniciais empurra o jogador para fora do núcleo, surgem os primeiros **Consórcios Ferroviários** (disputando jazidas de petróleo/químicos) e fronteiras dos **Estados Industriais de Trincheira**.
+- **Tier 3 (Escala Ilimitada):** Os 3 arquétipos escalam conforme a distância do núcleo e o peso industrial/térmico da metrópole, abrindo frentes renovadas indefinidamente.
+
+### 6.2. Herança Física de Bases Derrotadas (Prêmio à Guerra de Interdição)
+- **Destruição Total:** Arrasar uma base rival com artilharia rende **jazidas livres**, **trilhos reparáveis** e grandes volumes de **escombros canibalizáveis** em aço.
+- **Captura Intacta por Interdição:** Se o jogador neutraliza a base rival cortando seus oleodutos/combustível ou forçando rendição/congelamento sem arrasar a infraestrutura, pode **ocupar e integrar estruturas intactas** (refinarias, estações de trem, casamatas e trilhos) à sua própria malha.
+- **Absorção de Sobreviventes:** População sobrevivente de distritos rivais conquistados pode ser integrada ao seu pool como **Refugiados/Operários**, entrando com **Moral inicialmente baixa** e exigindo imediatamente habitação aquecida e alimentação para se estabilizar (risco logístico imediato em troca de ganho demográfico).
+
+### 6.3. Mundo Vivo (Conflito Rival × Rival)
+- Facções rivais também interagem entre si no mapa: **Nômades** atacam comboios ou trilhos desprotegidos de **Consórcios** e retaguardas de **Estados de Trincheira**; Consórcios e Estados disputam jazidas limítrofes.
+- Isso permite leitura estratégica do mapa (atacar um Estado enquanto Nômades perturbam sua logística ou explorar o caos de uma nevasca severa).

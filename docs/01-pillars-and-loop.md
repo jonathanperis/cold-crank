@@ -71,8 +71,8 @@ flowchart LR
 
 ---
 
-## 5. Tópicos em Aberto (Próxima Iteração)
+## 5. Status dos Tópicos de Fundação
 
 - [x] **Rotina diária do cidadão e classes de trabalhadores:** Definido em [04-citizens-and-workforce.md](04-citizens-and-workforce.md) (turnos 2×12h, 4 estados vitais, 4 classes, milícia/desmobilização e crescimento híbrido).
-- [ ] **Ciclo climático:** duração, previsibilidade (papel do rádio/meteorologia) e degraus de temperatura que acionam a gelificação do diesel comum.
-- [ ] **Condições de pressão e vitória:** objetivos de longo prazo em uma cidade de escala ilimitada.
+- [x] **Ciclo climático e gelificação:** Definido em [07-climate-and-visibility.md](07-climate-and-visibility.md) (4 degraus de temperatura, *Cold Crank*, recuperação ativa + degelo lento e previsão escalonada por rádio).
+- [x] **Arco da partida, condições de vitória/derrota e Matriz Mestre:** Definidos em [09-match-arc-and-foundation-matrix.md](09-match-arc-and-foundation-matrix.md) (Sandbox Infinito com Marcos Estratégicos, derrota sem prédio central mágico e 12 invariantes de design).

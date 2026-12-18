@@ -69,9 +69,26 @@ Protegem a infraestrutura produtiva e estendem controle territorial sob baixa vi
 
 ---
 
-## 4. Falha em Cascata Controlada (Resiliência de Rede)
+## 4. Rede de Fluidos, Exaustão de Jazidas e Resiliência
 
-Um princípio central de *Cold Crank* é evitar a **"espiral da morte" instantânea** típica de city builders punitivos, transformando falhas de infraestrutura em **problemas táticos jogáveis**:
+### 4.1. Tubulação Unificada por Segmento (Zero Espaguete)
+- **Decisão fechada:** Não existem dois tipos paralelos de tubulação para Diesel Comum e Aditivado. **Qualquer oleoduto transporta Diesel**; cada segmento isolado por **Válvulas de Isolamento** assume o fluido predominante injetado nele (com leitura visual clara por cor/medidor nas válvulas e tanques).
+- **Manobra Sazonal:** Em clima ameno, um distrito roda com Diesel Comum barato; quando o boletim de rádio anuncia **Nevasca Severa**, o jogador abre a válvula do reservatório/refinaria de **Diesel Aditivado** para purgar e proteger os segmentos críticos sem reconstruir a malha.
+
+### 4.2. Racionamento Automático em 3 Prioridades
+Cada válvula de setor ou consumidor pesado possui **3 níveis de prioridade** configurados uma única vez:
+1. **Crítico:** Caldeiras de Distrito, Hospitais, Garagens de Limpa-Neves, Torres de Radar e Pátios de Combate.
+2. **Normal:** Estufas, Refinarias, Fábricas de Munição e Fábricas de Produção Dupla.
+3. **Baixo:** Indústria secundária de expansão e estoques excedentes.
+- Quando a oferta cai abaixo da demanda (ex.: poço destruído), a rede corta automaticamente de *Baixo → Normal → Crítico*, protegendo a sobrevivência básica antes do colapso.
+
+### 4.3. Exaustão Progressiva de Jazidas (Motor da Escala Ilimitada)
+- Jazidas de **Petróleo, Minério/Aço e Químicos** não são infinitas a 100% nem secam bruscamente a zero.
+- Elas operam em vazão plena por um longo período e depois entram em **exaustão progressiva até um piso residual (~15–20%)**.
+- **Consequência de design:** A cidade inicial nunca morre de surpresa por esgotamento súbito, mas crescer e sustentar guerras exige expandir oleodutos, construir **Trens Blindados** e disputar novas jazidas com **Consórcios Ferroviários**.
+
+### 4.4. Falha em Cascata Controlada (Sem "Espiral da Morte")
+Um princípio central de *Cold Crank* é transformar falhas de infraestrutura em **problemas táticos jogáveis**:
 
 1. **Ruptura contida:** Quando um oleoduto ou caldeira é destruído em combate, **válvulas de isolamento** impedem que o colapso se propague imediatamente para toda a malha.
 2. **Contagem regressiva tática:** **Tanques de reserva locais** mantêm o distrito operando por tempo limitado enquanto exibem claramente a autonomia restante.

@@ -2,7 +2,7 @@
 
 **City Builder / RTS Dieselpunk em um planeta congelado** — IP 100% original com estética industrial brutalista dos anos 1920–1950: aço rebitado, concreto pesado, óleo diesel, neve espessa e fumaça preta.
 
-> **Status do Projeto:** Fase de **Game Design puro**. O foco atual é fechar sistemas, construções, cadeias de produção, rotina dos cidadãos e facções rivais antes de iniciar a implementação de código.
+> **Status do Projeto:** **Fundação de Game Design (v2) fechada e auditada.** Os 9 documentos modulares e a **Matriz Mestre da Fundação** (10 subsistemas + 12 invariantes) estão prontos para guiar a transição futura para arquitetura ECS e prototipagem do *Vertical Slice* de 30 minutos.
 
 ---
 
@@ -35,6 +35,7 @@ A sobrevivência e a guerra compartilham a mesma espinha dorsal física: **cidad
 - **Sem recrutamento ou logística mágica:** tropas não surgem do nada e recursos/munições não se teletransportam.
 - **Sem "espiral da morte" instantânea:** cortar um oleoduto ou destruir uma caldeira cria urgência tática gerenciável, não colapso imediato irrecuperável.
 - **Sem uso de marcas ou lore de terceiros:** IP 100% original (inspiração atmosférica em sobrevivência glacial, sem vínculo com *Frostpunk* ou outras franquias).
+- **Sem multiplayer na fundação:** Escopo **100% Single-Player** com **Pausa Tática completa (`0× / 1× / 2× / 4×`)** para privilegiar escala ilimitada e profundidade sistêmica.
 - **Sem código nesta fase:** arquitetura técnica está apenas estacionada como referência futura.
 
 ---
@@ -43,17 +44,18 @@ A sobrevivência e a guerra compartilham a mesma espinha dorsal física: **cidad
 
 | Documento | Conteúdo | Status |
 | :--- | :--- | :--- |
-| [docs/01-pillars-and-loop.md](docs/01-pillars-and-loop.md) | Identidade, pilares de design, *core loop* e tensões centrais | Consolidado (v1) |
-| [docs/02-resources-and-buildings.md](docs/02-resources-and-buildings.md) | Mecânica do diesel no frio extremo, 4 pilares de recursos e resiliência de rede | Consolidado (v1) |
-| [docs/03-destruction-and-combat.md](docs/03-destruction-and-combat.md) | Combate RTS no mesmo mapa, ruínas, *Blueprints* e interações emergentes | Consolidado (v1) |
-| [docs/04-citizens-and-workforce.md](docs/04-citizens-and-workforce.md) | Rotina diária (2×12h), estados vitais, 4 classes de trabalhadores e crescimento populacional | Consolidado (v1) |
-| [docs/05-building-tree.md](docs/05-building-tree.md) | Árvore completa (Tiers 1–3), 4 pilares industriais, *retooling* das fábricas duplas e hierarquia de vias | Consolidado (v1) |
-| [docs/06-rival-factions-and-units.md](docs/06-rival-factions-and-units.md) | 3 arquétipos rivais, simetria tática, diplomacia pragmática leve e elenco base de unidades | Consolidado (v1) |
+| [docs/01-pillars-and-loop.md](docs/01-pillars-and-loop.md) | Identidade, pilares de design, *core loop* e tensões centrais | Consolidado (v2) |
+| [docs/02-resources-and-buildings.md](docs/02-resources-and-buildings.md) | Mecânica do diesel no frio extremo, 4 pilares, tubulação unificada, prioridades e exaustão de jazidas | Consolidado (v2) |
+| [docs/03-destruction-and-combat.md](docs/03-destruction-and-combat.md) | Combate RTS no mesmo mapa, ruínas, *Blueprints* e interações emergentes | Consolidado (v2) |
+| [docs/04-citizens-and-workforce.md](docs/04-citizens-and-workforce.md) | Rotina diária (2×12h), estados vitais, 4 classes, anti-softlock e crescimento populacional | Consolidado (v2) |
+| [docs/05-building-tree.md](docs/05-building-tree.md) | Árvore completa (Tiers 1–3), 4 pilares industriais, *retooling* das fábricas duplas e hierarquia de vias | Consolidado (v2) |
+| [docs/06-rival-factions-and-units.md](docs/06-rival-factions-and-units.md) | 3 arquétipos rivais, simetria tática, diplomacia, herança de bases, mundo vivo e elenco de unidades | Consolidado (v2) |
+| [docs/07-climate-and-visibility.md](docs/07-climate-and-visibility.md) | 4 degraus térmicos, *Cold Crank*, recuperação de gelificação, previsão por rádio e regras de visão/radar/artilharia | Consolidado (v2) |
+| [docs/08-command-and-urban-combat.md](docs/08-command-and-urban-combat.md) | Modelo Single-Player, Pausa Tática, Políticas de Distrito, Alertas, Alarme Civil e Dano Parcial | Consolidado (v2) |
+| [docs/09-match-arc-and-foundation-matrix.md](docs/09-match-arc-and-foundation-matrix.md) | **Matriz Mestre da Fundação** (10 subsistemas + 12 invariantes), Arco dos 30 min, Chunks Infinitos e Vitória/Derrota | Consolidado (v2) |
 
-### Próxima Camada de Aprofundamento (Opcional antes de Prototipagem)
-- **Ciclo Climático & Visibilidade:** Degraus de temperatura, gatilho de gelificação do diesel, previsão meteorológica por rádio e regras de visão vs. radar/fumaça.
-- **Dano Parcial & Regras de Combate Urbano:** Degradação de estruturas danificadas e bônus de cobertura em escombros.
-- **Vertical Slice / Fluxo dos Primeiros 30 Minutos:** O arco inicial de partida (*onboarding* natural de diesel → primeira nevasca → primeiro raid nômade) para guiar a futura prototipagem.
+### Próxima Etapa (Quando Quiser Iniciar Implementação)
+- **Protótipo / Vertical Slice (Primeiros 30 Minutos):** Traduzir a Matriz Mestre e os 12 Invariantes de [docs/09-match-arc-and-foundation-matrix.md](docs/09-match-arc-and-foundation-matrix.md) para o modelo de dados ECS em C# (simulação desacoplada) + visualização mínima em Godot 4.
 
 ---
 
