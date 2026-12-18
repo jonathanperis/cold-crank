@@ -2,7 +2,7 @@
 
 **City Builder / RTS Dieselpunk em um planeta congelado** — IP 100% original com estética industrial brutalista dos anos 1920–1950: aço rebitado, concreto pesado, óleo diesel, neve espessa e fumaça preta.
 
-> **Status do Projeto:** **Fundação de Game Design (v2) fechada e auditada.** Os 9 documentos modulares e a **Matriz Mestre da Fundação** (10 subsistemas + 12 invariantes) estão prontos para guiar a transição futura para arquitetura ECS e prototipagem do *Vertical Slice* de 30 minutos.
+> **Status do Projeto:** **Fundação de Game Design (v2) fechada + Etapas 1 e 2 de Pré-Produção concluídas** (`11` documentos modulares + `7` concept arts em `docs/concepts/`). Próxima etapa: **Áudio & Paisagem Sonora** → **Arquitetura ECS**.
 
 ---
 
@@ -54,10 +54,11 @@ A sobrevivência e a guerra compartilham a mesma espinha dorsal física: **cidad
 | [docs/08-command-and-urban-combat.md](docs/08-command-and-urban-combat.md) | Modelo Single-Player, Pausa Tática, Políticas de Distrito, Alertas, Alarme Civil e Dano Parcial | Consolidado (v2) |
 | [docs/09-match-arc-and-foundation-matrix.md](docs/09-match-arc-and-foundation-matrix.md) | **Matriz Mestre da Fundação** (10 subsistemas + 12 invariantes), Arco dos 30 min, Chunks Infinitos e Vitória/Derrota | Consolidado (v2) |
 | [docs/10-art-direction-and-camera.md](docs/10-art-direction-and-camera.md) | Direção de Arte, Câmera 3D Top-Down, Escala Diorama, Paleta 60-30-10 e galeria de Concept Arts (`docs/concepts/`) | Consolidado (v2) |
+| [docs/11-ux-controls-and-hud.md](docs/11-ux-controls-and-hud.md) | UX, Controles Híbridos (City Builder × RTS), Layout de HUD Brutalista Limpo, 5 Overlays (`F1–F5`) e Mockup | Consolidado (v2) |
 
 ### Roteiro de Pré-Produção (Antes do Código)
 - ~~**Etapa 1 — Câmera, Escala & Direção de Arte + Concept Arts:**~~ Concluído em [docs/10-art-direction-and-camera.md](docs/10-art-direction-and-camera.md).
-- **Etapa 2 — UX, Controles Híbridos (City Builder × RTS), HUD & Overlays**
+- ~~**Etapa 2 — UX, Controles Híbridos (City Builder × RTS), HUD & Overlays:**~~ Concluído em [docs/11-ux-controls-and-hud.md](docs/11-ux-controls-and-hud.md).
 - **Etapa 3 — Direção de Áudio & Paisagem Sonora**
 - **Etapa 4 — Arquitetura Técnica (ECS C# + Godot 4) & Plano do Vertical Slice Greybox**
 
