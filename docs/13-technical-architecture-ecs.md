@@ -1,0 +1,180 @@
+# 13 — Arquitetura Técnica (`csharpc` AOT + GDExtension + Godot 4) e Plano do Vertical Slice
+
+Este documento traduz os **12 Invariantes de Design** ([09-match-arc-and-foundation-matrix.md](09-match-arc-and-foundation-matrix.md)), a Direção de Arte ([10](10-art-direction-and-camera.md)), o HUD/UX ([11](11-ux-controls-and-hud.md)) e o Áudio ([12](12-audio-and-soundscape.md)) em um blueprint técnico 100% compilado pelo compilador nativo **[`csharpc`](https://github.com/jonathanperis/csharpc)** (Roslyn + LLVM 18).
+
+---
+
+## 1. Decisões Técnicas Fechadas
+
+| Decisão | Escolha | Justificativa Técnica |
+| :--- | :--- | :--- |
+| **Compilador C# Nativo** | **`csharpc` (Roslyn + LLVM 18 `-O2` LTO)** | Compila **100% do código C# do jogo** direto para código de máquina nativo (`NativeLib=Shared`), gerando binários compactos, hardening nativo, baixo RSS e sem depender do runtime CoreCLR/Mono no build final |
+| **Motor Visual & UI** | **Godot 4 Standard (C++ puro, sem Mono/.NET)** | Carrega o código C# compilado pelo `csharpc` via **GDExtension (C-ABI)**; entrega `MultiMeshInstance3D`, shaders `.gdshader` (Vulkan/Metal), HUD responsivo e `AudioServer` sem duplicar runtimes |
+| **Modelo ECS** | **ECS / SoA Enxuto Próprio (100% C# AOT-safe)** | Structs *unmanaged* em arrays densos + *sparse-set* tipado, **zero reflexão** e **zero dependências externas de ECS** — garante compatibilidade total com *closed-world AOT* do `csharpc` e maximiza LTO/SIMD no LLVM 18 |
+| **Simulação Desacoplada** | **`ColdCrank.Simulation` (C# puro — ZERO Godot)** | Toda regra de jogo, clima, fluidos, turnos e IA roda em biblioteca pura, testada com **paridade diferencial byte-a-byte** entre `dotnet run` e executável nativo `ColdCrank.SimTests` compilado pelo `csharpc` |
+| **Taxa de Simulação** | **Fixed Timestep `10 Hz` + Interpolação `60+ FPS`** | Em velocidade `4×`, roda apenas `40 ticks/s` — sustenta 5.000+ cidadãos e dezenas de chunks com determinismo total para Save/Load |
+| **Alvos Steam** | **`win-x64` · `linux-x64` (SteamOS/Deck) · `osx-arm64`** | 100% alinhado aos targets já verdes no CI do `csharpc` |
+| **Visual do Vertical Slice** | **Greybox 100% Geométrico (Paleta 60-30-10)** | Geometria limpa codificada por paleta semântica + `MultiMesh` antes de qualquer modelagem 3D final no Blender |
+
+---
+
+## 2. Estrutura de Projetos e Fronteira (`csharpc` GDExtension ↔ Godot 4)
+
+```text
+cold-crank/
+├── docs/                          # GDD v2 + Pré-Produção (docs 01–13 + concepts/)
+├── src/
+│   ├── ColdCrank.Simulation/      # C# puro (.NET / csharpc) — ZERO referência a Godot
+│   │   ├── Core/                  # SimulationWorld, TickClock (10 Hz), CommandQueue, Seed/Rng
+│   │   ├── Ecs/                   # SoA/SparseSet Store próprio 100% AOT-safe (zero reflexão)
+│   │   ├── Data/                  # Catálogo Data-Driven (BuildingDef, UnitDef, ClimateDef)
+│   │   ├── World/                 # ChunkManager (64×64), SurfaceGrid, ThermalGrid, VisibilityGrid
+│   │   ├── Networks/              # PipelineNetworkGraph (Segment Solver), RoadRailGraph, FlowFieldCache
+│   │   ├── Components/            # Structs unmanaged (blittable) p/ máximo cache locality e SIMD
+│   │   ├── Systems/               # Pipeline determinístico de 10 Hz (10 sistemas ordenados)
+│   │   ├── Snapshots/             # RenderBuffers planos (blittable), DirtyChunkMasks, AudioEventQueue
+│   │   └── Persistence/           # Save/Load binário/UTF-8 portável (Seed + Diffs + WorldState)
+│   ├── ColdCrank.GdExtension/     # C# compilado pelo csharpc (-p:NativeLib=Shared)
+│   │   ├── EntryPoint.cs          # [UnmanagedCallersOnly(EntryPoint="coldcrank_gdextension_init")]
+│   │   ├── GdNativeAbi.cs         # Bindings C-ABI enxutos para GDExtension (delegate* unmanaged)
+│   │   ├── SimBridgeNode.cs       # Ponte GDExtension: recebe Commands, expõe RenderBuffers/Textures
+│   │   └── Platform/              # IPlatformServices (NullPlatformServices / SteamPlatformServices)
+│   ├── ColdCrank.SimTests/        # Console runner sem reflexão (roda em `dotnet run` E binário nativo `csharpc`)
+│   └── game/                      # Projeto Godot 4 Standard (cenas .tscn, shaders .gdshader, UI, áudio)
+│       ├── bin/                   # coldcrank.gdextension + libcoldcrank.{dylib,so,dll} (gerado por csharpc)
+│       ├── scripts/               # GDScript ultra-fino apenas p/ cola de HUD/câmera/cena (ZERO regra de jogo)
+│       ├── scenes/                # Main, TacticalCamera3D, HUD Brutalista, Overlays F1–F5
+│       ├── shaders/               # Neve por normal, Heatmap F1, Fluidos F2, Nevasca/Fumaça
+│       └── audio/                 # 4 Buses + Ducking + sinais mecânicos base
+└── ColdCrank.sln
+```
+
+### Contrato de Build e Execução com `csharpc`
+
+```mermaid
+flowchart LR
+    Sim["ColdCrank.Simulation<br/>(C# puro · ECS/SoA AOT-safe)"] --> Build["csharpc -O2<br/>(NativeLib=Shared · LLVM 18 LTO)"]
+    Ext["ColdCrank.GdExtension<br/>([UnmanagedCallersOnly] C-ABI)"] --> Build
+    Build --> Lib["libcoldcrank.dylib (osx-arm64)<br/>libcoldcrank.so (linux-x64)<br/>coldcrank.dll (win-x64)"]
+    Lib -->|"GDExtension C-ABI"| Godot["Godot 4 Standard (C++)<br/>MultiMesh · .gdshader · HUD · Audio"]
+    Sim --> Tests["ColdCrank.SimTests<br/>Paridade: dotnet run == csharpc native"]
+```
+
+### Contrato de Fronteira em Runtime (Fluxo Unidirecional)
+- **Camada de Cola no Godot (`src/game/scripts/`):** Usa **GDScript ultra-fino exclusivamente para ligar botões do HUD, câmera e inputs** ao nó nativo `ColdCrankSimBridge` registrado pela GDExtension — **zero lógica de simulação em GDScript**, e evita reescrever manualmente centenas de bindings de `Control`/`Node3D` em C-ABI bruto.
+- **Godot → Simulação:** Envia `Commands` blittable/imutáveis (`PlaceBuilding`, `SetValvePriority`, `ToggleValveAdditive`, `SetRuinDestiny`, `OrderUnits`, `SetDistrictPolicy`) para `CommandQueue`. Durante a **Pausa Tática (`0×`)**, comandos de planejamento/configuração aplicam imediatamente sem avançar ticks de tempo.
+- **Simulação → Godot:** Expõe **arrays planos read-only (`Span` / ponteiros fixos)** de `RenderBuffers` (transforms `Prev`/`Curr` para interpolação `60+ FPS` no `MultiMeshInstance3D`), `DirtyChunkMasks` para atualizar as `ImageTexture` 2D dos Overlays `F1–F5`, `AlertQueue` hierarquizada e `AudioEventQueue` + densidade de chunk para os 4 Buses de áudio.
+
+---
+
+## 3. Regras de Código C# para 100% de Compatibilidade com `csharpc`
+
+Para que o código compile de primeira no `csharpc` com máximo desempenho e zero `CSLLVM0001`/`CSLLVM0002`:
+1. **Zero Reflexão em Runtime / Zero `Reflection.Emit`:** Sem serializers reflexivos ou registro dinâmico de componentes; serialização de Save/Load e tabelas de definições são explícitas (ou via `[JsonSerializable]` source-generated).
+2. **Structs *Unmanaged* no Hot Path:** Todos os componentes do ECS/SoA, grids de chunk e pacotes de `RenderBuffer` são `unmanaged` (`struct` sem referências gerenciadas no loop quente), permitindo alocação contígua, `Span<T>`, SIMD do LLVM 18 e cópia direta para a fronteira C-ABI da GDExtension sem marshaling caro.
+3. **Sem `dynamic`, sem `Assembly.Load`:** Tudo estático em *closed-world* — alinhado 100% ao modelo NativeAOT/`csharpc`.
+4. **Testes Diferenciais Contínuos (Sem `xUnit`/Reflexão):** `ColdCrank.SimTests` é um **console runner determinístico sem reflexão** (lista explícita de cenários + asserts + hash do estado final), rodando idêntico em `dotnet run` e em executável nativo compilado via `csharpc -O2`, garantindo **saída idêntica byte a byte**.
+
+---
+
+## 4. Estruturas Espaciais e de Rede (Fora dos Componentes Soltos)
+
+### 4.1. Chunks Procedurais (`64 × 64` Tiles)
+- Gerados deterministicamente por `WorldSeed` em **anéis crescentes de risco/recompensa** (Zona 0 → Zona 1 → Zona 2+).
+- Chunks não explorados não existem; chunks inativos entram em estado **Dormant**.
+- Cada chunk ativo mantém 3 buffers 2D planos (`4096` células):
+  1. **`SurfaceGrid`:** `SnowDepth (byte)`, `RubbleLevel (byte)`, `SpilledDiesel (byte)`, `FireIntensity (byte)`, `RoadTier (byte)`.
+  2. **`ThermalGrid`:** Temperatura local (`short/float`), atualizada incrementalmente sob flag `DirtyThermal` para consulta `O(1)`.
+  3. **`VisibilityGrid`:** `OpticalMask (byte)`, `RadarMask (byte)`, `SmokeDensity (byte)` — implementa exatamente as 3 camadas de [07-climate-and-visibility.md](07-climate-and-visibility.md).
+
+### 4.2. Segment-Based Fluid Solver (`PipelineNetworkGraph`)
+- Agrupa oleodutos entre **Válvulas de Isolamento** em **Segmentos Lógicos** (`PipeSegment`: `FluidType`, `IsHeated`, `IsGelified`, `Priority 1–3`, `StoredVolume`).
+- Resolve distribuição de diesel em 3 passagens estritas (`Crítico → Normal → Baixo`) em microssegundos; em ruptura ou gelificação, aciona automaticamente a contagem regressiva dos `DieselReservoir` locais.
+
+### 4.3. Navegação em 2 Níveis (`RoadRailGraph` + `FlowFieldCache`)
+- **Macro (Veículos / Trens / Longa Distância):** *A\** hierárquico sobre grafo de estradas/trilhos com peso dinâmico conforme `SnowDepth` e `RubbleLevel`.
+- **Micro (Distrito / Centenas de Cidadãos na Troca `2×12h`):** *Flow Fields* cacheados por destino frequente (Habitações, Refeitórios, Caldeiras, Abrigos de Alarme Local), invalidados apenas quando a `SurfaceGrid` do chunk muda.
+
+---
+
+## 5. Modelo ECS / SoA Próprio (100% AOT-Safe)
+
+Em vez de arquétipos genéricos baseados em reflexão, a simulação usa **stores tipados por domínio (`ComponentPool<T>` com *sparse-set* denso)** para entidades de longa vida (`EntityId` geracional `uint32` = `index + generation`):
+
+### 5.1. Construções, Integridade e Ruínas
+- `Transform2D { FixedPos Prev, FixedPos Curr, byte RotationStep45 }`
+- `BuildingIdentity { ushort DefId, int DistrictId, byte FactionId }`
+- `StructuralIntegrity { float CurrentHp, float MaxHp, IntegrityBand Band }` *(`Intact / Damaged / Critical`)*
+- Flags & Estados: `BuildingFlags` (bitmask compacta: `Operational`, `NeedsRepair`, `IsRubble`, `HasBlueprint`, `UnderLocalAlarm`) · `RubbleState { byte Destiny, float ClearProgress, float SalvageSteel }` · `GhostBlueprint { ushort TargetDefId, byte Priority }`
+- `ShiftSchedule { byte Mode1x2xDouble, byte AssignedDay, byte AssignedNight, float RetoolProgress, byte DualMode }`
+- `DieselReservoir { float CurrentVolume, float MaxVolume, FluidType Type, float CountdownSeconds }`
+- `GreenhouseThermal { float InertiaRemaining, float CropProgress }`
+- `LogisticsRequest { ResourceType Kind, float Requested, float AmountInTransit, byte Priority }`
+
+### 5.2. Cidadãos e Pool Único
+- `CitizenIdentity { CitizenClass Class, bool IsEmergencyMilitia, EntityId HomeBlock, EntityId WorkplaceOrUnit }`
+- `CitizenVitals { float BodyTemp, float Hunger, float Health, float Morale, float FrontFatigue }`
+- `CitizenRoutineState { RoutinePhase Phase, EntityId TargetEntity, float StateTimer }`
+
+### 5.3. Unidades, Veículos e Combate
+- `UnitMovement { float Speed, float MaxSpeed, byte LocomotionFlags, ColdCrankState EngineState }`
+- `VehicleSupply { float Diesel, FluidType FuelKind, float Ammo, float FieldRations }`
+- `CombatUnit { ushort UnitDefId, byte FactionId, EntityId CoverTarget, float Cooldown, bool RadarAssisted }`
+- `SquadMember { int SquadId, ushort ControlGroupMask }`
+
+---
+
+## 6. Pipeline Determinístico de Execução (`10 Hz`)
+
+Cada tick fixo executa 10 sistemas em ordem estrita:
+1. **`CommandIngestionSystem`** — aplica comandos validados do jogador.
+2. **`ClimateAndForecastSystem`** — avança turnos `2×12h`, degrau térmico (`-10°C` a `-60°C+`), acúmulo de neve na `SurfaceGrid` e previsão de Rádio.
+3. **`ThermalAndFireSystem`** — atualiza `ThermalGrid`, inércia térmica de Estufas, degelo de neve e dano térmico de incêndios químicos.
+4. **`PipelineFluidSystem`** — resolve *Segment Solver* (`Crítico → Normal → Baixo`), gelificação, contagens regressivas de tanques e degelo lento pós-nevasca.
+5. **`CitizenRoutineAndVitalsSystem`** — trocas `2×12h`, Alarme Local (mantendo Caldeira/Hospital/Radar), fome, hipotermia, hospitais (Engenheiros) e *Fadiga de Front*.
+6. **`LogisticsAndBlueprintSystem`** — limpa-neves, *half-tracks* (aço, munição, ração de campanha, diesel emergencial), trens, limpeza de escombros (Operários T1 / Tratores T2) e reparos automáticos.
+7. **`VisibilityAndRadarSystem`** — recalcula `VisibilityGrid` (Óptica + Fumaça opaca + Radar).
+8. **`CombatAndDestructionSystem`** — combate direto com cobertura, Artilharia (barragem no blip vs. cirúrgica com observador), dano em 3 faixas → `Ruína + Blueprint` e incêndios proporcionais ao volume de diesel.
+9. **`RivalFactionAISystem`** — doutrinas dos 3 arquétipos (com simetria tática), conflito Rival × Rival e rádio diplomático.
+10. **`SnapshotExportSystem`** — exporta `RenderBuffers`, `DirtyChunkMasks`, `AlertQueue` e `AudioEventQueue` pela ponte GDExtension.
+
+---
+
+## 7. Distribuição Multiplataforma Steam (Windows, macOS e Linux)
+
+O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**, alinhado 100% aos targets nativos já validados no CI do `csharpc`:
+
+| OS | Target `csharpc` / Steam Depot | Artefato Nativo | Status `csharpc` & Notas de Release |
+| :--- | :--- | :--- | :--- |
+| **Linux / SteamOS** | `linux-x64` *(+ `linux-arm64` opcional)* | `libcoldcrank.so` | **Pronto hoje no `csharpc`** (`--nativelib` `.so` suportado); Vulkan (Forward+); compatível com Steam Deck; caminhos `res://` minúsculos |
+| **macOS** | `osx-arm64` *(Apple Silicon)* | `libcoldcrank.dylib` | Executável nativo pronto hoje; **pré-requisito no `csharpc`:** adicionar suporte a `NativeLib=Shared` (`.dylib` Mach-O) antes do build GDExtension macOS; Metal (Forward+) + notarização |
+| **Windows** | `win-x64` (`x86_64-w64-windows-gnu`) | `coldcrank.dll` | Executável nativo pronto hoje; **pré-requisito no `csharpc`:** adicionar suporte a `NativeLib=Shared` (`.dll` PE) antes do build GDExtension Win64; Vulkan (Forward+) |
+
+> **Nota de auditoria técnica (`csharpc/docs/04-runtime.md`):** Hoje o `csharpc` já compila executáveis standalone nos 3 OS (`linux-x64`, `osx-arm64`, `win-x64`), mas `NativeLib=Shared` ainda está implementado apenas para Linux `.so`. Por isso o **M0** divide-se naturalmente em **`M0a`** (núcleo `Simulation` + `SimTests` nativo no `csharpc` rodando hoje em macOS/Linux/Windows) e **`M0b`** (ponte GDExtension no Godot 4 — imediato em Linux `.so`, e no macOS/Windows assim que adicionarmos `.dylib`/`.dll` ao `csharpc`).
+
+### Regras Cross-Platform Obrigatórias desde o `M0`
+1. **Shaders `.gdshader` Padrão:** 100% portáveis entre Vulkan (Win/Linux) e Metal (macOS).
+2. **`IPlatformServices` Desacoplado:** `NullPlatformServices` (dev/testes) e `SteamPlatformServices` (Steamworks via `[DllImport]` / `DirectPInvoke` no `csharpc`, nunca dentro de `ColdCrank.Simulation`) cobrindo **Steam Cloud Saves**, **Achievements** (ligados aos Marcos Estratégicos de [09](09-match-arc-and-foundation-matrix.md)) e *Rich Presence*.
+3. **Saves Portáveis entre OS:** Gravados em `user://saves/`, sempre em **UTF-8**, **`CultureInfo.InvariantCulture`**, separadores `/` e endianness little-endian explícito (um save do macOS abre no Windows/Linux via Steam Cloud).
+4. **UI Responsiva & Case-Sensitivity:** Todos os assets `res://` em minúsculas (`snake_case`/`kebab-case`) para Linux; HUD em `Control` containers testados em Retina/HiDPI, `16:9`, `16:10` (Steam Deck) e `21:9`.
+5. **CI Multiplataforma:** GitHub Actions compilando e executando `ColdCrank.SimTests` (tanto `dotnet` quanto `csharpc -O2`) em `ubuntu-latest`, `macos-latest` e `windows-latest` desde o `M0`.
+
+---
+
+## 8. Plano do Vertical Slice Greybox (4 Milestones = Primeiros 30 Minutos)
+
+| Milestone | Escopo Entregue (Compilado via `csharpc` + Jogável no Godot 4) | Critério de Sucesso (Definition of Done) |
+| :--- | :--- | :--- |
+| **M0a — Núcleo `csharpc` Headless** | `ColdCrank.sln`, ECS/SoA AOT-safe a `10 Hz`, Chunks `64×64`, `SurfaceGrid`/`ThermalGrid`, `ColdCrank.SimTests` (console sem reflexão) + CI nos 3 OS | `dotnet run` e executável nativo `csharpc -O2` produzem **hash de estado idêntico** simulando 1.000 entidades em macOS/Linux/Windows |
+| **M0b — GDExtension + Câmera & Greybox** | `ColdCrank.GdExtension` (`NativeLib=Shared` — após `.dylib`/`.dll` no `csharpc`), Godot 4 Standard, Câmera `45°–80°` (`360°`), Pausa `0×–4×`, Grade `90°/45°`, Overlays `F1/F2` | Biblioteca nativa compilada pelo `csharpc` rodando no Godot 4 a 60+ FPS com 1.000 entidades greybox via `MultiMesh` |
+| **M1 — Núcleo Diesel, Neve & Turnos** *(Min 0–10)* | Poço → Refinaria Básica → Duto/Válvula/Tanque → Caldeira + Habitação + Estufa/Refeitório + Fundição + Cidadãos `2×12h` + Limpa-Neve limpando `SurfaceGrid` | Simular 3 dias in-game com turnos físicos reais, atraso orgânico na neve e limpa-neve reabrindo rotas |
+| **M2 — Clima, *Cold Crank* & Aditivado** *(Min 10–25)* | 4 degraus térmicos, gelificação real em dutos/veículos, purga por Engenheiro + degelo lento, Planta Química + Refinaria de Aditivação + Torre de Rádio (previsão 36h) + Hospital + Política de Distrito | Sobreviver à 1ª Nevasca Severa purgando segmento para Aditivado via Válvula, tratando hipotermia no Hospital e validando anti-softlock em testes `csharpc` |
+| **M3 — Combate RTS, Ruínas & 1º Raid Nômade** *(Min 20–30)* | Box select militar vs. `Alt+` civil, Bunkers/Milícia/Infantaria/*Half-Track*, dano em 3 faixas + reparo automático, Escombros + *Blueprint* (3 destinos), Incêndio Químico e 1º raid Nômade na nevasca | Sessão contínua de **30 minutos** provando todos os 12 Invariantes, HUD brutalista (<15%), áudio mecânico base e build `csharpc` testado em macOS/Linux/Windows |
+
+---
+
+## 9. Checklist de Prontidão para Iniciar o Código (`M0`)
+
+- `csharpc` acessível localmente (do repositório irmão `/Users/jonathanperis/Projetos/jonathanperis/csharpc` ou pacote `Csharpc.Sdk` / CLI instalada) + `llvm@18` / `clang`.
+- `Godot 4 Standard` (edição C++ padrão — não exige edição Mono/.NET!) instalado no macOS + export templates para `win-x64`, `linux-x64` e `osx-arm64`.
+- `.NET SDK` instalado para IDE/Language Server e suíte diferencial de referência (`dotnet` vs. `csharpc`).

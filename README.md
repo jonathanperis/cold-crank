@@ -2,7 +2,7 @@
 
 **City Builder / RTS Dieselpunk em um planeta congelado** — IP 100% original com estética industrial brutalista dos anos 1920–1950: aço rebitado, concreto pesado, óleo diesel, neve espessa e fumaça preta.
 
-> **Status do Projeto:** **Fundação de Game Design (v2) fechada + Etapas 1, 2 e 3 de Pré-Produção concluídas** (`12` documentos modulares + `7` concept arts em `docs/concepts/`). Última etapa antes do código: **Etapa 4 — Arquitetura Técnica (ECS C# + Godot 4) & Vertical Slice**.
+> **Status do Projeto:** **Pré-Produção 100% concluída** (`13` documentos modulares + `7` concept arts em `docs/concepts/`). Fundação de Game Design, Direção de Arte, UX/HUD, Áudio e Arquitetura Técnica (`csharpc` LLVM 18 AOT + GDExtension + Godot 4 Standard) prontas para iniciar o **Milestone 0 (Vertical Slice Greybox)**.
 
 ---
 
@@ -23,6 +23,7 @@ A sobrevivência e a guerra compartilham a mesma espinha dorsal física: **cidad
 ## Escopo Inicial
 
 ### O que ENTRA
+- **Plataforma alvo:** Distribuição via **Steam para Windows (`win-x64`), Linux (`linux-x64 / SteamOS`) e macOS (`osx-arm64`)**, com Steam Cloud Saves portáveis e Achievements ligados aos Marcos Estratégicos.
 - Sobrevivência térmica centrada na química e logística do **diesel no frio extremo** (diesel comum que gelifica vs. diesel aditivado), com **Diesel como energia única** (sem rede elétrica separada) em uma economia de **4 pilares físicos** (*Petróleo/Diesel, Aço, Químicos compartilhados entre Aditivos e Munição, Alimentos via Estufas + Refeitórios*).
 - Cadeia física de logística urbana e militar: oleodutos aquecidos, tanques de reserva locais, limpa-neves, caminhões meia-lagarta (*half-tracks*) e trens blindados.
 - Pool único de população em **4 classes** (*Operário, Engenheiro, Motorista, Soldado*) com turnos **2×12h**, Milícia de Emergência, Desmobilização e crescimento híbrido (refugiados + crescimento natural).
@@ -56,18 +57,19 @@ A sobrevivência e a guerra compartilham a mesma espinha dorsal física: **cidad
 | [docs/10-art-direction-and-camera.md](docs/10-art-direction-and-camera.md) | Direção de Arte, Câmera 3D Top-Down, Escala Diorama, Paleta 60-30-10 e galeria de Concept Arts (`docs/concepts/`) | Consolidado (v2) |
 | [docs/11-ux-controls-and-hud.md](docs/11-ux-controls-and-hud.md) | UX, Controles Híbridos (City Builder × RTS), Layout de HUD Brutalista Limpo, 5 Overlays (`F1–F5`) e Mockup | Consolidado (v2) |
 | [docs/12-audio-and-soundscape.md](docs/12-audio-and-soundscape.md) | Direção de Áudio, Trilha Industrial Adaptativa, Sinais Mecânicos/Rádio 1940s e Mixagem por Zoom/Escala | Consolidado (v2) |
+| [docs/13-technical-architecture-ecs.md](docs/13-technical-architecture-ecs.md) | Arquitetura Técnica (`csharpc` LLVM 18 AOT + GDExtension + Godot 4 Standard), ECS/SoA AOT-safe, Steam 3 OS e Plano M0–M3 | Consolidado (v2) |
 
-### Roteiro de Pré-Produção (Antes do Código)
+### Roteiro de Pré-Produção (Concluído)
 - ~~**Etapa 1 — Câmera, Escala & Direção de Arte + Concept Arts:**~~ Concluído em [docs/10-art-direction-and-camera.md](docs/10-art-direction-and-camera.md).
 - ~~**Etapa 2 — UX, Controles Híbridos (City Builder × RTS), HUD & Overlays:**~~ Concluído em [docs/11-ux-controls-and-hud.md](docs/11-ux-controls-and-hud.md).
 - ~~**Etapa 3 — Direção de Áudio & Paisagem Sonora:**~~ Concluído em [docs/12-audio-and-soundscape.md](docs/12-audio-and-soundscape.md).
-- **Etapa 4 — Arquitetura Técnica (ECS C# + Godot 4) & Plano do Vertical Slice Greybox**
+- ~~**Etapa 4 — Arquitetura Técnica (ECS C# + Godot 4) & Plano do Vertical Slice Greybox:**~~ Concluído em [docs/13-technical-architecture-ecs.md](docs/13-technical-architecture-ecs.md).
 
 ---
 
-## Direção Técnica Estacionada (Apenas Referência Futura)
-
-*Mantida aqui apenas para preservar alinhamento entre design e viabilidade quando a implementação começar:*
-- **Stack prevista:** Godot 4 (.NET / C#) como camada visual/UI + simulação desacoplada em **C# puro com ECS** (Arch ou Flecs.NET).
-- **Mundo e Performance:** Chunks procedurais estáticos + camada 2D de superfície (neve, escombros, diesel) + *Flow Fields* e grafos de estradas por chunk + *Heatmap* 2D de calor + `MultiMeshInstance3D`.
-- **Modelo de Estados (ECS):** Composição por componentes (`TagOperational`, `NeedsRepair`, `RubbleState`, `GhostBlueprint`, `DieselReservoir`, `LogisticsRequest` com `AmountInTransit`).
+## Referência Técnica Rápida (Detalhada em `docs/13`)
+- **Compilação & Stack:** **100% do código C# compilado pelo [`csharpc`](https://github.com/jonathanperis/csharpc)** (Roslyn + LLVM 18 `-O2` LTO) como `NativeLib=Shared` (**GDExtension C-ABI**) carregado pelo **Godot 4 Standard** (sem runtime Mono/.NET embutido).
+- **Simulação & ECS:** `ColdCrank.Simulation` 100% desacoplada em **ECS / SoA próprio AOT-safe** (structs *unmanaged*, zero reflexão) a **`10 Hz` fixos** (+ interpolação `60+ FPS`), validada com paridade diferencial `dotnet` == `csharpc`.
+- **Plataformas & Distribuição:** **Steam (`win-x64` · `linux-x64 / SteamOS` · `osx-arm64`)** via `IPlatformServices` desacoplado, shaders `.gdshader` portáveis (Vulkan + Metal) e saves portáveis (`InvariantCulture` / Steam Cloud).
+- **Mundo e Performance:** Chunks procedurais `64×64` + 3 grids 2D planos (`SurfaceGrid`, `ThermalGrid`, `VisibilityGrid`) + *Segment-Based Fluid Solver* + *A\** hierárquico / *Flow Fields* + `MultiMeshInstance3D`.
+- **Próximo passo prático:** **Milestone 0 (`M0a` → `M0b`)** — `M0a`: criar `ColdCrank.sln`, `ColdCrank.Simulation` e `ColdCrank.SimTests` (paridade `dotnet run` == `csharpc -O2` em macOS/Linux/Windows); `M0b`: ponte GDExtension `NativeLib=Shared` no Godot 4 Standard (com `.dylib`/`.dll` no `csharpc`) + câmera tática e `1.000` entidades greybox via `MultiMesh`.

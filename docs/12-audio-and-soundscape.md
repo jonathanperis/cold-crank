@@ -58,6 +58,10 @@ Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canai
 3. **Nevasca Severa:** Ruído de vento pesado com filtro passa-baixa abafando sons distantes (reforça auditivamente a perda de visibilidade óptica!).
 4. **Zero Branco:** Pressão sub-grave constante + estalos agudos de geada; qualquer disparo ou sirene corta o fundo com contraste máximo.
 
+### Comportamento de Áudio na Pausa Tática (`0×`) e Velocidades (`2× / 4×`)
+- **Em Pausa Tática (`0×`):** Aplica filtro *low-pass* suave nos buses de Cidade e Combate (sem corte seco abrupto), mantendo apenas vento distante abafado, música ambiente recuada e cliques metálicos nítidos de UI/planejamento — dando confirmação auditiva clara de tempo pausado.
+- **Em `2×` e `4×`:** **Nunca** acelerar o *pitch* de efeitos sonoros ou música (evita distorção artificial); apenas ajustar *cooldowns* dos sinais de turno e manter o mix em tempo real estável.
+
 ---
 
 ## 5. Assinatura Auditiva das 3 Facções Rivais
