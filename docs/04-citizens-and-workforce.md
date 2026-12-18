@@ -11,8 +11,8 @@ Em **Cold Crank**, não existe abstração entre "população civil" e "exércit
 
 ## 2. Rotina Diária e Regime de Turnos
 
-### Regime de 2 Turnos de 12h (Dia / Noite)
-A cidade opera em um ciclo previsível de **2 turnos fixos de 12 horas** (Turno Dia e Turno Noite):
+### Regime de 2 Turnos de 12h (Dia / Noite) e Escala Temporal
+A cidade opera em um ciclo previsível de **2 turnos fixos de 12 horas** (Turno Dia e Turno Noite), com referência inicial de **`1 dia in-game (24h) ≈ 6 a 8 minutos reais em velocidade 1×`** (`1 turno de 12h ≈ 3–4 min`; `36h de alerta de rádio ≈ 9–12 min`; `30 min reais ≈ 4–5 dias`):
 
 - **Infraestrutura Crítica (24/7):** Caldeiras de distrito, refinarias, hospitais, torres de rádio/radar, postos de guarda e bunkers exigem **os dois turnos preenchidos** para não parar. Se uma caldeira ou oleoduto parar na virada da noite em nevasca, o diesel começa a gelificar.
 - **Indústria / Obras Flexíveis (1 ou 2 turnos):** Extração secundária, fábricas fora de crise e canteiros podem operar em **1 turno (12h)** para economizar mão de obra e combustível, ou dobrar para 2 turnos (com duas equipes) quando a produção precisa acelerar.
@@ -37,6 +37,11 @@ flowchart LR
 A troca de turno acontece **fisicamente no posto**:
 - Se uma nevasca fecha a estrada ou um bombardeio cria escombros no caminho, o turno seguinte atrasa.
 - Enquanto a equipe substituta não chega (ou chega com hipotermia), o posto perde rendimento ou fica momentaneamente subguarnecido — criando consequências reais para logística obstruída sem penalidades artificiais.
+
+### Rotina em Campanha e Guarnição Avançada (Soldados sob Fogo)
+Tropas em bunkers avançados, artilharia ou colunas blindadas **não abandonam o posto no meio de um combate** para caminhar até o Refeitório:
+- **Ração de Campanha:** Entregue fisicamente junto com a munição para bunkers, casamatas, trens e *half-tracks* de apoio.
+- **Fadiga de Front:** Enquanto houver ração e abrigo/cabine, o soldado mantém o posto continuamente durante cercos, mas acumula **Fadiga de Front** (queda gradual de Moral e precisão), incentivando o jogador a **rotacionar pelotões no Quartel** entre batalhas.
 
 ### Mobilidade de Pessoal em Escala Ilimitada
 Para conciliar **Escala Ilimitada** (Pilar 1) com **Trajeto Físico** (Pilar 2), o deslocamento de cidadãos evolui em camadas:

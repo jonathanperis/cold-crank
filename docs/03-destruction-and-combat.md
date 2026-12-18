@@ -52,7 +52,7 @@ Quando um prédio cai, seus escombros permanecem fisicamente no mapa:
 
 ### Plantas Fantasmas (*Blueprints*)
 - O molde original da construção destruída permanece registrado no chão automaticamente.
-- Esse *Blueprint* alimenta uma **fila automática de recuperação**: tratores removem os escombros e engenheiros + aço reconstroem o prédio sem o jogador precisar redesenhar o layout.
+- Esse *Blueprint* alimenta uma **fila automática de recuperação**: **Operários** conseguem limpar escombros manualmente desde o Tier 1 (processo lento e exposto ao frio), enquanto **Tratores** (Tier 2) aceleram drasticamente a limpeza com proteção de cabine; em seguida, engenheiros + aço reconstroem o prédio sem o jogador precisar redesenhar o layout.
 - O papel do jogador sobe de microgerenciamento para comando estratégico: **definir prioridades** (ex.: reconstruir primeiro a caldeira e o oleoduto, depois as habitações).
 
 ### Os 3 Destinos de uma Ruína
@@ -66,10 +66,10 @@ Em qualquer ruína, o jogador pode escolher entre três destinos:
 ## 4. Interações Emergentes (Combate × Clima × Combustível)
 
 ### Incêndio Químico por Diesel Derramado
-- Destruir um **tanque de reserva cheio** (ou veículo-tanque carregado) derrama diesel sobre a superfície e pode deflagrar um incêndio químico intenso.
-- **Duplo efeito tático:**
-  - **Fumaça preta densa** que bloqueia linha de visão (criando cortinas naturais para avanço ou recuo).
-  - **Zona temporária de calor intenso**, derretendo neve ao redor e gerando um bolsão térmico anômalo no meio do combate.
+- Destruir um **tanque de reserva cheio** (ou veículo-tanque carregado) derrama diesel sobre a superfície e deflagra um incêndio químico cuja **duração e raio são estritamente proporcionais ao volume real de diesel armazenado** (impedindo o exploit de explodir tanques quase vazios como aquecedor ou fumaça barata).
+- **Duplo efeito tático (com risco colateral):**
+  - **Fumaça preta densa** que bloqueia linha de visão óptica (criando cortinas naturais para avanço ou recuo).
+  - **Zona temporária de calor intenso**, derretendo neve ao redor — porém causando **dano térmico a prédios adjacentes e cidadãos que atravessem as chamas**.
 
 ### Nevasca, Visibilidade Zero e Guerra Eletrônica Rudimentar
 - Durante nevascas severas, a visibilidade visual cai drasticamente.

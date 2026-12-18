@@ -26,8 +26,15 @@ flowchart LR
 
 ---
 
-## 2. Convenções de Escala (Pré-Balanceamento Numérico)
+## 2. Progressão de Tiers e Convenções de Escala
 
+### Desbloqueio por Pré-Requisito Industrial Orgânico (Sem "Pontos de Ciência")
+**Decisão fechada:** Não existe barra abstrata de pontos de pesquisa. Os Tiers avançam conforme a cidade constrói a infraestrutura física que torna cada passo possível:
+- **Tier 1:** Disponível desde o Minuto 0 (sobrevivência e base).
+- **Tier 2:** Desbloqueado organicamente ao operar a infraestrutura-ponte (ex.: subir **Escola Técnica** habilita especialização/Hospital/Radar; subir **Planta Química** habilita Refinaria de Aditivação e Fábrica de Munição; Garagem + Fundição habilitam **Fábrica de Produção Dupla**).
+- **Tier 3:** Desbloqueado ao operar a base industrial pesada do Tier 2 (**Refinaria de Aditivação + Fábrica de Produção Dupla + Escola Técnica**), habilitando **Trem Blindado**, **Caldeira Central**, **Refinaria Pesada**, **Casamata** e **Radar de Longo Alcance**.
+
+### Convenções de Escala (Pré-Balanceamento Numérico)
 Para evitar falsa precisão antes da fase de simulação/playtest, custos e consumos usam **faixas proporcionais**:
 - **Custo em Aço:** `Mínimo` (infra modular) · `Baixo` · `Médio` · `Alto` · `Pesado`
 - **Turnos:** `2×12h` (obrigatório para operar 24/7) · `1–2×12h` (flexível; pode rodar só 1 turno para poupar gente/diesel) · `Passivo` (sem equipe fixa)
@@ -48,11 +55,11 @@ Estruturas essenciais para estabelecer extração, aquecimento local, alimentaç
 | **Válvula de Isolamento** | Térmico / Comb. | Mínimo | `Passivo` *(reparo: Eng)* | Define **prioridade (Crítico/Normal/Baixo)** e isola segmentos de fluido | Custa pouco, mas cada válvula bem posicionada salva um distrito inteiro de secar ou misturar fluido em crise | Pequeno escombro; prioridade máxima de reparo |
 | **Tanque de Reserva Local** | Térmico / Comb. | Baixo | `Passivo` | Armazena Diesel Comum ou Aditivado | Cria a **contagem regressiva tática** quando um duto rompe, mas se explodir cheio vira **incêndio químico** denso (fumaça + calor) | **Incêndio químico garantido se cheio**; não fortificável |
 | **Extrator / Fundição de Aço** | Indústria | Médio | `1–2×12h` · `Op` | Consome Diesel Comum (motores pesados) | Base de toda expansão e reconstrução; alto consumo de mão de obra operária | **Excelente canibalização** (alto retorno de aço) |
-| **Estufa Industrial Aquecida** | Sobrevivência | Médio | `2×12h` · `Op` | **Consumo contínuo de calor/diesel** | Produz alimento localmente, mas se a caldeira apagar a **safra inteira congela e morre** | Baixo aço; pouca cobertura (estrutura leve) |
+| **Estufa Industrial Aquecida** | Sobrevivência | Médio | `2×12h` · `Op` | **Consumo contínuo de calor/diesel** *(c/ inércia térmica)* | Produz alimento localmente; se a caldeira apagar, inicia **contagem regressiva de resfriamento** (inércia térmica) antes de perder a safra — evita espiral da morte instantânea | Baixo aço; pouca cobertura (estrutura leve) |
 | **Bloco Habitacional Brutalista** | Sobrevivência | Médio | `Passivo` | Exige cobertura térmica de caldeira | Alta densidade populacional em concreto pesado, mas bombardeio em bairro lotado gera baixas civis massivas | **Ótima cobertura / fortificação barata para bunker** |
-| **Refeitório de Distrito** | Sobrevivência | Baixo | `1–2×12h` · `Op` | Baixo consumo de calor | Opcional no papel, mas vital na prática: converte ração em refeição quente (+Moral e +Resistência ao Frio) | Cobertura moderada; devolve baixo aço |
-| **Garagem de Limpa-Neves** | Logística | Médio | `2×12h` · `Mot` + `Op` | Frota consome Diesel (Aditivado na nevasca) | Sem ela as vias fecham e a cidade paralisa; disputa Motoristas diretamente com blindados | Médio aço; bloqueia acesso viário se destruída |
-| **Pátio de *Half-Tracks*** | Logística | Médio | `1–2×12h` · `Mot` + `Op` | Frota consome Diesel | Faz entrega física de aço, munição, diesel emergencial e transporte básico de pessoal | Risco moderado de incêndio (veículos abastecidos) |
+| **Refeitório de Distrito** | Sobrevivência | Baixo | `1–2×12h` · `Op` | Baixo consumo de calor | Converte ração em refeição quente (+Moral e +Resistência ao Frio) e mantém **estoque tampão de ração** para vários ciclos + prepara **Ração de Campanha** | Cobertura moderada; devolve baixo aço |
+| **Garagem de Limpa-Neves** | Logística | Médio | `2×12h` · `Mot` + `Op` | Frota consome Diesel (Aditivado na nevasca) | Mantém vias abertas, **repara e repõe lentamente Limpa-Neves leves no Tier 1** (anti-softlock); disputa Motoristas com blindados | Médio aço; bloqueia acesso viário se destruída |
+| **Pátio de *Half-Tracks*** | Logística | Médio | `1–2×12h` · `Mot` + `Op` | Frota consome Diesel | Entrega física de aço, munição, ração de campanha e diesel emergencial; **repara e monta lentamente *half-tracks* básicos no Tier 1** | Risco moderado de incêndio (veículos abastecidos) |
 | **Paiol de Milícia** | Militar | Baixo | `Passivo` *(ativa em crise)* | Nenhum | Permite convocação instantânea de Operários locais como **Milícia**; estoque leve de munição | Pequena explosão secundária se estocado |
 | **Bunker Básico** | Militar | Baixo | `2×12h` · `Sol` *(ou Milícia)* | Exige entrega física de munição e aquecimento local | Barato e pode ser erguido direto sobre ruínas (*Fortificar Barato*), mas vulnerável a artilharia pesada | Escombro denso; fácil de refortificar |
 
