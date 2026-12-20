@@ -112,7 +112,7 @@ public sealed class SimulationWorld
                 }
 
                 case SimCommandKind.SetAmbientTemp:
-                    if (SimMath.Abs(AmbientTempC - cmd.Float0) > 0.0001f)
+                    if (MathF.Abs(AmbientTempC - cmd.Float0) > 0.0001f)
                     {
                         AmbientTempC = cmd.Float0;
                         Chunks.MarkAllThermalDirty();
@@ -211,11 +211,11 @@ public sealed class SimulationWorld
 
         float vx = (_simRng.NextFloat01() * 2f - 1f) * 3.5f;
         float vy = (_simRng.NextFloat01() * 2f - 1f) * 3.5f;
-        if (SimMath.Abs(vx) < 0.4f)
+        if (MathF.Abs(vx) < 0.4f)
         {
             vx = vx >= 0f ? 0.8f : -0.8f;
         }
-        if (SimMath.Abs(vy) < 0.4f)
+        if (MathF.Abs(vy) < 0.4f)
         {
             vy = vy >= 0f ? 0.8f : -0.8f;
         }
@@ -233,7 +233,7 @@ public sealed class SimulationWorld
         };
         Citizens.Add(id, citizen);
 
-        (ChunkCoord chunkCoord, _, _) = ChunkManager.WorldToChunk(SimMath.FloorToInt(x), SimMath.FloorToInt(y));
+        (ChunkCoord chunkCoord, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
         Chunks.GetOrCreateChunk(chunkCoord);
         return id;
     }
@@ -361,50 +361,50 @@ public sealed class SimulationWorld
             if (nx < SimConstants.TestWorldMin)
             {
                 nx = SimConstants.TestWorldMin;
-                citizen.VelX = SimMath.Abs(citizen.VelX);
+                citizen.VelX = MathF.Abs(citizen.VelX);
             }
             else if (nx > SimConstants.TestWorldMax)
             {
                 nx = SimConstants.TestWorldMax;
-                citizen.VelX = -SimMath.Abs(citizen.VelX);
+                citizen.VelX = -MathF.Abs(citizen.VelX);
             }
 
             if (ny < SimConstants.TestWorldMin)
             {
                 ny = SimConstants.TestWorldMin;
-                citizen.VelY = SimMath.Abs(citizen.VelY);
+                citizen.VelY = MathF.Abs(citizen.VelY);
             }
             else if (ny > SimConstants.TestWorldMax)
             {
                 ny = SimConstants.TestWorldMax;
-                citizen.VelY = -SimMath.Abs(citizen.VelY);
+                citizen.VelY = -MathF.Abs(citizen.VelY);
             }
 
             tr.CurrX = nx;
             tr.CurrY = ny;
 
-            int tileX = SimMath.FloorToInt(nx);
-            int tileY = SimMath.FloorToInt(ny);
+            int tileX = (int)MathF.Floor(nx);
+            int tileY = (int)MathF.Floor(ny);
             float localTemp = Chunks.GetTemperatureAt(tileX, tileY, AmbientTempC);
 
             if (localTemp < 0f)
             {
                 float chillRate = (-localTemp) * 0.0005f;
-                citizen.BodyTemp = SimMath.Max(28f, citizen.BodyTemp - chillRate);
+                citizen.BodyTemp = MathF.Max(28f, citizen.BodyTemp - chillRate);
             }
             else
             {
-                citizen.BodyTemp = SimMath.Min(37f, citizen.BodyTemp + 0.02f);
+                citizen.BodyTemp = MathF.Min(37f, citizen.BodyTemp + 0.02f);
             }
 
-            citizen.Hunger = SimMath.Min(100f, citizen.Hunger + 0.01f);
+            citizen.Hunger = MathF.Min(100f, citizen.Hunger + 0.01f);
             if (citizen.BodyTemp < 33f || citizen.Hunger > 70f)
             {
-                citizen.Morale = SimMath.Max(0f, citizen.Morale - 0.03f);
+                citizen.Morale = MathF.Max(0f, citizen.Morale - 0.03f);
             }
             else
             {
-                citizen.Morale = SimMath.Min(100f, citizen.Morale + 0.005f);
+                citizen.Morale = MathF.Min(100f, citizen.Morale + 0.005f);
             }
         }
     }

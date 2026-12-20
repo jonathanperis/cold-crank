@@ -146,11 +146,11 @@ O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**,
 
 | OS | Target `csharpc` / Steam Depot | Artefato Nativo | Status `csharpc` & Notas de Release |
 | :--- | :--- | :--- | :--- |
-| **Linux / SteamOS** | `linux-x64` *(+ `linux-arm64` opcional)* | `libcoldcrank.so` | **Pronto hoje no `csharpc`** (`--nativelib` `.so` suportado); Vulkan (Forward+); compatível com Steam Deck; caminhos `res://` minúsculos |
-| **macOS** | `osx-arm64` *(Apple Silicon)* | `libcoldcrank.dylib` | Executável nativo pronto hoje; **pré-requisito no `csharpc`:** adicionar suporte a `NativeLib=Shared` (`.dylib` Mach-O) antes do build GDExtension macOS; Metal (Forward+) + notarização |
-| **Windows** | `win-x64` (`x86_64-w64-windows-gnu`) | `coldcrank.dll` | Executável nativo pronto hoje; **pré-requisito no `csharpc`:** adicionar suporte a `NativeLib=Shared` (`.dll` PE) antes do build GDExtension Win64; Vulkan (Forward+) |
+| **Linux / SteamOS** | `linux-x64` *(+ `linux-arm64` opcional)* | `libcoldcrank.so` | **Pronto no `csharpc 0.2.0-alpha`** (`NativeLib=Shared` `.so` suportado via `Csharpc.Sdk`); Vulkan (Forward+); compatível com Steam Deck; caminhos `res://` minúsculos |
+| **macOS** | `osx-arm64` *(Apple Silicon)* | `libcoldcrank.dylib` | **Pronto no `csharpc 0.2.0-alpha`** (`NativeLib=Shared` `.dylib` Mach-O suportado via `Csharpc.Sdk`); Metal (Forward+) + notarização |
+| **Windows** | `win-x64` (`x86_64-w64-windows-gnu`) | `coldcrank.dll` | **Pronto no `csharpc 0.2.0-alpha`** (`NativeLib=Shared` `.dll` PE suportado via `Csharpc.Sdk`); Vulkan (Forward+) |
 
-> **Nota de auditoria técnica (`csharpc/docs/04-runtime.md`):** Hoje o `csharpc` já compila executáveis standalone nos 3 OS (`linux-x64`, `osx-arm64`, `win-x64`), mas `NativeLib=Shared` ainda está implementado apenas para Linux `.so`. Por isso o **M0** divide-se naturalmente em **`M0a`** (núcleo `Simulation` + `SimTests` nativo no `csharpc` rodando hoje em macOS/Linux/Windows) e **`M0b`** (ponte GDExtension no Godot 4 — imediato em Linux `.so`, e no macOS/Windows assim que adicionarmos `.dylib`/`.dll` ao `csharpc`).
+> **Nota de auditoria técnica (`csharpc v0.2.0-alpha`):** Os pacotes `csharpc`, `Csharpc.Sdk` e os RIDs (`linux-x64`, `linux-arm64`, `osx-arm64`, `win-x64`) na versão **`0.2.0-alpha`** (publicados no NuGet.org) já suportam `NativeLib=Shared` nos 3 sistemas operacionais (`.so`, `.dylib` e `.dll`). Com isso, o **`M0b`** (ponte GDExtension no Godot 4) está **desbloqueado em Linux, macOS e Windows**.
 
 ### Regras Cross-Platform Obrigatórias desde o `M0`
 1. **Shaders `.gdshader` Padrão:** 100% portáveis entre Vulkan (Win/Linux) e Metal (macOS).
@@ -166,7 +166,7 @@ O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**,
 | Milestone | Escopo Entregue (Compilado via `csharpc` + Jogável no Godot 4) | Critério de Sucesso (Definition of Done) |
 | :--- | :--- | :--- |
 | **M0a — Núcleo `csharpc` Headless** | `ColdCrank.sln`, ECS/SoA AOT-safe a `10 Hz`, Chunks `64×64`, `SurfaceGrid`/`ThermalGrid`, `ColdCrank.SimTests` (console sem reflexão) + CI nos 3 OS | `dotnet run` e executável nativo `csharpc -O2` produzem **hash de estado idêntico** simulando 1.000 entidades em macOS/Linux/Windows |
-| **M0b — GDExtension + Câmera & Greybox** | `ColdCrank.GdExtension` (`NativeLib=Shared` — após `.dylib`/`.dll` no `csharpc`), Godot 4 Standard, Câmera `45°–80°` (`360°`), Pausa `0×–4×`, Grade `90°/45°`, Overlays `F1/F2` | Biblioteca nativa compilada pelo `csharpc` rodando no Godot 4 a 60+ FPS com 1.000 entidades greybox via `MultiMesh` |
+| **M0b — GDExtension + Câmera & Greybox** | `ColdCrank.GdExtension` (`NativeLib=Shared` via `Csharpc.Sdk 0.2.0-alpha`), Godot 4 Standard, Câmera `45°–80°` (`360°`), Pausa `0×–4×`, Grade `90°/45°`, Overlays `F1/F2` | Biblioteca nativa compilada pelo `csharpc` rodando no Godot 4 a 60+ FPS com 1.000 entidades greybox via `MultiMesh` |
 | **M1 — Núcleo Diesel, Neve & Turnos** *(Min 0–10)* | Poço → Refinaria Básica → Duto/Válvula/Tanque → Caldeira + Habitação + Estufa/Refeitório + Fundição + Cidadãos `2×12h` + Limpa-Neve limpando `SurfaceGrid` | Simular 3 dias in-game com turnos físicos reais, atraso orgânico na neve e limpa-neve reabrindo rotas |
 | **M2 — Clima, *Cold Crank* & Aditivado** *(Min 10–25)* | 4 degraus térmicos, gelificação real em dutos/veículos, purga por Engenheiro + degelo lento, Planta Química + Refinaria de Aditivação + Torre de Rádio (previsão 36h) + Hospital + Política de Distrito | Sobreviver à 1ª Nevasca Severa purgando segmento para Aditivado via Válvula, tratando hipotermia no Hospital e validando anti-softlock em testes `csharpc` |
 | **M3 — Combate RTS, Ruínas & 1º Raid Nômade** *(Min 20–30)* | Box select militar vs. `Alt+` civil, Bunkers/Milícia/Infantaria/*Half-Track*, dano em 3 faixas + reparo automático, Escombros + *Blueprint* (3 destinos), Incêndio Químico e 1º raid Nômade na nevasca | Sessão contínua de **30 minutos** provando todos os 12 Invariantes, HUD brutalista (<15%), áudio mecânico base e build `csharpc` testado em macOS/Linux/Windows |
@@ -175,6 +175,6 @@ O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**,
 
 ## 9. Checklist de Prontidão para Iniciar o Código (`M0`)
 
-- `csharpc` restaurado declarativamente do **NuGet.org** via [`.config/dotnet-tools.json`](../.config/dotnet-tools.json) (`dotnet tool restore`, hoje fixado em `0.1.0-alpha`; previsto upgrade para nova release + `<PackageReference Include="Csharpc.Sdk" PrivateAssets="all" />` assim que `Csharpc.Sdk` e os pacotes atualizados forem publicados no NuGet.org) + `llvm@18` / `clang` (no macOS sem `llvm@18`, `tools/verify-m0a.sh` aplica `--no-runtime-lto`).
+- `csharpc 0.2.0-alpha` restaurado declarativamente do **NuGet.org** via [`.config/dotnet-tools.json`](../.config/dotnet-tools.json) (`dotnet tool restore`) + **`Csharpc.Sdk 0.2.0-alpha`** (`<PackageReference Include="Csharpc.Sdk" Version="0.2.0-alpha" PrivateAssets="all" />`, publicado via `dotnet publish -c Release -p:PublishCsharpc=true`) + `llvm@18` / `clang` (no macOS sem `llvm@18`, `tools/verify-m0a.sh` passa `--no-runtime-lto`; `Csharpc.Sdk 0.2.0-alpha` exige runtime `.NET 11.0.0+` GA, já usado no CI).
 - `Godot 4 Standard` (edição C++ padrão — não exige edição Mono/.NET!) instalado no macOS + export templates para `win-x64`, `linux-x64` e `osx-arm64`.
 - `.NET SDK` instalado para IDE/Language Server e suíte diferencial de referência (`dotnet` vs. `csharpc`).
