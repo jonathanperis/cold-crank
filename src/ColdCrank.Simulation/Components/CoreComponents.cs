@@ -46,6 +46,7 @@ public enum BuildingFlags : byte
     IsRubble = 1 << 2,
     HasBlueprint = 1 << 3,
     UnderLocalAlarm = 1 << 4,
+    UsesAdditiveDiesel = 1 << 5,
 }
 
 public enum VisualKind : byte

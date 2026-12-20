@@ -29,6 +29,20 @@ public sealed class SimClock
 
     public int TickInShift => (int)(Tick % SimConstants.TicksPerShift);
 
+    public float InterpolationAlpha
+    {
+        get
+        {
+            if (Speed == SimSpeed.Paused)
+            {
+                return 1f;
+            }
+
+            double a = AccumulatorSeconds / SimConstants.FixedDeltaSecondsDouble;
+            return a < 0.0 ? 0f : a > 1.0 ? 1f : (float)a;
+        }
+    }
+
     public int ConsumeFixedTicks(double realDeltaSeconds)
     {
         if (Speed == SimSpeed.Paused)

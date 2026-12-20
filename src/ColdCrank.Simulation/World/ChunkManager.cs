@@ -125,6 +125,17 @@ public sealed class ChunkManager
         return fallbackAmbient;
     }
 
+    public SurfaceCell GetSurfaceAt(int tileX, int tileY)
+    {
+        (ChunkCoord coord, int lx, int ly) = WorldToChunk(tileX, tileY);
+        if (_map.TryGetValue(coord, out WorldChunk? chunk))
+        {
+            return chunk.Surface[WorldChunk.CellIndex(lx, ly)];
+        }
+
+        return default;
+    }
+
     public bool HasAnyDirtyThermal()
     {
         for (int i = 0; i < _orderedChunks.Count; i++)

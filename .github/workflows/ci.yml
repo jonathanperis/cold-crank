@@ -86,3 +86,7 @@ jobs:
       - name: Verify M0a dotnet == csharpc parity
         shell: bash
         run: bash tools/verify-m0a.sh
+
+      - name: Verify M0b GDExtension NativeLib=Shared & C-ABI load
+        shell: bash
+        run: bash tools/build-gdextension.sh

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>ColdCrank.GdExtension</RootNamespace>
+    <AssemblyName>coldcrank</AssemblyName>
+    <NativeLib>Shared</NativeLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ColdCrank.Simulation/ColdCrank.Simulation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Csharpc.Sdk" Version="0.2.0-alpha" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

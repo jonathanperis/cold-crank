@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "coldcrank_gdextension_init"
+compatibility_minimum = "4.3"
+reloadable = false
+
+[libraries]
+
+macos.debug = "res://bin/libcoldcrank.dylib"
+macos.release = "res://bin/libcoldcrank.dylib"
+linux.debug.x86_64 = "res://bin/libcoldcrank.so"
+linux.release.x86_64 = "res://bin/libcoldcrank.so"
+windows.debug.x86_64 = "res://bin/coldcrank.dll"
+windows.release.x86_64 = "res://bin/coldcrank.dll"

@@ -151,6 +151,27 @@ public sealed class SimulationWorld
         Commands.Clear();
     }
 
+    public void SetDistrictAdditiveDiesel(int districtId, bool additive)
+    {
+        Span<BuildingComponent> buildings = Buildings.Data;
+        for (int b = 0; b < buildings.Length; b++)
+        {
+            if (districtId < 0 || buildings[b].DistrictId == districtId)
+            {
+                if (additive)
+                {
+                    buildings[b].Flags |= BuildingFlags.UsesAdditiveDiesel;
+                }
+                else
+                {
+                    buildings[b].Flags &= ~BuildingFlags.UsesAdditiveDiesel;
+                }
+            }
+        }
+
+        ExportSnapshot();
+    }
+
     public EntityId SpawnBuilding(int tileX, int tileY, ushort defId, int districtId = 0, byte rotationStep45 = 0, byte factionId = 0)
     {
         EntityId id = Entities.Create();

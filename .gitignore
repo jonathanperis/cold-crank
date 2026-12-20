@@ -1,4 +1,7 @@
 bin/
+!src/game/bin/
+src/game/bin/*
+!src/game/bin/coldcrank.gdextension
 obj/
 artifacts/
 .vs/

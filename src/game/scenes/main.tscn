@@ -1,0 +1,73 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/tactical_camera.gd" id="2_cam"]
+[ext_resource type="Shader" path="res://shaders/snow_ground.gdshader" id="3_snow"]
+[ext_resource type="Shader" path="res://shaders/tactical_overlay.gdshader" id="4_overlay"]
+
+[sub_resource type="Environment" id="Env_cold"]
+background_mode = 1
+background_color = Color(0.105882, 0.14902, 0.192157, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.427, 0.502, 0.569, 1)
+ambient_light_energy = 0.72
+fog_enabled = true
+fog_light_color = Color(0.427, 0.502, 0.569, 1)
+fog_density = 0.004
+
+[sub_resource type="ShaderMaterial" id="Mat_snow"]
+shader = ExtResource("3_snow")
+
+[sub_resource type="PlaneMesh" id="Mesh_ground"]
+size = Vector2(256, 256)
+
+[sub_resource type="ShaderMaterial" id="Mat_overlay"]
+shader = ExtResource("4_overlay")
+
+[sub_resource type="PlaneMesh" id="Mesh_overlay"]
+size = Vector2(128, 128)
+
+[sub_resource type="StandardMaterial3D" id="Mat_ghost"]
+transparency = 1
+albedo_color = Color(0.247, 0.82, 0.91, 0.45)
+
+[sub_resource type="BoxMesh" id="Mesh_ghost"]
+material = SubResource("Mat_ghost")
+size = Vector3(3, 3, 3)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_cold")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 48, 0)
+light_color = Color(0.86, 0.91, 0.96, 1)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="GroundMesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("Mat_snow")
+mesh = SubResource("Mesh_ground")
+
+[node name="OverlayMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+visible = false
+material_override = SubResource("Mat_overlay")
+mesh = SubResource("Mesh_overlay")
+
+[node name="BuildingsMultiMesh" type="MultiMeshInstance3D" parent="."]
+
+[node name="CitizensMultiMesh" type="MultiMeshInstance3D" parent="."]
+
+[node name="GhostPreview" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("Mesh_ghost")
+
+[node name="TacticalCameraRig" type="Node3D" parent="."]
+script = ExtResource("2_cam")
+
+[node name="Camera3D" type="Camera3D" parent="TacticalCameraRig"]
+fov = 48.0
+far = 450.0

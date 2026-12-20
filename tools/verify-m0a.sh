@@ -4,6 +4,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+if ! dotnet --list-runtimes 2>/dev/null | grep -qE '^Microsoft\.NETCore\.App 11\.[0-9]+\.[0-9]+ \['; then
+  if [[ -x "$HOME/.dotnet11/dotnet" ]]; then
+    export DOTNET_ROOT="$HOME/.dotnet11"
+    export PATH="$HOME/.dotnet11:$PATH"
+  fi
+fi
+
 OUT_DIR="$ROOT/artifacts/m0a"
 PUB_DIR="$OUT_DIR/publish"
 mkdir -p "$OUT_DIR"
