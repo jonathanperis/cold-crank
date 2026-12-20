@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/tactical_camera.gd" id="2_cam"]
@@ -35,6 +35,15 @@ albedo_color = Color(0.247, 0.82, 0.91, 0.45)
 material = SubResource("Mat_ghost")
 size = Vector3(3, 3, 3)
 
+[sub_resource type="StandardMaterial3D" id="Mat_select"]
+transparency = 1
+albedo_color = Color(0.247, 0.82, 0.91, 0.7)
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="Mesh_select"]
+material = SubResource("Mat_select")
+size = Vector3(4.6, 0.35, 4.6)
+
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
 
@@ -61,9 +70,15 @@ mesh = SubResource("Mesh_overlay")
 
 [node name="CitizensMultiMesh" type="MultiMeshInstance3D" parent="."]
 
+[node name="VehiclesMultiMesh" type="MultiMeshInstance3D" parent="."]
+
 [node name="GhostPreview" type="MeshInstance3D" parent="."]
 visible = false
 mesh = SubResource("Mesh_ghost")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("Mesh_select")
 
 [node name="TacticalCameraRig" type="Node3D" parent="."]
 script = ExtResource("2_cam")

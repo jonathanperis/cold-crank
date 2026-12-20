@@ -29,6 +29,27 @@ public sealed class SimClock
 
     public int TickInShift => (int)(Tick % SimConstants.TicksPerShift);
 
+    // Day shift starts at 06:00, Night shift starts at 18:00 (2x12h schedule).
+    public int HourOfDay
+    {
+        get
+        {
+            int totalMinutes = (int)(((Tick % SimConstants.TicksPerDay) * 1440L) / SimConstants.TicksPerDay);
+            int shiftedMinutes = (totalMinutes + 360) % 1440;
+            return shiftedMinutes / 60;
+        }
+    }
+
+    public int MinuteOfHour
+    {
+        get
+        {
+            int totalMinutes = (int)(((Tick % SimConstants.TicksPerDay) * 1440L) / SimConstants.TicksPerDay);
+            int shiftedMinutes = (totalMinutes + 360) % 1440;
+            return shiftedMinutes % 60;
+        }
+    }
+
     public float InterpolationAlpha
     {
         get

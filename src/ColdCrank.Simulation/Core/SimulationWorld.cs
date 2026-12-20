@@ -1,7 +1,10 @@
 using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
+using ColdCrank.Simulation.Data;
 using ColdCrank.Simulation.Ecs;
+using ColdCrank.Simulation.Networks;
 using ColdCrank.Simulation.Snapshots;
+using ColdCrank.Simulation.Systems;
 using ColdCrank.Simulation.World;
 
 namespace ColdCrank.Simulation.Core;
@@ -20,15 +23,31 @@ public sealed class SimulationWorld
     public readonly ComponentPool<HeatEmitterComponent> HeatEmitters = new(512, 128);
     public readonly ComponentPool<CitizenComponent> Citizens = new(2048, 1024);
 
+    // M1 ECS/SoA pools (allocated compactly, only ticked when IsM1Enabled is true so M0a parity stays bit-exact).
+    public readonly ComponentPool<DieselReservoir> DieselReservoirs = new(256, 64);
+    public readonly ComponentPool<ShiftSchedule> ShiftSchedules = new(256, 64);
+    public readonly ComponentPool<GreenhouseThermal> GreenhouseThermals = new(64, 16);
+    public readonly ComponentPool<CanteenComponent> Canteens = new(64, 16);
+    public readonly ComponentPool<OilWellComponent> OilWells = new(64, 16);
+    public readonly ComponentPool<ValveComponent> Valves = new(128, 32);
+    public readonly ComponentPool<PipeNodeComponent> PipeNodes = new(512, 128);
+    public readonly ComponentPool<HousingComponent> Housings = new(128, 32);
+    public readonly ComponentPool<CitizenRoutineComponent> CitizenRoutines = new(1024, 128);
+    public readonly ComponentPool<VehicleComponent> Vehicles = new(128, 32);
+
+    public readonly CityEconomyState Economy = new();
+    public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ChunkManager Chunks;
     public readonly SimSnapshot Snapshot = new(1280);
+    public readonly bool IsM1Enabled;
 
     private FixedRng _simRng;
     public float AmbientTempC { get; private set; } = -15f;
 
-    public SimulationWorld(ulong seed)
+    public SimulationWorld(ulong seed, bool enableM1 = false)
     {
         Chunks = new ChunkManager(seed);
+        IsM1Enabled = enableM1;
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
     }
 
@@ -69,7 +88,20 @@ public sealed class SimulationWorld
         Clock.AdvanceOneTick();
         UpdateClimateAndSnow();
         UpdateThermalGrids();
-        UpdateCitizens();
+        if (IsM1Enabled)
+        {
+            Economy.ClearAlerts();
+            const float dt = SimConstants.FixedDeltaSeconds;
+            CitizenRoutineSystem.Step(this, dt);
+            PipelineFluidSystem.Step(this, dt);
+            ProductionAndThermalSystem.Step(this, dt);
+            SnowplowVehicleSystem.Step(this, dt);
+            UpdateThermalGrids();
+        }
+        else
+        {
+            UpdateCitizens();
+        }
         ExportSnapshot();
     }
 
@@ -97,7 +129,62 @@ public sealed class SimulationWorld
                     ushort defId = (ushort)cmd.Float0;
                     int districtId = cmd.Arg2 & 0xFFFF;
                     byte factionId = (byte)((cmd.Arg2 >> 16) & 0xFF);
+                    if (IsM1Enabled)
+                    {
+                        float cost = BuildingCatalog.Get((VisualKind)defId).SteelCost;
+                        if (Economy.Steel < cost)
+                        {
+                            break;
+                        }
+                        Economy.Steel -= cost;
+                    }
                     SpawnBuilding(cmd.Arg0, cmd.Arg1, defId, districtId, cmd.Flag0, factionId);
+                    break;
+                }
+
+                case SimCommandKind.PlaceRoad:
+                {
+                    byte roadTier = cmd.Flag0;
+                    if (IsM1Enabled)
+                    {
+                        float cost = BuildingCatalog.GetRoadSteelCost(roadTier);
+                        if (Economy.Steel < cost)
+                        {
+                            break;
+                        }
+                        Economy.Steel -= cost;
+                    }
+                    SetRoadTile(cmd.Arg0, cmd.Arg1, roadTier);
+                    break;
+                }
+
+                case SimCommandKind.ToggleValveOpen:
+                {
+                    EntityId ve = new((uint)cmd.Arg0);
+                    if (Valves.Has(ve))
+                    {
+                        Valves.GetRef(ve).IsOpen = cmd.Flag0;
+                    }
+                    break;
+                }
+
+                case SimCommandKind.SetBuildingShiftMode:
+                {
+                    EntityId be = new((uint)cmd.Arg0);
+                    if (ShiftSchedules.Has(be) && cmd.Flag0 is >= 1 and <= 3)
+                    {
+                        ShiftSchedules.GetRef(be).Mode = (ShiftMode)cmd.Flag0;
+                    }
+                    break;
+                }
+
+                case SimCommandKind.SetValveFluid:
+                {
+                    EntityId ve = new((uint)cmd.Arg0);
+                    if (Valves.Has(ve))
+                    {
+                        Valves.GetRef(ve).InjectedFluid = cmd.Flag0 != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
+                    }
                     break;
                 }
 
@@ -142,8 +229,16 @@ public sealed class SimulationWorld
                 }
 
                 case SimCommandKind.SetValvePriority:
+                {
+                    EntityId ve = new((uint)cmd.Arg0);
+                    if (Valves.Has(ve) && cmd.Flag0 <= (byte)LogisticsPriority.Critical)
+                    {
+                        Valves.GetRef(ve).Priority = (LogisticsPriority)cmd.Flag0;
+                    }
+                    break;
+                }
                 case SimCommandKind.SetRuinDestiny:
-                    // Reserved for M1/M2 pipeline valve solver and ruin destiny systems.
+                    // Reserved for M3 ruin destiny system.
                     break;
             }
         }
@@ -209,11 +304,376 @@ public sealed class SimulationWorld
                 RadiusTiles = 10,
                 Active = 1,
             };
+            if (IsM1Enabled)
+            {
+                BuildingDef bDef = BuildingCatalog.Get(VisualKind.BuildingBoiler);
+                emitter.HeatOutput = bDef.HeatOutput;
+                emitter.RadiusTiles = bDef.HeatRadius;
+            }
             HeatEmitters.Add(id, emitter);
             Chunks.MarkThermalDirtyInRadius(tileX, tileY, emitter.RadiusTiles);
         }
 
+        if (IsM1Enabled)
+        {
+            AttachM1BuildingComponents(id, tileX, tileY, (VisualKind)defId);
+        }
+
         return id;
+    }
+
+    private void AttachM1BuildingComponents(EntityId id, int tileX, int tileY, VisualKind kind)
+    {
+        BuildingDef def = BuildingCatalog.Get(kind);
+
+        if (def.IsPipelineNode)
+        {
+            PipeNodes.Add(id, new PipeNodeComponent
+            {
+                SegmentId = 0,
+                CurrentFluid = FluidType.CommonDiesel,
+                IsHeated = 0,
+                IsGelified = 0,
+            });
+        }
+
+        if (def.TankCapacity > 0f)
+        {
+            float startVol = kind switch
+            {
+                VisualKind.BuildingReserveTank => def.TankCapacity * 0.78f,
+                VisualKind.BuildingRefinery => 35f,
+                VisualKind.BuildingBoiler => 40f,
+                VisualKind.BuildingExpeditionCore => 55f,
+                VisualKind.BuildingSnowplowGarage => 40f,
+                _ => def.TankCapacity * 0.65f,
+            };
+            DieselReservoirs.Add(id, new DieselReservoir
+            {
+                CurrentVolume = startVol,
+                MaxVolume = def.TankCapacity,
+                Fluid = FluidType.CommonDiesel,
+                ConsumptionPerSecond = def.DieselConsumePerSec,
+                CountdownSeconds = def.DieselConsumePerSec > 0f ? startVol / def.DieselConsumePerSec : 999f,
+            });
+        }
+
+        if (def.RequiredWorkers > 0 || def.RequiredDrivers > 0)
+        {
+            ShiftSchedules.Add(id, new ShiftSchedule
+            {
+                Mode = def.DefaultShiftMode,
+                RequiredWorkers = def.RequiredWorkers,
+                RequiredDrivers = def.RequiredDrivers,
+            });
+        }
+
+        if (def.HousingCapacity > 0)
+        {
+            Housings.Add(id, new HousingComponent { Capacity = def.HousingCapacity, Occupied = 0 });
+        }
+
+        switch (kind)
+        {
+            case VisualKind.BuildingExpeditionCore:
+            {
+                HeatEmitterComponent emitter = new()
+                {
+                    HeatOutput = def.HeatOutput,
+                    RadiusTiles = def.HeatRadius,
+                    Active = 1,
+                };
+                HeatEmitters.Add(id, emitter);
+                Chunks.MarkThermalDirtyInRadius(tileX, tileY, emitter.RadiusTiles);
+                break;
+            }
+            case VisualKind.BuildingOilWell:
+                OilWells.Add(id, new OilWellComponent
+                {
+                    BaseYieldPerSecond = def.CrudeProducePerSec,
+                    RemainingRichness = 600f,
+                    InitialRichness = 600f,
+                    ResidualFloorFraction = 0.20f,
+                });
+                break;
+            case VisualKind.BuildingValve:
+                Valves.Add(id, new ValveComponent
+                {
+                    Priority = LogisticsPriority.Normal,
+                    IsOpen = 1,
+                    InjectedFluid = FluidType.CommonDiesel,
+                    SegmentId = 0,
+                });
+                break;
+            case VisualKind.BuildingGreenhouse:
+                GreenhouseThermals.Add(id, new GreenhouseThermal
+                {
+                    InertiaSeconds = 180f,
+                    MaxInertiaSeconds = 180f,
+                    CropProgress = 0f,
+                    IsFrozen = 0,
+                });
+                break;
+            case VisualKind.BuildingCanteen:
+                Canteens.Add(id, new CanteenComponent
+                {
+                    RawFoodBuffer = 0f,
+                    HotMealsBuffer = 24f,
+                    MaxBuffer = 160f,
+                });
+                break;
+            case VisualKind.BuildingSnowplowGarage:
+                SpawnSnowplow(id, tileX, tileY + 2);
+                break;
+        }
+    }
+
+    public EntityId SpawnSnowplow(EntityId garageEntity, float x, float y)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D
+        {
+            PrevX = x,
+            PrevY = y,
+            CurrX = x,
+            CurrY = y,
+            RotationStep45 = 0,
+        });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            HomeGarage = garageEntity,
+            DriverEntity = EntityId.None,
+            Fuel = 40f,
+            MaxFuel = 40f,
+            FuelType = FluidType.CommonDiesel,
+            TargetX = x,
+            TargetY = y,
+            HasTarget = 0,
+            Active = 1,
+            TilesCleared = 0f,
+            Speed = 5.5f,
+        });
+        (ChunkCoord chunkCoord, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(chunkCoord);
+        return id;
+    }
+
+    public void SetRoadTile(int tileX, int tileY, byte roadTier)
+    {
+        (ChunkCoord coord, int lx, int ly) = ChunkManager.WorldToChunk(tileX, tileY);
+        WorldChunk chunk = Chunks.GetOrCreateChunk(coord);
+        int idx = WorldChunk.CellIndex(lx, ly);
+        chunk.Surface[idx].RoadTier = roadTier;
+        if (roadTier == 3)
+        {
+            chunk.Surface[idx].SnowDepth = 0;
+        }
+        chunk.DirtySurface = true;
+    }
+
+    public EntityId FindBuildingAtTile(int tileX, int tileY, int searchRadius = 2)
+    {
+        ReadOnlySpan<EntityId> entities = Buildings.Entities;
+        int bestDistSq = (searchRadius * searchRadius) + 1;
+        EntityId best = EntityId.None;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
+            int dx = (int)tr.CurrX - tileX;
+            int dy = (int)tr.CurrY - tileY;
+            int dSq = (dx * dx) + (dy * dy);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = entities[i];
+            }
+        }
+
+        return best;
+    }
+
+    public void PopulateM1StarterCity()
+    {
+        Economy.Steel = 120f;
+        Economy.CrudeOil = 90f;
+        Economy.RawFood = 30f;
+
+        // Producer Segment (West of main valve at (-9, -6))
+        EntityId oilWell = SpawnBuilding(-24, -6, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        SpawnBuilding(-19, -6, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        EntityId refinery = SpawnBuilding(-14, -6, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+
+        // Main Isolation Valve bridging Producer <-> District Segment
+        SpawnBuilding(-9, -6, (ushort)VisualKind.BuildingValve, districtId: 0);
+
+        // District Segment (East of valve)
+        SpawnBuilding(-4, -6, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        SpawnBuilding(1, -6, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        EntityId boiler = SpawnBuilding(6, -6, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        SpawnBuilding(8, -10, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        EntityId core = SpawnBuilding(12, -12, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
+        EntityId greenhouse = SpawnBuilding(1, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        SpawnBuilding(6, 0, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        EntityId canteen = SpawnBuilding(6, 6, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId foundry = SpawnBuilding(-4, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId garage = SpawnBuilding(-4, -12, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
+
+        // Housing blocks inside Boiler warmth zone
+        EntityId housing1 = SpawnBuilding(8, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing2 = SpawnBuilding(13, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+
+        // Road hierarchy: Concrete main avenues (2), Compacted outer lane (1), Heated corridor (3)
+        for (int x = -24; x <= 14; x++) SetRoadTile(x, -2, 2);
+        for (int y = -14; y <= 8; y++) SetRoadTile(4, y, 2);
+        for (int x = -16; x <= 12; x++) SetRoadTile(x, -12, 1);
+        for (int x = 1; x <= 9; x++) SetRoadTile(x, 2, 3);
+        for (int y = -6; y <= 6; y++) SetRoadTile(6, y, 3);
+
+        // Seed initial moderate snow on non-heated roads so the Snowplow gets moving right away.
+        IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            SurfaceCell[] surface = chunks[c].Surface;
+            for (int i = 0; i < surface.Length; i++)
+            {
+                if (surface[i].RoadTier is 1 or 2)
+                {
+                    surface[i].SnowDepth = 28;
+                }
+            }
+            chunks[c].DirtySurface = true;
+        }
+
+        // Starter population: 52 citizens (38 Workers, 6 Engineers, 4 Drivers, 4 Soldiers) — docs/09 §1.2.
+        EntityId[] homes = [housing1, housing2, core];
+        int homeCursor = 0;
+        EntityId NextHome()
+        {
+            EntityId h = homes[homeCursor % homes.Length];
+            homeCursor++;
+            return h;
+        }
+
+        void AssignCrew(EntityId workplace, CitizenClass cls, int dayCount, int nightCount)
+        {
+            ref readonly SimTransform2D wt = ref Transforms.GetRef(workplace);
+            for (int d = 0; d < dayCount; d++)
+            {
+                EntityId cid = SpawnCitizen(wt.CurrX, wt.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = NextHome(),
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Day,
+                    Phase = RoutinePhase.Working,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+            for (int n = 0; n < nightCount; n++)
+            {
+                EntityId home = NextHome();
+                ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+                EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = home,
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Night,
+                    Phase = RoutinePhase.AtHome,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+        }
+
+        // Workers assigned to core 2x12h & 1x12h workplaces (26 workers assigned + 12 reserve = 38).
+        AssignCrew(oilWell, CitizenClass.Worker, 2, 2);
+        AssignCrew(refinery, CitizenClass.Worker, 3, 3);
+        AssignCrew(boiler, CitizenClass.Worker, 2, 2);
+        AssignCrew(greenhouse, CitizenClass.Worker, 2, 2);
+        AssignCrew(canteen, CitizenClass.Worker, 1, 1);
+        AssignCrew(foundry, CitizenClass.Worker, 3, 0);
+        AssignCrew(garage, CitizenClass.Worker, 1, 1);
+        for (int i = 0; i < 13; i++)
+        {
+            EntityId home = NextHome();
+            ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+            EntityId cid = SpawnCitizen(ht.CurrX + ((i % 3) - 1) * 0.5f, ht.CurrY + ((i / 3) % 3 - 1) * 0.5f, CitizenClass.Worker);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // 4 Drivers (1 Day + 1 Night at Snowplow Garage, 2 reserve).
+        AssignCrew(garage, CitizenClass.Driver, 1, 1);
+        for (int i = 0; i < 2; i++)
+        {
+            EntityId home = NextHome();
+            ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+            EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, CitizenClass.Driver);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // 6 Engineers & 4 Soldiers (ready for M2/M3 specializations).
+        for (int i = 0; i < 6; i++)
+        {
+            EntityId home = NextHome();
+            ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+            EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, CitizenClass.Engineer);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            EntityId home = NextHome();
+            ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+            EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, CitizenClass.Soldier);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        UpdateThermalGrids();
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
+    }
+
+    private void SyncInitialM1Telemetry()
+    {
+        int workers = 0, engineers = 0, drivers = 0, soldiers = 0;
+        Span<CitizenComponent> cits = Citizens.Data;
+        for (int i = 0; i < cits.Length; i++)
+        {
+            switch (cits[i].Class)
+            {
+                case CitizenClass.Worker: workers++; break;
+                case CitizenClass.Engineer: engineers++; break;
+                case CitizenClass.Driver: drivers++; break;
+                case CitizenClass.Soldier: soldiers++; break;
+            }
+        }
+        Economy.WorkerCount = workers;
+        Economy.EngineerCount = engineers;
+        Economy.DriverCount = drivers;
+        Economy.SoldierCount = soldiers;
+
+        float commonDiesel = 0f, additiveDiesel = 0f;
+        Span<DieselReservoir> reservoirs = DieselReservoirs.Data;
+        for (int i = 0; i < reservoirs.Length; i++)
+        {
+            if (reservoirs[i].Fluid == FluidType.AdditiveDiesel) additiveDiesel += reservoirs[i].CurrentVolume;
+            else commonDiesel += reservoirs[i].CurrentVolume;
+        }
+        Economy.CommonDieselStored = commonDiesel;
+        Economy.AdditiveDieselStored = additiveDiesel;
+
+        float meals = 0f;
+        Span<CanteenComponent> canteens = Canteens.Data;
+        for (int i = 0; i < canteens.Length; i++) meals += canteens[i].HotMealsBuffer;
+        Economy.HotMeals = meals;
+
+        int activePlows = 0;
+        Span<VehicleComponent> vehicles = Vehicles.Data;
+        for (int i = 0; i < vehicles.Length; i++)
+        {
+            if (vehicles[i].Active != 0) activePlows++;
+        }
+        Economy.ActiveSnowplows = activePlows;
     }
 
     public EntityId SpawnCitizen(float x, float y, CitizenClass citizenClass, bool isMilitia = false)
@@ -279,6 +739,11 @@ public sealed class SimulationWorld
             SurfaceCell[] surface = chunk.Surface;
             for (int i = 0; i < surface.Length; i++)
             {
+                if (IsM1Enabled && surface[i].RoadTier == 3)
+                {
+                    surface[i].SnowDepth = 0; // Heated corridors prevent snow buildup.
+                    continue;
+                }
                 int next = surface[i].SnowDepth + increment;
                 surface[i].SnowDepth = next > 255 ? (byte)255 : (byte)next;
             }
@@ -436,6 +901,8 @@ public sealed class SimulationWorld
         Span<BuildingComponent> buildings = Buildings.Data;
         ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
         Span<CitizenComponent> citizens = Citizens.Data;
+        ReadOnlySpan<EntityId> vEntities = Vehicles.Entities;
+        Span<VehicleComponent> vehicles = Vehicles.Data;
 
         Snapshot.Tick = Clock.Tick;
         Snapshot.Speed = Clock.Speed;
@@ -444,15 +911,17 @@ public sealed class SimulationWorld
         Snapshot.AmbientTempC = AmbientTempC;
         Snapshot.AliveEntities = Entities.AliveCount;
         Snapshot.ActiveChunkCount = Chunks.ChunkCount;
-        Snapshot.BeginWrite(bEntities.Length + cEntities.Length);
+        Snapshot.BeginWrite(bEntities.Length + cEntities.Length + vEntities.Length);
 
         for (int i = 0; i < bEntities.Length; i++)
         {
             EntityId id = bEntities[i];
             ref readonly SimTransform2D tr = ref Transforms.GetRef(id);
             ref readonly BuildingComponent b = ref buildings[i];
-            byte colorCode = (b.Flags & BuildingFlags.UnderLocalAlarm) != 0
+            byte colorCode = ((b.Flags & BuildingFlags.UnderLocalAlarm) != 0 || (b.Flags & BuildingFlags.StarvedOfFuel) != 0)
                 ? (byte)3
+                : (b.Flags & BuildingFlags.UsesAdditiveDiesel) != 0
+                ? (byte)2
                 : b.DefId == (ushort)VisualKind.BuildingBoiler ? (byte)1 : (byte)0;
 
             Snapshot.Write(new RenderInstance
@@ -489,6 +958,25 @@ public sealed class SimulationWorld
                 RotationStep45 = tr.RotationStep45,
                 VisualKind = (byte)((int)VisualKind.CitizenWorker + (int)c.Class),
                 StateColorCode = colorCode,
+                FactionId = 0,
+            });
+        }
+
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            EntityId id = vEntities[i];
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(id);
+            ref readonly VehicleComponent v = ref vehicles[i];
+            Snapshot.Write(new RenderInstance
+            {
+                EntityRawId = id.Raw,
+                PrevX = tr.PrevX,
+                PrevY = tr.PrevY,
+                CurrX = tr.CurrX,
+                CurrY = tr.CurrY,
+                RotationStep45 = tr.RotationStep45,
+                VisualKind = (byte)VisualKind.VehicleSnowplow,
+                StateColorCode = v.Active == 0 ? (byte)3 : v.FuelType == FluidType.AdditiveDiesel ? (byte)2 : (byte)1,
                 FactionId = 0,
             });
         }
@@ -598,6 +1086,39 @@ public sealed class SimulationWorld
             h.MixByte(ri.VisualKind);
             h.MixByte(ri.StateColorCode);
             h.MixByte(ri.FactionId);
+        }
+
+        if (IsM1Enabled)
+        {
+            Economy.MixIntoHash(ref h);
+            h.MixInt32(DieselReservoirs.Count);
+            for (int i = 0; i < DieselReservoirs.Count; i++)
+            {
+                h.MixUInt32(DieselReservoirs.Entities[i].Raw);
+                ref readonly DieselReservoir dr = ref DieselReservoirs.Data[i];
+                h.MixFloat(dr.CurrentVolume);
+                h.MixByte((byte)dr.Fluid);
+                h.MixFloat(dr.CountdownSeconds);
+            }
+            h.MixInt32(Valves.Count);
+            for (int i = 0; i < Valves.Count; i++)
+            {
+                h.MixUInt32(Valves.Entities[i].Raw);
+                ref readonly ValveComponent v = ref Valves.Data[i];
+                h.MixByte((byte)v.Priority);
+                h.MixByte(v.IsOpen);
+                h.MixByte((byte)v.InjectedFluid);
+                h.MixInt32(v.SegmentId);
+            }
+            h.MixInt32(Vehicles.Count);
+            for (int i = 0; i < Vehicles.Count; i++)
+            {
+                h.MixUInt32(Vehicles.Entities[i].Raw);
+                ref readonly VehicleComponent v = ref Vehicles.Data[i];
+                h.MixFloat(v.Fuel);
+                h.MixByte(v.Active);
+                h.MixFloat(v.TilesCleared);
+            }
         }
 
         return h.Value;

@@ -1,0 +1,213 @@
+using ColdCrank.Simulation.Components;
+using ColdCrank.Simulation.Core;
+using ColdCrank.Simulation.Ecs;
+using ColdCrank.Simulation.World;
+
+namespace ColdCrank.Simulation.Systems;
+
+public static class SnowplowVehicleSystem
+{
+    public static void Step(SimulationWorld world, float dt)
+    {
+        ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+        Span<VehicleComponent> vehicles = world.Vehicles.Data;
+        int activeCount = 0;
+
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            EntityId id = vEntities[i];
+            ref VehicleComponent v = ref vehicles[i];
+            ref SimTransform2D tr = ref world.Transforms.GetRef(id);
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
+
+            // Check home garage driver staffing & fuel resupply.
+            bool hasDriver = true;
+            if (v.HomeGarage.IsValid && world.Entities.IsAlive(v.HomeGarage))
+            {
+                if (world.ShiftSchedules.Has(v.HomeGarage))
+                {
+                    hasDriver = world.ShiftSchedules.GetRef(v.HomeGarage).PresentDrivers >= 1;
+                }
+
+                ref readonly SimTransform2D gt = ref world.Transforms.GetRef(v.HomeGarage);
+                float distHome = MathF.Sqrt(((gt.CurrX - tr.CurrX) * (gt.CurrX - tr.CurrX)) + ((gt.CurrY - tr.CurrY) * (gt.CurrY - tr.CurrY)));
+                if (distHome <= 3.5f && world.DieselReservoirs.Has(v.HomeGarage) && v.Fuel < v.MaxFuel)
+                {
+                    ref DieselReservoir gRes = ref world.DieselReservoirs.GetRef(v.HomeGarage);
+                    float take = MathF.Min(v.MaxFuel - v.Fuel, gRes.CurrentVolume);
+                    v.Fuel += take;
+                    gRes.CurrentVolume -= take;
+                    v.FuelType = gRes.Fluid;
+                }
+            }
+
+            if (!hasDriver || v.Fuel <= 0.05f)
+            {
+                v.Active = 0;
+                continue;
+            }
+
+            v.Active = 1;
+            activeCount++;
+
+            // Return to garage if fuel drops below 20%.
+            if (v.Fuel < v.MaxFuel * 0.20f && v.HomeGarage.IsValid)
+            {
+                ref readonly SimTransform2D gt = ref world.Transforms.GetRef(v.HomeGarage);
+                v.TargetX = gt.CurrX;
+                v.TargetY = gt.CurrY;
+                v.HasTarget = 1;
+            }
+            else if (v.HasTarget == 0 || GetSnowAt(world, v.TargetX, v.TargetY) < 8)
+            {
+                if (TryFindSnowiestRoad(world, tr.CurrX, tr.CurrY, out int tx, out int ty))
+                {
+                    v.TargetX = tx + 0.5f;
+                    v.TargetY = ty + 0.5f;
+                    v.HasTarget = 1;
+                }
+                else
+                {
+                    v.HasTarget = 0;
+                }
+            }
+
+            if (v.HasTarget != 0)
+            {
+                float dx = v.TargetX - tr.CurrX;
+                float dy = v.TargetY - tr.CurrY;
+                float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+                if (dist > 0.2f)
+                {
+                    float step = MathF.Min(dist, v.Speed * dt);
+                    tr.CurrX += (dx / dist) * step;
+                    tr.CurrY += (dy / dist) * step;
+                    tr.RotationStep45 = ComputeRotationStep45(dx, dy);
+                    v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
+
+                    int cleared = ClearSnowSwath(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
+                    v.TilesCleared += cleared;
+                    world.Economy.TotalTilesPlowed += cleared;
+                }
+                else
+                {
+                    int cleared = ClearSnowSwath(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
+                    v.TilesCleared += cleared;
+                    world.Economy.TotalTilesPlowed += cleared;
+                    v.HasTarget = 0;
+                }
+            }
+        }
+
+        world.Economy.ActiveSnowplows = activeCount;
+
+        // Recompute average road snow depth deterministically every 5 ticks.
+        if ((world.Clock.Tick % 5) == 0)
+        {
+            float sum = 0f;
+            int roadTiles = 0;
+            IReadOnlyList<WorldChunk> chunks = world.Chunks.OrderedChunks;
+            for (int c = 0; c < chunks.Count; c++)
+            {
+                SurfaceCell[] surface = chunks[c].Surface;
+                for (int i = 0; i < surface.Length; i++)
+                {
+                    if (surface[i].RoadTier > 0 && surface[i].RoadTier < 3)
+                    {
+                        sum += surface[i].SnowDepth;
+                        roadTiles++;
+                    }
+                }
+            }
+
+            world.Economy.AvgRoadSnowDepth = roadTiles > 0 ? sum / roadTiles : 0f;
+            if (world.Economy.AvgRoadSnowDepth >= 90f)
+            {
+                world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.RoadsSnowBlocked, 0, world.Economy.AvgRoadSnowDepth);
+            }
+        }
+    }
+
+    private static byte GetSnowAt(SimulationWorld world, float x, float y)
+    {
+        return world.Chunks.GetSurfaceAt((int)MathF.Floor(x), (int)MathF.Floor(y)).SnowDepth;
+    }
+
+    private static bool TryFindSnowiestRoad(SimulationWorld world, float fromX, float fromY, out int bestX, out int bestY)
+    {
+        bestX = 0;
+        bestY = 0;
+        float bestScore = -1f;
+
+        IReadOnlyList<WorldChunk> chunks = world.Chunks.OrderedChunks;
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            WorldChunk chunk = chunks[c];
+            int ox = chunk.OriginTileX;
+            int oy = chunk.OriginTileY;
+            SurfaceCell[] surface = chunk.Surface;
+
+            for (int ly = 0; ly < SimConstants.ChunkSize; ly++)
+            {
+                int row = ly * SimConstants.ChunkSize;
+                for (int lx = 0; lx < SimConstants.ChunkSize; lx++)
+                {
+                    SurfaceCell cell = surface[row + lx];
+                    if (cell.RoadTier == 0 || cell.RoadTier == 3 || cell.SnowDepth < 16)
+                    {
+                        continue;
+                    }
+
+                    int wx = ox + lx;
+                    int wy = oy + ly;
+                    float dx = wx - fromX;
+                    float dy = wy - fromY;
+                    float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+                    float score = cell.SnowDepth - (dist * 0.65f);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestX = wx;
+                        bestY = wy;
+                    }
+                }
+            }
+        }
+
+        return bestScore >= 0f;
+    }
+
+    private static int ClearSnowSwath(SimulationWorld world, int centerX, int centerY)
+    {
+        int cleared = 0;
+        for (int dy = -1; dy <= 1; dy++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                (ChunkCoord coord, int lx, int ly) = ChunkManager.WorldToChunk(centerX + dx, centerY + dy);
+                if (!world.Chunks.TryGetChunk(coord, out WorldChunk? chunk) || chunk == null)
+                {
+                    continue;
+                }
+
+                int idx = WorldChunk.CellIndex(lx, ly);
+                if (chunk.Surface[idx].SnowDepth > 0)
+                {
+                    chunk.Surface[idx].SnowDepth = 0;
+                    chunk.DirtySurface = true;
+                    cleared++;
+                }
+            }
+        }
+
+        return cleared;
+    }
+
+    private static byte ComputeRotationStep45(float dx, float dy)
+    {
+        float angle = MathF.Atan2(dy, dx);
+        int step = (int)MathF.Round(angle / (MathF.PI / 4f));
+        return (byte)((step + 8) & 7);
+    }
+}

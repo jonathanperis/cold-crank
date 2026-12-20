@@ -9,6 +9,10 @@ public enum SimCommandKind : byte
     SetDistrictAlarm = 5,
     SpawnCitizen = 6,
     SetAmbientTemp = 7,
+    PlaceRoad = 8,
+    ToggleValveOpen = 9,
+    SetBuildingShiftMode = 10,
+    SetValveFluid = 11,
 }
 
 /// <summary>
@@ -53,4 +57,16 @@ public readonly struct SimCommand
 
     public static SimCommand SetAmbientTemp(float tempCelsius) =>
         new(SimCommandKind.SetAmbientTemp, float0: tempCelsius);
+
+    public static SimCommand PlaceRoad(int tileX, int tileY, byte roadTier) =>
+        new(SimCommandKind.PlaceRoad, arg0: tileX, arg1: tileY, flag0: roadTier);
+
+    public static SimCommand ToggleValveOpen(int valveEntityRaw, bool isOpen) =>
+        new(SimCommandKind.ToggleValveOpen, arg0: valveEntityRaw, flag0: isOpen ? (byte)1 : (byte)0);
+
+    public static SimCommand SetBuildingShiftMode(int buildingEntityRaw, byte shiftMode) =>
+        new(SimCommandKind.SetBuildingShiftMode, arg0: buildingEntityRaw, flag0: shiftMode);
+
+    public static SimCommand SetValveFluid(int valveEntityRaw, byte fluidType) =>
+        new(SimCommandKind.SetValveFluid, arg0: valveEntityRaw, flag0: fluidType);
 }

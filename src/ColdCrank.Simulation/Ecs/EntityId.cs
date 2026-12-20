@@ -24,6 +24,7 @@ public readonly struct EntityId : IEquatable<EntityId>
     public int Index => (int)(Raw & IndexMask);
     public byte Generation => (byte)(Raw >> 24);
     public bool IsNone => Raw == 0u;
+    public bool IsValid => Raw != 0u;
 
     public bool Equals(EntityId other) => Raw == other.Raw;
     public override bool Equals(object? obj) => obj is EntityId other && Equals(other);

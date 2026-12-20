@@ -47,6 +47,8 @@ public enum BuildingFlags : byte
     HasBlueprint = 1 << 3,
     UnderLocalAlarm = 1 << 4,
     UsesAdditiveDiesel = 1 << 5,
+    StarvedOfFuel = 1 << 6,
+    Understaffed = 1 << 7,
 }
 
 public enum VisualKind : byte
@@ -62,6 +64,15 @@ public enum VisualKind : byte
     CitizenEngineer = 11,
     CitizenDriver = 12,
     CitizenSoldier = 13,
+    BuildingExpeditionCore = 20,
+    BuildingOilWell = 21,
+    BuildingPipe = 22,
+    BuildingValve = 23,
+    BuildingReserveTank = 24,
+    BuildingCanteen = 25,
+    BuildingSteelFoundry = 26,
+    BuildingSnowplowGarage = 27,
+    VehicleSnowplow = 30,
 }
 
 public struct SimTransform2D

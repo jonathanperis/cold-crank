@@ -337,6 +337,42 @@ internal static unsafe class GdApi
         NewString(rRet, utf8NullTerm);
     }
 
+    public static void SetReturnManagedString(GdVariant* rReturn, string value)
+    {
+        int byteLen = System.Text.Encoding.UTF8.GetByteCount(value);
+        if (byteLen < 512)
+        {
+            Span<byte> buf = stackalloc byte[byteLen + 1];
+            System.Text.Encoding.UTF8.GetBytes(value, buf);
+            buf[byteLen] = 0;
+            SetReturnStringUtf8(rReturn, buf);
+            return;
+        }
+
+        byte[] heap = new byte[byteLen + 1];
+        System.Text.Encoding.UTF8.GetBytes(value, heap);
+        heap[byteLen] = 0;
+        SetReturnStringUtf8(rReturn, heap);
+    }
+
+    public static void SetReturnManagedStringPtr(GdString* rRet, string value)
+    {
+        int byteLen = System.Text.Encoding.UTF8.GetByteCount(value);
+        if (byteLen < 512)
+        {
+            Span<byte> buf = stackalloc byte[byteLen + 1];
+            System.Text.Encoding.UTF8.GetBytes(value, buf);
+            buf[byteLen] = 0;
+            SetReturnStringPtrUtf8(rRet, buf);
+            return;
+        }
+
+        byte[] heap = new byte[byteLen + 1];
+        System.Text.Encoding.UTF8.GetBytes(value, heap);
+        heap[byteLen] = 0;
+        SetReturnStringPtrUtf8(rRet, heap);
+    }
+
     public static long ReadVariantInt(void* argPtr)
     {
         long v = 0;

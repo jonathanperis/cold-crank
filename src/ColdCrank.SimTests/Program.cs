@@ -15,8 +15,12 @@ internal static class Program
             RunTest("TacticalPauseAndShiftClock", TestTacticalPauseAndShiftClock);
             RunTest("ThermalHeatmapAndSnow", TestThermalHeatmapAndSnow);
             RunTest("ThousandEntitiesParityStress", TestThousandEntitiesParityStress);
+            RunTest("M1PipelineRationingAndTankCountdown", TestM1PipelineRationingAndTankCountdown);
+            RunTest("M1GreenhouseInertiaAndCanteenMeals", TestM1GreenhouseInertiaAndCanteenMeals);
+            RunTest("M1SnowDelayAndSnowplowRecovery", TestM1SnowDelayAndSnowplowRecovery);
+            RunTest("M1ThreeDayCitySimulationParity", TestM1ThreeDayCitySimulationParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (5/5)");
+            Console.WriteLine("ALL_TESTS_PASSED (9/9)");
             return 0;
         }
         catch (Exception ex)
@@ -231,5 +235,169 @@ internal static class Program
             world.Clock.Tick,
             world.AmbientTempC));
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "PARITY_HASH=0x{0:X16}", hash));
+    }
+
+    private static void TestM1PipelineRationingAndTankCountdown()
+    {
+        SimulationWorld world = new(0x11112222UL, enableM1: true);
+        world.Economy.CrudeOil = 0f;
+
+        // Place Refinery (empty crude -> 0 new production), Valve, Boiler (Critical), Foundry (Low), ReserveTank.
+        EntityId refinery = world.SpawnBuilding(-10, 0, (ushort)VisualKind.BuildingRefinery);
+        world.DieselReservoirs.GetRef(refinery).CurrentVolume = 0f;
+        EntityId valve = world.SpawnBuilding(-5, 0, (ushort)VisualKind.BuildingValve);
+        EntityId tank = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingReserveTank);
+        world.DieselReservoirs.GetRef(tank).CurrentVolume = 50f;
+        EntityId boiler = world.SpawnBuilding(5, 0, (ushort)VisualKind.BuildingBoiler);
+        world.DieselReservoirs.GetRef(boiler).CurrentVolume = 5f;
+        EntityId foundry = world.SpawnBuilding(0, 5, (ushort)VisualKind.BuildingSteelFoundry);
+        world.DieselReservoirs.GetRef(foundry).CurrentVolume = 5f;
+
+        // Close valve -> isolated district runs on ReserveTank with finite tactical countdown.
+        world.EnqueueCommand(SimCommand.ToggleValveOpen((int)valve.Raw, false));
+        world.StepFixedTicks(100); // 10s
+        Assert(world.DieselReservoirs.GetRef(boiler).CurrentVolume > 10f, "Boiler (Critical) must stay supplied by ReserveTank.");
+        float countdown = world.DieselReservoirs.GetRef(tank).CountdownSeconds;
+        Assert(countdown > 0f && countdown < 200f, "ReserveTank must show finite countdown while isolated.");
+
+        // Force tiny supply to prove Critical (Boiler) survives longer than Low (Foundry).
+        world.DieselReservoirs.GetRef(tank).CurrentVolume = 0f;
+        world.DieselReservoirs.GetRef(boiler).CurrentVolume = 10f;
+        world.DieselReservoirs.GetRef(foundry).CurrentVolume = 2f;
+        world.StepFixedTicks(80); // 8s -> Foundry (0.30/s * 8 = 2.4) starves; Boiler (0.45/s * 8 = 3.6) stays alive!
+        Assert((world.Buildings.GetRef(foundry).Flags & BuildingFlags.StarvedOfFuel) != 0, "Low-priority Foundry must starve before Critical Boiler.");
+        Assert((world.Buildings.GetRef(boiler).Flags & BuildingFlags.StarvedOfFuel) == 0, "Critical Boiler must remain fueled.");
+
+        // Verify Oil Well progressive exhaustion hits >= 20% residual floor (Invariant #10).
+        EntityId well = world.SpawnBuilding(-20, 0, (ushort)VisualKind.BuildingOilWell);
+        EntityId worker = world.SpawnCitizen(-20f, 0f, CitizenClass.Worker);
+        world.CitizenRoutines.Add(worker, new CitizenRoutineComponent { HomeEntity = boiler, WorkplaceEntity = well, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        EntityId worker2 = world.SpawnCitizen(-20f, 0f, CitizenClass.Worker);
+        world.CitizenRoutines.Add(worker2, new CitizenRoutineComponent { HomeEntity = boiler, WorkplaceEntity = well, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        world.OilWells.GetRef(well).RemainingRichness = 85f;
+        world.StepFixedTicks(200);
+        ref readonly OilWellComponent wellComp = ref world.OilWells.GetRef(well);
+        Assert(wellComp.RemainingRichness >= wellComp.InitialRichness * wellComp.ResidualFloorFraction - 0.001f, "Oil well must respect 20% residual floor.");
+    }
+
+    private static void TestM1GreenhouseInertiaAndCanteenMeals()
+    {
+        SimulationWorld world = new(0x33334444UL, enableM1: true);
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-25f));
+        EntityId gh = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingGreenhouse);
+        world.DieselReservoirs.GetRef(gh).CurrentVolume = 0f; // No boiler nearby -> cooling countdown starts.
+
+        world.StepFixedTicks(100); // 10s (inertia starts at 180s -> must NOT be frozen yet!)
+        ref readonly GreenhouseThermal gState = ref world.GreenhouseThermals.GetRef(gh);
+        Assert(gState.IsFrozen == 0, "Greenhouse must stay unfrozen during thermal inertia countdown.");
+        Assert(gState.InertiaSeconds < 179f && gState.InertiaSeconds > 160f, "Greenhouse inertia must count down physically.");
+
+        // Drain inertia completely -> freezes.
+        world.GreenhouseThermals.GetRef(gh).InertiaSeconds = 0.5f;
+        world.StepFixedTicks(20);
+        Assert(world.GreenhouseThermals.GetRef(gh).IsFrozen == 1, "Greenhouse must freeze once inertia reaches 0.");
+
+        // Verify Canteen hot meal grants ColdResistanceTimer & restores Morale during Night shift.
+        EntityId housing = world.SpawnBuilding(10, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId canteen = world.SpawnBuilding(12, 0, (ushort)VisualKind.BuildingCanteen);
+        world.Canteens.GetRef(canteen).HotMealsBuffer = 5f;
+        EntityId c = world.SpawnCitizen(12f, 0f, CitizenClass.Worker);
+        world.Citizens.GetRef(c).Hunger = 50f;
+        world.Citizens.GetRef(c).Morale = 60f;
+        world.CitizenRoutines.Add(c, new CitizenRoutineComponent { HomeEntity = housing, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Night, Phase = RoutinePhase.AtHome });
+
+        world.StepFixedTicks(5);
+        Assert(world.Economy.TotalMealsServed >= 1, "Citizen must consume a hot meal from Canteen.");
+        Assert(world.CitizenRoutines.GetRef(c).ColdResistanceTimer > 50f, "Hot meal must grant ColdResistanceTimer.");
+        Assert(world.Citizens.GetRef(c).Morale > 65f, "Hot meal must raise Morale.");
+    }
+
+    private static void TestM1SnowDelayAndSnowplowRecovery()
+    {
+        SimulationWorld unplowed = new(0x55556666UL, enableM1: true);
+        SimulationWorld plowed = new(0x55556666UL, enableM1: true);
+
+        static EntityId SetupDistrict(SimulationWorld w, bool withPlow)
+        {
+            for (int x = 0; x <= 20; x++) w.SetRoadTile(x, 0, 1);
+            var chunk = w.Chunks.GetOrCreateChunk(new ChunkCoord(0, 0));
+            for (int x = 0; x <= 20; x++) chunk.Surface[WorldChunk.CellIndex(x, 0)].SnowDepth = 220;
+
+            EntityId home = w.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
+            EntityId boiler = w.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingBoiler);
+            EntityId citizen = w.SpawnCitizen(0f, 0f, CitizenClass.Worker);
+            w.CitizenRoutines.Add(citizen, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = boiler, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+
+            if (withPlow)
+            {
+                EntityId garage = w.SpawnBuilding(0, 3, (ushort)VisualKind.BuildingSnowplowGarage);
+                EntityId drv = w.SpawnCitizen(0f, 3f, CitizenClass.Driver);
+                w.CitizenRoutines.Add(drv, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = garage, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+            }
+            return citizen;
+        }
+
+        EntityId cSlow = SetupDistrict(unplowed, withPlow: false);
+        EntityId cFast = SetupDistrict(plowed, withPlow: true);
+
+        unplowed.StepFixedTicks(50);
+        plowed.StepFixedTicks(50);
+
+        Assert(plowed.Economy.TotalTilesPlowed > 10, "Snowplow must physically clear SurfaceGrid road tiles.");
+        float xSlow = unplowed.Transforms.GetRef(cSlow).CurrX;
+        float xFast = plowed.Transforms.GetRef(cFast).CurrX;
+        Assert(xFast > xSlow + 1.0f, $"Cleared road must let citizen commute faster (plowed={xFast:F2} vs unplowed={xSlow:F2}).");
+    }
+
+    private static void TestM1ThreeDayCitySimulationParity()
+    {
+        SimulationWorld world = new(0x1337C01DC2A4UL, enableM1: true);
+        world.PopulateM1StarterCity();
+
+        // Day 1: normal operation across shift change at 18:00 (tick 2100).
+        world.StepFixedTicks(SimConstants.TicksPerDay);
+
+        // Day 2: isolate main valve for 30s (300 ticks) then reopen, and put SteelFoundry on Double Shift!
+        EntityId valve = world.Valves.Entities[0];
+        world.EnqueueCommand(SimCommand.ToggleValveOpen((int)valve.Raw, false));
+        EntityId foundry = EntityId.None;
+        for (int i = 0; i < world.Buildings.Count; i++)
+        {
+            if (world.Buildings.Data[i].DefId == (ushort)VisualKind.BuildingSteelFoundry)
+            {
+                foundry = world.Buildings.Entities[i];
+                break;
+            }
+        }
+        Assert(foundry.IsValid, "Starter city must contain a SteelFoundry.");
+        world.EnqueueCommand(SimCommand.SetBuildingShiftMode((int)foundry.Raw, (byte)ShiftMode.DoubleShiftEmergency));
+        world.StepFixedTicks(300);
+        world.EnqueueCommand(SimCommand.ToggleValveOpen((int)valve.Raw, true));
+        world.StepFixedTicks(SimConstants.TicksPerDay - 300);
+
+        // Day 3: cold drop to -25°C tests sustained heating & snowplowing.
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-25f));
+        world.StepFixedTicks(SimConstants.TicksPerDay);
+
+        Assert(world.Clock.DayNumber == 4, "Expected start of Day 4 after 3 full in-game days.");
+        Assert(world.Economy.TotalDieselProduced > 100f, "Refinery must produce substantial Diesel over 3 days.");
+        Assert(world.Economy.TotalSteelProduced > 20f, "SteelFoundry must produce Steel over 3 days.");
+        Assert(world.Economy.TotalTilesPlowed > 0, "Snowplow must plow road snow over 3 days.");
+        Assert(world.Economy.TotalMealsServed > 0, "Canteen must serve hot meals over 3 days.");
+        Assert(world.Economy.AvgMorale > 10f, "Starter city must not softlock/collapse over 3 days.");
+
+        ulong hash = world.ComputeStateHash();
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "M1_STATS day={0} diesel={1:F1}/{2:F1} steel={3:F1} meals={4} plowed={5} delays={6} morale={7:F1}",
+            world.Clock.DayNumber,
+            world.Economy.TotalDieselProduced,
+            world.Economy.TotalDieselConsumed,
+            world.Economy.Steel,
+            world.Economy.TotalMealsServed,
+            world.Economy.TotalTilesPlowed,
+            world.Economy.TotalDelayedShiftEvents,
+            world.Economy.AvgMorale));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M1_PARITY_HASH=0x{0:X16}", hash));
     }
 }

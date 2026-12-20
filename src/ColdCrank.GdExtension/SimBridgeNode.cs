@@ -1,8 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using ColdCrank.GdExtension.Platform;
 using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
+using ColdCrank.Simulation.Ecs;
 using ColdCrank.Simulation.Snapshots;
 using ColdCrank.Simulation.World;
 
@@ -44,6 +46,22 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetCitizenMultiMeshBuffer = 22;
     private const int MethodGetOverlayRgba8 = 23;
 
+    // M1 methods
+    private const int MethodInitM1StarterCity = 24;
+    private const int MethodPlaceRoad = 25;
+    private const int MethodToggleValveOpen = 26;
+    private const int MethodCycleValvePriority = 27;
+    private const int MethodCycleBuildingShiftMode = 28;
+    private const int MethodGetEntityAtTile = 29;
+    private const int MethodGetEconomySnapshot = 30;
+    private const int MethodGetAlertSummary = 31;
+    private const int MethodGetSelectedInspectorText = 32;
+    private const int MethodGetClockString = 33;
+    private const int MethodGetVehicleMultiMeshBuffer = 34;
+    private const int MethodGetSurfaceRgba8 = 35;
+    private const int MethodGetVehicleCount = 36;
+    private const int MethodCycleValveFluid = 37;
+
     public static void RegisterClass()
     {
         if (s_registered)
@@ -73,6 +91,9 @@ internal static unsafe class SimBridgeNode
 
         RegisterMethod(&className, "init_m0a_parity_scenario\0"u8, MethodInitM0aParityScenario, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
 
+        RegisterMethod(&className, "init_m1_starter_city\0"u8, MethodInitM1StarterCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+
         RegisterMethod(&className, "step_real_time\0"u8, MethodStepRealTime, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "delta\0"u8);
 
@@ -88,12 +109,33 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "visual_kind\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "rotation_step_45\0"u8);
 
+        RegisterMethod(&className, "place_road\0"u8, MethodPlaceRoad, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "road_tier\0"u8);
+
         RegisterMethod(&className, "toggle_district_alarm\0"u8, MethodToggleDistrictAlarm, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8,
             GdConstants.VariantBool, GdConstants.ArgMetaNone, "enabled\0"u8);
 
         RegisterMethod(&className, "toggle_additive_diesel\0"u8, MethodToggleAdditiveDiesel, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantBool, GdConstants.ArgMetaNone, "enabled\0"u8);
+
+        RegisterMethod(&className, "toggle_valve_open\0"u8, MethodToggleValveOpen, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "cycle_valve_priority\0"u8, MethodCycleValvePriority, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "cycle_valve_fluid\0"u8, MethodCycleValveFluid, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "cycle_building_shift_mode\0"u8, MethodCycleBuildingShiftMode, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "get_entity_at_tile\0"u8, MethodGetEntityAtTile, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8);
 
         RegisterMethod(&className, "get_tick\0"u8, MethodGetTick, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
         RegisterMethod(&className, "get_speed\0"u8, MethodGetSpeed, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -103,15 +145,29 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_alive_entities\0"u8, MethodGetAliveEntities, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
         RegisterMethod(&className, "get_building_count\0"u8, MethodGetBuildingCount, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
         RegisterMethod(&className, "get_citizen_count\0"u8, MethodGetCitizenCount, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
+        RegisterMethod(&className, "get_vehicle_count\0"u8, MethodGetVehicleCount, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
         RegisterMethod(&className, "get_active_chunk_count\0"u8, MethodGetActiveChunkCount, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
         RegisterMethod(&className, "get_interpolation_alpha\0"u8, MethodGetInterpolationAlpha, true, GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble);
         RegisterMethod(&className, "get_state_hash_hex\0"u8, MethodGetStateHashHex, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_platform_name\0"u8, MethodGetPlatformName, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_clock_string\0"u8, MethodGetClockString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_alert_summary\0"u8, MethodGetAlertSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_selected_inspector_text\0"u8, MethodGetSelectedInspectorText, true, GdConstants.VariantString, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "get_economy_snapshot\0"u8, MethodGetEconomySnapshot, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_building_multimesh_buffer\0"u8, MethodGetBuildingMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_citizen_multimesh_buffer\0"u8, MethodGetCitizenMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_vehicle_multimesh_buffer\0"u8, MethodGetVehicleMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
 
         RegisterMethod(&className, "get_overlay_rgba8\0"u8, MethodGetOverlayRgba8, true, GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "overlay_mode\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "min_tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "min_tile_y\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "width\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "height\0"u8);
+
+        RegisterMethod(&className, "get_surface_rgba8\0"u8, MethodGetSurfaceRgba8, true, GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "min_tile_x\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "min_tile_y\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "width\0"u8,
@@ -201,6 +257,40 @@ internal static unsafe class SimBridgeNode
         RegisterMethodCore(className, methodNameUtf8, methodId, hasReturn, returnType, returnMeta, 2, infos, metas);
         GdApi.DestroyStringName(&n0);
         GdApi.DestroyStringName(&n1);
+        GdApi.DestroyStringName(&emptySn);
+        GdApi.DestroyString(&emptyStr);
+    }
+
+    private static void RegisterMethod(
+        GdStringName* className,
+        ReadOnlySpan<byte> methodNameUtf8,
+        int methodId,
+        bool hasReturn,
+        int returnType,
+        int returnMeta,
+        int a0Type, int a0Meta, ReadOnlySpan<byte> a0Name,
+        int a1Type, int a1Meta, ReadOnlySpan<byte> a1Name,
+        int a2Type, int a2Meta, ReadOnlySpan<byte> a2Name)
+    {
+        GdStringName n0 = default, n1 = default, n2 = default, emptySn = default;
+        GdString emptyStr = default;
+        GdApi.NewStringName(&emptySn, "\0"u8);
+        GdApi.NewString(&emptyStr, "\0"u8);
+        GdApi.NewStringName(&n0, a0Name);
+        GdApi.NewStringName(&n1, a1Name);
+        GdApi.NewStringName(&n2, a2Name);
+        GdPropertyInfo* infos = stackalloc GdPropertyInfo[3];
+        int* metas = stackalloc int[3];
+        infos[0] = MakeProp(a0Type, &n0, &emptySn, &emptyStr);
+        infos[1] = MakeProp(a1Type, &n1, &emptySn, &emptyStr);
+        infos[2] = MakeProp(a2Type, &n2, &emptySn, &emptyStr);
+        metas[0] = a0Meta;
+        metas[1] = a1Meta;
+        metas[2] = a2Meta;
+        RegisterMethodCore(className, methodNameUtf8, methodId, hasReturn, returnType, returnMeta, 3, infos, metas);
+        GdApi.DestroyStringName(&n0);
+        GdApi.DestroyStringName(&n1);
+        GdApi.DestroyStringName(&n2);
         GdApi.DestroyStringName(&emptySn);
         GdApi.DestroyString(&emptyStr);
     }
@@ -425,6 +515,12 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
 
+            case MethodInitM1StarterCity:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                InitM1StarterCity(state, (ulong)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
             case MethodStepRealTime:
                 if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
                 state.World.StepRealTime(GdApi.ReadVariantFloat(args[0]));
@@ -456,6 +552,16 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
 
+            case MethodPlaceRoad:
+                if (argCount < 3) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 3; return; }
+                state.World.EnqueueCommand(SimCommand.PlaceRoad(
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (int)GdApi.ReadVariantInt(args[1]),
+                    (byte)GdApi.ReadVariantInt(args[2])));
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
             case MethodToggleDistrictAlarm:
                 if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
                 state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)GdApi.ReadVariantInt(args[0]), GdApi.ReadVariantBool(args[1])));
@@ -469,36 +575,46 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
 
-            case MethodGetTick:
-                GdApi.SetReturnInt(rReturn, state.World.Clock.Tick);
+            case MethodToggleValveOpen:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                ToggleValveOpen(state, (uint)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
                 break;
-            case MethodGetSpeed:
-                GdApi.SetReturnInt(rReturn, (long)state.World.Clock.Speed);
+
+            case MethodCycleValvePriority:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                CycleValvePriority(state, (uint)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
                 break;
-            case MethodGetDayNumber:
-                GdApi.SetReturnInt(rReturn, state.World.Clock.DayNumber);
+
+            case MethodCycleValveFluid:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                CycleValveFluid(state, (uint)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
                 break;
-            case MethodGetShiftPhase:
-                GdApi.SetReturnInt(rReturn, (long)state.World.Clock.CurrentShift);
+
+            case MethodCycleBuildingShiftMode:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                CycleBuildingShiftMode(state, (uint)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
                 break;
-            case MethodGetAmbientTemp:
-                GdApi.SetReturnFloat(rReturn, state.World.AmbientTempC);
+
+            case MethodGetEntityAtTile:
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                GdApi.SetReturnInt(rReturn, state.World.FindBuildingAtTile((int)GdApi.ReadVariantInt(args[0]), (int)GdApi.ReadVariantInt(args[1]), 2).Raw);
                 break;
-            case MethodGetAliveEntities:
-                GdApi.SetReturnInt(rReturn, state.World.Entities.AliveCount);
-                break;
-            case MethodGetBuildingCount:
-                GdApi.SetReturnInt(rReturn, state.World.Buildings.Count);
-                break;
-            case MethodGetCitizenCount:
-                GdApi.SetReturnInt(rReturn, state.World.Citizens.Count);
-                break;
-            case MethodGetActiveChunkCount:
-                GdApi.SetReturnInt(rReturn, state.World.Chunks.ChunkCount);
-                break;
-            case MethodGetInterpolationAlpha:
-                GdApi.SetReturnFloat(rReturn, state.World.Clock.InterpolationAlpha);
-                break;
+
+            case MethodGetTick: GdApi.SetReturnInt(rReturn, state.World.Clock.Tick); break;
+            case MethodGetSpeed: GdApi.SetReturnInt(rReturn, (long)state.World.Clock.Speed); break;
+            case MethodGetDayNumber: GdApi.SetReturnInt(rReturn, state.World.Clock.DayNumber); break;
+            case MethodGetShiftPhase: GdApi.SetReturnInt(rReturn, (long)state.World.Clock.CurrentShift); break;
+            case MethodGetAmbientTemp: GdApi.SetReturnFloat(rReturn, state.World.AmbientTempC); break;
+            case MethodGetAliveEntities: GdApi.SetReturnInt(rReturn, state.World.Entities.AliveCount); break;
+            case MethodGetBuildingCount: GdApi.SetReturnInt(rReturn, state.World.Buildings.Count); break;
+            case MethodGetCitizenCount: GdApi.SetReturnInt(rReturn, state.World.Citizens.Count); break;
+            case MethodGetVehicleCount: GdApi.SetReturnInt(rReturn, state.World.Vehicles.Count); break;
+            case MethodGetActiveChunkCount: GdApi.SetReturnInt(rReturn, state.World.Chunks.ChunkCount); break;
+            case MethodGetInterpolationAlpha: GdApi.SetReturnFloat(rReturn, state.World.Clock.InterpolationAlpha); break;
 
             case MethodGetStateHashHex:
             {
@@ -507,11 +623,30 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnStringUtf8(rReturn, new ReadOnlySpan<byte>(hex, 19));
                 break;
             }
-
             case MethodGetPlatformName:
                 GdApi.SetReturnStringUtf8(rReturn, "NullPlatformServices\0"u8);
                 break;
+            case MethodGetClockString:
+                GdApi.SetReturnManagedString(rReturn, BuildClockString(state.World));
+                break;
+            case MethodGetAlertSummary:
+                GdApi.SetReturnManagedString(rReturn, BuildAlertSummary(state.World));
+                break;
+            case MethodGetSelectedInspectorText:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdApi.SetReturnManagedString(rReturn, BuildInspectorText(state.World, (uint)GdApi.ReadVariantInt(args[0])));
+                break;
 
+            case MethodGetEconomySnapshot:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillEconomySnapshot(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
             case MethodGetBuildingMultiMeshBuffer:
             {
                 GdPackedFloat32Array arr = default;
@@ -522,7 +657,6 @@ internal static unsafe class SimBridgeNode
                 GdApi.PackedFloat32ArrayDtor(&arr);
                 break;
             }
-
             case MethodGetCitizenMultiMeshBuffer:
             {
                 GdPackedFloat32Array arr = default;
@@ -533,7 +667,16 @@ internal static unsafe class SimBridgeNode
                 GdApi.PackedFloat32ArrayDtor(&arr);
                 break;
             }
-
+            case MethodGetVehicleMultiMeshBuffer:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillVehicleMultiMesh(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
             case MethodGetOverlayRgba8:
             {
                 if (argCount < 5) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 5; return; }
@@ -546,6 +689,23 @@ internal static unsafe class SimBridgeNode
                     (int)GdApi.ReadVariantInt(args[2]),
                     (int)GdApi.ReadVariantInt(args[3]),
                     (int)GdApi.ReadVariantInt(args[4]),
+                    &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedByteArray(rReturn, &arr);
+                GdApi.PackedByteArrayDtor(&arr);
+                break;
+            }
+            case MethodGetSurfaceRgba8:
+            {
+                if (argCount < 4) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 4; return; }
+                GdPackedByteArray arr = default;
+                GdApi.PackedByteArrayCtor(&arr, null);
+                FillSurfaceRgba8(
+                    state,
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (int)GdApi.ReadVariantInt(args[1]),
+                    (int)GdApi.ReadVariantInt(args[2]),
+                    (int)GdApi.ReadVariantInt(args[3]),
                     &arr);
                 GdApi.VariantDestroy(rReturn);
                 GdApi.VariantFromPackedByteArray(rReturn, &arr);
@@ -577,6 +737,9 @@ internal static unsafe class SimBridgeNode
             case MethodInitM0aParityScenario:
                 InitM0aParityScenario(state);
                 break;
+            case MethodInitM1StarterCity:
+                InitM1StarterCity(state, (ulong)(*(long*)args[0]));
+                break;
             case MethodStepRealTime:
                 state.World.StepRealTime(*(double*)args[0]);
                 break;
@@ -596,12 +759,34 @@ internal static unsafe class SimBridgeNode
                     rotationStep45: (byte)((*(long*)args[3]) & 7)));
                 state.World.StepRealTime(0.0);
                 break;
+            case MethodPlaceRoad:
+                state.World.EnqueueCommand(SimCommand.PlaceRoad(
+                    (int)(*(long*)args[0]),
+                    (int)(*(long*)args[1]),
+                    (byte)(*(long*)args[2])));
+                state.World.StepRealTime(0.0);
+                break;
             case MethodToggleDistrictAlarm:
                 state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)(*(long*)args[0]), (*(byte*)args[1]) != 0));
                 state.World.StepRealTime(0.0);
                 break;
             case MethodToggleAdditiveDiesel:
                 state.World.SetDistrictAdditiveDiesel(-1, (*(byte*)args[0]) != 0);
+                break;
+            case MethodToggleValveOpen:
+                ToggleValveOpen(state, (uint)(*(long*)args[0]));
+                break;
+            case MethodCycleValvePriority:
+                CycleValvePriority(state, (uint)(*(long*)args[0]));
+                break;
+            case MethodCycleValveFluid:
+                CycleValveFluid(state, (uint)(*(long*)args[0]));
+                break;
+            case MethodCycleBuildingShiftMode:
+                CycleBuildingShiftMode(state, (uint)(*(long*)args[0]));
+                break;
+            case MethodGetEntityAtTile:
+                *(long*)rRet = state.World.FindBuildingAtTile((int)(*(long*)args[0]), (int)(*(long*)args[1]), 2).Raw;
                 break;
 
             case MethodGetTick: *(long*)rRet = state.World.Clock.Tick; break;
@@ -612,6 +797,7 @@ internal static unsafe class SimBridgeNode
             case MethodGetAliveEntities: *(long*)rRet = state.World.Entities.AliveCount; break;
             case MethodGetBuildingCount: *(long*)rRet = state.World.Buildings.Count; break;
             case MethodGetCitizenCount: *(long*)rRet = state.World.Citizens.Count; break;
+            case MethodGetVehicleCount: *(long*)rRet = state.World.Vehicles.Count; break;
             case MethodGetActiveChunkCount: *(long*)rRet = state.World.Chunks.ChunkCount; break;
             case MethodGetInterpolationAlpha: *(double*)rRet = state.World.Clock.InterpolationAlpha; break;
 
@@ -625,11 +811,26 @@ internal static unsafe class SimBridgeNode
             case MethodGetPlatformName:
                 GdApi.SetReturnStringPtrUtf8((GdString*)rRet, "NullPlatformServices\0"u8);
                 break;
+            case MethodGetClockString:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildClockString(state.World));
+                break;
+            case MethodGetAlertSummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildAlertSummary(state.World));
+                break;
+            case MethodGetSelectedInspectorText:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildInspectorText(state.World, (uint)(*(long*)args[0])));
+                break;
+            case MethodGetEconomySnapshot:
+                FillEconomySnapshot(state, (GdPackedFloat32Array*)rRet);
+                break;
             case MethodGetBuildingMultiMeshBuffer:
                 FillBuildingMultiMesh(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetCitizenMultiMeshBuffer:
                 FillCitizenMultiMesh(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetVehicleMultiMeshBuffer:
+                FillVehicleMultiMesh(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetOverlayRgba8:
                 FillOverlayRgba8(
@@ -639,6 +840,15 @@ internal static unsafe class SimBridgeNode
                     (int)(*(long*)args[2]),
                     (int)(*(long*)args[3]),
                     (int)(*(long*)args[4]),
+                    (GdPackedByteArray*)rRet);
+                break;
+            case MethodGetSurfaceRgba8:
+                FillSurfaceRgba8(
+                    state,
+                    (int)(*(long*)args[0]),
+                    (int)(*(long*)args[1]),
+                    (int)(*(long*)args[2]),
+                    (int)(*(long*)args[3]),
                     (GdPackedByteArray*)rRet);
                 break;
         }
@@ -655,6 +865,66 @@ internal static unsafe class SimBridgeNode
             _ => state.World.Clock.Speed,
         };
         state.World.EnqueueCommand(SimCommand.SetSpeed(spd));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static void ToggleValveOpen(SimBridgeState state, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (!state.World.Valves.Has(id))
+        {
+            return;
+        }
+
+        bool nextOpen = state.World.Valves.GetRef(id).IsOpen == 0;
+        state.World.EnqueueCommand(SimCommand.ToggleValveOpen((int)entityRaw, nextOpen));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static void CycleValvePriority(SimBridgeState state, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (!state.World.Valves.Has(id))
+        {
+            return;
+        }
+
+        LogisticsPriority cur = state.World.Valves.GetRef(id).Priority;
+        byte next = (byte)(((int)cur + 1) % 3);
+        state.World.EnqueueCommand(SimCommand.SetValvePriority((int)entityRaw, next));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static void CycleValveFluid(SimBridgeState state, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (!state.World.Valves.Has(id))
+        {
+            return;
+        }
+
+        FluidType cur = state.World.Valves.GetRef(id).InjectedFluid;
+        byte next = cur == FluidType.CommonDiesel ? (byte)FluidType.AdditiveDiesel : (byte)FluidType.CommonDiesel;
+        state.World.EnqueueCommand(SimCommand.SetValveFluid((int)entityRaw, next));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static void CycleBuildingShiftMode(SimBridgeState state, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (!state.World.ShiftSchedules.Has(id))
+        {
+            return;
+        }
+
+        ShiftMode cur = state.World.ShiftSchedules.GetRef(id).Mode;
+        byte next = cur switch
+        {
+            ShiftMode.OneShift12h => (byte)ShiftMode.TwoShifts24h,
+            ShiftMode.TwoShifts24h => (byte)ShiftMode.DoubleShiftEmergency,
+            _ => (byte)ShiftMode.OneShift12h,
+        };
+        state.World.EnqueueCommand(SimCommand.SetBuildingShiftMode((int)entityRaw, next));
         state.World.StepRealTime(0.0);
     }
 
@@ -727,6 +997,172 @@ internal static unsafe class SimBridgeNode
         state.World = world;
     }
 
+    private static void InitM1StarterCity(SimBridgeState state, ulong seed)
+    {
+        SimulationWorld world = new(seed, enableM1: true);
+        world.PopulateM1StarterCity();
+        state.World = world;
+    }
+
+    private static string BuildClockString(SimulationWorld world)
+    {
+        string shift = world.Clock.CurrentShift == ShiftPhase.Day ? "DIA" : "NOITE";
+        int hh = world.Clock.HourOfDay;
+        int mm = world.Clock.MinuteOfHour;
+        string hStr = hh < 10 ? "0" + hh : hh.ToString();
+        string mStr = mm < 10 ? "0" + mm : mm.ToString();
+        return $"D{world.Clock.DayNumber} {hStr}:{mStr} {shift}";
+    }
+
+    private static string BuildAlertSummary(SimulationWorld world)
+    {
+        CityEconomyState eco = world.Economy;
+        if (eco.AlertCount == 0)
+        {
+            return string.Empty;
+        }
+
+        StringBuilder sb = new(256);
+        int shown = eco.AlertCount < 5 ? eco.AlertCount : 5;
+        for (int i = 0; i < shown; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            ref readonly AlertEntry a = ref eco.Alerts[i];
+            sb.Append(a.Severity == AlertSeverity.Critical ? "[CRIT] " : "[WARN] ");
+            sb.Append(a.Kind switch
+            {
+                AlertKind.BoilerLowReserve => $"Caldeira reserva {a.Value:F0}s",
+                AlertKind.GreenhouseCooling => $"Estufa esfriando {a.Value:F0}s",
+                AlertKind.CitizenHypothermia => $"Hipotermia ({a.Value:F0})",
+                AlertKind.RoadsSnowBlocked => $"Vias cobertas ({a.Value:F0})",
+                AlertKind.ShiftDelayed => $"Atraso de turno ({a.Value:F0})",
+                AlertKind.OilWellExhausting => $"Poço residual ({a.Value:F0}%)",
+                AlertKind.BuildingStarved => "Prédio sem diesel",
+                _ => "Alerta",
+            });
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildInspectorText(SimulationWorld world, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (!world.Entities.IsAlive(id) || !world.Buildings.Has(id))
+        {
+            return string.Empty;
+        }
+
+        ref readonly BuildingComponent b = ref world.Buildings.GetRef(id);
+        string name = (VisualKind)b.DefId switch
+        {
+            VisualKind.BuildingExpeditionCore => "Núcleo Expedição",
+            VisualKind.BuildingOilWell => "Poço de Petróleo",
+            VisualKind.BuildingRefinery => "Refinaria Básica",
+            VisualKind.BuildingPipe => "Oleoduto",
+            VisualKind.BuildingValve => "Válvula de Isolamento",
+            VisualKind.BuildingReserveTank => "Tanque de Reserva",
+            VisualKind.BuildingBoiler => "Caldeira de Distrito",
+            VisualKind.BuildingHousing => "Bloco Habitacional",
+            VisualKind.BuildingGreenhouse => "Estufa Aquecida",
+            VisualKind.BuildingCanteen => "Refeitório",
+            VisualKind.BuildingSteelFoundry => "Fundição de Aço",
+            VisualKind.BuildingSnowplowGarage => "Garagem Limpa-Neve",
+            VisualKind.BuildingHospital => "Hospital",
+            VisualKind.BuildingRadar => "Torre Rádio/Radar",
+            VisualKind.BuildingBunker => "Bunker",
+            _ => "Estrutura",
+        };
+
+        StringBuilder sb = new(160);
+        sb.Append(name);
+        if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0) sb.Append(" [SEM DIESEL]");
+        else if ((b.Flags & BuildingFlags.Understaffed) != 0) sb.Append(" [SEM EQUIPE]");
+
+        if (world.Valves.Has(id))
+        {
+            ref readonly ValveComponent v = ref world.Valves.GetRef(id);
+            string openTxt = v.IsOpen != 0 ? "ABERTA" : "FECHADA";
+            string prioTxt = v.Priority switch
+            {
+                LogisticsPriority.Critical => "Crítico",
+                LogisticsPriority.Low => "Baixo",
+                _ => "Normal",
+            };
+            string fl = v.InjectedFluid == FluidType.AdditiveDiesel ? "Aditivado" : "Comum";
+            sb.Append($" | {openTxt} | Prio: {prioTxt} | Fluido: {fl} | Seg #{v.SegmentId}");
+        }
+
+        if (world.DieselReservoirs.Has(id))
+        {
+            ref readonly DieselReservoir r = ref world.DieselReservoirs.GetRef(id);
+            sb.Append($" | Tank {r.CurrentVolume:F0}/{r.MaxVolume:F0}L");
+            if (r.CountdownSeconds < 900f) sb.Append($" ({r.CountdownSeconds:F0}s)");
+        }
+
+        if (world.ShiftSchedules.Has(id))
+        {
+            ref readonly ShiftSchedule s = ref world.ShiftSchedules.GetRef(id);
+            string modeTxt = s.Mode switch
+            {
+                ShiftMode.OneShift12h => "1x12h",
+                ShiftMode.DoubleShiftEmergency => "Dobrado!",
+                _ => "2x12h",
+            };
+            if (s.RequiredDrivers > 0)
+            {
+                sb.Append($" | Turno {modeTxt} (Op {s.PresentWorkers}/{s.RequiredWorkers} · Mot {s.PresentDrivers}/{s.RequiredDrivers})");
+            }
+            else
+            {
+                sb.Append($" | Turno {modeTxt} ({s.PresentWorkers}/{s.RequiredWorkers})");
+            }
+        }
+
+        if (world.GreenhouseThermals.Has(id))
+        {
+            ref readonly GreenhouseThermal g = ref world.GreenhouseThermals.GetRef(id);
+            sb.Append(g.IsFrozen != 0 ? " | CONGELADA" : $" | Inércia {g.InertiaSeconds:F0}s");
+        }
+
+        if (world.OilWells.Has(id))
+        {
+            ref readonly OilWellComponent w = ref world.OilWells.GetRef(id);
+            float pct = w.InitialRichness > 0.01f ? (w.RemainingRichness / w.InitialRichness) * 100f : 20f;
+            sb.Append($" | Jazida {pct:F0}%");
+        }
+
+        if (world.Canteens.Has(id))
+        {
+            ref readonly CanteenComponent c = ref world.Canteens.GetRef(id);
+            sb.Append($" | Refeições {c.HotMealsBuffer:F0}/{c.MaxBuffer:F0}");
+        }
+
+        return sb.ToString();
+    }
+
+    private static void FillEconomySnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        GdApi.ResizePackedFloat32(arr, 16);
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        CityEconomyState e = state.World.Economy;
+        dst[0] = e.Steel;
+        dst[1] = e.CrudeOil;
+        dst[2] = e.CommonDieselStored;
+        dst[3] = e.AdditiveDieselStored;
+        dst[4] = e.RawFood;
+        dst[5] = e.HotMeals;
+        dst[6] = e.AvgMorale;
+        dst[7] = e.WorkerCount;
+        dst[8] = e.EngineerCount;
+        dst[9] = e.DriverCount;
+        dst[10] = e.SoldierCount;
+        dst[11] = e.ActiveSnowplows;
+        dst[12] = e.AvgRoadSnowDepth;
+        dst[13] = e.TotalDelayedShiftEvents;
+        dst[14] = e.HypothermiaCount;
+        dst[15] = e.AlertCount;
+    }
+
     private static void FillBuildingMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         SimulationWorld world = state.World;
@@ -746,33 +1182,63 @@ internal static unsafe class SimBridgeNode
         for (int i = 0; i < instances.Length && written < count; i++)
         {
             ref readonly RenderInstance ri = ref instances[i];
-            if (ri.VisualKind >= (byte)VisualKind.CitizenWorker)
+            if (ri.VisualKind >= (byte)VisualKind.CitizenWorker && ri.VisualKind <= (byte)VisualKind.CitizenSoldier)
+            {
+                continue;
+            }
+            if (ri.VisualKind == (byte)VisualKind.VehicleSnowplow)
             {
                 continue;
             }
 
-            bool alarm = written < buildings.Length && (buildings[written].Flags & BuildingFlags.UnderLocalAlarm) != 0;
-            bool additive = written < buildings.Length && (buildings[written].Flags & BuildingFlags.UsesAdditiveDiesel) != 0;
+            EntityId entityId = new(ri.EntityRawId);
+            BuildingFlags bFlags = world.Buildings.Has(entityId) ? world.Buildings.GetRef(entityId).Flags : BuildingFlags.None;
+            bool alarm = (bFlags & BuildingFlags.UnderLocalAlarm) != 0 || (bFlags & BuildingFlags.StarvedOfFuel) != 0;
+            bool additive = (bFlags & BuildingFlags.UsesAdditiveDiesel) != 0;
 
             (float sx, float sy, float sz, float r, float g, float b) = (VisualKind)ri.VisualKind switch
             {
                 VisualKind.BuildingBoiler => additive
-                    ? (3.6f, 5.4f, 3.6f, 0.247f, 0.820f, 0.910f) // #3FD1E8 Additive cyan
-                    : (3.6f, 5.4f, 3.6f, 0.949f, 0.624f, 0.239f), // #F29F3D Boiler amber
-                VisualKind.BuildingHousing => (4.2f, 4.0f, 2.8f, 0.290f, 0.314f, 0.337f), // #4A5056 Concrete
+                    ? (3.6f, 5.4f, 3.6f, 0.247f, 0.820f, 0.910f)
+                    : (3.6f, 5.4f, 3.6f, 0.949f, 0.624f, 0.239f),
+                VisualKind.BuildingExpeditionCore => (4.0f, 4.4f, 4.0f, 0.85f, 0.56f, 0.22f),
+                VisualKind.BuildingOilWell => (3.0f, 6.2f, 3.0f, 0.22f, 0.16f, 0.14f),
                 VisualKind.BuildingRefinery => additive
-                    ? (4.4f, 4.6f, 3.4f, 0.114f, 0.557f, 0.659f) // #1D8EA8 Chemical blue
-                    : (4.4f, 4.6f, 3.4f, 0.361f, 0.231f, 0.157f), // #5C3B28 Oil rust
-                VisualKind.BuildingGreenhouse => (4.0f, 2.4f, 3.2f, 0.427f, 0.565f, 0.514f), // Muted industrial glass
-                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.720f, 0.760f, 0.790f), // Light concrete
-                VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.247f, 0.820f, 0.910f), // #3FD1E8 Radar accent
-                VisualKind.BuildingBunker => (2.8f, 1.8f, 2.8f, 0.169f, 0.188f, 0.212f), // #2B3036 Lead steel
+                    ? (4.4f, 4.6f, 3.4f, 0.114f, 0.557f, 0.659f)
+                    : (4.4f, 4.6f, 3.4f, 0.361f, 0.231f, 0.157f),
+                VisualKind.BuildingPipe => (3.2f, 0.85f, 0.95f, 0.52f, 0.38f, 0.22f),
+                VisualKind.BuildingValve => (1.8f, 2.2f, 1.8f, 0.72f, 0.76f, 0.80f),
+                VisualKind.BuildingReserveTank => additive
+                    ? (3.2f, 3.9f, 3.2f, 0.18f, 0.66f, 0.78f)
+                    : (3.2f, 3.9f, 3.2f, 0.52f, 0.33f, 0.19f),
+                VisualKind.BuildingHousing => (4.2f, 4.0f, 2.8f, 0.290f, 0.314f, 0.337f),
+                VisualKind.BuildingGreenhouse => (4.0f, 2.4f, 3.2f, 0.38f, 0.62f, 0.48f),
+                VisualKind.BuildingCanteen => (3.4f, 2.5f, 2.8f, 0.68f, 0.50f, 0.28f),
+                VisualKind.BuildingSteelFoundry => (4.4f, 3.8f, 3.6f, 0.24f, 0.26f, 0.29f),
+                VisualKind.BuildingSnowplowGarage => (4.2f, 3.0f, 3.4f, 0.48f, 0.44f, 0.30f),
+                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.720f, 0.760f, 0.790f),
+                VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.247f, 0.820f, 0.910f),
+                VisualKind.BuildingBunker => (2.8f, 1.8f, 2.8f, 0.169f, 0.188f, 0.212f),
                 _ => (3.0f, 3.0f, 3.0f, 0.290f, 0.314f, 0.337f),
             };
 
-            if (alarm)
+            if ((VisualKind)ri.VisualKind == VisualKind.BuildingValve && world.Valves.Has(entityId))
             {
-                r = 0.851f; g = 0.220f; b = 0.161f; // #D93829 Alarm red
+                ref readonly ValveComponent v = ref world.Valves.GetRef(entityId);
+                if (v.IsOpen == 0) { r = 0.851f; g = 0.220f; b = 0.161f; }
+                else if (v.InjectedFluid == FluidType.AdditiveDiesel || additive) { r = 0.247f; g = 0.820f; b = 0.910f; }
+                else if (v.Priority == LogisticsPriority.Critical) { r = 0.949f; g = 0.624f; b = 0.239f; }
+                else if (v.Priority == LogisticsPriority.Low) { r = 0.427f; g = 0.502f; b = 0.569f; }
+            }
+            else if ((VisualKind)ri.VisualKind == VisualKind.BuildingPipe && world.PipeNodes.Has(entityId))
+            {
+                ref readonly PipeNodeComponent pn = ref world.PipeNodes.GetRef(entityId);
+                if (pn.IsGelified != 0) { r = 0.722f; g = 0.902f; b = 1.0f; }
+                else if (pn.CurrentFluid == FluidType.AdditiveDiesel) { r = 0.247f; g = 0.820f; b = 0.910f; }
+            }
+            else if (alarm)
+            {
+                r = 0.851f; g = 0.220f; b = 0.161f;
             }
 
             float rotRad = ri.RotationStep45 * (MathF.PI / 4f);
@@ -800,7 +1266,7 @@ internal static unsafe class SimBridgeNode
         for (int i = 0; i < instances.Length && written < count; i++)
         {
             ref readonly RenderInstance ri = ref instances[i];
-            if (ri.VisualKind < (byte)VisualKind.CitizenWorker)
+            if (ri.VisualKind < (byte)VisualKind.CitizenWorker || ri.VisualKind > (byte)VisualKind.CitizenSoldier)
             {
                 continue;
             }
@@ -808,23 +1274,101 @@ internal static unsafe class SimBridgeNode
             float px = ri.PrevX + ((ri.CurrX - ri.PrevX) * alpha);
             float pz = ri.PrevY + ((ri.CurrY - ri.PrevY) * alpha);
 
-            // Diorama scale: ~1.6x oversized silhouettes for crisp visibility at tactical/district zoom (docs/10).
             (float r, float g, float b) = (VisualKind)ri.VisualKind switch
             {
-                VisualKind.CitizenWorker => (0.76f, 0.62f, 0.32f),   // Ochre helmet
-                VisualKind.CitizenEngineer => (0.247f, 0.820f, 0.910f), // #3FD1E8 Cyan tech
-                VisualKind.CitizenDriver => (0.949f, 0.624f, 0.239f),   // #F29F3D Amber headlight
-                VisualKind.CitizenSoldier => (0.29f, 0.36f, 0.30f),     // Steel olive coat
+                VisualKind.CitizenWorker => (0.76f, 0.62f, 0.32f),
+                VisualKind.CitizenEngineer => (0.247f, 0.820f, 0.910f),
+                VisualKind.CitizenDriver => (0.949f, 0.624f, 0.239f),
+                VisualKind.CitizenSoldier => (0.29f, 0.36f, 0.30f),
                 _ => (0.75f, 0.75f, 0.75f),
             };
 
             if (ri.StateColorCode == 3)
             {
-                r = 0.851f; g = 0.220f; b = 0.161f; // #D93829 Hypothermia/Militia alert
+                r = 0.851f; g = 0.220f; b = 0.161f;
             }
 
             WriteTransformAndColor(dst + (written * 16), px, 0.72f, pz, 1.35f, 1.60f, 1.35f, 0f, r, g, b, 1f);
             written++;
+        }
+    }
+
+    private static void FillVehicleMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld world = state.World;
+        int count = world.Vehicles.Count;
+        int totalFloats = count * 16;
+        GdApi.ResizePackedFloat32(arr, totalFloats);
+        if (totalFloats == 0)
+        {
+            return;
+        }
+
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        ReadOnlySpan<RenderInstance> instances = world.Snapshot.Instances;
+        float alpha = world.Clock.InterpolationAlpha;
+
+        int written = 0;
+        for (int i = 0; i < instances.Length && written < count; i++)
+        {
+            ref readonly RenderInstance ri = ref instances[i];
+            if (ri.VisualKind != (byte)VisualKind.VehicleSnowplow)
+            {
+                continue;
+            }
+
+            float px = ri.PrevX + ((ri.CurrX - ri.PrevX) * alpha);
+            float pz = ri.PrevY + ((ri.CurrY - ri.PrevY) * alpha);
+            float rotRad = ri.RotationStep45 * (MathF.PI / 4f);
+
+            (float r, float g, float b) = ri.StateColorCode switch
+            {
+                2 => (0.247f, 0.820f, 0.910f), // Additive cyan
+                3 => (0.851f, 0.220f, 0.161f), // Stopped / no driver
+                _ => (1.0f, 0.824f, 0.490f),   // #FFD27D warm headlight amber snowplow
+            };
+
+            WriteTransformAndColor(dst + (written * 16), px, 0.85f, pz, 2.3f, 1.5f, 1.6f, rotRad, r, g, b, 1f);
+            written++;
+        }
+    }
+
+    private static void FillSurfaceRgba8(
+        SimBridgeState state,
+        int minTileX,
+        int minTileY,
+        int width,
+        int height,
+        GdPackedByteArray* arr)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            GdApi.ResizePackedByte(arr, 0);
+            return;
+        }
+
+        long totalBytes = (long)width * height * 4L;
+        GdApi.ResizePackedByte(arr, totalBytes);
+        byte* dst = GdApi.PackedByteArrayIndex(arr, 0);
+
+        SimulationWorld world = state.World;
+        float ambient = world.AmbientTempC;
+        for (int y = 0; y < height; y++)
+        {
+            int ty = minTileY + y;
+            int row = y * width * 4;
+            for (int x = 0; x < width; x++)
+            {
+                int tx = minTileX + x;
+                SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
+                float temp = world.Chunks.GetTemperatureAt(tx, ty, ambient);
+                int idx = row + (x * 4);
+                dst[idx] = cell.SnowDepth;
+                dst[idx + 1] = (byte)(cell.RoadTier > 3 ? 255 : cell.RoadTier * 85);
+                int normT = (int)(((temp + 40f) / 70f) * 255f);
+                dst[idx + 2] = (byte)(normT < 0 ? 0 : normT > 255 ? 255 : normT);
+                dst[idx + 3] = 255;
+            }
         }
     }
 
@@ -853,7 +1397,6 @@ internal static unsafe class SimBridgeNode
 
         if (overlayMode == 1)
         {
-            // F1: Thermal Heatmap (-55C deep blue -> +30C boiler amber)
             for (int y = 0; y < height; y++)
             {
                 int ty = minTileY + y;
@@ -862,8 +1405,7 @@ internal static unsafe class SimBridgeNode
                 {
                     int tx = minTileX + x;
                     float temp = world.Chunks.GetTemperatureAt(tx, ty, ambient);
-                    int idx = row + (x * 4);
-                    WriteThermalColor(temp, ambient, dst + idx);
+                    WriteThermalColor(temp, ambient, dst + row + (x * 4));
                 }
             }
             return;
@@ -871,7 +1413,6 @@ internal static unsafe class SimBridgeNode
 
         if (overlayMode == 2)
         {
-            // F2: Diesel & Gelification network (#F29F3D common, #B8E6FF gelified <= -40C, #3FD1E8 additive)
             int bCount = world.Buildings.Count;
             Span<BuildingComponent> buildings = world.Buildings.Data;
             int* emitterX = stackalloc int[bCount < 64 ? bCount : 64];
@@ -894,7 +1435,7 @@ internal static unsafe class SimBridgeNode
                 emitterCount++;
             }
 
-            const int supplyRadiusSq = 100; // 10-tile supply ring
+            const int supplyRadiusSq = 100;
             for (int y = 0; y < height; y++)
             {
                 int ty = minTileY + y;
@@ -922,32 +1463,111 @@ internal static unsafe class SimBridgeNode
 
                     if (!covered)
                     {
-                        dst[idx] = 24;
-                        dst[idx + 1] = 34;
-                        dst[idx + 2] = 46;
-                        dst[idx + 3] = 95;
+                        dst[idx] = 24; dst[idx + 1] = 34; dst[idx + 2] = 46; dst[idx + 3] = 88;
                     }
                     else if (additive)
                     {
-                        dst[idx] = 63;   // #3FD1E8 Additive cyan
-                        dst[idx + 1] = 209;
-                        dst[idx + 2] = 232;
-                        dst[idx + 3] = 225;
+                        dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 215;
                     }
                     else if (gelifiedWeather)
                     {
                         bool stripe = ((tx + ty) & 1) == 0;
-                        dst[idx] = stripe ? (byte)184 : (byte)120; // #B8E6FF Gelified frost
+                        dst[idx] = stripe ? (byte)184 : (byte)120;
                         dst[idx + 1] = stripe ? (byte)230 : (byte)176;
                         dst[idx + 2] = 255;
-                        dst[idx + 3] = 235;
+                        dst[idx + 3] = 230;
                     }
                     else
                     {
-                        dst[idx] = 242;  // #F29F3D Common diesel amber
-                        dst[idx + 1] = 159;
-                        dst[idx + 2] = 61;
-                        dst[idx + 3] = 215;
+                        dst[idx] = 242; dst[idx + 1] = 159; dst[idx + 2] = 61; dst[idx + 3] = 195;
+                    }
+                }
+            }
+
+            // Stamp crisp 3x3 highlights over actual pipeline nodes/valves/reserve tanks.
+            ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
+            Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+            for (int i = 0; i < pEntities.Length; i++)
+            {
+                EntityId pe = pEntities[i];
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pe);
+                int cx = (int)tr.CurrX - minTileX;
+                int cy = (int)tr.CurrY - minTileY;
+                bool closedValve = world.Valves.Has(pe) && world.Valves.GetRef(pe).IsOpen == 0;
+                bool starved = (world.Buildings.GetRef(pe).Flags & BuildingFlags.StarvedOfFuel) != 0;
+                byte rr = 242, gg = 159, bb = 61;
+                if (closedValve || starved) { rr = 217; gg = 56; bb = 41; }
+                else if (pNodes[i].IsGelified != 0) { rr = 184; gg = 230; bb = 255; }
+                else if (pNodes[i].CurrentFluid == FluidType.AdditiveDiesel) { rr = 63; gg = 209; bb = 232; }
+
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    int py = cy + oy;
+                    if (py < 0 || py >= height) continue;
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int px = cx + ox;
+                        if (px < 0 || px >= width) continue;
+                        int idx = ((py * width) + px) * 4;
+                        dst[idx] = rr; dst[idx + 1] = gg; dst[idx + 2] = bb; dst[idx + 3] = 250;
+                    }
+                }
+            }
+            return;
+        }
+
+        if (overlayMode == 3)
+        {
+            // F3: Mobility, Snow & Snowplow routes
+            for (int y = 0; y < height; y++)
+            {
+                int ty = minTileY + y;
+                int row = y * width * 4;
+                for (int x = 0; x < width; x++)
+                {
+                    int tx = minTileX + x;
+                    SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
+                    int idx = row + (x * 4);
+                    if (cell.RoadTier == 0)
+                    {
+                        dst[idx] = 20; dst[idx + 1] = 28; dst[idx + 2] = 38; dst[idx + 3] = 95;
+                    }
+                    else if (cell.RoadTier == 3)
+                    {
+                        dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 225;
+                    }
+                    else if (cell.SnowDepth < 20)
+                    {
+                        dst[idx] = 74; dst[idx + 1] = 196; dst[idx + 2] = 128; dst[idx + 3] = 225;
+                    }
+                    else if (cell.SnowDepth < 90)
+                    {
+                        dst[idx] = 242; dst[idx + 1] = 185; dst[idx + 2] = 61; dst[idx + 3] = 230;
+                    }
+                    else
+                    {
+                        dst[idx] = 217; dst[idx + 1] = 56; dst[idx + 2] = 41; dst[idx + 3] = 235;
+                    }
+                }
+            }
+
+            // Highlight snowplow vehicles
+            ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+            for (int i = 0; i < vEntities.Length; i++)
+            {
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vEntities[i]);
+                int cx = (int)MathF.Floor(tr.CurrX) - minTileX;
+                int cy = (int)MathF.Floor(tr.CurrY) - minTileY;
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    int py = cy + oy;
+                    if (py < 0 || py >= height) continue;
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int px = cx + ox;
+                        if (px < 0 || px >= width) continue;
+                        int idx = ((py * width) + px) * 4;
+                        dst[idx] = 255; dst[idx + 1] = 210; dst[idx + 2] = 125; dst[idx + 3] = 255;
                     }
                 }
             }
@@ -962,7 +1582,7 @@ internal static unsafe class SimBridgeNode
 
     private static void WriteThermalColor(float temp, float ambient, byte* dst)
     {
-        float t = (temp + 55f) / 85f; // -55C -> 0, +30C -> 1
+        float t = (temp + 55f) / 85f;
         if (t < 0f) t = 0f;
         else if (t > 1f) t = 1f;
 
