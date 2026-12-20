@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "csharpc": {
+      "version": "0.1.0-alpha",
+      "commands": [
+        "csharpc"
+      ],
+      "rollForward": false
+    }
+  }
+}

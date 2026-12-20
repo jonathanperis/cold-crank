@@ -1,0 +1,103 @@
+namespace ColdCrank.Simulation.Components;
+
+public enum IntegrityBand : byte
+{
+    Ruin = 0,
+    Critical = 1,
+    Damaged = 2,
+    Intact = 3,
+}
+
+public enum FluidType : byte
+{
+    CommonDiesel = 0,
+    AdditiveDiesel = 1,
+}
+
+public enum LogisticsPriority : byte
+{
+    Low = 0,
+    Normal = 1,
+    Critical = 2,
+}
+
+public enum CitizenClass : byte
+{
+    Worker = 0,
+    Engineer = 1,
+    Driver = 2,
+    Soldier = 3,
+}
+
+public enum ColdCrankState : byte
+{
+    Running = 0,
+    IdlingWarm = 1,
+    ColdCrankStalled = 2,
+    Gelified = 3,
+}
+
+[Flags]
+public enum BuildingFlags : byte
+{
+    None = 0,
+    Operational = 1 << 0,
+    NeedsRepair = 1 << 1,
+    IsRubble = 1 << 2,
+    HasBlueprint = 1 << 3,
+    UnderLocalAlarm = 1 << 4,
+}
+
+public enum VisualKind : byte
+{
+    BuildingBoiler = 1,
+    BuildingHousing = 2,
+    BuildingRefinery = 3,
+    BuildingGreenhouse = 4,
+    BuildingHospital = 5,
+    BuildingRadar = 6,
+    BuildingBunker = 7,
+    CitizenWorker = 10,
+    CitizenEngineer = 11,
+    CitizenDriver = 12,
+    CitizenSoldier = 13,
+}
+
+public struct SimTransform2D
+{
+    public float PrevX;
+    public float PrevY;
+    public float CurrX;
+    public float CurrY;
+    public byte RotationStep45;
+}
+
+public struct BuildingComponent
+{
+    public ushort DefId;
+    public int DistrictId;
+    public byte FactionId;
+    public BuildingFlags Flags;
+    public float CurrentHp;
+    public float MaxHp;
+    public IntegrityBand Band;
+}
+
+public struct HeatEmitterComponent
+{
+    public float HeatOutput;
+    public int RadiusTiles;
+    public byte Active;
+}
+
+public struct CitizenComponent
+{
+    public CitizenClass Class;
+    public byte IsMilitia;
+    public float BodyTemp;
+    public float Hunger;
+    public float Health;
+    public float Morale;
+    public float VelX;
+    public float VelY;
+}

@@ -1,0 +1,56 @@
+namespace ColdCrank.Simulation.Core;
+
+public enum SimCommandKind : byte
+{
+    SetSpeed = 1,
+    PlaceBuilding = 2,
+    SetValvePriority = 3,
+    SetRuinDestiny = 4,
+    SetDistrictAlarm = 5,
+    SpawnCitizen = 6,
+    SetAmbientTemp = 7,
+}
+
+/// <summary>
+/// Unmanaged blittable command record crossing the Godot/GDExtension C-ABI boundary.
+/// </summary>
+public readonly struct SimCommand
+{
+    public readonly SimCommandKind Kind;
+    public readonly byte Flag0;
+    public readonly int Arg0;
+    public readonly int Arg1;
+    public readonly int Arg2;
+    public readonly float Float0;
+
+    public SimCommand(SimCommandKind kind, int arg0 = 0, int arg1 = 0, int arg2 = 0, byte flag0 = 0, float float0 = 0f)
+    {
+        Kind = kind;
+        Arg0 = arg0;
+        Arg1 = arg1;
+        Arg2 = arg2;
+        Flag0 = flag0;
+        Float0 = float0;
+    }
+
+    public static SimCommand SetSpeed(SimSpeed speed) =>
+        new(SimCommandKind.SetSpeed, flag0: (byte)speed);
+
+    public static SimCommand PlaceBuilding(int tileX, int tileY, ushort defId, int districtId = 0, byte rotationStep45 = 0, byte factionId = 0) =>
+        new(SimCommandKind.PlaceBuilding, arg0: tileX, arg1: tileY, arg2: districtId | (factionId << 16), flag0: rotationStep45, float0: defId);
+
+    public static SimCommand SetValvePriority(int valveEntityRaw, byte priority) =>
+        new(SimCommandKind.SetValvePriority, arg0: valveEntityRaw, flag0: priority);
+
+    public static SimCommand SetRuinDestiny(int buildingEntityRaw, byte destiny) =>
+        new(SimCommandKind.SetRuinDestiny, arg0: buildingEntityRaw, flag0: destiny);
+
+    public static SimCommand SetDistrictAlarm(int districtId, bool enabled) =>
+        new(SimCommandKind.SetDistrictAlarm, arg0: districtId, flag0: enabled ? (byte)1 : (byte)0);
+
+    public static SimCommand SpawnCitizen(float x, float y, byte citizenClass, int districtId = 0, bool isMilitia = false) =>
+        new(SimCommandKind.SpawnCitizen, arg0: BitConverter.SingleToInt32Bits(x), arg1: BitConverter.SingleToInt32Bits(y), arg2: districtId, flag0: (byte)(citizenClass | (isMilitia ? 0x80 : 0)));
+
+    public static SimCommand SetAmbientTemp(float tempCelsius) =>
+        new(SimCommandKind.SetAmbientTemp, float0: tempCelsius);
+}

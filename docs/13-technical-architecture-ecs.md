@@ -175,6 +175,6 @@ O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**,
 
 ## 9. Checklist de Prontidão para Iniciar o Código (`M0`)
 
-- `csharpc` acessível localmente (do repositório irmão `/Users/jonathanperis/Projetos/jonathanperis/csharpc` ou pacote `Csharpc.Sdk` / CLI instalada) + `llvm@18` / `clang`.
+- `csharpc` restaurado declarativamente do **NuGet.org** via [`.config/dotnet-tools.json`](../.config/dotnet-tools.json) (`dotnet tool restore`, hoje fixado em `0.1.0-alpha`; previsto upgrade para nova release + `<PackageReference Include="Csharpc.Sdk" PrivateAssets="all" />` assim que `Csharpc.Sdk` e os pacotes atualizados forem publicados no NuGet.org) + `llvm@18` / `clang` (no macOS sem `llvm@18`, `tools/verify-m0a.sh` aplica `--no-runtime-lto`).
 - `Godot 4 Standard` (edição C++ padrão — não exige edição Mono/.NET!) instalado no macOS + export templates para `win-x64`, `linux-x64` e `osx-arm64`.
 - `.NET SDK` instalado para IDE/Language Server e suíte diferencial de referência (`dotnet` vs. `csharpc`).

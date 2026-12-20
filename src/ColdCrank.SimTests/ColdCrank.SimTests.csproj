@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ColdCrank.SimTests</RootNamespace>
+    <AssemblyName>ColdCrank.SimTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ColdCrank.Simulation/ColdCrank.Simulation.csproj" />
+  </ItemGroup>
+</Project>
