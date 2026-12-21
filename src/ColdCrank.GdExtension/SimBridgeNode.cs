@@ -15,7 +15,7 @@ namespace ColdCrank.GdExtension;
 internal sealed class SimBridgeState
 {
     public SimulationWorld World = new(0xC01DCAFE12345678UL);
-    public IPlatformServices Platform = NullPlatformServices.Instance;
+    public IPlatformServices Platform = PlatformResolver.SelectDefault();
 }
 
 internal static unsafe class SimBridgeNode
@@ -1099,7 +1099,7 @@ internal static unsafe class SimBridgeNode
                 break;
             }
             case MethodGetPlatformName:
-                GdApi.SetReturnStringUtf8(rReturn, "NullPlatformServices\0"u8);
+                GdApi.SetReturnManagedString(rReturn, state.Platform.PlatformName);
                 break;
             case MethodGetClockString:
                 GdApi.SetReturnManagedString(rReturn, BuildClockString(state.World));
@@ -1471,7 +1471,7 @@ internal static unsafe class SimBridgeNode
                 break;
             }
             case MethodGetPlatformName:
-                GdApi.SetReturnStringPtrUtf8((GdString*)rRet, "NullPlatformServices\0"u8);
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.Platform.PlatformName);
                 break;
             case MethodGetClockString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildClockString(state.World));

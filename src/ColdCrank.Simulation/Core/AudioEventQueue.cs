@@ -13,6 +13,8 @@ public enum AudioCueKind : byte
     BuildingCollapse = 8,
     ChemicalExplosion = 9,
     UiClick = 10,
+    ArtilleryBoom = 11,
+    TrainHorn = 12,
 }
 
 public struct AudioEvent

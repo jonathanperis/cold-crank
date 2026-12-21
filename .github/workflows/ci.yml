@@ -7,7 +7,7 @@ on:
 
 jobs:
   m0a-parity:
-    name: M0–M6 verify (${{ matrix.os }})
+    name: M0–M9 verify (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -90,3 +90,7 @@ jobs:
       - name: Verify M0b GDExtension NativeLib=Shared & C-ABI load
         shell: bash
         run: bash tools/build-gdextension.sh
+
+      - name: Stage & validate M9 Steam depot manifest
+        shell: bash
+        run: bash tools/package-steam-depot.sh --skip-build

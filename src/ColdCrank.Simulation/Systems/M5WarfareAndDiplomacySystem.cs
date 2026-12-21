@@ -125,6 +125,7 @@ public static class M5WarfareAndDiplomacySystem
                         world.M5Milestones.RailSabotageHaltedTrain = 1;
                     }
                     world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ArmoredTrainHalted, tid.Raw, checkTileX);
+                    world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 90);
                 }
                 continue;
             }
@@ -158,6 +159,7 @@ public static class M5WarfareAndDiplomacySystem
             if (tr.CurrX >= train.RailMaxX - 0.5f)
             {
                 train.Direction = -1;
+                world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
                 if (train.FactionId == 0)
                 {
                     // Player train delivers physical Cargo on return loop when docked at station.
@@ -167,6 +169,7 @@ public static class M5WarfareAndDiplomacySystem
             else if (tr.CurrX <= train.RailMinX + 0.5f)
             {
                 train.Direction = 1;
+                world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
                 if (train.FactionId == 0)
                 {
                     v.Fuel = MathF.Min(v.MaxFuel, v.Fuel + 15f);
@@ -255,7 +258,7 @@ public static class M5WarfareAndDiplomacySystem
                 world.M5Milestones.ArtilleryRadarSalvoFired = 1;
             }
 
-            world.AudioEvents.Emit(AudioCueKind.ChemicalExplosion, world.Clock.Tick, hitX, hitY, cooldownTicks: 30);
+            world.AudioEvents.Emit(AudioCueKind.ArtilleryBoom, world.Clock.Tick, hitX, hitY, cooldownTicks: 30);
             world.CombatVfx.Emit(CombatVfxKind.ArtilleryExplosion, tr.CurrX, tr.CurrY, hitX, hitY, 3.0f);
             if (art.FactionId != 0)
             {
