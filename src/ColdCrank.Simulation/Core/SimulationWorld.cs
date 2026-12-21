@@ -838,32 +838,32 @@ public sealed class SimulationWorld
         Economy.Ammo = 90f;
         Economy.Steel = 210f;
 
-        // Add Tier 2/3 military & dual-production buildings guarding western flank!
+        // Add Tier 2/3 military & dual-production buildings guarding western flank (min 5-tile spacing)!
         SpawnBuilding(-20, -12, (ushort)VisualKind.BuildingBarracks, districtId: 0);
         SpawnBuilding(-19, 0, (ushort)VisualKind.BuildingMilitiaArmory, districtId: 0);
-        EntityId ammoFac = SpawnBuilding(-4, 6, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
-        EntityId dualFac = SpawnBuilding(1, 6, (ushort)VisualKind.BuildingDualFactory, districtId: 0);
-        SpawnBuilding(-24, -1, (ushort)VisualKind.BuildingBunker, districtId: 0);
-        SpawnBuilding(-24, -11, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId ammoFac = SpawnBuilding(-9, 6, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
+        EntityId dualFac = SpawnBuilding(-4, 6, (ushort)VisualKind.BuildingDualFactory, districtId: 0);
+        SpawnBuilding(-29, -1, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        SpawnBuilding(-29, -11, (ushort)VisualKind.BuildingBunker, districtId: 0);
 
         // Armed Half-Track patrolling west + Rubble Tractor standing by.
         SpawnHalfTrack(-16f, -3f, factionId: 0);
         SpawnRubbleTractor(-6f, 2f);
 
         // Upgrade existing Soldiers into selectable infantry squads + add 4 extra Soldiers & 2 extra Drivers!
-        EntityId home = FindBuildingAtTile(8, 2, 2);
+        EntityId home = FindBuildingAtTile(9, 4, 2);
         // Assign dedicated crews to AmmoFactory & DualFactory so the Chemicals dilemma (Invariant #5) runs from Tick 0!
         void StaffUnit(EntityId wp, float x, float y, CitizenClass cls, ShiftPhase shift, RoutinePhase phase)
         {
             EntityId cid = SpawnCitizen(x, y, cls);
             CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = wp, AssignedShift = shift, Phase = phase });
         }
-        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
-        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
-        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
-        StaffUnit(ammoFac, 8f, 2f, CitizenClass.Engineer, ShiftPhase.Night, RoutinePhase.AtHome);
-        StaffUnit(dualFac, 1f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
-        StaffUnit(dualFac, 1f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, -9f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, -9f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, -9f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, 9f, 4f, CitizenClass.Engineer, ShiftPhase.Night, RoutinePhase.AtHome);
+        StaffUnit(dualFac, -4f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(dualFac, -4f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
         ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
         for (int i = 0; i < cEntities.Length; i++)
         {
@@ -1157,6 +1157,12 @@ public sealed class SimulationWorld
         chunk.DirtySurface = true;
     }
 
+    private static bool IsLinearInfra(ushort defId) =>
+        defId == (ushort)VisualKind.BuildingPipe
+        || defId == (ushort)VisualKind.BuildingValve
+        || defId == (ushort)VisualKind.BuildingHeatedPipe
+        || defId == (ushort)VisualKind.BuildingRailTrack;
+
     public bool CanPlaceBuildingAt(int tileX, int tileY, ushort defId)
     {
         if (IsM1Enabled)
@@ -1168,11 +1174,13 @@ public sealed class SimulationWorld
             }
         }
 
-        int minClearance = (defId == (ushort)VisualKind.BuildingPipe || defId == (ushort)VisualKind.BuildingValve || defId == (ushort)VisualKind.BuildingHeatedPipe) ? 1 : 2;
+        bool aLin = IsLinearInfra(defId);
         ReadOnlySpan<EntityId> entities = Buildings.Entities;
         for (int i = 0; i < entities.Length; i++)
         {
             ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
+            bool bLin = IsLinearInfra(Buildings.GetRef(entities[i]).DefId);
+            int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 4;
             int dx = Math.Abs((int)tr.CurrX - tileX);
             int dy = Math.Abs((int)tr.CurrY - tileY);
             if (Math.Max(dx, dy) <= minClearance)
@@ -1228,20 +1236,20 @@ public sealed class SimulationWorld
         EntityId core = SpawnBuilding(12, -12, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
         EntityId greenhouse = SpawnBuilding(1, -1, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         SpawnBuilding(5, -1, (ushort)VisualKind.BuildingPipe, districtId: 0);
-        EntityId canteen = SpawnBuilding(5, 2, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId canteen = SpawnBuilding(4, 4, (ushort)VisualKind.BuildingCanteen, districtId: 0);
         EntityId foundry = SpawnBuilding(-4, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         EntityId garage = SpawnBuilding(-4, -12, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
 
         // Housing blocks clustered inside Boiler's warm thermal core (>= +11C even at -25C)
-        EntityId housing1 = SpawnBuilding(8, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing1 = SpawnBuilding(9, 4, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId housing2 = SpawnBuilding(11, -1, (ushort)VisualKind.BuildingHousing, districtId: 0);
 
         // Road hierarchy: 2-tile-wide Concrete main avenues (2), Compacted outer lane (1), Heated corridor (3)
         for (int x = -24; x <= 14; x++) { SetRoadTile(x, -3, 2); SetRoadTile(x, -2, 2); }
         for (int y = -14; y <= 8; y++) { SetRoadTile(3, y, 2); SetRoadTile(4, y, 2); }
         for (int x = -16; x <= 12; x++) SetRoadTile(x, -12, 1);
-        for (int x = 1; x <= 11; x++) SetRoadTile(x, 2, 3);
-        for (int y = -6; y <= 2; y++) SetRoadTile(6, y, 3);
+        for (int x = 1; x <= 11; x++) SetRoadTile(x, 4, 3);
+        for (int y = -6; y <= 4; y++) SetRoadTile(6, y, 3);
 
         // Seed initial moderate snow on non-heated roads so the Snowplow gets moving right away.
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
@@ -1628,7 +1636,7 @@ public sealed class SimulationWorld
 
         // Producer Segment (West of main valve (-9, -6)) — twin Oil Wells feed Refinery + Additive Refinery!
         EntityId oilWell = SpawnBuilding(-24, -6, (ushort)VisualKind.BuildingOilWell, districtId: 0);
-        SpawnBuilding(-20, -1, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        SpawnBuilding(-24, 0, (ushort)VisualKind.BuildingOilWell, districtId: 0);
         SpawnBuilding(-19, -6, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
         EntityId refinery = SpawnBuilding(-14, -6, (ushort)VisualKind.BuildingRefinery, districtId: 0);
 
@@ -1643,14 +1651,14 @@ public sealed class SimulationWorld
         EntityId core = SpawnBuilding(12, -12, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
         EntityId greenhouse = SpawnBuilding(1, -1, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         SpawnBuilding(5, -1, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
-        EntityId canteen = SpawnBuilding(5, 2, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId canteen = SpawnBuilding(4, 4, (ushort)VisualKind.BuildingCanteen, districtId: 0);
         EntityId foundry = SpawnBuilding(-4, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         EntityId garage = SpawnBuilding(-4, -12, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
 
         // Tier 2 Structures (M2)
         EntityId chemPlant = SpawnBuilding(-14, 0, (ushort)VisualKind.BuildingChemicalPlant, districtId: 0);
         EntityId addRefinery = SpawnBuilding(-9, 0, (ushort)VisualKind.BuildingAdditiveRefinery, districtId: 0);
-        EntityId hospital = SpawnBuilding(13, -1, (ushort)VisualKind.BuildingHospital, districtId: 0);
+        EntityId hospital = SpawnBuilding(11, -1, (ushort)VisualKind.BuildingHospital, districtId: 0);
         EntityId radar = SpawnBuilding(13, -7, (ushort)VisualKind.BuildingRadar, districtId: 0);
         EntityId techSchool = SpawnBuilding(-14, -12, (ushort)VisualKind.BuildingTechSchool, districtId: 0);
         EntityId driveCenter = SpawnBuilding(-9, -12, (ushort)VisualKind.BuildingDrivingCenter, districtId: 0);
@@ -1663,15 +1671,15 @@ public sealed class SimulationWorld
         SpawnBuilding(-19, 7, (ushort)VisualKind.BuildingPipe, districtId: 1);
 
         // Housing blocks clustered inside Boiler's warm thermal core
-        EntityId housing1 = SpawnBuilding(8, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);
-        EntityId housing2 = SpawnBuilding(10, -2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing1 = SpawnBuilding(9, 4, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing2 = SpawnBuilding(17, -1, (ushort)VisualKind.BuildingHousing, districtId: 0);
 
         // Road hierarchy
         for (int x = -24; x <= 16; x++) { SetRoadTile(x, -3, 2); SetRoadTile(x, -2, 2); }
         for (int y = -14; y <= 9; y++) { SetRoadTile(3, y, 2); SetRoadTile(4, y, 2); }
         for (int x = -16; x <= 14; x++) SetRoadTile(x, -12, 1);
-        for (int x = 1; x <= 13; x++) SetRoadTile(x, 2, 3);
-        for (int y = -6; y <= 2; y++) SetRoadTile(6, y, 3);
+        for (int x = 1; x <= 17; x++) SetRoadTile(x, 4, 3);
+        for (int y = -6; y <= 4; y++) SetRoadTile(6, y, 3);
         for (int x = -20; x <= -8; x++) SetRoadTile(x, 4, 1);
 
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;

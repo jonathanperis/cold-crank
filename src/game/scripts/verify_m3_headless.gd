@@ -54,7 +54,7 @@ func _process(_delta: float) -> bool:
 	if not ms.contains("MILESTONES"):
 		_fail("Expected populated Milestones summary, got: " + ms)
 		return true
-	var bunker_raw: int = sim.get_entity_at_tile(-24, -1)
+	var bunker_raw: int = sim.get_entity_at_tile(-29, -1)
 	var bunker_txt: String = sim.get_selected_inspector_text(bunker_raw)
 	if not bunker_txt.contains("Bunker") or not bunker_txt.contains("HP") or not bunker_txt.contains("COVER"):
 		_fail("Expected Bunker combat inspector, got: " + bunker_txt)

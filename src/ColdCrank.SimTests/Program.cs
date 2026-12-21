@@ -427,9 +427,10 @@ internal static class Program
         SimulationWorld world = new(0x77778888UL, enableM1: true);
         world.PopulateM1StarterCity();
 
-        // Overlap rejection on occupied Boiler tile (6, -6).
+        // Overlap & minimum 5-tile building spacing rejection against Boiler tile (6, -6).
         Assert(!world.CanPlaceBuildingAt(6, -6, (ushort)VisualKind.BuildingHousing), "Must reject overlapping placement.");
-        Assert(world.CanPlaceBuildingAt(-1, 5, (ushort)VisualKind.BuildingSteelFoundry), "Open tile with enough Steel must be placeable.");
+        Assert(!world.CanPlaceBuildingAt(2, -6, (ushort)VisualKind.BuildingHousing), "Must reject full building within 4 tiles of Boiler.");
+        Assert(world.CanPlaceBuildingAt(-1, 5, (ushort)VisualKind.BuildingSteelFoundry), "Open tile >=5 tiles away with enough Steel must be placeable.");
 
         // Insufficient Steel rejection.
         float savedSteel = world.Economy.Steel;
@@ -791,7 +792,7 @@ internal static class Program
         Assert(world.Transforms.GetRef(addRaider).CurrX > world.Transforms.GetRef(comRaider).CurrX + 4f, "Additive raider must advance further than gelified Common raider.");
 
         // 4. Local Alarm triggers automatically when building takes damage.
-        EntityId housing = world.FindBuildingAtTile(8, 2, 2);
+        EntityId housing = world.FindBuildingAtTile(9, 4, 2);
         CombatAndDestructionSystem.ApplyBuildingDamage(world, housing, 20f);
         Assert(world.DistrictPolicies[0].SecurityState == DistrictSecurityState.LocalAlarm, "Attacked district must activate Local Alarm automatically.");
     }
@@ -1053,6 +1054,23 @@ internal static class Program
         world.PopulateM8InfiniteFrontierScenario();
         InfiniteFrontierSystem.StreamFrontierAround(world, 340, -340);
         world.StepFixedTicks(120);
+
+        // Verify starter-city spacing invariant: every pair of non-linear buildings has Chebyshev >= 5.
+        ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            ushort da = world.Buildings.GetRef(bEnts[i]).DefId;
+            if (da is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe or (ushort)VisualKind.BuildingValve or (ushort)VisualKind.BuildingRailTrack) continue;
+            ref readonly SimTransform2D ta = ref world.Transforms.GetRef(bEnts[i]);
+            for (int j = i + 1; j < bEnts.Length; j++)
+            {
+                ushort db = world.Buildings.GetRef(bEnts[j]).DefId;
+                if (db is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe or (ushort)VisualKind.BuildingValve or (ushort)VisualKind.BuildingRailTrack) continue;
+                ref readonly SimTransform2D tb = ref world.Transforms.GetRef(bEnts[j]);
+                int cheb = Math.Max(Math.Abs((int)ta.CurrX - (int)tb.CurrX), Math.Abs((int)ta.CurrY - (int)tb.CurrY));
+                Assert(cheb >= 5, $"Buildings {bEnts[i].Raw} (def {da}) at ({ta.CurrX},{ta.CurrY}) and {bEnts[j].Raw} (def {db}) at ({tb.CurrX},{tb.CurrY}) violate 5-tile spacing (cheb={cheb}).");
+            }
+        }
 
         byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);
         SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);

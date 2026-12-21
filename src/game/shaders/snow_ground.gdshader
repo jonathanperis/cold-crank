@@ -56,8 +56,8 @@ void fragment() {
 
 	vec3 n_map = vec3(0.5, 0.5, 1.0);
 	float height_val = sas_macro * 0.72 + sas_fine * 0.28;
-	vec2 uv_s1 = vec2(wp.x * 0.032, wp.y * 0.088);
-	vec2 uv_s2 = vec2(wp.x * 0.092 + 0.37, wp.y * 0.24 - 0.21);
+	vec2 uv_s1 = wp * 0.042;
+	vec2 uv_s2 = vec2(wp.x * 0.7071 - wp.y * 0.7071, wp.x * 0.7071 + wp.y * 0.7071) * 0.115 + vec2(0.37, -0.21);
 	if (has_snow_normal > 0.5) {
 		vec4 sn1 = texture(snow_normal_tex, uv_s1);
 		vec4 sn2 = texture(snow_normal_tex, uv_s2);
