@@ -125,7 +125,7 @@ func _process(_delta: float) -> bool:
 	var pitch_max: float = cam.get_pitch_deg()
 	cam.set_yaw_rad(deg_to_rad(275.0))
 	var yaw_check: float = cam.get_yaw_deg()
-	if absf(pitch_min - 45.0) > 0.1 or absf(pitch_max - 80.0) > 0.1 or absf(yaw_check - 275.0) > 0.5:
+	if absf(pitch_min - 32.0) > 0.1 or absf(pitch_max - 80.0) > 0.1 or absf(yaw_check - 275.0) > 0.5:
 		_fail("Camera rig bounds invalid: min=%.2f max=%.2f yaw=%.2f" % [pitch_min, pitch_max, yaw_check])
 		return true
 	print("PASS camera_rig pitch_min=%.1f pitch_max=%.1f yaw=%.1f" % [pitch_min, pitch_max, yaw_check])

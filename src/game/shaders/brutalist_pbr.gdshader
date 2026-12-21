@@ -87,40 +87,57 @@ void fragment() {
 			orm_r = clamp(orm.g, 0.12, 0.96);
 			orm_m = clamp(orm.b, 0.0, 1.0);
 		}
-		float warm_r = smoothstep(0.16, 0.40, raw_tex.r);
-		float warm_g = smoothstep(0.05, 0.19, raw_tex.g);
-		float warm_b = 1.0 - smoothstep(0.10, 0.28, raw_tex.b);
-		float warm_hue = smoothstep(0.08, 0.22, raw_tex.r - raw_tex.b);
-		float warm_mask = warm_r * warm_g * warm_b * warm_hue;
-		float cyan_mask = smoothstep(0.20, 0.42, raw_tex.b) * smoothstep(0.16, 0.36, raw_tex.g) * (1.0 - smoothstep(0.06, 0.18, raw_tex.r));
+		// Convert linear albedo back to sRGB for accurate masking of baked amber windows & rooftop snow!
+		vec3 srgb_tex = pow(max(raw_tex, vec3(0.0)), vec3(1.0 / 2.2));
+		float srgb_lum = dot(srgb_tex, vec3(0.2126, 0.7152, 0.0722));
+		float warm_mask = smoothstep(0.32, 0.58, srgb_tex.r)
+			* smoothstep(0.14, 0.34, srgb_tex.g)
+			* (1.0 - smoothstep(0.24, 0.44, srgb_tex.b))
+			* smoothstep(0.12, 0.26, srgb_tex.r - srgb_tex.b);
+		float cyan_mask = smoothstep(0.36, 0.62, srgb_tex.b)
+			* smoothstep(0.32, 0.56, srgb_tex.g)
+			* (1.0 - smoothstep(0.18, 0.36, srgb_tex.r));
 
-		// Separate baked rooftop snow from chalky light-grey studio walls for balanced wet-slate concrete contrast!
-		float lum = dot(raw_tex, vec3(0.2126, 0.7152, 0.0722));
-		float maxc = max(raw_tex.r, max(raw_tex.g, raw_tex.b));
-		float minc = min(raw_tex.r, min(raw_tex.g, raw_tex.b));
+		// Lived-in recessed dark apartment/hall window bay illumination (~38% deterministic tungsten bays)
+		float win_bay_mask = 0.0;
+		if (abs(v_world_normal.y) < 0.22 && v_world_pos.y > 0.58 && v_world_pos.y < 3.25) {
+			float is_recessed_glass = (1.0 - smoothstep(0.11, 0.17, srgb_lum)) * (1.0 - smoothstep(0.76, 0.86, baked_ao));
+			vec3 win_cell = floor(v_world_pos * vec3(1.5, 1.8, 1.5));
+			float cell_hash = fract(sin(dot(win_cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+			win_bay_mask = is_recessed_glass * step(0.62, cell_hash);
+		}
+		float total_warm = max(warm_mask, win_bay_mask * 0.85);
+
+		// Separate baked rooftop snow from chalky studio concrete for desaturated wet-slate contrast
+		float maxc = max(srgb_tex.r, max(srgb_tex.g, srgb_tex.b));
+		float minc = min(srgb_tex.r, min(srgb_tex.g, srgb_tex.b));
 		float sat = (maxc - minc) / max(maxc, 0.001);
-		float baked_snow_mask = smoothstep(0.44, 0.64, lum) * (1.0 - smoothstep(0.12, 0.24, sat)) * smoothstep(0.42, 0.68, v_world_normal.y);
+		float baked_snow_mask = smoothstep(0.60, 0.76, srgb_lum) * (1.0 - smoothstep(0.14, 0.24, sat)) * smoothstep(0.42, 0.68, v_world_normal.y);
 
-		vec3 dark_wall = pow(max(tex_col, vec3(0.0)), vec3(1.24)) * 0.68 * vec3(0.86, 0.92, 1.03);
-		vec3 emissive_keep = mix(dark_wall, tex_col, max(warm_mask, cyan_mask));
-		vec3 base_ground = mix(emissive_keep, vec3(0.84, 0.90, 0.96), baked_snow_mask);
+		vec3 dark_wall = pow(max(tex_col, vec3(0.0)), vec3(1.22)) * 0.66 * vec3(0.90, 0.94, 0.98);
+		vec3 warm_keep = mix(tex_col, vec3(1.0, 0.68, 0.28), win_bay_mask * (1.0 - warm_mask));
+		vec3 emissive_keep = mix(dark_wall, warm_keep, max(total_warm, cyan_mask));
+		vec3 base_ground = mix(emissive_keep, vec3(0.86, 0.90, 0.93), baked_snow_mask);
 
 		float base_ground_ao = mix(0.56, 1.0, smoothstep(0.0, 0.90, v_world_pos.y));
 		vec3 col = base_ground * mix(0.68, 1.0, ao * orm_ao) * mix(base_ground_ao, 1.0, baked_snow_mask);
 		col = mix(col, col * vec3(0.50, 0.40, 0.34), dmg_ratio * 0.62);
 		if (is_gelified) col = mix(col, frost_col * 0.68, 0.36);
 
-		float snow_mask = max(baked_snow_mask * 0.74, smoothstep(0.62, 0.90, v_world_normal.y) * snow_intensity * 0.44);
-		ALBEDO = mix(col, vec3(0.84, 0.90, 0.96), snow_mask);
+		float snow_mask = max(baked_snow_mask * 0.76, smoothstep(0.62, 0.90, v_world_normal.y) * snow_intensity * 0.46);
+		ALBEDO = mix(col, vec3(0.86, 0.90, 0.93), snow_mask);
 		ROUGHNESS = mix(clamp(orm_r, 0.16, 0.94), 0.88, snow_mask);
 		METALLIC = mix(orm_m, 0.01, snow_mask);
 		if (!is_starved && !is_gelified) {
 			vec3 em = vec3(0.0);
 			if (warm_mask > 0.01) {
-				em += mix(tex_col, vec3(1.0, 0.62, 0.22), 0.45) * warm_mask * mix(3.80, 2.55, day_blend);
+				em += mix(tex_col, vec3(1.0, 0.62, 0.22), 0.45) * warm_mask * mix(3.80, 2.40, day_blend);
+			}
+			if (win_bay_mask > 0.01 && warm_mask < 0.2) {
+				em += vec3(1.0, 0.68, 0.28) * win_bay_mask * mix(2.25, 1.35, day_blend);
 			}
 			if (cyan_mask > 0.01) {
-				em += vec3(0.18, 0.84, 0.98) * cyan_mask * mix(2.60, 1.50, day_blend);
+				em += vec3(0.18, 0.84, 0.98) * cyan_mask * mix(2.80, 1.65, day_blend);
 			}
 			EMISSION = em;
 		}

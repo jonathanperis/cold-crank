@@ -9,6 +9,7 @@ var climate_tier: int = 1
 var is_paused: bool = false
 var clock_text: String = "D1 06:00"
 var forecast_temps: PackedFloat32Array = PackedFloat32Array([-20.0, -28.0, -34.0, -45.0])
+var _bold_font: Font = null
 
 const GUNMETAL := Color(0.09, 0.11, 0.135, 0.98)
 const FACE_DARK := Color(0.055, 0.068, 0.085, 1.0)
@@ -27,6 +28,8 @@ const SNOW := Color(0.91, 0.95, 0.98, 1.0)
 func _ready() -> void:
 	custom_minimum_size = Vector2(268, 72)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
+		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
 
 
 func update_state(p_temp: float, p_is_day: bool, p_progress: float, p_tier: int, p_paused: bool, p_forecast: PackedFloat32Array, p_clock: String = "") -> void:
@@ -43,7 +46,7 @@ func update_state(p_temp: float, p_is_day: bool, p_progress: float, p_tier: int,
 
 
 func _draw() -> void:
-	var fnt := ThemeDB.fallback_font
+	var fnt: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
 
 	# 1. Left Circular Heavy Beveled Analog Thermometer Dial (r=28)
 	var tc := Vector2(36, 36)
@@ -81,7 +84,7 @@ func _draw() -> void:
 	draw_rect(Rect2(72, 10, 114, 52), Color(0.05, 0.06, 0.075, 0.92))
 	draw_rect(Rect2(72, 10, 114, 52), BEZEL_DARK, false, 2.0)
 	draw_line(Vector2(73, 11), Vector2(185, 11), Color(0.0, 0.0, 0.0, 0.7), 1.0)
-	draw_string(fnt, Vector2(78, 33), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 102, 24, tcol)
+	draw_string(fnt, Vector2(78, 34), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 102, 28, tcol)
 	# Segmented thermal gauge bar (10 cells)
 	var bx := 79.0
 	var lit_cells := int(roundf((1.0 - cold_norm) * 10.0))
@@ -93,7 +96,7 @@ func _draw() -> void:
 		draw_rect(Rect2(sx, 39, 8.0, 7.0), cell_col)
 		draw_rect(Rect2(sx, 39, 8.0, 7.0), Color(0.02, 0.03, 0.04, 0.7), false, 0.8)
 	var status_txt := "PAUSED · %s" % clock_text if is_paused else clock_text
-	draw_string(fnt, Vector2(75, 58), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 108, 10, AMBER if is_paused else Color(0.76, 0.83, 0.90))
+	draw_string(fnt, Vector2(75, 59), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 108, 12, AMBER if is_paused else Color(0.76, 0.83, 0.90))
 
 	# 3. Right Oversized Brass-Rimmed 2x12h Sun/Moon Shift Wheel (r=32)
 	var dc := Vector2(226, 36)

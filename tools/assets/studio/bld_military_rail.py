@@ -191,14 +191,18 @@ def build_train_station():
 
 
 def build_rail_track():
-    """Seamless 1.0-tile armored viaduct ballast rail bed banked in snow with heavy concrete shoulders, sleepers & I-rails."""
+    """Seamless 1.0-tile armored viaduct ballast rail bed with sloped concrete embankment curbs, iron guardrails, sleepers & I-rails."""
     b = StudioMeshBuilder("bld_rail_track")
-    # Heavy raised concrete/ballast viaduct bed for industrial monumentality
-    b.trapezoid_box((0.0, 0.0, 0.09), 1.02, 1.88, 1.02, 1.30, 0.18, C_CONC_DARK, MAT_CONC)
-    # Concrete curb lips along rail bed shoulders
+    # Heavy raised concrete/ballast viaduct bed grounded strictly at Z=0.0
+    b.trapezoid_box((0.0, 0.0, 0.09), 1.02, 1.98, 1.02, 1.38, 0.18, C_CONC_DARK, MAT_CONC)
+    # Concrete embankment retaining curbs + snow shoulders + riveted low steel side bridge guardrails (z=0..0.44m)
     for sy in (-1.0, 1.0):
-        b.box((0.0, sy * 0.68, 0.14), (1.02, 0.12, 0.11), C_CONC, MAT_CONC, bevel=0.012)
-        b.box((0.0, sy * 0.86, 0.072), (1.02, 0.36, 0.10), C_SNOW, MAT_SNOW, rot=(-sy * 0.30, 0.0, 0.0), bevel=0.015)
+        b.box((0.0, sy * 0.72, 0.16), (1.02, 0.16, 0.16), C_CONC, MAT_CONC, bevel=0.015)
+        b.box((0.0, sy * 0.90, 0.072), (1.02, 0.36, 0.10), C_SNOW, MAT_SNOW, rot=(-sy * 0.30, 0.0, 0.0), bevel=0.015)
+        # Low iron side guardrail posts & top coping rail
+        for px in (-0.34, 0.34):
+            b.box((px, sy * 0.74, 0.32), (0.055, 0.055, 0.24), C_IRON_DARK, MAT_STEEL)
+        b.box((0.0, sy * 0.74, 0.42), (1.02, 0.05, 0.045), C_STEEL, MAT_STEEL)
     # Three weathered heavy timber creosote sleepers with bolted dark steel tie-plates
     for sx in (-0.34, 0.0, 0.34):
         b.box((sx, 0.0, 0.195), (0.16, 1.24, 0.075), C_WOOD, MAT_CONC, bevel=0.01)

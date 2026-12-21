@@ -33,10 +33,13 @@ C_CYAN = (63, 209, 232, 255)
 C_CYAN_DIM = (26, 108, 128, 255)
 C_RED = (217, 56, 41, 255)
 C_RED_DARK = (112, 22, 16, 255)
-C_STEEL_ICON = (196, 208, 220, 255)
-C_ICON_DIM = (128, 140, 154, 255)
+C_STEEL_ICON = (190, 202, 214, 255)
+C_PEWTER = (190, 202, 214, 255)
+C_PEWTER_HI = (224, 232, 240, 255)
+C_PEWTER_SH = (104, 116, 130, 255)
+C_ICON_DIM = (118, 130, 144, 255)
 C_BRASS = (212, 174, 96, 255)
-C_SNOW = (232, 240, 248, 255)
+C_SNOW = (224, 232, 240, 255)
 
 
 def _add_brushed_noise(im: Image.Image, strength: int = 10, seed: int = 42) -> Image.Image:
@@ -60,22 +63,40 @@ def _draw_rivet(draw: ImageDraw.ImageDraw, x: int, y: int, r: int = 5) -> None:
 
 def make_panel_9slice(name: str, w: int, h: int, bg_col, border_col, accent_col=None, rivets: bool = True, bevel: int = 5) -> None:
     im = Image.new("RGBA", (w, h), bg_col)
-    im = _add_brushed_noise(im, strength=8, seed=hash(name) & 0xFFFF)
+    im = _add_brushed_noise(im, strength=9, seed=hash(name) & 0xFFFF)
+    # Subtle oxidized rust patina around corners + icy frost lip along top edge (07-hud-mockup.jpg)
+    arr = np.array(im, dtype=np.float32)
+    yy, xx = np.mgrid[0:h, 0:w]
+    d_corners = np.minimum.reduce([
+        np.hypot(xx - 12.0, yy - 12.0),
+        np.hypot(xx - (w - 13.0), yy - 12.0),
+        np.hypot(xx - 12.0, yy - (h - 13.0)),
+        np.hypot(xx - (w - 13.0), yy - (h - 13.0)),
+    ])
+    rust_m = np.clip(1.0 - d_corners / 24.0, 0.0, 1.0) ** 1.8 * (0.28 if rivets else 0.12)
+    arr[..., 0] = arr[..., 0] * (1.0 - rust_m) + 92.0 * rust_m
+    arr[..., 1] = arr[..., 1] * (1.0 - rust_m) + 50.0 * rust_m
+    arr[..., 2] = arr[..., 2] * (1.0 - rust_m) + 28.0 * rust_m
+    frost_m = np.clip(1.0 - yy / max(8.0, h * 0.14), 0.0, 1.0) * 0.10
+    arr[..., :3] = np.clip(arr[..., :3] + frost_m[..., None] * np.array([185.0, 210.0, 228.0]), 0, 255)
+    im = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
     d = ImageDraw.Draw(im)
     # Outer dark outline + multi-step metallic 3D chamfer bevel
     d.rectangle([0, 0, w - 1, h - 1], outline=C_PLATE_LO, width=2)
     for b in range(bevel):
         t = b / max(1, bevel - 1)
-        top_c = tuple(int(border_col[i] * (0.95 - t * 0.25) + C_PLATE_HI[i] * (0.35 * (1.0 - t))) for i in range(3)) + (255,)
-        bot_c = tuple(int(border_col[i] * (0.45 - t * 0.2)) for i in range(3)) + (255,)
+        top_c = tuple(int(border_col[i] * (0.95 - t * 0.25) + C_PLATE_HI[i] * (0.38 * (1.0 - t))) for i in range(3)) + (255,)
+        bot_c = tuple(int(border_col[i] * (0.40 - t * 0.18)) for i in range(3)) + (255,)
         d.line([2 + b, 2 + b, w - 3 - b, 2 + b], fill=tuple(min(255, c) for c in top_c), width=1)
         d.line([2 + b, 2 + b, 2 + b, h - 3 - b], fill=tuple(min(255, c) for c in top_c), width=1)
         d.line([2 + b, h - 3 - b, w - 3 - b, h - 3 - b], fill=bot_c, width=1)
         d.line([w - 3 - b, 2 + b, w - 3 - b, h - 3 - b], fill=bot_c, width=1)
-    # Inner recessed shadow groove
+    # Crisp icy frost specular edge along top bevel
+    d.line([3, 3, w - 4, 3], fill=(182, 200, 214, 150), width=1)
+    # Deep recessed inner gunmetal shadow groove
     g = 2 + bevel
-    d.rectangle([g, g, w - 1 - g, h - 1 - g], outline=(6, 8, 11, 240), width=2)
-    d.line([g + 2, g + 2, w - 3 - g, g + 2], fill=(32, 38, 46, 200), width=1)
+    d.rectangle([g, g, w - 1 - g, h - 1 - g], outline=(4, 6, 8, 250), width=2)
+    d.line([g + 2, g + 2, w - 3 - g, g + 2], fill=(24, 30, 36, 220), width=1)
     if accent_col is not None:
         d.line([g + 4, 3, w - g - 5, 3], fill=accent_col, width=2)
         d.line([g + 4, h - 4, w - g - 5, h - 4], fill=(accent_col[0] // 2, accent_col[1] // 2, accent_col[2] // 2, 220), width=2)
@@ -109,7 +130,33 @@ def _new_icon():
     return im, ImageDraw.Draw(im)
 
 
-def _save_icon(im: Image.Image, name: str) -> None:
+def _save_icon(im: Image.Image, name: str, engraved: bool = False) -> None:
+    if engraved:
+        # Brushed etched pewter grade + subtle 2px dark engraved drop-shadow for machined socket feel
+        arr = np.array(im, dtype=np.float32)
+        h, w, _ = arr.shape
+        alpha = arr[..., 3] / 255.0
+        # Soft vertical top-to-bottom pewter metallic sheen on near-neutral pixels
+        lum = arr[..., 0] * 0.299 + arr[..., 1] * 0.587 + arr[..., 2] * 0.114
+        sat = np.max(arr[..., :3], axis=2) - np.min(arr[..., :3], axis=2)
+        neutral = (sat < 35.0) & (lum > 145.0)
+        grad = np.linspace(1.06, 0.78, h, dtype=np.float32)[:, None]
+        rng = np.random.default_rng(hash(name) & 0xFFFF)
+        brush = rng.normal(0.0, 5.0, size=(h, 1)).astype(np.float32)
+        for ch, tint in enumerate((C_PEWTER[0], C_PEWTER[1], C_PEWTER[2])):
+            toned = np.clip((arr[..., ch] * 0.35 + tint * 0.65) * grad + brush, 0, 255)
+            arr[..., ch] = np.where(neutral, toned, arr[..., ch])
+        # Build dark engraved drop shadow shifted (+3, +4) in 128x128 space
+        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        sh_arr = np.zeros((h, w, 4), dtype=np.uint8)
+        sh_arr[4:, 3:, 0:3] = (8, 10, 14)
+        sh_arr[4:, 3:, 3] = (alpha[:-4, :-3] * 195.0).astype(np.uint8)
+        shadow = Image.fromarray(sh_arr, mode="RGBA")
+        # Thin dark etched top inner bevel highlight via shifting neutral alpha down-right
+        fg = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+        comp = Image.alpha_composite(shadow, fg)
+        comp.resize((48, 48), Image.Resampling.LANCZOS).save(os.path.join(OUT_DIR, name), optimize=True)
+        return
     im.resize((48, 48), Image.Resampling.LANCZOS).save(os.path.join(OUT_DIR, name), optimize=True)
 
 
@@ -257,7 +304,7 @@ def build_all_icons() -> None:
     def mono(fn, draw_fn):
         im2, d2 = _new_icon()
         draw_fn(d2)
-        _save_icon(im2, fn)
+        _save_icon(im2, fn, engraved=True)
 
     mono("ico_cat_thermal.png", lambda dd: (
         dd.rectangle([34, 18, 52, 66], fill=C_SNOW),

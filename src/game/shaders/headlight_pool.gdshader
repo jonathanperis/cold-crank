@@ -12,16 +12,21 @@ void vertex() {
 }
 
 void fragment() {
-	// Elongated soft headlight cone cast forward along +X (mapped to UV.x 0->1).
+	// Twin overlapping warm-cream-to-golden headlight beams cast forward along +X (UV.x 0->1).
 	float dx = clamp(v_uv.x, 0.0, 1.0);
-	float dy = abs(v_uv.y - 0.5) * 2.0;
-	float half_w = mix(0.18, 0.92, dx);
-	float side = smoothstep(half_w, 0.0, dy);
-	float len_fade = smoothstep(0.0, 0.12, dx) * smoothstep(1.0, 0.18, dx);
-	float strength = side * len_fade * clamp(v_custom.a, 0.0, 1.0) * mix(0.46, 0.14, day_blend);
+	float half_w = mix(0.11, 0.56, dx);
+	float dy1 = abs(v_uv.y - 0.34);
+	float dy2 = abs(v_uv.y - 0.66);
+	float beam1 = smoothstep(half_w, 0.0, dy1);
+	float beam2 = smoothstep(half_w, 0.0, dy2);
+	float cones = clamp(max(beam1, beam2) + 0.35 * min(beam1, beam2), 0.0, 1.0);
+	float len_fade = smoothstep(0.0, 0.08, dx) * smoothstep(1.0, 0.14, dx);
+	float strength = cones * len_fade * clamp(v_custom.a, 0.0, 1.0) * mix(0.68, 0.32, day_blend);
 	if (strength < 0.01) discard;
-	vec3 warm = vec3(1.0, 0.72, 0.30);
-	vec3 raider = vec3(1.0, 0.86, 0.22);
+	vec3 core_cream = vec3(1.0, 0.88, 0.62);
+	vec3 edge_amber = vec3(1.0, 0.62, 0.22);
+	vec3 warm = mix(edge_amber, core_cream, smoothstep(0.55, 0.0, dx) * cones);
+	vec3 raider = mix(vec3(1.0, 0.74, 0.18), vec3(1.0, 0.92, 0.52), smoothstep(0.5, 0.0, dx));
 	ALBEDO = mix(warm, raider, step(0.5, v_custom.r));
 	ALPHA = strength;
 }

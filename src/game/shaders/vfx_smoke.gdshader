@@ -49,13 +49,13 @@ void fragment() {
 	float n2 = vnoise(p * 5.2 + vec2(-TIME * 0.85, TIME * 0.30 + seed));
 	float puff = (n1 * 0.60 + n2 * 0.40);
 
-	float edge = smoothstep(0.90, 0.14, r + (puff - 0.5) * 0.50);
-	float alpha = edge * life_fade * 0.78;
+	float edge = smoothstep(0.92, 0.14, r + (puff - 0.5) * 0.48);
+	float alpha = edge * life_fade * 0.88;
 	if (alpha < 0.02) discard;
 
-	vec3 soot = vec3(0.016, 0.020, 0.026);
-	vec3 ash = vec3(0.11, 0.13, 0.17);
-	vec3 out_col = mix(soot, ash, clamp(puff * (1.02 - tint_dark * 0.50) + (1.0 - v_uv.y) * 0.16, 0.0, 1.0));
+	vec3 soot = vec3(0.012, 0.015, 0.020);
+	vec3 ash = vec3(0.09, 0.11, 0.14);
+	vec3 out_col = mix(soot, ash, clamp(puff * (1.0 - tint_dark * 0.52) + (1.0 - v_uv.y) * 0.14, 0.0, 1.0));
 	if (ember_glow > 0.05) {
 		out_col += vec3(0.98, 0.44, 0.10) * smoothstep(0.58, 0.0, v_uv.y) * 0.90 * ember_glow;
 	}
