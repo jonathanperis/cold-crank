@@ -37,8 +37,11 @@ internal static class Program
             RunTest("M5AllThreeRivalsAndOutpostInterdictionCapture", TestM5AllThreeRivalsAndOutpostInterdictionCapture);
             RunTest("M5PragmaticDiplomacyPhysicalConvoyAndRivalVsRival", TestM5PragmaticDiplomacyPhysicalConvoyAndRivalVsRival);
             RunTest("M5FullFrontierCampaignSaveLoadParity", TestM5FullFrontierCampaignSaveLoadParity);
+            RunTest("M8InfiniteChunkStreamingZoneProgressionDeterminism", TestM8InfiniteChunkStreamingZoneProgressionDeterminism);
+            RunTest("M8VictorySandboxContinueAndNoMagicCoreDefeat", TestM8VictorySandboxContinueAndNoMagicCoreDefeat);
+            RunTest("M8InfiniteFrontierSaveLoadParity", TestM8InfiniteFrontierSaveLoadParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (26/26)");
+            Console.WriteLine("ALL_TESTS_PASSED (29/29)");
             return 0;
         }
         catch (Exception ex)
@@ -999,5 +1002,75 @@ internal static class Program
             world.M5Milestones.RivalVsRivalSkirmishObserved,
             saveBytes.Length / 1024));
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M5_PARITY_HASH=0x{0:X16}", world.ComputeStateHash()));
+    }
+
+    private static void TestM8InfiniteChunkStreamingZoneProgressionDeterminism()
+    {
+        SimulationWorld w1 = new(0x80018001UL, enableM8: true);
+        SimulationWorld w2 = new(0x80018001UL, enableM8: true);
+        w1.PopulateM8InfiniteFrontierScenario();
+        w2.PopulateM8InfiniteFrontierScenario();
+
+        // Stream into Zone 1 Industrial Belt & Zone 2+ Deep Frontier deterministically!
+        int z1 = InfiniteFrontierSystem.StreamFrontierAround(w1, 160, 0);
+        int z2 = InfiniteFrontierSystem.StreamFrontierAround(w1, 340, -340);
+        Assert(z1 >= 3 && z2 >= 3, $"Expected streamed frontier chunks z1={z1} z2={z2}.");
+        Assert(w1.StreamedFrontierChunks >= 6, "StreamedFrontierChunks must advance across Zones 1 and 2+.");
+        Assert(InfiniteFrontierSystem.StreamFrontierAround(w1, 340, -340) == 0, "Re-visiting streamed chunks must be idempotent.");
+
+        InfiniteFrontierSystem.StreamFrontierAround(w2, 160, 0);
+        InfiniteFrontierSystem.StreamFrontierAround(w2, 340, -340);
+        Assert(w1.ComputeStateHash() == w2.ComputeStateHash(), "Infinite chunk streaming must be deterministic across worlds with identical seed.");
+    }
+
+    private static void TestM8VictorySandboxContinueAndNoMagicCoreDefeat()
+    {
+        SimulationWorld world = new(0x80028002UL, enableM8: true);
+        world.PopulateM8InfiniteFrontierScenario();
+
+        // Losing Expedition Core alone must NOT trigger defeat while citizens live (docs/09 §1.4)!
+        EntityId core = world.FindBuildingAtTile(0, 0, 2);
+        if (core.IsValid) CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, core);
+        InfiniteFrontierSystem.EvaluateMatchOutcome(world);
+        Assert(world.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing, "Losing Expedition Core must NOT cause defeat while population lives.");
+
+        // Victory triggers cleanly when Blizzard survived + Outpost captured (or 2 deals + Train operational).
+        world.Milestones.SurvivedFirstBlizzard = 1;
+        world.M5Milestones.RivalOutpostCapturedIntact = 1;
+        InfiniteFrontierSystem.EvaluateMatchOutcome(world);
+        Assert(world.MatchOutcome == InfiniteFrontierSystem.OutcomeVictory, "Expected sandbox Victory once strategic milestones complete.");
+
+        // Accepting Endless mode clears outcome back to Ongoing cleanly!
+        world.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+        world.EndlessContinueAccepted = 1;
+        InfiniteFrontierSystem.EvaluateMatchOutcome(world);
+        Assert(world.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing, "EndlessContinueAccepted must allow infinite expansion.");
+    }
+
+    private static void TestM8InfiniteFrontierSaveLoadParity()
+    {
+        SimulationWorld world = new(0x1337C01DC2A4UL, enableM8: true);
+        world.PopulateM8InfiniteFrontierScenario();
+        InfiniteFrontierSystem.StreamFrontierAround(world, 340, -340);
+        world.StepFixedTicks(120);
+
+        byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
+        Assert(loaded.IsM8Enabled, "Loaded M8 save must restore IsM8Enabled=true.");
+        Assert(loaded.StreamedFrontierChunks == world.StreamedFrontierChunks, "StreamedFrontierChunks must persist across save/load.");
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "M8 save/load hash must match bit-identically.");
+
+        world.StepFixedTicks(60);
+        loaded.StepFixedTicks(60);
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "M8 post-load continuation must stay deterministic.");
+
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "M8_STATS chunks={0} streamed={1} outcome={2} saveKB={3}",
+            world.Chunks.ChunkCount,
+            world.StreamedFrontierChunks,
+            world.MatchOutcome,
+            saveBytes.Length / 1024));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M8_PARITY_HASH=0x{0:X16}", world.ComputeStateHash()));
     }
 }

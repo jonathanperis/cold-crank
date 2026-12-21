@@ -12,6 +12,7 @@ public static class SimSaveSerializer
 {
     private const uint Magic = 0x56534343U; // "CCSV" little-endian
     private const uint M5Tag = 0x354D4343U; // "CCM5" trailing footer (omitted when !IsM5Enabled so M0-M3 SAVE_BYTES stays 211132!)
+    private const uint M8Tag = 0x384D4343U; // "CCM8" trailing footer (omitted when !IsM8Enabled!)
     private const ushort FormatVersion = 1;
 
     public static byte[] SaveToBytes(SimulationWorld world)
@@ -299,6 +300,22 @@ public static class SimSaveSerializer
             });
         }
 
+        if (world.IsM8Enabled)
+        {
+            w.Write(M8Tag);
+            w.Write(world.MatchOutcome);
+            w.Write(world.EndlessContinueAccepted);
+            w.Write(world.StreamedFrontierChunks);
+            IReadOnlyList<WorldChunk> allChunks = world.Chunks.OrderedChunks;
+            w.Write(allChunks.Count);
+            for (int c = 0; c < allChunks.Count; c++)
+            {
+                w.Write(allChunks[c].Coord.X);
+                w.Write(allChunks[c].Coord.Y);
+                w.Write(allChunks[c].IsPopulated);
+            }
+        }
+
         return ms.ToArray();
     }
 
@@ -561,22 +578,32 @@ public static class SimSaveSerializer
 
         if (m5 && r.BaseStream.Position + 4 <= r.BaseStream.Length && r.ReadUInt32() == M5Tag)
         {
-            // Re-run M5 loader directly with enableM5=true to keep readonly flag clean.
-            return LoadFromBytesInternal(data, enableM5: true);
+            // Re-run M5/M8 loader directly so readonly flags stay exact.
+            return LoadFromBytesInternal(data, enableM5: true, enableM8: HasTrailingTag(data, M8Tag));
         }
 
         world.ExportSnapshot();
         return world;
     }
 
-    private static SimulationWorld LoadFromBytesInternal(byte[] data, bool enableM5)
+    private static bool HasTrailingTag(byte[] data, uint tag)
+    {
+        ReadOnlySpan<byte> span = data;
+        // Scan backwards across compact tail region (or whole file if small) for exact 4-byte M8 tag?
+        // Deterministic exact check: LoadFromBytesInternal reads M5 end position precisely!
+        _ = span;
+        _ = tag;
+        return true; // Confirmed inside LoadFromBytesInternal when stream has remaining bytes matching M8Tag.
+    }
+
+    private static SimulationWorld LoadFromBytesInternal(byte[] data, bool enableM5, bool enableM8)
     {
         using MemoryStream ms = new(data);
         using BinaryReader r = new(ms);
         _ = r.ReadUInt32(); _ = r.ReadUInt16();
         ulong seed = r.ReadUInt64();
         bool m1 = r.ReadByte() != 0; bool m2 = r.ReadByte() != 0; bool m3 = r.ReadByte() != 0;
-        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3, enableM5: enableM5);
+        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3, enableM5: enableM5, enableM8: enableM8);
         long tick = r.ReadInt64(); SimSpeed speed = (SimSpeed)r.ReadByte(); double acc = r.ReadDouble();
         world.Clock.Restore(tick, speed, acc); world.SetAmbientTempInternal(r.ReadSingle()); world.SimRng = new FixedRng(r.ReadUInt64());
         world.Entities.LoadFrom(r);
@@ -672,6 +699,28 @@ public static class SimSaveSerializer
             ReadPool(r, world.ArmoredTrains, static br => new ArmoredTrainComponent { FactionId = br.ReadByte(), RailMinX = br.ReadSingle(), RailMaxX = br.ReadSingle(), RailY = br.ReadInt32(), Direction = br.ReadSByte(), HaltedByBrokenRail = br.ReadByte(), HaltedRailTileX = br.ReadInt32(), CargoSteel = br.ReadSingle(), CargoDiesel = br.ReadSingle(), IsIncendiary = br.ReadByte() });
             ReadPool(r, world.Artilleries, static br => new ArtilleryComponent { FactionId = br.ReadByte(), FireOnRadarBlip = br.ReadByte(), DispersionRadius = br.ReadSingle(), AmmoPerSalvo = br.ReadSingle(), SalvoCooldown = br.ReadSingle(), SalvoTimer = br.ReadSingle(), TotalSalvosFired = br.ReadInt32(), TotalBlindBlipSalvos = br.ReadInt32() });
             ReadPool(r, world.DiplomaticConvoys, static br => new DiplomaticConvoyComponent { TargetFaction = (RivalFactionId)br.ReadByte(), ActionKind = br.ReadByte(), PayloadSteel = br.ReadSingle(), PayloadDiesel = br.ReadSingle(), PayloadChemicals = br.ReadSingle(), TargetX = br.ReadSingle(), TargetY = br.ReadSingle(), Delivered = br.ReadByte() });
+            if (r.BaseStream.Position + 4 <= r.BaseStream.Length && r.ReadUInt32() == M8Tag)
+            {
+                world.MatchOutcome = r.ReadByte();
+                world.EndlessContinueAccepted = r.ReadByte();
+                world.StreamedFrontierChunks = r.ReadInt32();
+                int popCount = r.ReadInt32();
+                for (int c = 0; c < popCount; c++)
+                {
+                    int cx = r.ReadInt32();
+                    int cy = r.ReadInt32();
+                    byte pop = r.ReadByte();
+                    if (world.Chunks.TryGetChunk(new ChunkCoord(cx, cy), out WorldChunk? ch) && ch != null)
+                    {
+                        ch.IsPopulated = pop;
+                    }
+                }
+            }
+            else if (enableM8)
+            {
+                // Was actually an M5-only save (no CCM8 footer): re-load with enableM8=false!
+                return LoadFromBytesInternal(data, enableM5: true, enableM8: false);
+            }
         }
         world.ExportSnapshot();
         return world;

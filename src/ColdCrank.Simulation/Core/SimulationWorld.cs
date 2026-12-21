@@ -56,6 +56,12 @@ public sealed class SimulationWorld
     public readonly FactionDiplomacyState[] FactionDiplomacy = new FactionDiplomacyState[4];
     public M5MilestonesState M5Milestones;
 
+    // M8 Infinite Procedural Frontier & Sandbox Victory/Defeat state
+    public readonly bool IsM8Enabled;
+    public byte MatchOutcome;
+    public byte EndlessContinueAccepted;
+    public int StreamedFrontierChunks;
+
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ClimateState Climate = new();
@@ -78,12 +84,13 @@ public sealed class SimulationWorld
     }
     public float AmbientTempC { get; private set; } = -15f;
 
-    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false, bool enableM3 = false, bool enableM5 = false)
+    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false, bool enableM3 = false, bool enableM5 = false, bool enableM8 = false)
     {
         Seed = seed;
         Chunks = new ChunkManager(seed);
-        IsM5Enabled = enableM5;
-        IsM3Enabled = enableM3 || enableM5;
+        IsM8Enabled = enableM8;
+        IsM5Enabled = enableM5 || enableM8;
+        IsM3Enabled = enableM3 || IsM5Enabled;
         IsM2Enabled = enableM2 || IsM3Enabled;
         IsM1Enabled = enableM1 || IsM2Enabled;
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
@@ -178,6 +185,10 @@ public sealed class SimulationWorld
                     M5WarfareAndDiplomacySystem.Step(this, dt);
                 }
                 CombatAndDestructionSystem.Step(this, dt);
+                if (IsM8Enabled)
+                {
+                    InfiniteFrontierSystem.Step(this);
+                }
             }
             if ((Clock.Tick % 20) == 0)
             {
@@ -1036,6 +1047,36 @@ public sealed class SimulationWorld
         VisibilityAndRadarSystem.Step(this, 0f);
         SyncInitialM1Telemetry();
         ExportSnapshot();
+    }
+
+    public void PopulateM8InfiniteFrontierScenario()
+    {
+        PopulateM5FrontierWarScenario();
+        // Pre-mark core chunks populated so initial Zone 0 never double-spawns procedural camps on top of starter city.
+        IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            if (chunks[i].Zone == WorldZone.Zone0Core)
+            {
+                chunks[i].IsPopulated = 1;
+            }
+        }
+        InfiniteFrontierSystem.StreamFrontierAround(this, 0, 0);
+        UpdateThermalGrids();
+        ExportSnapshot();
+    }
+
+    public string BuildChunkDepositsSummary(int tileX, int tileY)
+    {
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk(tileX, tileY);
+        WorldChunk ch = Chunks.GetOrCreateChunk(cc);
+        string zName = ch.Zone switch
+        {
+            WorldZone.Zone0Core => "Zone 0 · Core",
+            WorldZone.Zone1IndustrialBelt => "Zone 1 · Industrial Belt",
+            _ => "Zone 2+ · Deep Frontier",
+        };
+        return $"{zName} ({cc.X},{cc.Y}) | Oil {ch.OilDepositRichness} · Ore {ch.OreDepositRichness} · Chem {ch.ChemicalDepositRichness}";
     }
 
     public string BuildDiplomacySummary()
@@ -2319,6 +2360,13 @@ public sealed class SimulationWorld
                 h.MixByte(dc.ActionKind);
                 h.MixByte(dc.Delivered);
             }
+        }
+
+        if (IsM8Enabled)
+        {
+            h.MixByte(MatchOutcome);
+            h.MixByte(EndlessContinueAccepted);
+            h.MixInt32(StreamedFrontierChunks);
         }
 
         return h.Value;

@@ -72,6 +72,17 @@ var _climate_cycle_idx: int = 0
 
 var _snow_particles: CPUParticles3D = null
 var _hud_forecast: Label = null
+var _hud_zone_label: Label = null
+var _hud_title_panel: PanelContainer = null
+var _hud_seed_input: LineEdit = null
+var _hud_title_open: bool = false
+var _hud_outcome_panel: PanelContainer = null
+var _hud_outcome_title: Label = null
+var _hud_outcome_continue_btn: Button = null
+var _win_origin_x: int = -64
+var _win_origin_y: int = -64
+var _last_stream_chunk: Vector2i = Vector2i(99999, 99999)
+var _current_seed: int = 0x1337C01DC2A4
 var _hud_policy_btn: Button = null
 var _hud_voices_btn: Button = null
 var _hud_citizen_panel: PanelContainer = null
@@ -212,8 +223,9 @@ func _ready() -> void:
 	_build_hud()
 	if not skip_auto_init:
 		_create_sim_bridge()
-		sim.init_m5_frontier_city(0x1337C01DC2A4)
+		sim.init_m8_infinite_frontier(_current_seed)
 		_camera_rig.position = Vector3(-4.0, 0.0, -8.0)
+		_refresh_sliding_window()
 		_refresh_visuals()
 		_update_surface_texture()
 		_refresh_hud()
@@ -533,6 +545,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	sim.step_real_time(delta)
+	_refresh_sliding_window()
 	_refresh_visuals()
 
 	_surface_timer += delta
@@ -697,13 +710,43 @@ func _apply_mm(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 		mm.buffer = buf
 
 
+func _refresh_sliding_window() -> void:
+	if sim == null or _camera_rig == null:
+		return
+	var cx_tile := int(floor(_camera_rig.position.x))
+	var cz_tile := int(floor(_camera_rig.position.z))
+	# Stream infinite procedural frontier chunks whenever camera enters a new 64x64 chunk.
+	var chunk_key := Vector2i(cx_tile >> 6, cz_tile >> 6)
+	if chunk_key != _last_stream_chunk:
+		_last_stream_chunk = chunk_key
+		sim.stream_frontier_around(cx_tile, cz_tile)
+		_overlay_dirty = true
+
+	# Snap 128x128 surface/overlay window to 16-tile steps centered on camera.
+	var want_ox := int(floor((_camera_rig.position.x - 64.0) / 16.0)) * 16
+	var want_oy := int(floor((_camera_rig.position.z - 64.0) / 16.0)) * 16
+	if want_ox != _win_origin_x or want_oy != _win_origin_y:
+		_win_origin_x = want_ox
+		_win_origin_y = want_oy
+		var center_x := float(_win_origin_x) + 64.0
+		var center_z := float(_win_origin_y) + 64.0
+		_ground_mesh.position = Vector3(center_x, 0.0, center_z)
+		_overlay_mesh.position = Vector3(center_x, 0.08, center_z)
+		var gmat := _ground_mesh.material_override as ShaderMaterial
+		if gmat != null:
+			gmat.set_shader_parameter("surface_origin", Vector2(float(_win_origin_x), float(_win_origin_y)))
+		_overlay_dirty = true
+		_update_surface_texture()
+
+
 func _update_surface_texture() -> void:
-	var bytes: PackedByteArray = sim.get_surface_rgba8(OVERLAY_MIN_X, OVERLAY_MIN_Y, OVERLAY_SIZE, OVERLAY_SIZE)
+	var bytes: PackedByteArray = sim.get_surface_rgba8(_win_origin_x, _win_origin_y, OVERLAY_SIZE, OVERLAY_SIZE)
 	if bytes.size() != OVERLAY_SIZE * OVERLAY_SIZE * 4:
 		return
 	var mat := _ground_mesh.material_override as ShaderMaterial
 	if mat == null:
 		return
+	mat.set_shader_parameter("surface_origin", Vector2(float(_win_origin_x), float(_win_origin_y)))
 	if _surface_image == null:
 		_surface_image = Image.create_from_data(OVERLAY_SIZE, OVERLAY_SIZE, false, Image.FORMAT_RGBA8, bytes)
 		_surface_texture = ImageTexture.create_from_image(_surface_image)
@@ -718,7 +761,7 @@ func _update_overlay_texture() -> void:
 	if _overlay_mode == 0:
 		_overlay_mesh.visible = false
 		return
-	var bytes: PackedByteArray = sim.get_overlay_rgba8(_overlay_mode, OVERLAY_MIN_X, OVERLAY_MIN_Y, OVERLAY_SIZE, OVERLAY_SIZE)
+	var bytes: PackedByteArray = sim.get_overlay_rgba8(_overlay_mode, _win_origin_x, _win_origin_y, OVERLAY_SIZE, OVERLAY_SIZE)
 	if bytes.size() != OVERLAY_SIZE * OVERLAY_SIZE * 4:
 		return
 	if _overlay_image == null:
@@ -1119,6 +1162,14 @@ func _build_hud() -> void:
 	_hud_forecast.add_theme_color_override("font_color", CYAN)
 	forecast_panel.add_child(_hud_forecast)
 
+	var zone_panel := PanelContainer.new()
+	zone_panel.add_theme_stylebox_override("panel", _hud_top_style.duplicate())
+	left_strip.add_child(zone_panel)
+	_hud_zone_label = Label.new()
+	_hud_zone_label.add_theme_font_size_override("font_size", 11)
+	_hud_zone_label.add_theme_color_override("font_color", SNOW_TEXT)
+	zone_panel.add_child(_hud_zone_label)
+
 	_hud_voices_btn = Button.new()
 	_hud_voices_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hud_voices_btn.add_theme_color_override("font_color", SNOW_TEXT)
@@ -1300,6 +1351,13 @@ func _build_hud() -> void:
 	resume_btn.text = tr("UI_SYS_RESUME")
 	resume_btn.pressed.connect(_toggle_system_menu)
 	sys_hdr.add_child(resume_btn)
+	var new_seed_btn := Button.new()
+	new_seed_btn.text = tr("UI_BTN_NEW_SEED")
+	new_seed_btn.pressed.connect(func():
+		_hud_system_open = false
+		open_title_screen()
+	)
+	sys_hdr.add_child(new_seed_btn)
 
 	var saves_lbl := Label.new()
 	saves_lbl.text = tr("UI_SYS_SAVES")
@@ -1423,6 +1481,106 @@ func _build_hud() -> void:
 	_hud_toast_label.add_theme_color_override("font_color", AMBER)
 	_hud_toast_label.visible = false
 	layer.add_child(_hud_toast_label)
+
+	# M8 Title / New Expedition Seed Overlay
+	var title_style := sys_style.duplicate() as StyleBoxFlat
+	_hud_title_panel = PanelContainer.new()
+	_hud_title_panel.add_theme_stylebox_override("panel", title_style)
+	_hud_title_panel.anchor_left = 0.5
+	_hud_title_panel.anchor_right = 0.5
+	_hud_title_panel.anchor_top = 0.5
+	_hud_title_panel.anchor_bottom = 0.5
+	_hud_title_panel.offset_left = -220
+	_hud_title_panel.offset_right = 220
+	_hud_title_panel.offset_top = -125
+	_hud_title_panel.offset_bottom = 125
+	_hud_title_panel.visible = false
+	layer.add_child(_hud_title_panel)
+
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 10)
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hud_title_panel.add_child(tv)
+
+	var t_name := Label.new()
+	t_name.text = "COLD CRANK"
+	t_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_name.add_theme_font_size_override("font_size", 32)
+	t_name.add_theme_color_override("font_color", AMBER)
+	tv.add_child(t_name)
+
+	var t_sub := Label.new()
+	t_sub.text = tr("UI_TITLE_SUBTITLE")
+	t_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t_sub.add_theme_font_size_override("font_size", 12)
+	t_sub.add_theme_color_override("font_color", CYAN)
+	tv.add_child(t_sub)
+
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 8)
+	tv.add_child(seed_row)
+	var seed_lbl := Label.new()
+	seed_lbl.text = tr("UI_TITLE_SEED")
+	seed_row.add_child(seed_lbl)
+	_hud_seed_input = LineEdit.new()
+	_hud_seed_input.text = str(_current_seed)
+	_hud_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_row.add_child(_hud_seed_input)
+
+	var start_btn := Button.new()
+	start_btn.text = tr("UI_TITLE_START")
+	start_btn.modulate = AMBER
+	start_btn.pressed.connect(func():
+		var s := _hud_seed_input.text.strip_edges()
+		var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
+		start_new_expedition(parsed if parsed != 0 else 0x1337C01DC2A4)
+	)
+	tv.add_child(start_btn)
+
+	# M8 Victory / Defeat Outcome Banner
+	var out_style := sys_style.duplicate() as StyleBoxFlat
+	out_style.border_color = CYAN
+	_hud_outcome_panel = PanelContainer.new()
+	_hud_outcome_panel.add_theme_stylebox_override("panel", out_style)
+	_hud_outcome_panel.anchor_left = 0.5
+	_hud_outcome_panel.anchor_right = 0.5
+	_hud_outcome_panel.anchor_top = 0.5
+	_hud_outcome_panel.anchor_bottom = 0.5
+	_hud_outcome_panel.offset_left = -210
+	_hud_outcome_panel.offset_right = 210
+	_hud_outcome_panel.offset_top = -85
+	_hud_outcome_panel.offset_bottom = 85
+	_hud_outcome_panel.visible = false
+	layer.add_child(_hud_outcome_panel)
+
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 10)
+	ov.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hud_outcome_panel.add_child(ov)
+	_hud_outcome_title = Label.new()
+	_hud_outcome_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_outcome_title.add_theme_font_size_override("font_size", 20)
+	_hud_outcome_title.add_theme_color_override("font_color", AMBER)
+	ov.add_child(_hud_outcome_title)
+	var obtn_row := HBoxContainer.new()
+	obtn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	obtn_row.add_theme_constant_override("separation", 12)
+	ov.add_child(obtn_row)
+	_hud_outcome_continue_btn = Button.new()
+	_hud_outcome_continue_btn.text = tr("UI_BTN_CONTINUE_ENDLESS")
+	_hud_outcome_continue_btn.modulate = CYAN
+	_hud_outcome_continue_btn.pressed.connect(func():
+		sim.accept_endless_continue()
+		_hud_outcome_panel.visible = false
+	)
+	obtn_row.add_child(_hud_outcome_continue_btn)
+	var restart_btn := Button.new()
+	restart_btn.text = tr("UI_BTN_RESTART")
+	restart_btn.pressed.connect(func():
+		_hud_outcome_panel.visible = false
+		open_title_screen()
+	)
+	obtn_row.add_child(restart_btn)
 
 	# Bottom dock (<6% height)
 	var bot_bar := PanelContainer.new()
@@ -1648,6 +1806,21 @@ func _refresh_hud() -> void:
 		_hud_policy_btn.modulate = CYAN if auto_pol else Color.WHITE
 	if _hud_forecast != null:
 		_hud_forecast.text = sim.get_forecast_string()
+	if _hud_zone_label != null:
+		var tx := int(floor(_camera_rig.position.x))
+		var tz := int(floor(_camera_rig.position.z))
+		_hud_zone_label.text = sim.get_active_deposits_summary(tx, tz)
+	if _hud_outcome_panel != null:
+		var ms_arr: PackedFloat32Array = sim.get_match_status()
+		if ms_arr.size() >= 5:
+			var outcome := int(ms_arr[0])
+			_hud_outcome_panel.visible = outcome != 0 and not _hud_title_open
+			if outcome == 1:
+				_hud_outcome_title.text = tr("UI_VICTORY_TITLE")
+				_hud_outcome_continue_btn.visible = true
+			elif outcome == 2:
+				_hud_outcome_title.text = tr("UI_DEFEAT_TITLE")
+				_hud_outcome_continue_btn.visible = false
 	if _hud_voices_btn != null:
 		var voices: String = sim.get_city_voices_summary()
 		_hud_voices_btn.visible = not voices.is_empty()
@@ -1825,3 +1998,35 @@ func apply_locale(locale_code: String) -> void:
 	if _hud_pause_badge != null: _hud_pause_badge.text = tr("UI_PAUSED")
 	_populate_build_category_buttons()
 	_refresh_hud()
+
+
+func open_title_screen() -> void:
+	_hud_title_open = true
+	if _hud_title_panel != null:
+		_hud_title_panel.visible = true
+	if sim != null:
+		if sim.get_speed() > 0:
+			_last_active_speed = sim.get_speed()
+		sim.set_speed(0)
+
+
+func start_new_expedition(seed_val: int) -> void:
+	_current_seed = seed_val
+	_hud_title_open = false
+	_hud_system_open = false
+	_hud_diplo_open = false
+	if _hud_title_panel != null:
+		_hud_title_panel.visible = false
+	if _hud_outcome_panel != null:
+		_hud_outcome_panel.visible = false
+	_clear_selection()
+	_last_stream_chunk = Vector2i(99999, 99999)
+	if sim != null:
+		sim.init_m8_infinite_frontier(seed_val)
+		sim.set_speed(1)
+	_camera_rig.position = Vector3(-4.0, 0.0, -8.0)
+	_refresh_sliding_window()
+	_refresh_visuals()
+	_update_surface_texture()
+	_refresh_hud()
+	_show_toast("Expedition started (Seed %d)" % seed_val)

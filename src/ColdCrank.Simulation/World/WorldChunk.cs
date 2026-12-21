@@ -33,6 +33,7 @@ public sealed class WorldChunk
     public bool DirtyThermal;
     public bool DirtySurface;
     public bool DirtyVisibility;
+    public byte IsPopulated;
 
     public readonly ushort OilDepositRichness;
     public readonly ushort OreDepositRichness;

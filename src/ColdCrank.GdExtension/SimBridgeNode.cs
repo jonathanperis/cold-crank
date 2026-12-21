@@ -114,6 +114,13 @@ internal static unsafe class SimBridgeNode
     // M7 Transient Combat VFX (non-hashed tracers & explosions)
     private const int MethodDrainCombatVfx = 77;
 
+    // M8 Infinite Procedural Frontier & Game Flow
+    private const int MethodInitM8InfiniteFrontier = 78;
+    private const int MethodStreamFrontierAround = 79;
+    private const int MethodGetMatchStatus = 80;
+    private const int MethodGetActiveDepositsSummary = 81;
+    private const int MethodAcceptEndlessContinue = 82;
+
     private static float[] s_detailScratch = new float[16 * 256];
 
     public static void RegisterClass()
@@ -208,6 +215,17 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_m5_status_snapshot\0"u8, MethodGetM5StatusSnapshot, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_achievements_unlocked\0"u8, MethodGetAchievementsUnlocked, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "drain_combat_vfx\0"u8, MethodDrainCombatVfx, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+
+        RegisterMethod(&className, "init_m8_infinite_frontier\0"u8, MethodInitM8InfiniteFrontier, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+        RegisterMethod(&className, "stream_frontier_around\0"u8, MethodStreamFrontierAround, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8);
+        RegisterMethod(&className, "get_match_status\0"u8, MethodGetMatchStatus, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_active_deposits_summary\0"u8, MethodGetActiveDepositsSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8);
+        RegisterMethod(&className, "accept_endless_continue\0"u8, MethodAcceptEndlessContinue, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -876,6 +894,50 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
+            case MethodInitM8InfiniteFrontier:
+            {
+                ulong seed = argCount >= 1 ? (ulong)GdApi.ReadVariantInt(args[0]) : 0x1337C01DC2A4UL;
+                state.World = new SimulationWorld(seed, enableM8: true);
+                state.World.PopulateM8InfiniteFrontierScenario();
+                break;
+            }
+
+            case MethodStreamFrontierAround:
+            {
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                int newly = InfiniteFrontierSystem.StreamFrontierAround(
+                    state.World,
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (int)GdApi.ReadVariantInt(args[1]));
+                GdApi.SetReturnInt(rReturn, newly);
+                break;
+            }
+
+            case MethodGetMatchStatus:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillMatchStatus(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodGetActiveDepositsSummary:
+            {
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                GdApi.SetReturnManagedString(rReturn, state.World.BuildChunkDepositsSummary(
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (int)GdApi.ReadVariantInt(args[1])));
+                break;
+            }
+
+            case MethodAcceptEndlessContinue:
+                state.World.EndlessContinueAccepted = 1;
+                state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+                break;
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -1286,6 +1348,28 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodDrainCombatVfx:
                 FillAndDrainCombatVfx(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodInitM8InfiniteFrontier:
+            {
+                ulong seed = (ulong)(*(long*)args[0]);
+                state.World = new SimulationWorld(seed, enableM8: true);
+                state.World.PopulateM8InfiniteFrontierScenario();
+                break;
+            }
+            case MethodStreamFrontierAround:
+                *(long*)rRet = InfiniteFrontierSystem.StreamFrontierAround(
+                    state.World, (int)(*(long*)args[0]), (int)(*(long*)args[1]));
+                break;
+            case MethodGetMatchStatus:
+                FillMatchStatus(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetActiveDepositsSummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.World.BuildChunkDepositsSummary(
+                    (int)(*(long*)args[0]), (int)(*(long*)args[1])));
+                break;
+            case MethodAcceptEndlessContinue:
+                state.World.EndlessContinueAccepted = 1;
+                state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
                 break;
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
@@ -3716,6 +3800,24 @@ internal static unsafe class SimBridgeNode
             }
             state.World.CombatVfx.Clear();
         }
+    }
+
+    private static void FillMatchStatus(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld w = state.World;
+        GdApi.ResizePackedFloat32(arr, 5);
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        int maxZone = 0;
+        IReadOnlyList<WorldChunk> chunks = w.Chunks.OrderedChunks;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            if ((int)chunks[i].Zone > maxZone) maxZone = (int)chunks[i].Zone;
+        }
+        dst[0] = w.MatchOutcome;
+        dst[1] = w.StreamedFrontierChunks;
+        dst[2] = maxZone;
+        dst[3] = w.Citizens.Count;
+        dst[4] = InfiniteFrontierSystem.ComputeVictoryProgressPct(w);
     }
 
     private static void FillM5StatusSnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
