@@ -114,3 +114,21 @@ A câmera se adapta continuamente à escala da cidade (do combate rua-a-rua até
 ### 6.6. Folha das 4 Classes de Cidadãos + Milícia de Emergência
 ![Folha das 4 Classes de Cidadãos e Milícia](concepts/06-citizens-classes-sheet.jpg)
 - Valida leitura imediata de papel no frio: **Operário** (casaco chumbo + capacete ocre), **Engenheiro** (sobretudo azul-petróleo + braçadeira/cilindro **ciano** de aditivo), **Motorista** (jaqueta de couro/óleo + manivela literal de *cold crank*), **Soldado** (capote aço-oliva + capacete de trincheira) e **Milícia** (uniforme do Operário + **braçadeira vermelha** + fuzil).
+
+---
+
+## 7. Production 3D, Material & Lookdev v4 Pipeline (Implemented)
+
+- **49/49 Gold-Master Turnaround Sheets (`docs/concepts/assets/` + raw archive in `docs/concepts/raw/`):**
+  - Every building (`28`), vehicle (`9`), articulated part (`7`), and citizen (`5`) has a normalized `1600×900` 2×2 multi-angle orthographic turnaround sheet verified free of Red Cross symbols (Geneva-safe golden-amber hospital emblem), overhead power lines, and electrical icons.
+- **Hybrid 39/39 Hyper3D Rodin + 10 Modular PBR 3D Assets (`src/game/assets/meshes/`):**
+  - **15 Hero Buildings** sculpted via `fal-ai/hyper3d/rodin/v2` (`20,000` native tris, 2K diffuse / 1K normal+ORM) + **10 Hero Buildings**, **8 Vehicles**, and **4 Citizens** sculpted via `fal-ai/hyper3d/rodin` (v1, `~20K` veh / `~24.4K` bld / `~8K` cit), plus `veh_snowplow` and `cit_engineer` on Rodin v1.
+  - **10 Modular Infrastructure & FX Parts** (`bld_pipe`, `bld_heated_pipe`, `bld_rail_track`, `part_*`) generated via Blender 5.3.0 with `COLOR + UV + UV2` channels.
+  - Post-processed via `tools/assets/studio/postprocess_glb.py` exporting valid `UV0`, MikkTSpace tangents, `COLOR_0` material-class alpha, and `UV2` BVH-raycast AO + dihedral curvature wear, all grounded at `min_z = 0.000`.
+  - **5-Tile Urban Spacing Rule:** Full building footprints are capped `<= 4.05 m` (`bld_train_station` widened to `4.65 m` straddling rail beds) paired with Chebyshev `>= 5` placement clearance in `SimulationWorld.CanPlaceBuildingAt` so crisp `1.0–1.5 m` snowy alleys separate every building.
+- **9-Map 2048×2048 NB3 Toroidal Seamless PBR Suite (`src/game/assets/textures/`):**
+  - Baked by `tools/assets/build_pbr_textures.py` from 5 Nano Banana 3 flat orthographic albedos + 4 pixel-aligned depth plates (`docs/concepts/raw/materials/`) using wrap-around Scharr gradients, periodic Gaussian blur, and symmetric cosine edge cross-fading (`brutalist_{concrete,steel,snow,glass}_{detail,normal}.png` + `brutalist_road_detail.png`).
+- **Lookdev v4 & Runtime Shaders (`src/game/scenes/main.tscn`, `src/game/shaders/`):**
+  - Dynamic `ProceduralSkyMaterial` + `Sky` IBL (`reflected_light_source = 2`), ACES filmic contrast, SSAO, subtle HDR bloom, aerial perspective fog, and 6 non-shadow-casting grounded `HearthLight` omni lights (`y = 1.05 m`).
+  - `brutalist_pbr.gdshader` detects linear-space warm amber windows/furnaces and cyan beacons on baked Rodin albedo maps; `snow_ground.gdshader` blends isotropic dual-rotated NB3 sastrugi snow, domain-warped glazed thermal halos, and snow-dusted slate avenues; `headlight_pool.gdshader` scales beam opacity with `day_blend`.
+  - Floating legacy `Part_1` radar dish is hidden automatically when `bld_radar` uses baked Rodin PBR, and `SimBridgeNode.cs` restricts `part_halftrack_turret` (`case 2`) strictly to actual half-tracks (never armored trains or artillery).

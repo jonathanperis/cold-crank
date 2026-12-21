@@ -104,3 +104,6 @@ Cada overlay responde a uma pergunta estratégica específica em 1 segundo e fun
 - *Notas de implementação (fidelidade aos Invariantes):*
   - Atalhos da docagem inferior seguem o mapa sem colisão da Seção 2 (`B/V/T/G/K/F`), deixando `WASD/Q/E` exclusivos para câmera e `1..9` exclusivos para Grupos RTS.
   - Em conformidade com o **Invariante #2 (Diesel como energia única)**, o build 3D e os ícones finais não devem conter postes/fios elétricos nas ruas nem símbolo de raio elétrico no alerta de *Cold Crank* (usar ícone de pistão/manivela congelada).
+
+### Status de Implementação (1:1 Riveted Brutalist HUD)
+- Implementado em `src/game/assets/ui/` (`30` PNGs gerados por `tools/assets/build_ui_pack.py`), `src/game/scripts/ui/climate_gauge_cluster.gd` (mostrador analógico `-42°C` + disco `2×12h` + controles `|| / 1× / 2× / 4×` + previsão visual), `src/game/scripts/ui/crt_radar_minimap.gd` (radar CRT interativo + `F1–F5`) e tela título limpa (`_hud_gameplay_root` oculto atrás do modal rebitado de `Launch Expedition`).

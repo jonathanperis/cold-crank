@@ -3581,6 +3581,7 @@ internal static unsafe class SimBridgeNode
                 {
                     EntityId vid = vEntities[i];
                     if (!world.CombatUnits.Has(vid)) continue;
+                    if (world.M5UnitKinds.Has(vid) || world.ArmoredTrains.Has(vid) || world.Buildings.Has(vid)) continue;
                     ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
                     if (cu.FactionId != wantFaction) continue;
                     if (wantFaction == 0 && cu.IsMilitarySelectable == 0) continue;

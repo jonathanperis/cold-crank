@@ -14,7 +14,7 @@ Este documento traduz os **12 Invariantes de Design** ([09-match-arc-and-foundat
 | **Simulação Desacoplada** | **`ColdCrank.Simulation` (C# puro — ZERO Godot)** | Toda regra de jogo, clima, fluidos, turnos e IA roda em biblioteca pura, testada com **paridade diferencial byte-a-byte** entre `dotnet run` e executável nativo `ColdCrank.SimTests` compilado pelo `csharpc` |
 | **Taxa de Simulação** | **Fixed Timestep `10 Hz` + Interpolação `60+ FPS`** | Em velocidade `4×`, roda apenas `40 ticks/s` — sustenta 5.000+ cidadãos e dezenas de chunks com determinismo total para Save/Load |
 | **Alvos Steam** | **`win-x64` · `linux-x64` (SteamOS/Deck) · `osx-arm64`** | 100% alinhado aos targets já verdes no CI do `csharpc` |
-| **Visual do Vertical Slice** | **Greybox 100% Geométrico (Paleta 60-30-10)** | Geometria limpa codificada por paleta semântica + `MultiMesh` antes de qualquer modelagem 3D final no Blender |
+| **Visual do Vertical Slice** | **49/49 Turnarounds + 39/39 Rodin 3D + 9/9 NB3 2K PBR** | 39 hero meshes `.glb` via Hyper3D Rodin + 10 modulares PBR via Blender `5.3.0` (`COLOR+UV+UV2`), 9 texturas 2K NB3 toroidal seamless, Lookdev v4 Sky IBL e HUD brutalista 1940s em `src/game/assets/ui/` |
 
 ---
 
@@ -158,6 +158,11 @@ O jogo tem alvo explícito de entrega via **Steam nos 3 sistemas operacionais**,
 2. **`IPlatformServices` Desacoplado:** `NullPlatformServices` (dev/testes) e `SteamPlatformServices` (Steamworks via `[DllImport]` / `DirectPInvoke` no `csharpc`, nunca dentro de `ColdCrank.Simulation`) cobrindo **Steam Cloud Saves**, **Achievements** (ligados aos Marcos Estratégicos de [09](09-match-arc-and-foundation-matrix.md)) e *Rich Presence*.
 3. **Saves Portáveis entre OS:** Gravados em `user://saves/`, sempre em **UTF-8**, **`CultureInfo.InvariantCulture`**, separadores `/` e endianness little-endian explícito (um save do macOS abre no Windows/Linux via Steam Cloud).
 4. **UI Responsiva, Localização (`i18n`) & Case-Sensitivity:** Idioma base **inglês (`en`)** com suporte nativo a traduções em arquivo único [`src/game/localization/strings.csv`](../src/game/localization/strings.csv) carregado via `TranslationServer` do Godot 4 e sincronizado com o `LocalizationTable` AOT-safe da GDExtension via `apply_localization_utf8` (zero recompilação C# para novos idiomas; inspeções de tipo usam `get_entity_kind`). Todos os assets `res://` em minúsculas (`snake_case`/`kebab-case`) para Linux; HUD em `Control` containers testados em Retina/HiDPI, `16:9`, `16:10` (Steam Deck) e `21:9`.
+
+### Placement Clearance & Visual Asset Budgets (Implemented)
+- `SimulationWorld.CanPlaceBuildingAt` enforces tiered Chebyshev spacing (`minClearance = 4` -> `>= 5`-tile center-to-center between full buildings, `2` vs linear pipe/valve/rail infra, `1` between linear infra), covered by `ColdCrank.SimTests` starter-city invariants.
+- `verify-m4.sh` gates all 49 canonical turnaround sheets in `docs/concepts/assets/`, all 49 `.glb` meshes in `src/game/assets/meshes/` (`COLOR + UV + UV2`, grounded `min_z`, desktop tri budgets `28K bld / 22K veh / 9K cit / 8K part`), and live frame pacing (`< 16.6 ms/frame`).
+- `verify-m7.sh` gates all 9× 2048px NB3 toroidal seamless PBR texture maps (`brutalist_{concrete,steel,snow,glass}_{detail,normal}.png` + `brutalist_road_detail.png`), volumetric fire/smoke billboards, daylight-scaled vehicle headlight cones, and combat VFX queues.
 5. **CI Multiplataforma:** GitHub Actions compilando e executando `ColdCrank.SimTests` (tanto `dotnet` quanto `csharpc -O2`) em `ubuntu-latest`, `macos-latest` e `windows-latest` desde o `M0`.
 
 ---

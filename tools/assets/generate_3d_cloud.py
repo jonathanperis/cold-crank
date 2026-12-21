@@ -26,6 +26,7 @@ from PIL import Image, ImageChops, ImageFilter
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
+RAW_CONCEPTS_DIR = os.path.join(REPO_ROOT, "docs", "concepts", "raw")
 CONCEPTS_DIR = os.path.join(REPO_ROOT, "docs", "concepts", "assets")
 
 
@@ -57,38 +58,49 @@ def _trim_panel_to_square(panel: Image.Image, canvas_size: int = 1024) -> Image.
     diff_gray = ImageChops.difference(crop, bg_img).convert("L")
     mask = diff_gray.point(lambda v: 255 if v > 18 else 0)
 
-    # Remove isolated corner label glyphs (including soft gray/white AA halos) inside (0..46%, 0..22%)
-    # without touching subject pixels connected past the bottom/right boundary of the label zone.
-    lx1 = int(cw * 0.46)
-    ly1 = int(ch * 0.30)
+    # Remove isolated corner label glyphs (including soft gray/white AA halos) across all 4 corners
+    # (42% x 22% each) without touching subject pixels connected past the inner boundary of the corner zone.
+    zx = int(cw * 0.42)
+    zy = int(ch * 0.22)
     label_diff = diff_gray.point(lambda v: 255 if v > 28 else 0)
     lpx = label_diff.load()
     erase_mask = Image.new("L", (cw, ch), 0)
     epx = erase_mask.load()
-    visited = bytearray(lx1 * ly1)
-    max_comp_area = int(cw * ch * 0.025)
-    for sy in range(ly1):
-        for sx in range(lx1):
-            if lpx[sx, sy] == 0 or visited[sy * lx1 + sx]:
-                continue
-            comp = []
-            touches_body = False
-            stack = [(sx, sy)]
-            visited[sy * lx1 + sx] = 1
-            while stack:
-                cx, cy = stack.pop()
-                comp.append((cx, cy))
-                if cx == lx1 - 1 or cy == ly1 - 1:
-                    touches_body = True
-                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
-                    if 0 <= nx < lx1 and 0 <= ny < ly1:
-                        idx = ny * lx1 + nx
-                        if not visited[idx] and lpx[nx, ny] > 0:
-                            visited[idx] = 1
-                            stack.append((nx, ny))
-            if not touches_body and len(comp) < max_comp_area:
-                for cx, cy in comp:
-                    epx[cx, cy] = 255
+    max_comp_area = int(cw * ch * 0.022)
+    corners = [
+        (0, 0, zx, zy, "tl"),
+        (cw - zx, 0, cw, zy, "tr"),
+        (0, ch - zy, zx, ch, "bl"),
+        (cw - zx, ch - zy, cw, ch, "br"),
+    ]
+    for x0, y0, x1, y1, tag in corners:
+        zw, zh = x1 - x0, y1 - y0
+        visited = bytearray(zw * zh)
+        for sy in range(y0, y1):
+            for sx in range(x0, x1):
+                vi = (sy - y0) * zw + (sx - x0)
+                if lpx[sx, sy] == 0 or visited[vi]:
+                    continue
+                comp = []
+                touches_body = False
+                stack = [(sx, sy)]
+                visited[vi] = 1
+                while stack:
+                    cx, cy = stack.pop()
+                    comp.append((cx, cy))
+                    if (tag in ("tl", "bl") and cx == x1 - 1) or (tag in ("tr", "br") and cx == x0):
+                        touches_body = True
+                    if (tag in ("tl", "tr") and cy == y1 - 1) or (tag in ("bl", "br") and cy == y0):
+                        touches_body = True
+                    for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                        if x0 <= nx < x1 and y0 <= ny < y1:
+                            nvi = (ny - y0) * zw + (nx - x0)
+                            if not visited[nvi] and lpx[nx, ny] > 0:
+                                visited[nvi] = 1
+                                stack.append((nx, ny))
+                if not touches_body and len(comp) < max_comp_area:
+                    for cx, cy in comp:
+                        epx[cx, cy] = 255
 
     # Dilate erased glyph mask by 3px radius to strip anti-aliased white/gray halos
     erase_dilated = erase_mask.filter(ImageFilter.MaxFilter(7))
@@ -449,7 +461,8 @@ def main():
             raise SystemExit("ERROR: No cloud Image-to-3D API key provided (FAL_KEY / TRIPO_API_KEY / MESHY_API_KEY).")
 
     def process_one(stem: str):
-        sheet = os.path.join(CONCEPTS_DIR, f"{stem}_turnaround.jpg")
+        raw_v2 = os.path.join(RAW_CONCEPTS_DIR, f"{stem}_v2_raw.jpg")
+        sheet = raw_v2 if os.path.isfile(raw_v2) else os.path.join(CONCEPTS_DIR, f"{stem}_turnaround.jpg")
         if not os.path.isfile(sheet):
             raise FileNotFoundError(f"Missing turnaround sheet: {sheet}")
         views = split_turnaround(sheet, os.path.join(crops_dir, stem))

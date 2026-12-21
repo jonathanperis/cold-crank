@@ -51,7 +51,7 @@ ASSET_SPECS = {
     "bld_dual_factory": ("MAX_XY", 4.05, 0.0, True, 1.00),
     "bld_rival_outpost": ("MAX_XY", 3.65, 0.0, True, 1.00),
     "bld_ruined": ("MAX_XY", 3.10, 0.0, True, 1.00),
-    "bld_train_station": ("X", 3.95, 0.0, True, 1.00),
+    "bld_train_station": ("X", 4.65, 0.0, True, 1.00),
     "bld_rail_track": ("X", 1.02, 0.0, True, 0.80),
     # Vehicles (front faces +X in Blender -> +X in Godot; grounded Z=0)
     "veh_snowplow": ("X", 2.95, 90.0, True, 0.80),

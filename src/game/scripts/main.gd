@@ -154,7 +154,7 @@ var _hud_valve_btns: Array[Button] = []
 var _audio: Node = null
 var _fire_lights: Array[OmniLight3D] = []
 var _hearth_lights: Array[OmniLight3D] = []
-var _radar_uses_baked_pbr: bool = false
+var _baked_archetype_kinds: Dictionary = {}
 var _local_alarm_on: bool = false
 var _box_selecting: bool = false
 var _box_civil_mode: bool = false
@@ -337,8 +337,8 @@ func _setup_archetype_glb_rig() -> void:
 		var is_cit: bool = kind >= 10 and kind <= 14
 		var base_mat: ShaderMaterial = _citizen_mat if is_cit else _brutalist_mat
 		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit)
-		if kind == 6 and mat != base_mat:
-			_radar_uses_baked_pbr = true
+		if mat != base_mat:
+			_baked_archetype_kinds[kind] = true
 		for s in range(am.get_surface_count()):
 			am.surface_set_material(s, mat)
 		_archetype_meshes[kind] = am
@@ -372,7 +372,7 @@ func _setup_archetype_glb_rig() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Part_%d_%s" % [pk, stem]
 		mmi.multimesh = mm
-		if pk == 1 and _radar_uses_baked_pbr:
+		if pk == 1 and _baked_archetype_kinds.has(6):
 			mmi.visible = false
 		_archetype_rig.add_child(mmi)
 		_articulated_mmis[pk] = mmi
