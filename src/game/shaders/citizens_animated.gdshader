@@ -3,10 +3,15 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform float sim_time = 0.0;
 uniform float blizzard_wind : hint_range(0.0, 1.0) = 0.0;
+uniform float use_baked_pbr = 0.0;
+uniform float has_baked_normal = 0.0;
+uniform sampler2D baked_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D baked_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 v_world_normal;
 varying vec4 v_color;
 varying vec4 v_custom;
+varying vec2 v_uv;
 varying vec2 v_uv2;
 
 void vertex() {
@@ -33,28 +38,44 @@ void vertex() {
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
+	v_uv = UV;
 	v_uv2 = UV2;
 }
 
 void fragment() {
-	vec3 col = max(v_color.rgb, vec3(0.0));
-	float mat_cls = v_color.a;
 	float ao = v_uv2.x > 0.02 ? clamp(v_uv2.x, 0.35, 1.0) : 1.0;
 	bool hypothermia = v_custom.r > 0.90;
+	float snow_dust = smoothstep(0.66, 0.92, v_world_normal.y) * 0.26;
+	vec3 snow_col = vec3(0.64, 0.71, 0.79);
 
-	if (mat_cls <= 0.22) {
-		ALBEDO = col;
-		EMISSION = col * 1.45;
-		ROUGHNESS = 0.32;
-	} else {
-		float snow_dust = smoothstep(0.66, 0.92, v_world_normal.y) * 0.26;
-		vec3 snow_col = vec3(0.64, 0.71, 0.79);
-		vec3 out_col = mix(col * ao, snow_col, snow_dust);
+	if (use_baked_pbr > 0.5) {
+		vec3 tex_col = texture(baked_albedo_tex, v_uv).rgb;
+		vec3 out_col = mix(tex_col * ao, snow_col, snow_dust);
 		if (hypothermia) {
 			out_col = mix(out_col, vec3(0.55, 0.68, 0.85), 0.35);
 		}
 		ALBEDO = out_col;
-		ROUGHNESS = mix(0.82, 0.40, mat_cls < 0.85 ? 1.0 : 0.0);
-		METALLIC = mat_cls < 0.85 ? 0.38 : 0.04;
+		ROUGHNESS = mix(0.76, 0.90, snow_dust);
+		METALLIC = 0.08;
+		if (has_baked_normal > 0.5) {
+			NORMAL_MAP = texture(baked_normal_tex, v_uv).rgb;
+			NORMAL_MAP_DEPTH = 0.85;
+		}
+	} else {
+		vec3 col = max(v_color.rgb, vec3(0.0));
+		float mat_cls = v_color.a;
+		if (mat_cls <= 0.22) {
+			ALBEDO = col;
+			EMISSION = col * 1.45;
+			ROUGHNESS = 0.32;
+		} else {
+			vec3 out_col = mix(col * ao, snow_col, snow_dust);
+			if (hypothermia) {
+				out_col = mix(out_col, vec3(0.55, 0.68, 0.85), 0.35);
+			}
+			ALBEDO = out_col;
+			ROUGHNESS = mix(0.82, 0.40, mat_cls < 0.85 ? 1.0 : 0.0);
+			METALLIC = mat_cls < 0.85 ? 0.38 : 0.04;
+		}
 	}
 }

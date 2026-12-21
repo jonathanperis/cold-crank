@@ -382,25 +382,29 @@ class StudioMeshBuilder:
             is_lit = rng.random() < lit_ratio
             pane_col = (C_WARM_WIN if rng.random() < 0.65 else C_WARM_DIM) if is_lit else C_GLASS_DARK
             pane_mat = MAT_WINDOW_LIT if is_lit else MAT_GLASS
-            # Dark steel outer perimeter frame
-            self.box_oriented(c + n * 0.04, (win_w + 0.09, 0.08, win_h + 0.09), right, n, up, C_IRON_DARK, MAT_STEEL)
-            # Pane slightly recessed behind mullions
-            self.box_oriented(c + n * 0.025, (win_w - 0.02, 0.03, win_h - 0.02), right, n, up, pane_col, pane_mat)
+            # Dark steel outer perimeter backing frame (depth-layered behind glass so lit panes NEVER occlude!)
+            self.box_oriented(c + n * 0.020, (win_w + 0.09, 0.04, win_h + 0.09), right, n, up, C_IRON_DARK, MAT_STEEL)
+            # Pane proud of backing plate, recessed inside frame rim & mullions
+            self.box_oriented(c + n * 0.048, (win_w - 0.02, 0.026, win_h - 0.02), right, n, up, pane_col, pane_mat)
+            # Thin perimeter border rails (real 3D recessed window casing!)
+            for s in (-1.0, 1.0):
+                self.box_oriented(c + right * (s * (win_w * 0.5 + 0.02)) + n * 0.068, (0.045, 0.05, win_h + 0.09), right, n, up, C_IRON_DARK, MAT_STEEL)
+                self.box_oriented(c + up * (s * (win_h * 0.5 + 0.02)) + n * 0.068, (win_w + 0.04, 0.05, 0.045), right, n, up, C_IRON_DARK, MAT_STEEL)
             # Vertical & horizontal mullions
-            self.box_oriented(c + n * 0.058, (0.038, 0.04, win_h), right, n, up, C_IRON_DARK, MAT_STEEL)
-            self.box_oriented(c + n * 0.058, (win_w, 0.04, 0.038), right, n, up, C_IRON_DARK, MAT_STEEL)
+            self.box_oriented(c + n * 0.072, (0.036, 0.036, win_h), right, n, up, C_IRON_DARK, MAT_STEEL)
+            self.box_oriented(c + n * 0.072, (win_w, 0.036, 0.036), right, n, up, C_IRON_DARK, MAT_STEEL)
             # Concrete projecting sill + lintel
-            self.box_oriented(c - up * (win_h * 0.5 + 0.06) + n * 0.09, (win_w + 0.18, 0.14, 0.075), right, n, up, C_CONC_LIGHT, MAT_CONC, bevel=0.01)
-            self.box_oriented(c + up * (win_h * 0.5 + 0.065) + n * 0.08, (win_w + 0.16, 0.12, 0.085), right, n, up, C_CONC_DARK, MAT_CONC, bevel=0.01)
+            self.box_oriented(c - up * (win_h * 0.5 + 0.06) + n * 0.09, (win_w + 0.18, 0.14, 0.075), right, n, up, C_CONC_LIGHT, MAT_CONC)
+            self.box_oriented(c + up * (win_h * 0.5 + 0.065) + n * 0.08, (win_w + 0.16, 0.12, 0.085), right, n, up, C_CONC_DARK, MAT_CONC)
             if include_snow and rng.random() < 0.72:
-                self.box_oriented(c - up * (win_h * 0.5 + 0.01) + n * 0.10, (win_w + 0.10, 0.10, 0.04), right, n, up, C_SNOW, MAT_SNOW, bevel=0.012)
+                self.box_oriented(c - up * (win_h * 0.5 + 0.01) + n * 0.10, (win_w + 0.10, 0.10, 0.04), right, n, up, C_SNOW, MAT_SNOW)
 
     def balcony_bay(self, face_dir: str, origin, w: float, depth: float, height: float, lit: bool = False):
         """Cantilevered brutalist concrete apartment balcony with iron railings & doorway behind."""
         n, right, up = _basis_from_dir(face_dir)
         c = Vector(origin)
         # Concrete floor slab
-        self.box_oriented(c + n * (depth * 0.5), (w, depth, 0.11), right, n, up, C_CONC_LIGHT, MAT_CONC, bevel=0.015)
+        self.box_oriented(c + n * (depth * 0.5), (w, depth, 0.11), right, n, up, C_CONC_LIGHT, MAT_CONC)
         # Side cheek wing walls
         for s in (-1.0, 1.0):
             self.box_oriented(c + right * (s * (w * 0.5 - 0.045)) + n * (depth * 0.5) + up * (height * 0.5), (0.09, depth, height), right, n, up, C_CONC, MAT_CONC)
@@ -415,22 +419,24 @@ class StudioMeshBuilder:
         self.box_oriented(c + n * 0.03 + up * (height * 0.46), (w * 0.54, 0.06, height * 0.72), right, n, up, C_IRON_DARK, MAT_STEEL)
         self.box_oriented(c + n * 0.045 + up * (height * 0.46), (w * 0.44, 0.03, height * 0.64), right, n, up, p_col, p_mat)
         # Corner snow accumulation on slab
-        self.box_oriented(c + n * (depth * 0.62) + up * 0.075, (w * 0.80, depth * 0.48, 0.045), right, n, up, C_SNOW, MAT_SNOW, bevel=0.015)
+        self.box_oriented(c + n * (depth * 0.62) + up * 0.075, (w * 0.80, depth * 0.48, 0.045), right, n, up, C_SNOW, MAT_SNOW)
 
     def blast_door(self, face_dir: str, origin, w=0.85, h=1.05, warm_spill=False):
         n, right, up = _basis_from_dir(face_dir)
         c = Vector(origin)
-        # Heavy concrete frame & overhang hood
-        self.box_oriented(c + n * 0.10 + up * (h * 0.5), (w + 0.34, 0.22, h + 0.18), right, n, up, C_CONC_DARK, MAT_CONC, bevel=0.02)
+        # Depth-layered concrete frame backing + projecting side jambs & overhang hood (leaves NEVER occluded!)
+        self.box_oriented(c + n * 0.03 + up * (h * 0.5), (w + 0.30, 0.06, h + 0.14), right, n, up, C_CONC_DARK, MAT_CONC)
+        for s in (-1.0, 1.0):
+            self.box_oriented(c + right * (s * (w * 0.5 + 0.08)) + n * 0.11 + up * (h * 0.5), (0.16, 0.18, h + 0.12), right, n, up, C_CONC_DARK, MAT_CONC)
         self.box_oriented(c + n * 0.24 + up * (h + 0.14), (w + 0.46, 0.40, 0.12), right, n, up, C_CONC_LIGHT, MAT_CONC, bevel=0.02)
         self.box_oriented(c + n * 0.26 + up * (h + 0.22), (w + 0.34, 0.30, 0.05), right, n, up, C_SNOW, MAT_SNOW, bevel=0.015)
-        # Twin iron leaves with cross-ribs & optional warm interior slit
-        self.box_oriented(c + n * 0.08 + up * (h * 0.48), (w, 0.09, h - 0.04), right, n, up, C_STEEL, MAT_STEEL)
-        self.box_oriented(c + n * 0.13 + up * (h * 0.48), (0.04, 0.04, h - 0.08), right, n, up, C_IRON_DARK, MAT_STEEL)
-        self.box_oriented(c + n * 0.13 + up * (h * 0.72), (w * 0.90, 0.04, 0.06), right, n, up, C_STEEL_LIGHT, MAT_STEEL)
-        self.box_oriented(c + n * 0.13 + up * (h * 0.24), (w * 0.90, 0.04, 0.06), right, n, up, C_STEEL_LIGHT, MAT_STEEL)
+        # Twin iron leaves proud of backing plate with recessed seam, cross-ribs & optional warm interior slit
+        self.box_oriented(c + n * 0.095 + up * (h * 0.48), (w, 0.09, h - 0.04), right, n, up, C_STEEL, MAT_STEEL)
+        self.box_oriented(c + n * 0.148 + up * (h * 0.48), (0.042, 0.036, h - 0.06), right, n, up, C_IRON_DARK, MAT_STEEL)
+        self.box_oriented(c + n * 0.148 + up * (h * 0.72), (w * 0.90, 0.036, 0.06), right, n, up, C_STEEL_LIGHT, MAT_STEEL)
+        self.box_oriented(c + n * 0.148 + up * (h * 0.24), (w * 0.90, 0.036, 0.06), right, n, up, C_STEEL_LIGHT, MAT_STEEL)
         if warm_spill:
-            self.box_oriented(c + n * 0.14 + up * (h * 0.60), (w * 0.28, 0.03, 0.16), right, n, up, C_FURNACE, MAT_WINDOW_LIT)
+            self.box_oriented(c + n * 0.156 + up * (h * 0.58), (w * 0.30, 0.03, 0.18), right, n, up, C_FURNACE, MAT_WINDOW_LIT)
 
     def bent_pipe_run(self, points, radius, segs=10, rgb=C_STEEL_MID, alpha=MAT_STEEL, flanges=True, fluid_collar_idx=-1):
         pts = [Vector(p) for p in points]

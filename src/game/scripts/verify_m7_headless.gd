@@ -31,13 +31,16 @@ func _process(_delta: float) -> bool:
 		_frame_step = 1
 		return false
 
-	# 1. Verify all 5 procedural PBR textures loaded into brutalist & snow shaders
-	if _scene._pbr_textures_loaded != 5:
-		_fail("Expected 5 procedural PBR textures loaded, got %d" % _scene._pbr_textures_loaded)
+	# 1. Verify full 9-map 2K PBR texture suite loaded into brutalist & snow shaders
+	if _scene._pbr_textures_loaded < 9:
+		_fail("Expected >=9 2K PBR textures loaded, got %d" % _scene._pbr_textures_loaded)
 		return true
 	var gmat := _scene._ground_mesh.material_override as ShaderMaterial
 	if gmat == null or float(gmat.get_shader_parameter("has_snow_normal")) < 0.5:
 		_fail("Snow ground shader missing normal map binding.")
+		return true
+	if float(gmat.get_shader_parameter("has_snow_detail")) < 0.5 or float(gmat.get_shader_parameter("has_road_detail")) < 0.5:
+		_fail("Snow ground shader missing snow_detail or road_detail binding.")
 		return true
 	if float(_scene._brutalist_mat.get_shader_parameter("has_pbr_maps")) < 0.5:
 		_fail("Brutalist PBR shader missing triplanar texture bindings.")

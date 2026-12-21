@@ -153,6 +153,8 @@ var _hud_valve_btns: Array[Button] = []
 
 var _audio: Node = null
 var _fire_lights: Array[OmniLight3D] = []
+var _hearth_lights: Array[OmniLight3D] = []
+var _radar_uses_baked_pbr: bool = false
 var _local_alarm_on: bool = false
 var _box_selecting: bool = false
 var _box_civil_mode: bool = false
@@ -190,6 +192,8 @@ var _articulated_mmis: Dictionary = {}
 var _archetype_meshes: Dictionary = {}
 var _brutalist_mat: ShaderMaterial = null
 var _citizen_mat: ShaderMaterial = null
+var _baked_brutalist_mats: Array[ShaderMaterial] = []
+var _baked_citizen_mats: Array[ShaderMaterial] = []
 var _box_emissive_mat: ShaderMaterial = null
 var _smoke_vfx_mat: ShaderMaterial = null
 var _fire_vfx_mat: ShaderMaterial = null
@@ -331,7 +335,10 @@ func _setup_archetype_glb_rig() -> void:
 		if am == null:
 			continue
 		var is_cit: bool = kind >= 10 and kind <= 14
-		var mat: ShaderMaterial = _citizen_mat if is_cit else _brutalist_mat
+		var base_mat: ShaderMaterial = _citizen_mat if is_cit else _brutalist_mat
+		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit)
+		if kind == 6 and mat != base_mat:
+			_radar_uses_baked_pbr = true
 		for s in range(am.get_surface_count()):
 			am.surface_set_material(s, mat)
 		_archetype_meshes[kind] = am
@@ -354,8 +361,9 @@ func _setup_archetype_glb_rig() -> void:
 		var am := _extract_glb_mesh("res://assets/meshes/%s.glb" % stem)
 		if am == null:
 			continue
+		var mat: ShaderMaterial = _bind_mesh_material(am, _brutalist_mat, false)
 		for s in range(am.get_surface_count()):
-			am.surface_set_material(s, _brutalist_mat)
+			am.surface_set_material(s, mat)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = false
@@ -364,6 +372,8 @@ func _setup_archetype_glb_rig() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Part_%d_%s" % [pk, stem]
 		mmi.multimesh = mm
+		if pk == 1 and _radar_uses_baked_pbr:
+			mmi.visible = false
 		_archetype_rig.add_child(mmi)
 		_articulated_mmis[pk] = mmi
 
@@ -381,6 +391,27 @@ func _setup_archetype_glb_rig() -> void:
 	_details_mmi.visible = false
 	_citizens_mmi.visible = false
 	_vehicles_mmi.visible = false
+
+
+func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool) -> ShaderMaterial:
+	if am.get_surface_count() > 0:
+		var sm := am.surface_get_material(0) as StandardMaterial3D
+		if sm != null and sm.albedo_texture != null:
+			var dup := base_mat.duplicate() as ShaderMaterial
+			dup.set_shader_parameter("use_baked_pbr", 1.0)
+			dup.set_shader_parameter("baked_albedo_tex", sm.albedo_texture)
+			if sm.normal_texture != null:
+				dup.set_shader_parameter("baked_normal_tex", sm.normal_texture)
+				dup.set_shader_parameter("has_baked_normal", 1.0)
+			if not is_cit and sm.roughness_texture != null:
+				dup.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
+				dup.set_shader_parameter("has_baked_orm", 1.0)
+			if is_cit:
+				_baked_citizen_mats.append(dup)
+			else:
+				_baked_brutalist_mats.append(dup)
+			return dup
+	return base_mat
 
 
 func _load_m7_pbr_textures() -> void:
@@ -402,12 +433,37 @@ func _load_m7_pbr_textures() -> void:
 			loaded_all = false
 	_brutalist_mat.set_shader_parameter("has_pbr_maps", 1.0 if loaded_all else 0.0)
 
+	if ResourceLoader.exists("res://assets/textures/brutalist_snow_detail.png"):
+		var sdet := load("res://assets/textures/brutalist_snow_detail.png") as Texture2D
+		if sdet != null:
+			_brutalist_mat.set_shader_parameter("snow_detail_tex", sdet)
+			_brutalist_mat.set_shader_parameter("has_snow_detail", 1.0)
+			_pbr_textures_loaded += 1
+	if ResourceLoader.exists("res://assets/textures/brutalist_glass_normal.png"):
+		var gnrm := load("res://assets/textures/brutalist_glass_normal.png") as Texture2D
+		if gnrm != null:
+			_brutalist_mat.set_shader_parameter("glass_normal_tex", gnrm)
+			_brutalist_mat.set_shader_parameter("has_glass_normal", 1.0)
+			_pbr_textures_loaded += 1
+
 	var snow_n := load("res://assets/textures/brutalist_snow_normal.png") as Texture2D
 	var gmat := _ground_mesh.material_override as ShaderMaterial
-	if snow_n != null and gmat != null:
-		gmat.set_shader_parameter("snow_normal_tex", snow_n)
-		gmat.set_shader_parameter("has_snow_normal", 1.0)
-		_pbr_textures_loaded += 1
+	if gmat != null:
+		if snow_n != null:
+			gmat.set_shader_parameter("snow_normal_tex", snow_n)
+			gmat.set_shader_parameter("has_snow_normal", 1.0)
+			_pbr_textures_loaded += 1
+		if ResourceLoader.exists("res://assets/textures/brutalist_snow_detail.png"):
+			var gsd := load("res://assets/textures/brutalist_snow_detail.png") as Texture2D
+			if gsd != null:
+				gmat.set_shader_parameter("snow_detail_tex", gsd)
+				gmat.set_shader_parameter("has_snow_detail", 1.0)
+		if ResourceLoader.exists("res://assets/textures/brutalist_road_detail.png"):
+			var grd := load("res://assets/textures/brutalist_road_detail.png") as Texture2D
+			if grd != null:
+				gmat.set_shader_parameter("road_detail_tex", grd)
+				gmat.set_shader_parameter("has_road_detail", 1.0)
+				_pbr_textures_loaded += 1
 
 
 func _setup_m7_vfx_layers() -> void:
@@ -599,6 +655,17 @@ func _setup_audio_and_fire_lights() -> void:
 		fl.visible = false
 		add_child(fl)
 		_fire_lights.append(fl)
+	for i in range(6):
+		var hl := OmniLight3D.new()
+		hl.name = "HearthLight%d" % i
+		hl.light_color = Color(1.0, 0.50, 0.14, 1.0)
+		hl.omni_range = 8.5
+		hl.omni_attenuation = 1.85
+		hl.light_energy = 0.0
+		hl.shadow_enabled = false
+		hl.visible = false
+		add_child(hl)
+		_hearth_lights.append(hl)
 
 
 func _update_audio_and_fire_lights(delta: float) -> void:
@@ -620,6 +687,31 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			fl.visible = true
 		else:
 			fl.visible = false
+
+	var hearth_kinds := [20, 1, 26, 3, 4]
+	var hi := 0
+	for hk in hearth_kinds:
+		if hi >= _hearth_lights.size():
+			break
+		var buf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(hk)
+		var count := buf.size() / 16
+		for j in range(count):
+			if hi >= _hearth_lights.size():
+				break
+			var o := j * 16
+			var state_code := buf[o + 12]
+			if state_code > 0.40 and state_code < 0.85:
+				continue
+			var hl := _hearth_lights[hi]
+			hl.position = Vector3(buf[o + 3], 1.05, buf[o + 11])
+			hl.light_color = Color(0.88, 0.86, 0.52, 1.0) if hk == 4 else Color(1.0, 0.50, 0.14, 1.0)
+			var hflick := 0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7)
+			hl.light_energy = lerpf(1.75, 0.72, _day_blend) * hflick
+			hl.visible = true
+			hi += 1
+	while hi < _hearth_lights.size():
+		_hearth_lights[hi].visible = false
+		hi += 1
 
 
 func _setup_snow_particles() -> void:
@@ -666,20 +758,31 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	var tier: int = sim.get_climate_tier()
 	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 	if _sun_light != null:
-		var base_energy := lerpf(0.36, 1.12, _day_blend)
-		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.68, blizzard_factor)
-		var base_col := Color(0.40, 0.54, 0.76).lerp(Color(0.82, 0.89, 0.96), _day_blend)
-		_sun_light.light_color = base_col.lerp(Color(0.62, 0.74, 0.86), blizzard_factor * 0.6)
+		var base_energy := lerpf(0.36, 1.28, _day_blend)
+		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.65, blizzard_factor)
+		var base_col := Color(0.36, 0.50, 0.74).lerp(Color(0.82, 0.89, 0.96), _day_blend)
+		_sun_light.light_color = base_col.lerp(Color(0.62, 0.73, 0.85), blizzard_factor * 0.6)
 	if _boiler_light != null:
-		_boiler_light.light_energy = lerpf(4.2, 2.8, _day_blend) + blizzard_factor * 0.8
+		_boiler_light.light_energy = lerpf(3.4, 1.45, _day_blend) + blizzard_factor * 0.45
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_energy = lerpf(0.18, 0.34, _day_blend)
-		var bg_base := Color(0.048, 0.068, 0.102).lerp(Color(0.095, 0.132, 0.172), _day_blend)
-		env.background_color = bg_base.lerp(Color(0.31, 0.39, 0.47), blizzard_factor * (0.45 + 0.30 * _day_blend))
-		var fog_base := Color(0.09, 0.13, 0.19).lerp(Color(0.22, 0.29, 0.36), _day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.36, 0.44, 0.52), blizzard_factor * 0.75)
-		env.fog_density = 0.0038 + (blizzard_factor * blizzard_factor * 0.0125)
+		env.ambient_light_energy = lerpf(0.18, 0.46, _day_blend)
+		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+			var sm := env.sky.sky_material as ProceduralSkyMaterial
+			var top_base := Color(0.032, 0.055, 0.102).lerp(Color(0.15, 0.24, 0.37), _day_blend)
+			var hor_base := Color(0.095, 0.145, 0.22).lerp(Color(0.46, 0.56, 0.67), _day_blend)
+			var gbot_base := Color(0.030, 0.046, 0.078).lerp(Color(0.12, 0.18, 0.25), _day_blend)
+			var ghor_base := Color(0.08, 0.12, 0.18).lerp(Color(0.38, 0.47, 0.57), _day_blend)
+			var storm_haze := Color(0.38, 0.46, 0.55)
+			sm.sky_top_color = top_base.lerp(storm_haze * 0.72, blizzard_factor * 0.68)
+			sm.sky_horizon_color = hor_base.lerp(storm_haze, blizzard_factor * 0.72)
+			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.55, blizzard_factor * 0.55)
+			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.92, blizzard_factor * 0.68)
+		var fog_base := Color(0.085, 0.13, 0.20).lerp(Color(0.38, 0.47, 0.57), _day_blend)
+		env.fog_light_color = fog_base.lerp(Color(0.48, 0.57, 0.66), blizzard_factor * 0.75)
+		env.fog_density = 0.0028 + (blizzard_factor * blizzard_factor * 0.0115)
+	if _headlight_mat != null:
+		_headlight_mat.set_shader_parameter("day_blend", _day_blend)
 	if _snow_particles != null:
 		_snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		_snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
@@ -687,15 +790,22 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		_snow_particles.initial_velocity_min = lerpf(4.0, 14.0, blizzard_factor)
 		_snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
 
+	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
 	if _brutalist_mat != null:
 		_brutalist_mat.set_shader_parameter("day_blend", _day_blend)
-		_brutalist_mat.set_shader_parameter("snow_intensity", lerpf(0.68, 1.0, blizzard_factor))
+		_brutalist_mat.set_shader_parameter("snow_intensity", snow_int)
+	for m in _baked_brutalist_mats:
+		m.set_shader_parameter("day_blend", _day_blend)
+		m.set_shader_parameter("snow_intensity", snow_int)
 	if _citizen_mat != null:
 		var spd: int = sim.get_speed()
 		if spd > 0:
 			_citizen_sim_time += delta * float(spd)
 		_citizen_mat.set_shader_parameter("sim_time", _citizen_sim_time)
 		_citizen_mat.set_shader_parameter("blizzard_wind", blizzard_factor)
+	for m in _baked_citizen_mats:
+		m.set_shader_parameter("sim_time", _citizen_sim_time)
+		m.set_shader_parameter("blizzard_wind", blizzard_factor)
 
 	# Follow-camera & live selection ring tracking for moving citizens/vehicles.
 	if _selected_entity_raw != 0:

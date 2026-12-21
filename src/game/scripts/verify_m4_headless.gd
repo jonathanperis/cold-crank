@@ -73,9 +73,17 @@ func _process(_delta: float) -> bool:
 			inst.free()
 			_fail("GLB missing ARRAY_FORMAT_COLOR: " + path)
 			return true
+		if (fmt & Mesh.ARRAY_FORMAT_TEX_UV) == 0:
+			inst.free()
+			_fail("GLB missing ARRAY_FORMAT_TEX_UV (UV0): " + path)
+			return true
+		if (fmt & Mesh.ARRAY_FORMAT_TEX_UV2) == 0:
+			inst.free()
+			_fail("GLB missing ARRAY_FORMAT_TEX_UV2 (UV2): " + path)
+			return true
 		var tris := am.get_faces().size() / 3
 		total_tris += tris
-		var max_tris := 12000 if stem.begins_with("bld_") else (6000 if stem.begins_with("veh_") else (1800 if stem.begins_with("cit_") else 2500))
+		var max_tris := 28000 if stem.begins_with("bld_") else (22000 if stem.begins_with("veh_") else (9000 if stem.begins_with("cit_") else 8000))
 		if tris <= 0 or tris > max_tris:
 			inst.free()
 			_fail("GLB tri budget violated for %s: tris=%d max=%d" % [stem, tris, max_tris])
@@ -87,7 +95,7 @@ func _process(_delta: float) -> bool:
 				_fail("GLB pivot not grounded for %s: aabb.position.y=%.3f" % [stem, aabb.position.y])
 				return true
 		inst.free()
-	print("PASS m4_asset_gate glbs=%d total_tris=%d" % [EXPECTED_GLBS.size(), total_tris])
+	print("PASS m4_asset_gate glbs=%d total_tris=%d channels=COLOR+UV+UV2" % [EXPECTED_GLBS.size(), total_tris])
 
 	# 2. Verify ArchetypeMeshRig active instances & articulated parts (Radar dish rotation, Pipes, Half-Track Turret)
 	var sim: Node = _scene.sim

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Headless Blender 5.3.0 4-angle studio turntable renderer (2x2 contact sheet, NumPy/bpy only).
+"""Headless Blender 5.3.0 4-angle studio turntable renderer with 2K PBR texture suite (NumPy/bpy only).
 
 Usage:
-  blender --background --factory-startup --python tools/assets/studio/render_studio.py -- <out_dir> <stem1> [stem2 ...]
+  blender --background --factory-startup --python-exit-code 1 --python tools/assets/studio/render_studio.py -- <out_dir> <stem1> [stem2 ...]
 """
 
 import math
@@ -15,13 +15,32 @@ from mathutils import Vector
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", ".."))
 MESH_DIR = os.path.join(REPO_ROOT, "src", "game", "assets", "meshes")
+TEX_DIR = os.path.join(REPO_ROOT, "src", "game", "assets", "textures")
 
 TILE_W = 512
 TILE_H = 384
 
+_TEX_CACHE = {}
+
+
+def _load_tex(filename: str, non_color: bool = False):
+    key = (filename, non_color)
+    if key in _TEX_CACHE:
+        try:
+            _ = _TEX_CACHE[key].name
+            return _TEX_CACHE[key]
+        except ReferenceError:
+            pass
+    path = os.path.join(TEX_DIR, filename)
+    img = bpy.data.images.load(path, check_existing=True)
+    img.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
+    _TEX_CACHE[key] = img
+    return img
+
 
 def _clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    _TEX_CACHE.clear()
 
 
 def _setup_world_and_lights(radius: float):
@@ -47,81 +66,233 @@ def _setup_world_and_lights(radius: float):
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs[0].default_value = (0.76, 0.81, 0.88, 1.0)
-        bg.inputs[1].default_value = 1.15
+        bg.inputs[0].default_value = (0.58, 0.65, 0.74, 1.0)
+        bg.inputs[1].default_value = 0.62
 
-    # Clean pale arctic studio floor plane
+    # Clean cool-slate arctic studio floor plane (no blinding white bounce!)
     bpy.ops.mesh.primitive_plane_add(size=max(24.0, radius * 12.0), location=(0.0, 0.0, -0.002))
     floor = bpy.context.active_object
     fmat = bpy.data.materials.new("SnowFloor")
     fmat.use_nodes = True
     bsdf = fmat.node_tree.nodes.get("Principled BSDF")
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = (0.79, 0.84, 0.90, 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.92
+        bsdf.inputs["Base Color"].default_value = (0.64, 0.70, 0.77, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.94
     floor.data.materials.append(fmat)
 
     dist = max(6.0, radius * 3.0)
     key = bpy.data.lights.new("KeySun", 'SUN')
-    key.energy = 3.8
-    key.color = (1.0, 0.96, 0.90)
+    key.energy = 2.65
+    key.color = (1.0, 0.94, 0.86)
     key_obj = bpy.data.objects.new("KeySun", key)
     bpy.context.collection.objects.link(key_obj)
     key_obj.rotation_euler = (math.radians(52), 0.0, math.radians(-38))
 
     rim = bpy.data.lights.new("RimLight", 'AREA')
-    rim.energy = 180.0 * max(1.0, radius * 0.6)
-    rim.size = dist * 0.6
-    rim.color = (0.68, 0.82, 1.0)
+    rim.energy = 95.0 * max(1.0, radius * 0.55)
+    rim.size = dist * 0.65
+    rim.color = (0.66, 0.81, 1.0)
     rim_obj = bpy.data.objects.new("RimLight", rim)
     bpy.context.collection.objects.link(rim_obj)
-    rim_obj.location = (-dist * 0.8, dist * 0.9, dist * 0.6)
+    rim_obj.location = (-dist * 0.85, dist * 0.90, dist * 0.58)
     rim_obj.rotation_euler = (rim_obj.location * -1.0).to_track_quat('-Z', 'Y').to_euler()
 
 
+def _math_node(nt, op: str, a=None, b=None):
+    n = nt.nodes.new("ShaderNodeMath")
+    n.operation = op
+    if a is not None:
+        if isinstance(a, (int, float)):
+            n.inputs[0].default_value = float(a)
+        else:
+            nt.links.new(a, n.inputs[0])
+    if b is not None:
+        if isinstance(b, (int, float)):
+            n.inputs[1].default_value = float(b)
+        else:
+            nt.links.new(b, n.inputs[1])
+    return n.outputs["Value"]
+
+
+def _mix_rgba(nt, fac, a, b, blend: str = 'MIX'):
+    m = nt.nodes.new("ShaderNodeMix")
+    m.data_type = 'RGBA'
+    m.blend_type = blend
+    m.clamp_factor = True
+    if isinstance(fac, (int, float)):
+        m.inputs[0].default_value = float(fac)
+    else:
+        nt.links.new(fac, m.inputs[0])
+    if isinstance(a, tuple):
+        m.inputs[6].default_value = a
+    else:
+        nt.links.new(a, m.inputs[6])
+    if isinstance(b, tuple):
+        m.inputs[7].default_value = b
+    else:
+        nt.links.new(b, m.inputs[7])
+    return m.outputs[2]
+
+
+def _mix_float(nt, fac, a, b):
+    m = nt.nodes.new("ShaderNodeMix")
+    m.data_type = 'FLOAT'
+    m.clamp_factor = True
+    if isinstance(fac, (int, float)):
+        m.inputs[0].default_value = float(fac)
+    else:
+        nt.links.new(fac, m.inputs[0])
+    if isinstance(a, (int, float)):
+        m.inputs[2].default_value = float(a)
+    else:
+        nt.links.new(a, m.inputs[2])
+    if isinstance(b, (int, float)):
+        m.inputs[3].default_value = float(b)
+    else:
+        nt.links.new(b, m.inputs[3])
+    return m.outputs[0]
+
+
+def _tex_node(nt, img, vec_out):
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = img
+    t.extension = 'REPEAT'
+    nt.links.new(vec_out, t.inputs["Vector"])
+    return t.outputs["Color"]
+
+
+def _has_baked_pbr_tex(obj) -> bool:
+    for mat in obj.data.materials:
+        if mat and mat.node_tree:
+            for node in mat.node_tree.nodes:
+                if node.type == 'TEX_IMAGE' and node.image is not None:
+                    return True
+    return False
+
+
 def _attach_studio_mat(obj):
-    mat = bpy.data.materials.new("StudioAssetMat")
+    if _has_baked_pbr_tex(obj):
+        for mat in obj.data.materials:
+            if mat and mat.node_tree:
+                bsdf = mat.node_tree.nodes.get("Principled BSDF")
+                if bsdf and "Specular IOR Level" in bsdf.inputs:
+                    bsdf.inputs["Specular IOR Level"].default_value = 0.45
+        return
+    mat = bpy.data.materials.new("StudioAssetMatPBR")
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+
     vcol = nt.nodes.new("ShaderNodeVertexColor")
-    # Leave layer_name empty so Blender reads the active imported glTF COLOR_0 attribute ("Color")!
-    uv2 = nt.nodes.new("ShaderNodeUVMap")
-    uv2.uv_map = "UVMap.001" if "UVMap.001" in [u.name for u in obj.data.uv_layers] else (obj.data.uv_layers[1].name if len(obj.data.uv_layers) > 1 else "")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    mix_ao = nt.nodes.new("ShaderNodeMix")
-    mix_ao.data_type = 'RGBA'
-    mix_ao.blend_type = 'MULTIPLY'
-    mix_ao.inputs["Factor"].default_value = 0.85
+    # Empty layer_name reads the active imported glTF COLOR_0 attribute ("Color")!
+    uv_names = [u.name for u in obj.data.uv_layers]
+    uv0_node = nt.nodes.new("ShaderNodeUVMap")
+    uv0_node.uv_map = uv_names[0] if len(uv_names) >= 1 else ""
+    uv2_node = nt.nodes.new("ShaderNodeUVMap")
+    uv2_node.uv_map = uv_names[1] if len(uv_names) >= 2 else (uv_names[0] if uv_names else "")
 
-    nt.links.new(uv2.outputs["UV"], sep.inputs["Vector"])
-    nt.links.new(vcol.outputs["Color"], mix_ao.inputs[6])
-    nt.links.new(sep.outputs["X"], mix_ao.inputs[7])
-    nt.links.new(mix_ao.outputs[2], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.58
-    bsdf.inputs["Metallic"].default_value = 0.25
-    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = (0.85, 0.85, 0.85)
+    nt.links.new(uv0_node.outputs["UV"], mapping.inputs["Vector"])
+    uv_scaled = mapping.outputs["Vector"]
 
-    # Warm glow where material alpha < 0.38 (lit windows, furnace, beacons)
-    lt_node = nt.nodes.new("ShaderNodeMath")
-    lt_node.operation = 'LESS_THAN'
-    lt_node.inputs[1].default_value = 0.38
-    nt.links.new(vcol.outputs["Alpha"], lt_node.inputs[0])
+    sep_uv2 = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(uv2_node.outputs["UV"], sep_uv2.inputs["Vector"])
+    ao_val = sep_uv2.outputs["X"]
+    wear_val = sep_uv2.outputs["Y"]
+
+    # Sample our 6 seamless 2K PBR textures
+    conc_det = _tex_node(nt, _load_tex("brutalist_concrete_detail.png", False), uv_scaled)
+    conc_nrm = _tex_node(nt, _load_tex("brutalist_concrete_normal.png", True), uv_scaled)
+    steel_det = _tex_node(nt, _load_tex("brutalist_steel_detail.png", False), uv_scaled)
+    steel_nrm = _tex_node(nt, _load_tex("brutalist_steel_normal.png", True), uv_scaled)
+    snow_nrm = _tex_node(nt, _load_tex("brutalist_snow_normal.png", True), uv_scaled)
+    glass_det = _tex_node(nt, _load_tex("brutalist_glass_detail.png", False), uv_scaled)
+    has_snow_det = os.path.isfile(os.path.join(TEX_DIR, "brutalist_snow_detail.png"))
+    snow_det = _tex_node(nt, _load_tex("brutalist_snow_detail.png", False), uv_scaled) if has_snow_det else None
+    has_glass_nrm = os.path.isfile(os.path.join(TEX_DIR, "brutalist_glass_normal.png"))
+    glass_nrm = _tex_node(nt, _load_tex("brutalist_glass_normal.png", True), uv_scaled) if has_glass_nrm else None
+
+    # Material-class alpha masks matching brutalist_pbr.gdshader & geo_kit.py:
+    # 1.00=CONC, 0.92=SNOW, 0.80=STEEL, 0.68=GLASS, 0.55=FLUID, 0.30=WIN_LIT, 0.15=BEACON
+    alpha = vcol.outputs["Alpha"]
+    is_conc = _math_node(nt, 'GREATER_THAN', alpha, 0.95)
+    is_snow = _math_node(nt, 'MULTIPLY', _math_node(nt, 'GREATER_THAN', alpha, 0.86), _math_node(nt, 'LESS_THAN', alpha, 0.951))
+    is_steel = _math_node(nt, 'MULTIPLY', _math_node(nt, 'GREATER_THAN', alpha, 0.73), _math_node(nt, 'LESS_THAN', alpha, 0.861))
+    is_glass = _math_node(nt, 'MULTIPLY', _math_node(nt, 'GREATER_THAN', alpha, 0.62), _math_node(nt, 'LESS_THAN', alpha, 0.731))
+    is_emissive = _math_node(nt, 'LESS_THAN', alpha, 0.38)
+
+    # Base color per material class
+    base_col = vcol.outputs["Color"]
+    col_conc = _mix_rgba(nt, 0.72, base_col, _mix_rgba(nt, 1.0, base_col, conc_det, 'MULTIPLY'))
+    col_snow = _mix_rgba(nt, 0.55, base_col, snow_det) if snow_det is not None else _mix_rgba(nt, 0.25, base_col, (0.86, 0.91, 0.96, 1.0))
+    steel_mul = _mix_rgba(nt, 0.78, base_col, _mix_rgba(nt, 1.0, base_col, steel_det, 'MULTIPLY'))
+    wear_fac = _math_node(nt, 'MULTIPLY', wear_val, 0.22)
+    col_steel = _mix_rgba(nt, wear_fac, steel_mul, (0.58, 0.62, 0.66, 1.0))
+    col_glass = _mix_rgba(nt, 0.55, base_col, glass_det)
+
+    c = base_col
+    c = _mix_rgba(nt, is_conc, c, col_conc)
+    c = _mix_rgba(nt, is_snow, c, col_snow)
+    c = _mix_rgba(nt, is_steel, c, col_steel)
+    c = _mix_rgba(nt, is_glass, c, col_glass)
+
+    # Multiply final albedo by BVH contact occlusion (UV2.x)
+    c_ao = _mix_rgba(nt, 0.88, c, ao_val, 'MULTIPLY')
+    nt.links.new(c_ao, bsdf.inputs["Base Color"])
+
+    # Roughness & Metallic per class
+    rough = 0.65
+    rough = _mix_float(nt, is_conc, rough, 0.88)
+    rough = _mix_float(nt, is_snow, rough, 0.92)
+    rough = _mix_float(nt, is_steel, rough, _mix_float(nt, wear_val, 0.44, 0.28))
+    rough = _mix_float(nt, is_glass, rough, 0.14)
+    nt.links.new(rough, bsdf.inputs["Roughness"])
+
+    metal = 0.08
+    metal = _mix_float(nt, is_conc, metal, 0.04)
+    metal = _mix_float(nt, is_snow, metal, 0.0)
+    metal = _mix_float(nt, is_steel, metal, 0.58)
+    metal = _mix_float(nt, is_glass, metal, 0.25)
+    nt.links.new(metal, bsdf.inputs["Metallic"])
+
+    # Blended tangent-space normal map matching material class
+    nrm_flat = (0.5, 0.5, 1.0, 1.0)
+    nrm_col = nrm_flat
+    nrm_col = _mix_rgba(nt, is_conc, nrm_col, conc_nrm)
+    nrm_col = _mix_rgba(nt, is_snow, nrm_col, snow_nrm)
+    nrm_col = _mix_rgba(nt, is_steel, nrm_col, steel_nrm)
+    if glass_nrm is not None:
+        nrm_col = _mix_rgba(nt, is_glass, nrm_col, glass_nrm)
+
+    nrm_str = 0.0
+    nrm_str = _mix_float(nt, is_conc, nrm_str, 0.70)
+    nrm_str = _mix_float(nt, is_snow, nrm_str, 0.45)
+    nrm_str = _mix_float(nt, is_steel, nrm_str, 0.65)
+    if glass_nrm is not None:
+        nrm_str = _mix_float(nt, is_glass, nrm_str, 0.55)
+
+    nrm_node = nt.nodes.new("ShaderNodeNormalMap")
+    nrm_node.uv_map = uv_names[0] if uv_names else ""
+    nt.links.new(nrm_str, nrm_node.inputs["Strength"])
+    nt.links.new(nrm_col, nrm_node.inputs["Color"])
+    nt.links.new(nrm_node.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # Warm glow where material alpha < 0.38 (lit windows, furnace, headlights, beacons)
     nt.links.new(vcol.outputs["Color"], bsdf.inputs["Emission Color"])
-    mul_em = nt.nodes.new("ShaderNodeMath")
-    mul_em.operation = 'MULTIPLY'
-    mul_em.inputs[1].default_value = 1.8
-    nt.links.new(lt_node.outputs["Value"], mul_em.inputs[0])
-    nt.links.new(mul_em.outputs["Value"], bsdf.inputs["Emission Strength"])
+    em_str = _math_node(nt, 'MULTIPLY', is_emissive, 1.9)
+    nt.links.new(em_str, bsdf.inputs["Emission Strength"])
+
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
     obj.data.materials.clear()
     obj.data.materials.append(mat)
 
 
-def render_stem(stem: str, out_dir: str):
-    glb_path = os.path.join(MESH_DIR, f"{stem}.glb")
+def render_stem(stem: str, out_dir: str, mesh_dir: str = MESH_DIR):
+    glb_path = os.path.join(mesh_dir, f"{stem}.glb")
     if not os.path.isfile(glb_path):
         print(f"SKIP missing {glb_path}")
         return
@@ -156,9 +327,8 @@ def render_stem(stem: str, out_dir: str):
 
     tmp_dir = os.path.join(out_dir, "_tmp")
     os.makedirs(tmp_dir, exist_ok=True)
-    # Assemble 2x2 grid in pure NumPy via bpy.data.images (no external PIL inside Blender!)
     canvas = np.ones((TILE_H * 2, TILE_W * 2, 4), dtype=np.float32)
-    coords = [(1, 0), (1, 1), (0, 0), (0, 1)]  # Blender image origin is bottom-left!
+    coords = [(1, 0), (1, 1), (0, 0), (0, 1)]
     for idx, (label, pos) in enumerate(views):
         cam_obj.location = (center.x + pos[0], center.y + pos[1], pos[2])
         direction = center - cam_obj.location
@@ -172,7 +342,6 @@ def render_stem(stem: str, out_dir: str):
         canvas[row * TILE_H:(row + 1) * TILE_H, col * TILE_W:(col + 1) * TILE_W, :] = px
         bpy.data.images.remove(img)
 
-    # Crisp thin dark divider cross separating the 4 turntable views
     canvas[TILE_H - 2:TILE_H + 2, :, :3] = 0.08
     canvas[:, TILE_W - 2:TILE_W + 2, :3] = 0.08
 
@@ -183,18 +352,22 @@ def render_stem(stem: str, out_dir: str):
     sheet_img.file_format = 'PNG'
     sheet_img.save()
     bpy.data.images.remove(sheet_img)
-    print(f"RENDERED {out_sheet}")
+    print(f"RENDERED_PBR {out_sheet}")
 
 
 def main():
     argv = sys.argv
     if "--" not in argv:
-        raise SystemExit("Pass -- <out_dir> <stem1> [stem2 ...]")
+        raise SystemExit("Pass -- [--mesh-dir <dir>] <out_dir> <stem1> [stem2 ...]")
     args = argv[argv.index("--") + 1:]
+    mesh_dir = MESH_DIR
+    if len(args) >= 2 and args[0] == "--mesh-dir":
+        mesh_dir = args[1]
+        args = args[2:]
     out_dir = args[0]
     os.makedirs(out_dir, exist_ok=True)
     for stem in args[1:]:
-        render_stem(stem, out_dir)
+        render_stem(stem, out_dir, mesh_dir=mesh_dir)
 
 
 if __name__ == "__main__":

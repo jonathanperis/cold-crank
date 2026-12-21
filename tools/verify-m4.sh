@@ -18,6 +18,13 @@ if [[ -z "$GODOT_BIN" ]]; then
   fi
 fi
 
+CONCEPT_COUNT="$(find "$ROOT/docs/concepts/assets" -maxdepth 1 -name '*_turnaround.jpg' | wc -l | tr -d ' ')"
+if [[ "$CONCEPT_COUNT" -lt 49 ]]; then
+  echo "ERROR: expected >=49 canonical concept turnaround sheets in docs/concepts/assets/, found $CONCEPT_COUNT" >&2
+  exit 1
+fi
+echo "PASS m4_concept_sheets count=$CONCEPT_COUNT"
+
 echo "[Godot] Using: $GODOT_BIN ($("$GODOT_BIN" --version))"
 echo "[Godot 1/2] Importing project & registering GDExtension + M4 GLBs..."
 "$GODOT_BIN" --headless --path "$ROOT/src/game" --import --quit
