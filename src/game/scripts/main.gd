@@ -382,6 +382,7 @@ func _load_m7_pbr_textures() -> void:
 		"concrete_normal_tex": "res://assets/textures/brutalist_concrete_normal.png",
 		"steel_detail_tex": "res://assets/textures/brutalist_steel_detail.png",
 		"steel_normal_tex": "res://assets/textures/brutalist_steel_normal.png",
+		"glass_detail_tex": "res://assets/textures/brutalist_glass_detail.png",
 	}
 	var loaded_all := true
 	for param in paths.keys():
@@ -580,12 +581,12 @@ func _setup_audio_and_fire_lights() -> void:
 		_audio = audio_script.new()
 		_audio.name = "AudioController"
 		add_child(_audio)
-	for i in range(2):
+	for i in range(4):
 		var fl := OmniLight3D.new()
 		fl.name = "FireLight%d" % i
-		fl.light_color = Color(1.0, 0.48, 0.14, 1.0)
-		fl.omni_range = 18.0
-		fl.omni_attenuation = 1.3
+		fl.light_color = Color(1.0, 0.50, 0.14, 1.0)
+		fl.omni_range = 24.0
+		fl.omni_attenuation = 1.15
 		fl.light_energy = 0.0
 		fl.visible = false
 		add_child(fl)
@@ -622,17 +623,30 @@ func _setup_snow_particles() -> void:
 	_snow_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_snow_particles.emission_box_extents = Vector3(52.0, 3.0, 52.0)
 	_snow_particles.position = Vector3(0.0, 22.0, 0.0)
-	_snow_particles.direction = Vector3(0.35, -1.0, 0.15)
-	_snow_particles.spread = 10.0
-	_snow_particles.gravity = Vector3(0.0, -2.5, 0.0)
-	_snow_particles.initial_velocity_min = 4.0
-	_snow_particles.initial_velocity_max = 7.0
-	var pmesh := BoxMesh.new()
-	pmesh.size = Vector3(0.06, 0.06, 0.42)
+	_snow_particles.direction = Vector3(0.45, -1.0, 0.22)
+	_snow_particles.spread = 16.0
+	_snow_particles.gravity = Vector3(0.55, -2.0, 0.25)
+	_snow_particles.initial_velocity_min = 3.0
+	_snow_particles.initial_velocity_max = 6.2
+	# Soft radial snowflake billboard sprite (replaces glaring white stick boxes!)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.95, 0.97, 1.0, 0.72), Color(0.88, 0.93, 0.99, 0.22), Color(0.85, 0.91, 0.98, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill = GradientTexture2D.FILL_RADIAL
+	gtex.fill_from = Vector2(0.5, 0.5)
+	gtex.fill_to = Vector2(0.5, 0.0)
+	gtex.width = 32
+	gtex.height = 32
+	var pmesh := QuadMesh.new()
+	pmesh.size = Vector2(0.24, 0.24)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.albedo_color = Color(0.90, 0.94, 0.99, 0.58)
+	pmat.albedo_texture = gtex
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.vertex_color_use_as_albedo = false
 	pmesh.material = pmat
 	_snow_particles.mesh = pmesh
 	_camera_rig.add_child(_snow_particles)

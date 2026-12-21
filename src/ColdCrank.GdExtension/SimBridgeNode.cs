@@ -3627,7 +3627,7 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
-            case 5: // Blueprint Hologram Wireframe Bars (use_colors=true)
+            case 5: // Subtle ground-hugging surveyor stakes & thin perimeter markers (NO giant white debug boxes!)
             {
                 ReadOnlySpan<EntityId> rEntities = world.Rubbles.Entities;
                 for (int i = 0; i < rEntities.Length; i++)
@@ -3636,17 +3636,18 @@ internal static unsafe class SimBridgeNode
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(rid);
                     float ox = tr.CurrX + 0.5f, oz = tr.CurrY + 0.5f;
                     RuinDestiny rd = world.Rubbles.GetRef(rid).Destiny;
-                    float br = rd == RuinDestiny.Cannibalize ? 0.949f : rd == RuinDestiny.FortifyBunker ? 0.45f : 0.247f;
-                    float bg = rd == RuinDestiny.Cannibalize ? 0.624f : rd == RuinDestiny.FortifyBunker ? 0.72f : 0.820f;
-                    float bb = rd == RuinDestiny.Cannibalize ? 0.239f : rd == RuinDestiny.FortifyBunker ? 0.38f : 0.910f;
-                    EmitDetail(ref count, ox - 1.75f, 1.6f, oz - 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox + 1.75f, 1.6f, oz - 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox - 1.75f, 1.6f, oz + 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox + 1.75f, 1.6f, oz + 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox, 3.0f, oz - 1.45f, 3.64f, 0.14f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox, 3.0f, oz + 1.45f, 3.64f, 0.14f, 0.14f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox - 1.75f, 3.0f, oz, 0.14f, 0.14f, 3.04f, 0f, br, bg, bb, 0.80f);
-                    EmitDetail(ref count, ox + 1.75f, 3.0f, oz, 0.14f, 0.14f, 3.04f, 0f, br, bg, bb, 0.80f);
+                    float br = rd == RuinDestiny.Cannibalize ? 0.82f : rd == RuinDestiny.FortifyBunker ? 0.36f : 0.18f;
+                    float bg = rd == RuinDestiny.Cannibalize ? 0.52f : rd == RuinDestiny.FortifyBunker ? 0.62f : 0.58f;
+                    float bb = rd == RuinDestiny.Cannibalize ? 0.18f : rd == RuinDestiny.FortifyBunker ? 0.30f : 0.68f;
+                    // Low 0.52m corner surveyor stakes + thin ground ribbons
+                    EmitDetail(ref count, ox - 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(ref count, ox + 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(ref count, ox - 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(ref count, ox + 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(ref count, ox, 0.08f, oz - 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(ref count, ox, 0.08f, oz + 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(ref count, ox - 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(ref count, ox + 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
                 }
                 break;
             }

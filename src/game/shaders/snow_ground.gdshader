@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 snow_light : source_color = vec4(0.68, 0.73, 0.79, 1.0);
-uniform vec4 snow_mid : source_color = vec4(0.50, 0.56, 0.63, 1.0);
-uniform vec4 snow_shadow_tint : source_color = vec4(0.36, 0.43, 0.51, 1.0);
+uniform vec4 snow_light : source_color = vec4(0.74, 0.79, 0.85, 1.0);
+uniform vec4 snow_mid : source_color = vec4(0.55, 0.62, 0.70, 1.0);
+uniform vec4 snow_shadow_tint : source_color = vec4(0.39, 0.46, 0.55, 1.0);
 uniform vec4 grid_line_color : source_color = vec4(0.247, 0.820, 0.910, 1.0);
 
 uniform sampler2D surface_tex : filter_linear, repeat_disable;
@@ -92,18 +92,21 @@ void fragment() {
 			rough = 0.48;
 			spec = 0.34;
 		} else if (road_tier > 0.46) {
-			// Concrete avenue with dark wet ruts & drifted snowy shoulders.
+			// Concrete avenue with dark wet twin crawler ruts & drifted snowy berm shoulders.
 			float road_mask = smoothstep(0.46, 0.64, road_tier);
-			vec3 asphalt = vec3(0.13, 0.15, 0.18) * (0.90 + 0.18 * vnoise(world_pos.xz * 3.1)) * (1.0 - ruts * 0.36);
-			float cover = smoothstep(0.05, 0.56, snow_frac + noise_edge - ruts * 0.16);
-			col = mix(snow_col, mix(asphalt, snow_col, cover), road_mask);
-			rough = mix(rough, mix(0.52, 0.88, cover), road_mask);
-			spec = mix(spec, mix(0.30, 0.18, cover), road_mask);
+			float berm = smoothstep(0.0, 0.14, min(tile_uv.y, 1.0 - tile_uv.y)) * (1.0 - smoothstep(0.14, 0.24, min(tile_uv.y, 1.0 - tile_uv.y)));
+			vec3 asphalt = vec3(0.12, 0.14, 0.17) * (0.88 + 0.20 * vnoise(world_pos.xz * 3.1)) * (1.0 - ruts * 0.44);
+			float cover = smoothstep(0.05, 0.54, snow_frac + noise_edge - ruts * 0.22);
+			vec3 road_col = mix(asphalt, snow_col, cover);
+			road_col = mix(road_col, snow_light.rgb * 0.94, berm * 0.52);
+			col = mix(snow_col, road_col, road_mask);
+			rough = mix(rough, mix(0.46, 0.88, cover), road_mask);
+			spec = mix(spec, mix(0.38, 0.18, cover), road_mask);
 		} else if (road_tier > 0.16) {
-			// Compacted snow/mud tracks carved by heavy crawlers.
+			// Compacted snow/mud tracks carved by heavy crawlers with raised track ridges.
 			float track_mask = smoothstep(0.16, 0.34, road_tier);
-			vec3 mud_snow = vec3(0.22, 0.25, 0.29) * (1.0 - ruts * 0.28);
-			float cover = smoothstep(0.04, 0.52, snow_frac + noise_edge);
+			vec3 mud_snow = vec3(0.20, 0.23, 0.28) * (1.0 - ruts * 0.38);
+			float cover = smoothstep(0.04, 0.50, snow_frac + noise_edge - ruts * 0.18);
 			col = mix(snow_col, mix(mud_snow, snow_col, cover), track_mask);
 		}
 
@@ -131,5 +134,5 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	NORMAL_MAP = n_map;
-	NORMAL_MAP_DEPTH = 0.42;
+	NORMAL_MAP_DEPTH = 0.62;
 }

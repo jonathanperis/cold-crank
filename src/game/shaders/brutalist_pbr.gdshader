@@ -5,23 +5,25 @@ uniform float day_blend : hint_range(0.0, 1.0) = 1.0;
 uniform float snow_intensity : hint_range(0.0, 1.0) = 0.78;
 uniform float has_pbr_maps = 0.0;
 
-uniform sampler2D concrete_detail_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D concrete_normal_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D steel_detail_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D steel_normal_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D concrete_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D steel_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D steel_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D glass_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
 varying vec4 v_color;
 varying vec4 v_custom;
+varying vec2 v_uv;
+varying vec2 v_uv2;
 
 vec4 sample_triplanar(sampler2D tex, vec3 pos, vec3 n_abs, float scale) {
 	vec3 w = pow(max(n_abs, vec3(0.001)), vec3(4.0));
 	w /= (w.x + w.y + w.z);
-	vec4 tx = texture(tex, pos.zy * scale);
-	vec4 ty = texture(tex, pos.xz * scale);
-	vec4 tz = texture(tex, pos.xy * scale);
-	return tx * w.x + ty * w.y + tz * w.z;
+	return texture(tex, pos.zy * scale) * w.x
+		+ texture(tex, pos.xz * scale) * w.y
+		+ texture(tex, pos.xy * scale) * w.z;
 }
 
 void vertex() {
@@ -29,113 +31,136 @@ void vertex() {
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
+	v_uv = UV;
+	v_uv2 = UV2;
 }
 
 void fragment() {
-	float state_code = v_custom.r;  // 0.0=normal, 0.25=additive, 0.50=starved/frozen, 0.75=gelified, 1.0=alarm/critical
-	float dmg_ratio = v_custom.g;   // 0.0=intact, 0.5=damaged, 1.0=critical
-	float var_seed = v_custom.b;    // 0..1 per-instance weathering variation
+	float state_code = v_custom.r; // 0.0=normal, 0.25=additive, 0.50=starved, 0.75=gelified, 1.0=alarm
+	float dmg_ratio = v_custom.g;
+	float var_seed = v_custom.b;
 	float mat_cls = v_color.a;
 
 	vec3 n_abs = abs(normalize(v_world_normal));
-	// Strong grounding contact AO so structures sit solidly in the arctic snowdrift.
-	float height_ao = mix(0.48, 1.0, smoothstep(0.0, 1.45, v_world_pos.y));
-	float inst_var = mix(0.90, 1.08, var_seed);
-	// glTF 2.0 COLOR_0 is already linear RGB — never double-apply pow(1.55).
-	vec3 lin_base = max(v_color.rgb, vec3(0.0)) * inst_var;
-	float base_lum = dot(v_color.rgb, vec3(0.2126, 0.7152, 0.0722));
+	// Detect valid baked UV2 (non-zero AO written by Blender studio kit; legacy meshes fallback to 1.0).
+	bool has_uv2 = v_uv2.x > 0.02;
+	float baked_ao = has_uv2 ? clamp(v_uv2.x, 0.22, 1.0) : mix(0.55, 1.0, smoothstep(0.0, 1.45, v_world_pos.y));
+	float edge_wear = has_uv2 ? clamp(v_uv2.y, 0.0, 1.0) : 0.0;
+	float height_ao = mix(0.68, 1.0, smoothstep(0.0, 1.10, v_world_pos.y));
+	float ao = baked_ao * height_ao;
 
-	vec3 snow_col = vec3(0.44, 0.51, 0.59);
-	vec3 frost_col = vec3(0.30, 0.54, 0.76);
-	vec3 additive_cyan = vec3(0.08, 0.50, 0.66); // Restrained industrial gauge cyan (no neon tube!)
-	vec3 common_amber = vec3(0.84, 0.36, 0.06);
-	vec3 alarm_red = vec3(0.68, 0.05, 0.04);
+	float inst_var = mix(0.92, 1.08, var_seed);
+	vec3 lin_base = max(v_color.rgb, vec3(0.0)) * inst_var;
+
+	vec3 snow_col = vec3(0.58, 0.65, 0.73);
+	vec3 frost_col = vec3(0.32, 0.54, 0.76);
+	vec3 additive_cyan = vec3(0.10, 0.56, 0.72);
+	vec3 common_amber = vec3(0.88, 0.44, 0.09);
+	vec3 alarm_red = vec3(0.76, 0.10, 0.07);
 
 	bool is_gelified = state_code > 0.65 && state_code < 0.85;
 	bool is_additive = state_code > 0.15 && state_code < 0.35;
 	bool is_starved = state_code > 0.40 && state_code < 0.60;
 	bool is_alarm = state_code > 0.90;
 
+	bool use_real_uv = (abs(dFdx(v_uv.x)) + abs(dFdy(v_uv.x)) + abs(dFdx(v_uv.y)) + abs(dFdy(v_uv.y))) > 0.00001;
+
 	if (mat_cls <= 0.22) {
-		// Always-on beacons, Geneva-safe amber Hospital emblem, headlights, militia armband.
+		// MAT_BEACON: Furnace core, headlights, Geneva-safe amber hospital emblem, militia armbands.
 		ALBEDO = lin_base;
-		EMISSION = lin_base * mix(1.65, 1.10, day_blend);
-		ROUGHNESS = 0.30;
+		EMISSION = lin_base * mix(2.25, 1.45, day_blend);
+		ROUGHNESS = 0.26;
 		METALLIC = 0.08;
 	} else if (mat_cls <= 0.42) {
-		// Multi-pane 1940s industrial windows / furnace grates with dark iron mullions!
+		// MAT_WINDOW_LIT: Recessed warm-lit interior window panes & furnace grates.
+		// Dims realistically to dark reflective cold glass when building is starved or gelified!
 		if (is_starved || is_gelified) {
-			ALBEDO = vec3(0.025, 0.035, 0.05);
+			ALBEDO = vec3(0.035, 0.048, 0.068);
 			EMISSION = vec3(0.0);
-			ROUGHNESS = 0.32;
-			METALLIC = 0.30;
+			ROUGHNESS = 0.20;
+			METALLIC = 0.48;
 		} else {
-			vec2 wuv = fract(vec2(v_world_pos.x + v_world_pos.z, v_world_pos.y) * 2.4);
-			float mullion = step(0.08, wuv.x) * step(wuv.x, 0.92) * step(0.10, wuv.y) * step(wuv.y, 0.90);
-			float bar_v = 1.0 - (1.0 - step(0.06, abs(wuv.x - 0.5)));
-			float pane = mullion * bar_v;
-			vec3 glow_col = mix(vec3(0.04, 0.05, 0.06), lin_base, pane);
-			float em_pow = mix(2.15, 1.25, day_blend) * pane;
-			ALBEDO = glow_col;
-			EMISSION = lin_base * em_pow;
-			ROUGHNESS = mix(0.65, 0.22, pane);
-			METALLIC = mix(0.60, 0.05, pane);
+			float pane_var = 0.78 + 0.38 * fract(sin(dot(floor(v_world_pos * 1.8), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+			vec3 glow = lin_base * pane_var;
+			ALBEDO = glow * 0.65;
+			EMISSION = glow * mix(2.10, 1.25, day_blend);
+			ROUGHNESS = 0.20;
+			METALLIC = 0.10;
 		}
-	} else if (mat_cls <= 0.66) {
-		// Dynamic fluid pressure gauge collar / valve ring (understated industrial accent).
+	} else if (mat_cls <= 0.60) {
+		// MAT_FLUID: Dynamic fluid gauge collar / valve status ring (clean diegetic signaling).
 		vec3 ind_col = common_amber;
 		if (is_alarm) ind_col = alarm_red;
 		else if (is_gelified) ind_col = frost_col;
 		else if (is_additive) ind_col = additive_cyan;
-		else if (is_starved) ind_col = vec3(0.05, 0.06, 0.08);
+		else if (is_starved) ind_col = vec3(0.06, 0.07, 0.09);
 		ALBEDO = ind_col;
-		EMISSION = is_starved ? vec3(0.0) : ind_col * mix(1.08, 0.68, day_blend);
-		ROUGHNESS = 0.34;
-		METALLIC = 0.22;
-	} else if (mat_cls <= 0.88) {
-		// Riveted heavy oiled iron / armor / crawler tracks via triplanar PBR maps.
-		vec3 detail_rgb = vec3(0.5);
-		float detail_rough = 0.48;
-		vec3 n_sample = vec3(0.5, 0.5, 1.0);
+		EMISSION = is_starved ? vec3(0.0) : ind_col * mix(1.35, 0.85, day_blend);
+		ROUGHNESS = 0.30;
+		METALLIC = 0.20;
+	} else if (mat_cls <= 0.73) {
+		// MAT_GLASS: Frosted cold industrial wired glazing / dark unlit windows / greenhouse glass.
+		vec3 gd_rgb = vec3(0.18, 0.24, 0.30);
+		float gd_rough = 0.24;
 		if (has_pbr_maps > 0.5) {
-			vec4 sd = sample_triplanar(steel_detail_tex, v_world_pos, n_abs, 0.28);
-			detail_rgb = sd.rgb;
-			detail_rough = sd.a;
-			n_sample = sample_triplanar(steel_normal_tex, v_world_pos, n_abs, 0.28).rgb;
+			vec4 gd = use_real_uv ? texture(glass_detail_tex, v_uv * 1.4) : sample_triplanar(glass_detail_tex, v_world_pos, n_abs, 0.45);
+			gd_rgb = gd.rgb;
+			gd_rough = gd.a;
 		}
-		vec3 mod_val = mix(vec3(0.64), vec3(1.36), detail_rgb);
-		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0)) * height_ao;
-		col = mix(col, col * vec3(0.58, 0.44, 0.38), dmg_ratio * 0.58);
-		if (is_gelified) col = mix(col, frost_col * 0.60, 0.44);
-		float snow_mask = smoothstep(0.66, 0.94, v_world_normal.y) * snow_intensity * 0.36;
+		vec3 glass_col = mix(lin_base, gd_rgb, 0.65) * mix(0.65, 1.0, ao);
+		// Subtle warm interior greenhouse/hall spill when operational!
+		bool warm_green = lin_base.g > lin_base.r * 1.15;
+		if (warm_green && !is_starved && !is_gelified) {
+			EMISSION = vec3(0.32, 0.38, 0.22) * mix(0.95, 0.42, day_blend);
+		}
+		ALBEDO = glass_col;
+		ROUGHNESS = clamp(gd_rough, 0.14, 0.88);
+		METALLIC = 0.42;
+		SPECULAR = 0.75;
+	} else if (mat_cls <= 0.86) {
+		// MAT_STEEL: Heavy riveted gunmetal iron, pipes, armor & crawler tracks (true tangent-space normal!).
+		vec4 sd = use_real_uv ? texture(steel_detail_tex, v_uv) : sample_triplanar(steel_detail_tex, v_world_pos, n_abs, 0.35);
+		vec3 n_sample = use_real_uv ? texture(steel_normal_tex, v_uv).rgb : sample_triplanar(steel_normal_tex, v_world_pos, n_abs, 0.35).rgb;
+		vec3 mod_val = mix(vec3(0.55), vec3(1.42), sd.rgb);
+		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0));
+		// Edge wear highlights bare brushed steel along sharp ridges (no cartoon outlines!)
+		col = mix(col, min(vec3(1.0), col * 1.45 + vec3(0.04, 0.045, 0.05)), edge_wear * 0.34);
+		col = mix(col, col * vec3(0.55, 0.40, 0.33), dmg_ratio * 0.60);
+		if (is_gelified) col = mix(col, frost_col * 0.70, 0.40);
+		col *= mix(0.45, 1.0, ao);
+		float snow_mask = smoothstep(0.66, 0.94, v_world_normal.y) * snow_intensity * 0.34;
 		ALBEDO = mix(col, snow_col, snow_mask);
-		ROUGHNESS = mix(detail_rough, 0.88, snow_mask);
-		METALLIC = mix(0.68, 0.04, snow_mask);
-		NORMAL_MAP = n_sample;
-		NORMAL_MAP_DEPTH = mix(0.85, 0.20, snow_mask);
-		if (is_alarm) EMISSION = alarm_red * 0.14;
+		ROUGHNESS = mix(clamp(sd.a - edge_wear * 0.18, 0.22, 0.94), 0.90, snow_mask);
+		METALLIC = mix(0.72, 0.03, snow_mask);
+		if (has_pbr_maps > 0.5 && use_real_uv) {
+			NORMAL_MAP = n_sample;
+			NORMAL_MAP_DEPTH = mix(0.95, 0.18, snow_mask);
+		}
+	} else if (mat_cls <= 0.95) {
+		// MAT_SNOW: Explicit sculpted snowdrifts & roof snow-caps (clean matte arctic snow).
+		vec3 sc = mix(vec3(0.46, 0.53, 0.62), vec3(0.72, 0.79, 0.87), clamp(v_world_normal.y * 0.65 + 0.35, 0.0, 1.0));
+		ALBEDO = sc * mix(0.72, 1.0, ao);
+		ROUGHNESS = 0.92;
+		METALLIC = 0.01;
+		SPECULAR = 0.22;
 	} else {
-		// Weathered board-formed brutalist poured concrete / sandbags via triplanar PBR maps.
-		vec3 detail_rgb = vec3(0.5);
-		float detail_rough = 0.88;
-		vec3 n_sample = vec3(0.5, 0.5, 1.0);
-		if (has_pbr_maps > 0.5) {
-			vec4 cd = sample_triplanar(concrete_detail_tex, v_world_pos, n_abs, 0.24);
-			detail_rgb = cd.rgb;
-			detail_rough = cd.a;
-			n_sample = sample_triplanar(concrete_normal_tex, v_world_pos, n_abs, 0.24).rgb;
-		}
-		vec3 mod_val = mix(vec3(0.62), vec3(1.38), detail_rgb);
-		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0)) * height_ao;
-		col = mix(col, col * vec3(0.48, 0.43, 0.40), dmg_ratio * 0.62);
-		if (is_gelified) col = mix(col, frost_col * 0.62, 0.34);
-		float is_smoke = base_lum < 0.022 ? 0.0 : 1.0;
-		float snow_mask = smoothstep(0.58, 0.88, v_world_normal.y) * snow_intensity * 0.56 * is_smoke;
+		// MAT_CONC: Board-formed poured brutalist concrete / sandbags / masonry (true tangent-space normal!).
+		vec4 cd = use_real_uv ? texture(concrete_detail_tex, v_uv) : sample_triplanar(concrete_detail_tex, v_world_pos, n_abs, 0.32);
+		vec3 n_sample = use_real_uv ? texture(concrete_normal_tex, v_uv).rgb : sample_triplanar(concrete_normal_tex, v_world_pos, n_abs, 0.32).rgb;
+		vec3 mod_val = mix(vec3(0.56), vec3(1.40), cd.rgb);
+		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0));
+		// Subtle chipped pale concrete highlight along sharp corners
+		col = mix(col, min(vec3(1.0), col * 1.24 + vec3(0.03)), edge_wear * 0.26);
+		col = mix(col, col * vec3(0.46, 0.41, 0.38), dmg_ratio * 0.65);
+		if (is_gelified) col = mix(col, frost_col * 0.65, 0.30);
+		col *= mix(0.42, 1.0, ao);
+		float snow_mask = smoothstep(0.62, 0.90, v_world_normal.y) * snow_intensity * 0.52;
 		ALBEDO = mix(col, snow_col, snow_mask);
-		ROUGHNESS = mix(detail_rough, 0.94, snow_mask);
-		METALLIC = mix(0.08, 0.02, snow_mask);
-		NORMAL_MAP = n_sample;
-		NORMAL_MAP_DEPTH = mix(0.90, 0.22, snow_mask);
-		if (is_alarm) EMISSION = alarm_red * 0.08;
+		ROUGHNESS = mix(clamp(cd.a, 0.65, 0.98), 0.94, snow_mask);
+		METALLIC = mix(0.05, 0.01, snow_mask);
+		if (has_pbr_maps > 0.5 && use_real_uv) {
+			NORMAL_MAP = n_sample;
+			NORMAL_MAP_DEPTH = mix(1.05, 0.20, snow_mask);
+		}
 	}
 }
