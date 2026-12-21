@@ -76,7 +76,8 @@ void fragment() {
 	bool use_real_uv = (abs(dFdx(v_uv.x)) + abs(dFdy(v_uv.x)) + abs(dFdx(v_uv.y)) + abs(dFdy(v_uv.y))) > 0.00001;
 
 	if (use_baked_pbr > 0.5) {
-		vec3 tex_col = texture(baked_albedo_tex, v_uv).rgb * inst_var;
+		vec3 raw_tex = max(texture(baked_albedo_tex, v_uv).rgb, vec3(0.0));
+		vec3 tex_col = raw_tex * inst_var;
 		float orm_r = 0.62;
 		float orm_m = 0.16;
 		float orm_ao = 1.0;
@@ -86,34 +87,46 @@ void fragment() {
 			orm_r = clamp(orm.g, 0.12, 0.96);
 			orm_m = clamp(orm.b, 0.0, 1.0);
 		}
-		float warm_r = smoothstep(0.32, 0.62, tex_col.r);
-		float warm_g = smoothstep(0.09, 0.28, tex_col.g);
-		float warm_b = 1.0 - smoothstep(0.04, 0.14, tex_col.b);
-		float warm_hue = smoothstep(0.22, 0.42, tex_col.r - tex_col.b) * smoothstep(0.05, 0.16, tex_col.r - tex_col.g * 0.85);
+		float warm_r = smoothstep(0.16, 0.40, raw_tex.r);
+		float warm_g = smoothstep(0.05, 0.19, raw_tex.g);
+		float warm_b = 1.0 - smoothstep(0.10, 0.28, raw_tex.b);
+		float warm_hue = smoothstep(0.08, 0.22, raw_tex.r - raw_tex.b);
 		float warm_mask = warm_r * warm_g * warm_b * warm_hue;
-		float cyan_mask = smoothstep(0.22, 0.45, tex_col.b) * smoothstep(0.18, 0.38, tex_col.g) * (1.0 - smoothstep(0.06, 0.18, tex_col.r));
-		float base_ground_ao = mix(0.56, 1.0, smoothstep(0.0, 0.85, v_world_pos.y));
-		vec3 col = tex_col * mix(0.68, 1.0, ao * orm_ao) * base_ground_ao;
-		col = mix(col, col * vec3(0.86, 0.93, 1.05), (1.0 - warm_mask) * 0.50);
+		float cyan_mask = smoothstep(0.20, 0.42, raw_tex.b) * smoothstep(0.16, 0.36, raw_tex.g) * (1.0 - smoothstep(0.06, 0.18, raw_tex.r));
+
+		// Separate baked rooftop snow from chalky light-grey studio walls for balanced wet-slate concrete contrast!
+		float lum = dot(raw_tex, vec3(0.2126, 0.7152, 0.0722));
+		float maxc = max(raw_tex.r, max(raw_tex.g, raw_tex.b));
+		float minc = min(raw_tex.r, min(raw_tex.g, raw_tex.b));
+		float sat = (maxc - minc) / max(maxc, 0.001);
+		float baked_snow_mask = smoothstep(0.44, 0.64, lum) * (1.0 - smoothstep(0.12, 0.24, sat)) * smoothstep(0.42, 0.68, v_world_normal.y);
+
+		vec3 dark_wall = pow(max(tex_col, vec3(0.0)), vec3(1.24)) * 0.68 * vec3(0.86, 0.92, 1.03);
+		vec3 emissive_keep = mix(dark_wall, tex_col, max(warm_mask, cyan_mask));
+		vec3 base_ground = mix(emissive_keep, vec3(0.84, 0.90, 0.96), baked_snow_mask);
+
+		float base_ground_ao = mix(0.56, 1.0, smoothstep(0.0, 0.90, v_world_pos.y));
+		vec3 col = base_ground * mix(0.68, 1.0, ao * orm_ao) * mix(base_ground_ao, 1.0, baked_snow_mask);
 		col = mix(col, col * vec3(0.50, 0.40, 0.34), dmg_ratio * 0.62);
 		if (is_gelified) col = mix(col, frost_col * 0.68, 0.36);
-		float snow_mask = smoothstep(0.70, 0.93, v_world_normal.y) * snow_intensity * 0.14;
-		ALBEDO = mix(col, snow_col, snow_mask);
-		ROUGHNESS = mix(clamp(orm_r, 0.16, 0.94), 0.90, snow_mask);
+
+		float snow_mask = max(baked_snow_mask * 0.74, smoothstep(0.62, 0.90, v_world_normal.y) * snow_intensity * 0.44);
+		ALBEDO = mix(col, vec3(0.84, 0.90, 0.96), snow_mask);
+		ROUGHNESS = mix(clamp(orm_r, 0.16, 0.94), 0.88, snow_mask);
 		METALLIC = mix(orm_m, 0.01, snow_mask);
 		if (!is_starved && !is_gelified) {
 			vec3 em = vec3(0.0);
 			if (warm_mask > 0.01) {
-				em += mix(tex_col, vec3(1.0, 0.56, 0.16), 0.35) * warm_mask * mix(2.25, 1.05, day_blend);
+				em += mix(tex_col, vec3(1.0, 0.62, 0.22), 0.45) * warm_mask * mix(3.80, 2.55, day_blend);
 			}
 			if (cyan_mask > 0.01) {
-				em += vec3(0.18, 0.82, 0.96) * cyan_mask * mix(1.80, 1.00, day_blend);
+				em += vec3(0.18, 0.84, 0.98) * cyan_mask * mix(2.60, 1.50, day_blend);
 			}
 			EMISSION = em;
 		}
 		if (has_baked_normal > 0.5 && use_real_uv) {
 			NORMAL_MAP = texture(baked_normal_tex, v_uv).rgb;
-			NORMAL_MAP_DEPTH = mix(1.25, 0.25, snow_mask);
+			NORMAL_MAP_DEPTH = mix(1.30, 0.25, snow_mask);
 		}
 	} else if (mat_cls <= 0.22) {
 		// MAT_BEACON: Furnace core, headlights, Geneva-safe amber hospital emblem, militia armbands.

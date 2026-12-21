@@ -19,18 +19,18 @@ void vertex() {
 	float move_amp = INSTANCE_CUSTOM.a;
 	vec3 pos = VERTEX;
 
-	if (pos.y < 0.58) {
+	if (pos.y < 0.27) {
 		float side = pos.x >= 0.0 ? 1.0 : -1.0;
-		float swing = sin(phase) * side * 0.16 * move_amp;
+		float swing = sin(phase) * side * 0.075 * move_amp;
 		pos.z += swing;
-		pos.y += max(0.0, sin(phase * side)) * 0.055 * move_amp;
+		pos.y += max(0.0, sin(phase * side)) * 0.025 * move_amp;
 	} else {
-		pos.y += abs(cos(phase)) * 0.045 * move_amp;
-		float h = pos.y - 0.58;
+		pos.y += abs(cos(phase)) * 0.022 * move_amp;
+		float h = pos.y - 0.27;
 		pos.z += blizzard_wind * 0.10 * h;
-		if (abs(pos.x) > 0.25 && pos.y < 1.15) {
+		if (abs(pos.x) > 0.12 && pos.y < 0.56) {
 			float arm_side = pos.x >= 0.0 ? -1.0 : 1.0;
-			pos.z += sin(phase) * arm_side * 0.10 * move_amp;
+			pos.z += sin(phase) * arm_side * 0.05 * move_amp;
 		}
 	}
 
@@ -49,7 +49,7 @@ void fragment() {
 	vec3 snow_col = vec3(0.64, 0.71, 0.79);
 
 	if (use_baked_pbr > 0.5) {
-		vec3 tex_col = texture(baked_albedo_tex, v_uv).rgb;
+		vec3 tex_col = pow(max(texture(baked_albedo_tex, v_uv).rgb, vec3(0.0)), vec3(1.22)) * 0.82;
 		vec3 out_col = mix(tex_col * ao, snow_col, snow_dust);
 		if (hypothermia) {
 			out_col = mix(out_col, vec3(0.55, 0.68, 0.85), 0.35);

@@ -22,61 +22,61 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", ".."))
 OUT_DIR = os.path.join(REPO_ROOT, "src", "game", "assets", "meshes")
 
-# (target_axis: 'X'|'Y'|'Z'|'MAX_XY', target_size_m, rot_z_deg, ground_zero, mat_cls)
+# (target_axis: 'X'|'Y'|'Z'|'MAX_XY', target_size_m, rot_z_deg, ground_zero, mat_cls, z_scale)
 ASSET_SPECS = {
-    # Buildings (front faces -Y in Blender -> +Z in Godot; base grounded Z=0; <=4.05m keeps >=1.0-1.5m snowy alleys in 5-tile spacing)
-    "bld_expedition_core": ("MAX_XY", 4.05, 0.0, True, 1.00),
-    "bld_boiler": ("MAX_XY", 3.75, 0.0, True, 1.00),
-    "bld_oil_well": ("MAX_XY", 3.65, 0.0, True, 0.80),
-    "bld_refinery": ("MAX_XY", 3.95, 0.0, True, 0.80),
-    "bld_pipe": ("X", 1.04, 0.0, True, 0.80),
-    "bld_heated_pipe": ("X", 1.04, 0.0, True, 0.80),
-    "bld_valve": ("MAX_XY", 1.65, 0.0, True, 0.80),
-    "bld_reserve_tank": ("MAX_XY", 3.45, 0.0, True, 0.80),
-    "bld_housing": ("MAX_XY", 3.75, 0.0, True, 1.00),
-    "bld_greenhouse": ("MAX_XY", 3.60, 0.0, True, 1.00),
-    "bld_steel_foundry": ("MAX_XY", 4.05, 0.0, True, 1.00),
-    "bld_hospital": ("MAX_XY", 3.75, 0.0, True, 1.00),
-    "bld_radar": ("MAX_XY", 3.45, 0.0, True, 0.80),
-    "bld_canteen": ("MAX_XY", 3.50, 0.0, True, 1.00),
-    "bld_snowplow_garage": ("MAX_XY", 3.85, 0.0, True, 1.00),
-    "bld_chemical_plant": ("MAX_XY", 3.65, 0.0, True, 0.80),
-    "bld_additive_refinery": ("MAX_XY", 3.75, 0.0, True, 0.80),
-    "bld_tech_school": ("MAX_XY", 3.65, 0.0, True, 1.00),
-    "bld_driving_center": ("MAX_XY", 3.75, 0.0, True, 1.00),
-    "bld_bunker": ("MAX_XY", 3.15, 0.0, True, 1.00),
-    "bld_barracks": ("MAX_XY", 3.75, 0.0, True, 1.00),
-    "bld_militia_armory": ("MAX_XY", 3.35, 0.0, True, 1.00),
-    "bld_ammo_factory": ("MAX_XY", 3.85, 0.0, True, 1.00),
-    "bld_dual_factory": ("MAX_XY", 4.05, 0.0, True, 1.00),
-    "bld_rival_outpost": ("MAX_XY", 3.65, 0.0, True, 1.00),
-    "bld_ruined": ("MAX_XY", 3.10, 0.0, True, 1.00),
-    "bld_train_station": ("X", 4.65, 0.0, True, 1.00),
-    "bld_rail_track": ("X", 1.02, 0.0, True, 0.80),
+    # Buildings (front faces -Y in Blender -> +Z in Godot; base grounded Z=0; <=4.35m keeps snowy alleys in 5-tile spacing)
+    "bld_expedition_core": ("MAX_XY", 4.35, 0.0, True, 1.00, 1.25),
+    "bld_boiler": ("MAX_XY", 4.10, 0.0, True, 1.00, 1.32),
+    "bld_oil_well": ("MAX_XY", 3.90, 0.0, True, 0.80, 1.30),
+    "bld_refinery": ("MAX_XY", 4.25, 0.0, True, 0.80, 1.30),
+    "bld_pipe": ("X", 1.04, 0.0, True, 0.80, 1.0),
+    "bld_heated_pipe": ("X", 1.04, 0.0, True, 0.80, 1.0),
+    "bld_valve": ("MAX_XY", 1.45, 0.0, True, 0.80, 1.05),
+    "bld_reserve_tank": ("MAX_XY", 3.75, 0.0, True, 0.80, 1.22),
+    "bld_housing": ("MAX_XY", 4.10, 0.0, True, 1.00, 1.35),
+    "bld_greenhouse": ("MAX_XY", 3.95, 0.0, True, 1.00, 1.18),
+    "bld_steel_foundry": ("MAX_XY", 4.30, 0.0, True, 1.00, 1.25),
+    "bld_hospital": ("MAX_XY", 4.10, 0.0, True, 1.00, 1.32),
+    "bld_radar": ("MAX_XY", 3.75, 0.0, True, 0.80, 1.28),
+    "bld_canteen": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_snowplow_garage": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_chemical_plant": ("MAX_XY", 4.05, 0.0, True, 0.80, 1.28),
+    "bld_additive_refinery": ("MAX_XY", 4.05, 0.0, True, 0.80, 1.28),
+    "bld_tech_school": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_driving_center": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_bunker": ("MAX_XY", 3.55, 0.0, True, 1.00, 1.18),
+    "bld_barracks": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_militia_armory": ("MAX_XY", 3.55, 0.0, True, 1.00, 1.18),
+    "bld_ammo_factory": ("MAX_XY", 4.15, 0.0, True, 1.00, 1.25),
+    "bld_dual_factory": ("MAX_XY", 4.30, 0.0, True, 1.00, 1.25),
+    "bld_rival_outpost": ("MAX_XY", 4.00, 0.0, True, 1.00, 1.25),
+    "bld_ruined": ("MAX_XY", 3.55, 0.0, True, 1.00, 1.18),
+    "bld_train_station": ("X", 5.40, 0.0, True, 1.00, 1.42),
+    "bld_rail_track": ("X", 1.02, 0.0, True, 0.80, 1.0),
     # Vehicles (front faces +X in Blender -> +X in Godot; grounded Z=0)
-    "veh_snowplow": ("X", 2.95, 90.0, True, 0.80),
-    "veh_halftrack": ("X", 3.05, 90.0, True, 0.80),
-    "veh_rubble_tractor": ("X", 3.45, 90.0, True, 0.80),
-    "veh_nomad_raider": ("X", 3.10, 90.0, True, 0.80),
-    "veh_medium_tank": ("X", 3.15, 90.0, True, 0.80),
-    "veh_trench_tank": ("X", 3.15, 90.0, True, 0.80),
-    "veh_artillery": ("X", 4.25, 90.0, True, 0.80),
-    "veh_armored_train": ("X", 7.45, 90.0, True, 0.80),
-    "veh_consortium_train": ("X", 7.45, 90.0, True, 0.80),
+    "veh_snowplow": ("X", 2.35, 90.0, True, 0.80, 1.0),
+    "veh_halftrack": ("X", 2.45, 90.0, True, 0.80, 1.0),
+    "veh_rubble_tractor": ("X", 2.65, 90.0, True, 0.80, 1.0),
+    "veh_nomad_raider": ("X", 2.45, 90.0, True, 0.80, 1.0),
+    "veh_medium_tank": ("X", 2.60, 90.0, True, 0.80, 1.0),
+    "veh_trench_tank": ("X", 2.60, 90.0, True, 0.80, 1.0),
+    "veh_artillery": ("X", 3.30, 90.0, True, 0.80, 1.0),
+    "veh_armored_train": ("X", 6.40, 90.0, True, 0.80, 1.0),
+    "veh_consortium_train": ("X", 6.40, 90.0, True, 0.80, 1.0),
     # Articulated parts & FX
-    "part_radar_dish": ("MAX_XY", 2.65, 90.0, False, 0.80),
-    "part_tank_turret": ("X", 3.05, 90.0, False, 0.80),
-    "part_halftrack_turret": ("X", 2.30, 90.0, False, 0.80),
-    "part_raider_turret": ("X", 1.75, 90.0, False, 0.80),
-    "part_pipe_segment": ("X", 1.00, 90.0, False, 0.80),
-    "part_fire_plume": ("Z", 1.85, 0.0, True, 0.15),
-    "part_smoke_puff": ("MAX_XY", 1.50, 0.0, False, 1.00),
-    # Sculpted Citizens (~1.65m, facing -Y in Blender -> +Z in Godot)
-    "cit_worker": ("Z", 1.65, 0.0, True, 1.00),
-    "cit_engineer": ("Z", 1.65, 0.0, True, 1.00),
-    "cit_driver": ("Z", 1.65, 0.0, True, 1.00),
-    "cit_soldier": ("Z", 1.65, 0.0, True, 1.00),
-    "cit_militia": ("Z", 1.65, 0.0, True, 1.00),
+    "part_radar_dish": ("MAX_XY", 2.65, 90.0, False, 0.80, 1.0),
+    "part_tank_turret": ("X", 3.05, 90.0, False, 0.80, 1.0),
+    "part_halftrack_turret": ("X", 2.30, 90.0, False, 0.80, 1.0),
+    "part_raider_turret": ("X", 1.75, 90.0, False, 0.80, 1.0),
+    "part_pipe_segment": ("X", 1.00, 90.0, False, 0.80, 1.0),
+    "part_fire_plume": ("Z", 1.85, 0.0, True, 0.15, 1.0),
+    "part_smoke_puff": ("MAX_XY", 1.50, 0.0, False, 1.00, 1.0),
+    # Sculpted Citizens (~0.78m diorama scale, facing -Y in Blender -> +Z in Godot)
+    "cit_worker": ("Z", 0.78, 0.0, True, 1.00, 1.0),
+    "cit_engineer": ("Z", 0.78, 0.0, True, 1.00, 1.0),
+    "cit_driver": ("Z", 0.78, 0.0, True, 1.00, 1.0),
+    "cit_soldier": ("Z", 0.78, 0.0, True, 1.00, 1.0),
+    "cit_militia": ("Z", 0.78, 0.0, True, 1.00, 1.0),
 }
 
 
@@ -225,7 +225,9 @@ def process_one(raw_dir: str, stem: str, out_dir: str, rot_z_offset: float = 0.0
     if base_stem not in ASSET_SPECS:
         raise KeyError(f"No ASSET_SPECS entry for {base_stem} (from {stem})")
 
-    axis_mode, target_sz, rot_z_deg, ground_zero, mat_cls = ASSET_SPECS[base_stem]
+    spec = ASSET_SPECS[base_stem]
+    axis_mode, target_sz, rot_z_deg, ground_zero, mat_cls = spec[:5]
+    z_scale = spec[5] if len(spec) > 5 else 1.0
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=raw_path)
 
@@ -285,7 +287,7 @@ def process_one(raw_dir: str, stem: str, out_dir: str, rot_z_offset: float = 0.0
         cur = max(1e-4, dims.x, dims.y)
 
     s = target_sz / cur
-    obj.scale = (s, s, s)
+    obj.scale = (s, s, s * z_scale)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 
     pts = [Vector(c) for c in obj.bound_box]

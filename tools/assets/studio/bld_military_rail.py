@@ -191,28 +191,26 @@ def build_train_station():
 
 
 def build_rail_track():
-    """Seamless 1.0-tile armored crushed-ballast rail bed banked in snow with sleepers, tie plates & I-rails."""
+    """Seamless 1.0-tile armored viaduct ballast rail bed banked in snow with heavy concrete shoulders, sleepers & I-rails."""
     b = StudioMeshBuilder("bld_rail_track")
-    # Sloped gravel ballast bed banked into snow shoulders
-    b.trapezoid_box((0.0, 0.0, 0.055), 1.02, 1.62, 1.02, 1.16, 0.11, C_RUBBLE, MAT_CONC)
-    # Subtle snow drift shoulders sloping smoothly DOWN outward onto ground
+    # Heavy raised concrete/ballast viaduct bed for industrial monumentality
+    b.trapezoid_box((0.0, 0.0, 0.09), 1.02, 1.88, 1.02, 1.30, 0.18, C_CONC_DARK, MAT_CONC)
+    # Concrete curb lips along rail bed shoulders
     for sy in (-1.0, 1.0):
-        b.box((0.0, sy * 0.72, 0.048), (1.02, 0.32, 0.075), C_SNOW, MAT_SNOW, rot=(-sy * 0.28, 0.0, 0.0), bevel=0.015)
-    # Three weathered timber creosote sleepers with bolted dark steel tie-plates
+        b.box((0.0, sy * 0.68, 0.14), (1.02, 0.12, 0.11), C_CONC, MAT_CONC, bevel=0.012)
+        b.box((0.0, sy * 0.86, 0.072), (1.02, 0.36, 0.10), C_SNOW, MAT_SNOW, rot=(-sy * 0.30, 0.0, 0.0), bevel=0.015)
+    # Three weathered heavy timber creosote sleepers with bolted dark steel tie-plates
     for sx in (-0.34, 0.0, 0.34):
-        b.box((sx, 0.0, 0.125), (0.14, 1.24, 0.065), C_WOOD, MAT_CONC, bevel=0.01)
+        b.box((sx, 0.0, 0.195), (0.16, 1.24, 0.075), C_WOOD, MAT_CONC, bevel=0.01)
         for ry in (-0.42, 0.42):
-            b.box((sx, ry, 0.165), (0.16, 0.18, 0.025), C_IRON_DARK, MAT_STEEL)
-    # Twin realistic I-section steel rails at y=±0.42 (seamless X = -0.51..+0.51)
+            b.box((sx, ry, 0.238), (0.18, 0.20, 0.028), C_IRON_DARK, MAT_STEEL)
+    # Twin heavy I-section steel rails at y=±0.42 (seamless X = -0.51..+0.51)
     for ry in (-0.42, 0.42):
-        # Bottom flange
-        b.box((0.0, ry, 0.185), (1.02, 0.11, 0.026), C_STEEL, MAT_STEEL)
-        # Web
-        b.box((0.0, ry, 0.222), (1.02, 0.042, 0.058), C_IRON_DARK, MAT_STEEL)
-        # Polished running head
-        b.box((0.0, ry, 0.262), (1.02, 0.082, 0.036), C_STEEL_LIGHT, MAT_STEEL, bevel=0.006)
+        b.box((0.0, ry, 0.258), (1.02, 0.12, 0.028), C_STEEL, MAT_STEEL)
+        b.box((0.0, ry, 0.296), (1.02, 0.048, 0.062), C_IRON_DARK, MAT_STEEL)
+        b.box((0.0, ry, 0.336), (1.02, 0.092, 0.038), C_STEEL_LIGHT, MAT_STEEL, bevel=0.006)
 
-    return b.finalize_and_export(ao_dist=0.8)
+    return b.finalize_and_export(ao_dist=0.9)
 
 
 def build_barracks():

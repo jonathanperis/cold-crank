@@ -22,9 +22,9 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	// Elongated billowing coal smoke plume tilted gently along arctic wind vector.
-	float sx = length(MODEL_MATRIX[0].xyz) * 1.45;
-	float sy = length(MODEL_MATRIX[1].xyz) * 1.55;
+	// Tight wispy coal smoke plume tilted gently along arctic wind vector.
+	float sx = length(MODEL_MATRIX[0].xyz) * 1.15;
+	float sy = length(MODEL_MATRIX[1].xyz) * 1.25;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
 		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
@@ -37,23 +37,28 @@ void vertex() {
 
 void fragment() {
 	vec2 p = v_uv * 2.0 - 1.0;
-	// Subtle diagonal wind shear matching arctic blizzard direction
-	p.x -= (p.y + 0.4) * 0.28;
-	float r = length(p * vec2(1.0, 0.90));
+	// Strong diagonal wind shear matching arctic blizzard direction
+	p.x -= (p.y + 0.5) * 0.45;
+	float r = length(p * vec2(1.05, 0.88));
 	float seed = v_custom.b * 17.3;
 	float life_fade = clamp(v_custom.a, 0.0, 1.0);
 	float tint_dark = clamp(v_custom.g, 0.25, 1.0);
+	float ember_glow = clamp(v_custom.r, 0.0, 1.0);
 
-	float n1 = vnoise(p * 2.2 + vec2(TIME * 0.55 + seed, -TIME * 0.40));
-	float n2 = vnoise(p * 4.8 + vec2(-TIME * 0.85, TIME * 0.30 + seed));
-	float puff = (n1 * 0.62 + n2 * 0.38);
+	float n1 = vnoise(p * 2.4 + vec2(TIME * 0.55 + seed, -TIME * 0.40));
+	float n2 = vnoise(p * 5.2 + vec2(-TIME * 0.85, TIME * 0.30 + seed));
+	float puff = (n1 * 0.60 + n2 * 0.40);
 
-	float edge = smoothstep(0.96, 0.14, r + (puff - 0.5) * 0.48);
-	float alpha = edge * life_fade * 0.86;
+	float edge = smoothstep(0.90, 0.14, r + (puff - 0.5) * 0.50);
+	float alpha = edge * life_fade * 0.78;
 	if (alpha < 0.02) discard;
 
-	vec3 soot = vec3(0.032, 0.036, 0.044);
-	vec3 ash = vec3(0.18, 0.20, 0.24);
-	ALBEDO = mix(soot, ash, clamp(puff * (1.15 - tint_dark * 0.45) + (1.0 - v_uv.y) * 0.22, 0.0, 1.0));
+	vec3 soot = vec3(0.016, 0.020, 0.026);
+	vec3 ash = vec3(0.11, 0.13, 0.17);
+	vec3 out_col = mix(soot, ash, clamp(puff * (1.02 - tint_dark * 0.50) + (1.0 - v_uv.y) * 0.16, 0.0, 1.0));
+	if (ember_glow > 0.05) {
+		out_col += vec3(0.98, 0.44, 0.10) * smoothstep(0.58, 0.0, v_uv.y) * 0.90 * ember_glow;
+	}
+	ALBEDO = out_col;
 	ALPHA = alpha;
 }

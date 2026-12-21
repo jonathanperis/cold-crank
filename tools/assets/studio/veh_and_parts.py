@@ -379,22 +379,38 @@ def build_part_tank_turret():
 
 
 def build_part_pipe_segment():
-    """Unit-length X=[-0.5..+0.5] cylindrical riveted flanged pipe span w/ central brass collar, gauge & saddle bracket."""
+    """Unit-length X=[-0.5..+0.5] elevated twin-conduit industrial pipe trestle centered at Z=0 (mounts at Y=1.45m in Godot)."""
     b = StudioMeshBuilder("part_pipe_segment")
-    b.cyl((0.0, 0.0, 0.0), 0.20, 0.20, 1.00, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Heavy bolted circular end-flanges + riveted intermediate banding straps
+    # Main insulated gunmetal steel steam/diesel conduit + parallel smaller return line
+    b.cyl((0.0, -0.08, 0.02), 0.13, 0.13, 1.00, 14, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.17, -0.02), 0.075, 0.075, 1.00, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Subtle snow ridge dusting the top crest of the main conduit
+    b.box((0.0, -0.08, 0.155), (0.94, 0.14, 0.04), C_SNOW, MAT_SNOW, bevel=0.015)
+    # Bolted end-flanges & intermediate iron clamping collars
     for fx in (-0.48, 0.48):
-        b.cyl((fx, 0.0, 0.0), 0.28, 0.28, 0.055, 16, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    for fx in (-0.28, 0.28):
-        b.cyl((fx, 0.0, 0.0), 0.228, 0.228, 0.042, 16, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Bottom steel saddle bracket cradle
-    b.box((0.0, 0.0, -0.22), (0.34, 0.38, 0.14), C_IRON_DARK, MAT_STEEL, bevel=0.015)
-    # Central brass collar ring + amber fluid gauge face (replaces flat oversized neon band!)
-    b.cyl((0.0, 0.0, 0.0), 0.235, 0.235, 0.14, 16, C_BRASS, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, -0.24, 0.0), 0.078, 0.078, 0.04, 12, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
-    b.cyl((0.0, -0.265, 0.0), 0.058, 0.058, 0.02, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
+        b.cyl((fx, -0.08, 0.02), 0.175, 0.175, 0.048, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+        b.cyl((fx, 0.17, -0.02), 0.105, 0.105, 0.045, 10, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    for fx in (-0.24, 0.24):
+        b.cyl((fx, -0.08, 0.02), 0.148, 0.148, 0.036, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Under-beam steel I-truss saddle cradle at z=-0.18
+    b.box((0.0, 0.03, -0.16), (0.20, 0.54, 0.09), C_IRON_DARK, MAT_STEEL, bevel=0.012)
+    b.box((0.0, 0.03, -0.22), (0.14, 0.46, 0.05), C_STEEL, MAT_STEEL)
+    # Grounded A-frame H-beam steel stanchion legs reaching z=-1.45 (flush with Y=0 ground when mounted at Y=1.45!)
+    b.cyl_between((0.0, -0.18, -0.18), (0.0, -0.34, -1.36), 0.042, 0.046, 6, C_IRON_DARK, MAT_STEEL)
+    b.cyl_between((0.0, 0.24, -0.18), (0.0, 0.36, -1.36), 0.042, 0.046, 6, C_IRON_DARK, MAT_STEEL)
+    # Horizontal cross-braces + X-strut stiffening on stanchion
+    b.cyl_between((0.0, -0.26, -0.78), (0.0, 0.30, -0.78), 0.026, 0.026, 5, C_STEEL, MAT_STEEL)
+    b.cyl_between((0.0, -0.20, -0.24), (0.0, 0.29, -0.76), 0.020, 0.020, 5, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((0.0, 0.25, -0.24), (0.0, -0.25, -0.76), 0.020, 0.020, 5, C_STEEL_MID, MAT_STEEL)
+    # Grounded poured-concrete footing pads at z=-1.45..=-1.31
+    b.box((0.0, -0.34, -1.38), (0.28, 0.22, 0.14), C_CONC_DARK, MAT_CONC, bevel=0.015)
+    b.box((0.0, 0.36, -1.38), (0.28, 0.22, 0.14), C_CONC_DARK, MAT_CONC, bevel=0.015)
+    b.box((0.0, 0.01, -1.40), (0.22, 0.54, 0.10), C_CONC_DARK, MAT_CONC)
+    # Small restrained brass fluid pressure gauge collar on side of main conduit (zero oversized neon tube!)
+    b.cyl((0.0, -0.225, 0.02), 0.056, 0.056, 0.032, 10, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
+    b.cyl((0.0, -0.244, 0.02), 0.040, 0.040, 0.016, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
 
-    return b.finalize_and_export(ground_zero=False, ao_dist=0.6)
+    return b.finalize_and_export(ground_zero=False, ao_dist=0.8)
 
 
 def build_rubble_tractor():

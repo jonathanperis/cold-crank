@@ -1,13 +1,13 @@
 extends Node3D
 
-@export var min_distance: float = 18.0
+@export var min_distance: float = 22.0
 @export var max_distance: float = 120.0
 @export var min_pitch_deg: float = 45.0
 @export var max_pitch_deg: float = 80.0
 @export var pan_speed: float = 42.0
 @export var yaw_speed: float = 1.6
 
-var zoom_t: float = 0.35
+var zoom_t: float = 0.06
 var yaw_rad: float = 0.55
 var _dragging_yaw: bool = false
 
