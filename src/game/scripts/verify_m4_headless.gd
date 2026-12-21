@@ -16,6 +16,9 @@ const EXPECTED_GLBS := [
 	"part_radar_dish", "part_halftrack_turret", "part_raider_turret",
 	"part_pipe_segment", "part_fire_plume", "part_smoke_puff",
 	"cit_worker", "cit_engineer", "cit_driver", "cit_soldier", "cit_militia",
+	"bld_train_station", "bld_rail_track", "bld_rival_outpost",
+	"veh_medium_tank", "veh_trench_tank", "part_tank_turret",
+	"veh_artillery", "veh_armored_train", "veh_consortium_train",
 ]
 
 
@@ -46,7 +49,7 @@ func _process(_delta: float) -> bool:
 		_frame_step = 1
 		return false
 
-	# 1. Automated Asset Gate: all 40 .glb files exist, load, have ARRAY_COLOR, obey tri & pivot budgets
+	# 1. Automated Asset Gate: all 49 .glb files exist, load, have ARRAY_COLOR, obey tri & pivot budgets
 	var total_tris := 0
 	for stem in EXPECTED_GLBS:
 		var path := "res://assets/meshes/%s.glb" % stem

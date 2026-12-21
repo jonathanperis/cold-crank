@@ -32,8 +32,13 @@ internal static class Program
             RunTest("M3NomadRaidSymmetryCoverLocalAlarmAndMilitia", TestM3NomadRaidSymmetryCoverLocalAlarmAndMilitia);
             RunTest("M3BoxSelectMilitaryVsAltCivilAndControlGroups", TestM3BoxSelectMilitaryVsAltCivilAndControlGroups);
             RunTest("M3ThirtyMinuteContinuousAllInvariantsParity", TestM3ThirtyMinuteContinuousAllInvariantsParity);
+            RunTest("M5ArmoredTrainAndRailSabotageSymmetry", TestM5ArmoredTrainAndRailSabotageSymmetry);
+            RunTest("M5ArtilleryBlindRadarBlipDispersionAndAmmo", TestM5ArtilleryBlindRadarBlipDispersionAndAmmo);
+            RunTest("M5AllThreeRivalsAndOutpostInterdictionCapture", TestM5AllThreeRivalsAndOutpostInterdictionCapture);
+            RunTest("M5PragmaticDiplomacyPhysicalConvoyAndRivalVsRival", TestM5PragmaticDiplomacyPhysicalConvoyAndRivalVsRival);
+            RunTest("M5FullFrontierCampaignSaveLoadParity", TestM5FullFrontierCampaignSaveLoadParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (21/21)");
+            Console.WriteLine("ALL_TESTS_PASSED (26/26)");
             return 0;
         }
         catch (Exception ex)
@@ -854,5 +859,145 @@ internal static class Program
             world.Economy.AvgMorale,
             saveBytes.Length / 1024));
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M3_PARITY_HASH=0x{0:X16}", hash));
+    }
+
+    private static void TestM5ArmoredTrainAndRailSabotageSymmetry()
+    {
+        SimulationWorld world = new(0x50015001UL, enableM5: true);
+        world.LayRailLine(-10, 10, -18, factionId: 0);
+        EntityId train = world.SpawnArmoredTrain(-6, -18, -10, 10, factionId: 0, FluidType.AdditiveDiesel);
+        world.StepFixedTicks(20); // 2s eastward
+        Assert(world.Transforms.GetRef(train).CurrX > -5f, "Player Armored Train must move along intact rail.");
+        Assert(world.M5Milestones.ArmoredTrainOperational == 1, "ArmoredTrainOperational milestone must trigger.");
+
+        // Rival Consortium train halted symmetrically by sabotaging a rail tile ahead!
+        world.LayRailLine(-10, 10, -28, factionId: 3);
+        EntityId rTrain = world.SpawnArmoredTrain(-4, -28, -10, 10, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
+        EntityId railTile = world.FindBuildingAtTile(0, -28, 0);
+        Assert(railTile.IsValid, "Rail tile at (0,-28) must exist.");
+        CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, railTile);
+        world.StepFixedTicks(40);
+        Assert(world.ArmoredTrains.GetRef(rTrain).HaltedByBrokenRail == 1, "Consortium train must halt when rail tile collapses into Rubble/Ruined.");
+        Assert(world.M5Milestones.RailSabotageHaltedTrain == 1, "RailSabotageHaltedTrain milestone must fire.");
+        Assert(world.Transforms.GetRef(rTrain).CurrX < 0.2f, "Halted train must not cross broken rail tile.");
+
+        // Common-diesel armored train also obeys Cold Crank in Severe Blizzard (-45C)!
+        world.Climate.AutoScheduleEnabled = 0;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-45f));
+        world.LayRailLine(-10, 10, -34, factionId: 3);
+        EntityId cTrain = world.SpawnArmoredTrain(-6, -34, -10, 10, factionId: 3, FluidType.CommonDiesel);
+        world.StepFixedTicks(60);
+        Assert(world.Vehicles.GetRef(cTrain).EngineState == ColdCrankState.Gelified, "Common-diesel Armored Train must gelify in Severe Blizzard.");
+    }
+
+    private static void TestM5ArtilleryBlindRadarBlipDispersionAndAmmo()
+    {
+        SimulationWorld world = new(0x50025002UL, enableM5: true);
+        world.Climate.AutoScheduleEnabled = 0;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-55f)); // Whiteout: optical vision collapsed to 3 tiles!
+        EntityId radar = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingRadar, districtId: 0);
+        world.DieselReservoirs.GetRef(radar).CurrentVolume = 40f;
+        world.ShiftSchedules.GetRef(radar).PresentEngineers = 1;
+        EntityId home = world.SpawnBuilding(0, 4, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId eng = world.SpawnCitizen(0f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(eng, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = radar, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        EntityId art = world.SpawnArtillery(-2f, 0f, factionId: 0, fireOnRadarBlip: true);
+        EntityId enemy = world.SpawnNomadRaider(18f, 0f, FluidType.AdditiveDiesel);
+        float ammoBefore = world.CombatUnits.GetRef(art).Ammo;
+
+        // Advance so Radar stamps RadarMask while enemy is far beyond optical vision (3 tiles).
+        world.StepFixedTicks(20);
+        VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, 18, 0);
+        Assert(vc.RadarMask > 0 && vc.OpticalMask == 0, $"Target must be Radar-only blip (radar={vc.RadarMask} opt={vc.OpticalMask}).");
+        Assert(world.Artilleries.GetRef(art).TotalBlindBlipSalvos >= 1, "Artillery must blind-fire onto Radar blip.");
+        Assert(world.CombatUnits.GetRef(art).Ammo <= ammoBefore - 2.9f, "Artillery salvo must consume physical Ammo (3/salvo).");
+        Assert(world.M5Milestones.ArtilleryRadarSalvoFired == 1, "ArtilleryRadarSalvoFired milestone must trigger.");
+        _ = enemy;
+    }
+
+    private static void TestM5AllThreeRivalsAndOutpostInterdictionCapture()
+    {
+        SimulationWorld world = new(0x50035003UL, enableM5: true);
+        world.PopulateM5FrontierWarScenario();
+
+        // Confirm all 3 rivals exist on map simultaneously.
+        bool hasNomad = false, hasTrench = false, hasConsortium = false;
+        for (int i = 0; i < world.CombatUnits.Count; i++)
+        {
+            byte f = world.CombatUnits.Data[i].FactionId;
+            if (f == 1) hasNomad = true;
+            if (f == 2) hasTrench = true;
+            if (f == 3) hasConsortium = true;
+        }
+        Assert(hasNomad && hasTrench && hasConsortium, "All 3 rival archetypes must exist in M5 scenario.");
+
+        // Interdict Trench Outpost by draining its isolated diesel reservoir -> intact capture + refugee absorption!
+        EntityId outpost = world.FactionDiplomacy[2].OutpostEntity;
+        Assert(outpost.IsValid && world.Buildings.GetRef(outpost).FactionId == 2, "Trench Outpost must start owned by faction 2.");
+        int popBefore = world.Citizens.Count;
+        world.DieselReservoirs.GetRef(outpost).CurrentVolume = 0.5f;
+        world.StepFixedTicks(5);
+        Assert(world.Buildings.GetRef(outpost).FactionId == 0, "Starved Trench Outpost must be captured intact (FactionId -> 0).");
+        Assert(world.FactionDiplomacy[2].Status == DiplomacyStatus.Subjugated, "Trench State must become Subjugated.");
+        Assert(world.Citizens.Count == popBefore + 4, "Capturing rival outpost must absorb +4 refugee Workers.");
+        Assert(world.M5Milestones.RivalOutpostCapturedIntact == 1, "RivalOutpostCapturedIntact milestone must fire.");
+    }
+
+    private static void TestM5PragmaticDiplomacyPhysicalConvoyAndRivalVsRival()
+    {
+        SimulationWorld world = new(0x50045004UL, enableM5: true);
+        world.PopulateM5FrontierWarScenario();
+        world.Economy.Steel = 120f;
+        world.Economy.Chemicals = 50f;
+        world.Economy.CommonDieselStored = 60f;
+
+        // Dispatch physical Consortium Trade convoy (30 Steel -> +25 Chem, +20 Oil on arrival).
+        float chemBefore = world.Economy.Chemicals;
+        float oilBefore = world.Economy.CrudeOil;
+        world.EnqueueCommand(SimCommand.DiplomacyAction(3, 3));
+        world.StepFixedTicks(2);
+        Assert(world.DiplomaticConvoys.Count == 1, "Diplomacy must spawn a physical convoy (Invariant #3).");
+        Assert(world.FactionDiplomacy[3].Status == DiplomacyStatus.Hostile, "Trade deal must NOT activate until convoy physically arrives.");
+        world.StepFixedTicks(100);
+        Assert(world.FactionDiplomacy[3].Status == DiplomacyStatus.Trade, "Consortium must switch to Trade upon physical convoy delivery.");
+        Assert(world.Economy.Chemicals > chemBefore && world.Economy.CrudeOil > oilBefore, "Consortium trade convoy must deliver physical Chemicals + CrudeOil.");
+        Assert(world.M5Milestones.DiplomacyDealDelivered == 1, "DiplomacyDealDelivered milestone must fire.");
+
+        // Living world: Rival x Rival skirmish (Nomads vs Trench tank directly adjacent!).
+        world.SpawnNomadRaider(60f, 60f, FluidType.AdditiveDiesel);
+        world.SpawnMediumTank(64f, 60f, factionId: 2);
+        world.StepFixedTicks(30);
+        Assert(world.M5Milestones.RivalVsRivalSkirmishObserved == 1, "Nomads and Trench State must skirmish autonomously (living world).");
+    }
+
+    private static void TestM5FullFrontierCampaignSaveLoadParity()
+    {
+        SimulationWorld world = new(0x1337C01DC2A4UL, enableM5: true);
+        world.PopulateM5FrontierWarScenario();
+        world.EnqueueCommand(SimCommand.SetDistrictBlizzardPolicy(0, (byte)BlizzardProtocol.AutoInjectAdditive));
+        world.EnqueueCommand(SimCommand.DiplomacyAction(1, 1)); // Nomad Tribute convoy
+        world.StepFixedTicks(1200); // 2 real min @ 1x
+
+        byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
+        Assert(loaded.IsM5Enabled, "Loaded M5 save must restore IsM5Enabled=true.");
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "M5 save/load hash must match bit-identically.");
+
+        // Continue both worlds for 120 ticks and assert deterministic equality!
+        world.StepFixedTicks(120);
+        loaded.StepFixedTicks(120);
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "M5 post-load 120-tick continuation must stay deterministic.");
+
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "M5_STATS ticks={0} trainOp={1} salvos={2} deals={3} refugees={4} rvR={5} saveKB={6}",
+            world.Clock.Tick,
+            world.M5Milestones.ArmoredTrainOperational,
+            world.M5Milestones.TotalArtillerySalvos,
+            world.M5Milestones.TotalDiplomaticDeals,
+            world.M5Milestones.TotalRefugeesAbsorbed,
+            world.M5Milestones.RivalVsRivalSkirmishObserved,
+            saveBytes.Length / 1024));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M5_PARITY_HASH=0x{0:X16}", world.ComputeStateHash()));
     }
 }

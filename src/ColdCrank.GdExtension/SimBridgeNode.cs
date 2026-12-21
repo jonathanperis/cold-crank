@@ -104,6 +104,13 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetArchetypeMultiMeshBuffer = 70;
     private const int MethodGetArticulatedMultiMeshBuffer = 71;
 
+    // M5 Frontier Warfare, Diplomacy & M6 Platform Achievements
+    private const int MethodInitM5FrontierCity = 72;
+    private const int MethodIssueDiplomacyAction = 73;
+    private const int MethodGetDiplomacySummary = 74;
+    private const int MethodGetM5StatusSnapshot = 75;
+    private const int MethodGetAchievementsUnlocked = 76;
+
     private static float[] s_detailScratch = new float[16 * 256];
 
     public static void RegisterClass()
@@ -188,6 +195,15 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "visual_kind\0"u8);
         RegisterMethod(&className, "get_articulated_multimesh_buffer\0"u8, MethodGetArticulatedMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "part_kind\0"u8);
+
+        RegisterMethod(&className, "init_m5_frontier_city\0"u8, MethodInitM5FrontierCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+        RegisterMethod(&className, "issue_diplomacy_action\0"u8, MethodIssueDiplomacyAction, true, GdConstants.VariantBool, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "faction_id\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "action_kind\0"u8);
+        RegisterMethod(&className, "get_diplomacy_summary\0"u8, MethodGetDiplomacySummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_m5_status_snapshot\0"u8, MethodGetM5StatusSnapshot, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_achievements_unlocked\0"u8, MethodGetAchievementsUnlocked, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -806,6 +822,45 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
+            case MethodInitM5FrontierCity:
+            {
+                ulong seed = argCount >= 1 ? (ulong)GdApi.ReadVariantInt(args[0]) : 0x1337C01DC2A4UL;
+                state.World = new SimulationWorld(seed, enableM5: true);
+                state.World.PopulateM5FrontierWarScenario();
+                break;
+            }
+
+            case MethodIssueDiplomacyAction:
+            {
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                bool ok = M5WarfareAndDiplomacySystem.IssueDiplomacyAction(
+                    state.World,
+                    (byte)GdApi.ReadVariantInt(args[0]),
+                    (byte)GdApi.ReadVariantInt(args[1]));
+                GdApi.SetReturnBool(rReturn, ok);
+                break;
+            }
+
+            case MethodGetDiplomacySummary:
+                GdApi.SetReturnManagedString(rReturn, state.World.BuildDiplomacySummary());
+                break;
+
+            case MethodGetM5StatusSnapshot:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillM5StatusSnapshot(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodGetAchievementsUnlocked:
+                SyncPlatformAchievements(state);
+                GdApi.SetReturnManagedString(rReturn, state.Platform.GetUnlockedAchievementsSummary());
+                break;
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -1192,6 +1247,27 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodGetArticulatedMultiMeshBuffer:
                 FillArticulatedMultiMesh(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodInitM5FrontierCity:
+            {
+                ulong seed = (ulong)(*(long*)args[0]);
+                state.World = new SimulationWorld(seed, enableM5: true);
+                state.World.PopulateM5FrontierWarScenario();
+                break;
+            }
+            case MethodIssueDiplomacyAction:
+                *(byte*)rRet = M5WarfareAndDiplomacySystem.IssueDiplomacyAction(
+                    state.World, (byte)(*(long*)args[0]), (byte)(*(long*)args[1])) ? (byte)1 : (byte)0;
+                break;
+            case MethodGetDiplomacySummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.World.BuildDiplomacySummary());
+                break;
+            case MethodGetM5StatusSnapshot:
+                FillM5StatusSnapshot(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetAchievementsUnlocked:
+                SyncPlatformAchievements(state);
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.Platform.GetUnlockedAchievementsSummary());
                 break;
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
@@ -1796,6 +1872,11 @@ internal static unsafe class SimBridgeNode
                 AlertKind.ChemicalFireActive => $"{LocalizationTable.Get("SIM_ALERT_CHEM_FIRE")} ({a.Value:F0}s)",
                 AlertKind.AmmoLow => $"{LocalizationTable.Get("SIM_ALERT_AMMO_LOW")} ({a.Value:F0})",
                 AlertKind.NomadRaidIncoming => $"{LocalizationTable.Get("SIM_ALERT_NOMAD_RAID")} ({a.Value:F0})",
+                AlertKind.ArmoredTrainHalted => $"{LocalizationTable.Get("SIM_ALERT_TRAIN_HALTED")} (x={a.Value:F0})",
+                AlertKind.TrenchBombardment => $"{LocalizationTable.Get("SIM_ALERT_TRENCH_BOMBARD")} ({a.Value:F0})",
+                AlertKind.ConsortiumTrainInbound => LocalizationTable.Get("SIM_ALERT_CONSORTIUM_TRAIN"),
+                AlertKind.OutpostInterdicted => $"{LocalizationTable.Get("SIM_ALERT_OUTPOST_CAPTURE")} (+{a.Value:F0})",
+                AlertKind.DiplomaticConvoyArrived => LocalizationTable.Get("SIM_ALERT_CONVOY_ARRIVED"),
                 _ => LocalizationTable.Get("SIM_ALERT_GENERIC"),
             });
         }
@@ -1890,7 +1971,23 @@ internal static unsafe class SimBridgeNode
             if (world.CombatUnits.Has(id))
             {
                 ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(id);
-                string vName = LocalizationTable.Get(cu.FactionId != 0 ? "SIM_VEH_RAIDER" : (cu.IsMilitarySelectable != 0 ? "SIM_VEH_HALFTRACK" : "SIM_VEH_TRACTOR"));
+                string vName;
+                if (world.M5UnitKinds.Has(id))
+                {
+                    vName = LocalizationTable.Get(world.M5UnitKinds.GetRef(id).Kind switch
+                    {
+                        VisualKind.VehicleMediumTank => "SIM_VEH_MEDIUM_TANK",
+                        VisualKind.VehicleTrenchTank => "SIM_VEH_TRENCH_TANK",
+                        VisualKind.VehicleArtillery => "SIM_VEH_ARTILLERY",
+                        VisualKind.VehicleArmoredTrain => "SIM_VEH_ARMORED_TRAIN",
+                        VisualKind.VehicleConsortiumTrain => "SIM_VEH_CONSORTIUM_TRAIN",
+                        _ => "SIM_VEH_HALFTRACK",
+                    });
+                }
+                else
+                {
+                    vName = LocalizationTable.Get(cu.FactionId != 0 ? "SIM_VEH_RAIDER" : (cu.IsMilitarySelectable != 0 ? "SIM_VEH_HALFTRACK" : "SIM_VEH_TRACTOR"));
+                }
                 string extra = cu.FactionId != 0
                     ? $" | {LocalizationTable.Get("SIM_LBL_LOOT")}: {cu.LootedDiesel:F0}L"
                     : (cu.IsMilitarySelectable != 0 ? $" | {LocalizationTable.Get("SIM_LBL_AMMO")} {cu.Ammo:F0}/{cu.MaxAmmo:F0}" : $" | {LocalizationTable.Get("SIM_LBL_CIVIL_MODE")}");
@@ -2057,6 +2154,9 @@ internal static unsafe class SimBridgeNode
         VisualKind.BuildingMilitiaArmory => "SIM_BLD_MILITIA_ARMORY",
         VisualKind.BuildingAmmoFactory => "SIM_BLD_AMMO_FACTORY",
         VisualKind.BuildingDualFactory => "SIM_BLD_DUAL_FACTORY",
+        VisualKind.BuildingTrainStation => "SIM_BLD_TRAIN_STATION",
+        VisualKind.BuildingRailTrack => "SIM_BLD_RAIL_TRACK",
+        VisualKind.BuildingRivalOutpost => "SIM_BLD_RIVAL_OUTPOST",
         VisualKind.BuildingRuined => "SIM_BLD_RUIN",
         _ => "SIM_BLD_GENERIC",
     });
@@ -3264,8 +3364,8 @@ internal static unsafe class SimBridgeNode
             return;
         }
 
-        // 2. Sculpted Vehicles (30=Snowplow, 39=HalfTrack, 40=NomadRaider, 41=RubbleTractor)
-        if (visualKind is 30 or 39 or 40 or 41)
+        // 2. Sculpted Vehicles (30=Snowplow, 39=HalfTrack, 40=NomadRaider, 41=RubbleTractor, 46..50=M5 armor/trains)
+        if (visualKind is 30 or 39 or 40 or 41 or 46 or 47 or 48 or 49 or 50)
         {
             ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
             Span<VehicleComponent> vehs = world.Vehicles.Data;
@@ -3273,7 +3373,11 @@ internal static unsafe class SimBridgeNode
             {
                 EntityId vid = vEntities[i];
                 int kind = (int)VisualKind.VehicleSnowplow;
-                if (world.IsM3Enabled && world.CombatUnits.Has(vid))
+                if (world.IsM5Enabled && world.M5UnitKinds.Has(vid))
+                {
+                    kind = (int)world.M5UnitKinds.GetRef(vid).Kind;
+                }
+                else if (world.IsM3Enabled && world.CombatUnits.Has(vid))
                 {
                     ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
                     kind = cu.FactionId != 0
@@ -3327,6 +3431,7 @@ internal static unsafe class SimBridgeNode
         for (int i = 0; i < uEntities.Length; i++)
         {
             if (uData[i].FactionId == myFaction || uData[i].CurrentHp <= 0f) continue;
+            if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, myFaction, uData[i].FactionId)) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uEntities[i]);
             float dx = tr.CurrX - ox;
             float dz = tr.CurrY - oz;
@@ -3516,8 +3621,60 @@ internal static unsafe class SimBridgeNode
                 }
                 break;
             }
+
+            case 9: // Articulated Tank Turrets (part_tank_turret.glb on MediumTank & TrenchTank)
+            {
+                if (!world.IsM5Enabled) break;
+                ReadOnlySpan<EntityId> mkEntities = world.M5UnitKinds.Entities;
+                Span<M5UnitKindComponent> mkData = world.M5UnitKinds.Data;
+                for (int i = 0; i < mkEntities.Length; i++)
+                {
+                    if (mkData[i].Kind is not (VisualKind.VehicleMediumTank or VisualKind.VehicleTrenchTank)) continue;
+                    EntityId vid = mkEntities[i];
+                    if (!world.Transforms.Has(vid) || !world.Vehicles.Has(vid)) continue;
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                    float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+                    float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+                    float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
+                    byte fId = (byte)mkData[i].Faction;
+                    float aim = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
+                    bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
+                    EmitDetail(ref count, px, 1.24f, pz, 1f, 1f, 1f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);
+                }
+                break;
+            }
         }
 
         CopyScratchToPacked(count, arr);
+    }
+
+    private static void FillM5StatusSnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        GdApi.ResizePackedFloat32(arr, 12);
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        SimulationWorld w = state.World;
+        dst[0] = w.M5Milestones.ArmoredTrainOperational;
+        dst[1] = w.M5Milestones.RailSabotageHaltedTrain;
+        dst[2] = w.M5Milestones.ArtilleryRadarSalvoFired;
+        dst[3] = w.M5Milestones.TotalDiplomaticDeals;
+        dst[4] = w.M5Milestones.RivalOutpostCapturedIntact;
+        dst[5] = w.M5Milestones.RivalVsRivalSkirmishObserved;
+        dst[6] = w.M5Milestones.TotalRefugeesAbsorbed;
+        dst[7] = w.M5Milestones.TotalTrainsHalted;
+        dst[8] = w.DiplomaticConvoys.Count;
+        dst[9] = (float)w.FactionDiplomacy[2].Status;
+        dst[10] = (float)w.FactionDiplomacy[3].Status;
+        dst[11] = (float)w.FactionDiplomacy[1].Status;
+    }
+
+    private static void SyncPlatformAchievements(SimBridgeState state)
+    {
+        SimulationWorld w = state.World;
+        if (w.Milestones.SurvivedFirstBlizzard != 0) state.Platform.UnlockAchievement("ACH_FIRST_BLIZZARD");
+        if (w.Milestones.RepelledFirstNomadRaid != 0) state.Platform.UnlockAchievement("ACH_RAID_REPELLED");
+        if (w.Milestones.RebuiltFromBlueprint != 0) state.Platform.UnlockAchievement("ACH_BLUEPRINT_REBUILT");
+        if (w.M5Milestones.RailSabotageHaltedTrain != 0) state.Platform.UnlockAchievement("ACH_RAIL_SABOTAGE");
+        if (w.M5Milestones.DiplomacyDealDelivered != 0) state.Platform.UnlockAchievement("ACH_DIPLOMACY_CONVOY");
+        if (w.M5Milestones.RivalOutpostCapturedIntact != 0) state.Platform.UnlockAchievement("ACH_OUTPOST_INTERDICTED");
     }
 }

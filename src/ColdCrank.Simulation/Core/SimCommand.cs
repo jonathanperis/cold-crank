@@ -21,6 +21,9 @@ public enum SimCommandKind : byte
     ToggleDualFactoryRetool = 17,
     SpawnNomadRaid = 18,
     SetDistrictRuinPolicy = 19,
+    DiplomacyAction = 20,
+    ToggleArtilleryFireOnBlip = 21,
+    CaptureRivalOutpost = 22,
 }
 
 /// <summary>
@@ -101,4 +104,13 @@ public readonly struct SimCommand
 
     public static SimCommand SetDistrictRuinPolicy(int districtId, byte ruinPolicy) =>
         new(SimCommandKind.SetDistrictRuinPolicy, arg0: districtId, flag0: ruinPolicy);
+
+    public static SimCommand DiplomacyAction(byte factionId, byte actionKind) =>
+        new(SimCommandKind.DiplomacyAction, arg0: factionId, flag0: actionKind);
+
+    public static SimCommand ToggleArtilleryFireOnBlip(int entityRaw, bool enabled) =>
+        new(SimCommandKind.ToggleArtilleryFireOnBlip, arg0: entityRaw, flag0: enabled ? (byte)1 : (byte)0);
+
+    public static SimCommand CaptureRivalOutpost(int outpostEntityRaw) =>
+        new(SimCommandKind.CaptureRivalOutpost, arg0: outpostEntityRaw);
 }

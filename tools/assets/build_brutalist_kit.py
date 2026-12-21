@@ -756,6 +756,163 @@ def build_part_smoke_puff():
 
 
 # ---------------------------------------------------------------------------
+# 9 Milestone 5 Frontier Warfare & Rail Meshes (40 -> 49 .glb total)
+# ---------------------------------------------------------------------------
+
+def build_train_station():
+    b = MeshBuilder("bld_train_station")
+    # Heavy elevated platform plinth straddling the rail corridor
+    b.box((0, 0, 0.16), (4.2, 3.6, 0.32), C_CONC_DARK, MAT_CONC, bevel=0.05)
+    # Recessed steel rails running across X axis through the platform
+    for ry in (-0.42, 0.42):
+        b.box((0, ry, 0.34), (4.2, 0.14, 0.14), C_STEEL_LIGHT, MAT_STEEL)
+    # Brutalist arched/stepped concrete shed columns & overhead vault roof
+    for px in (-1.65, -0.55, 0.55, 1.65):
+        b.box((px, -1.35, 1.75), (0.34, 0.38, 3.0), C_CONC, MAT_CONC, bevel=0.03)
+        b.box((px, 1.35, 1.75), (0.34, 0.38, 3.0), C_CONC, MAT_CONC, bevel=0.03)
+    b.box((0, 0, 3.35), (4.1, 3.1, 0.45), C_CONC_LIGHT, MAT_CONC, bevel=0.07)
+    b.box((0, 0, 3.72), (3.4, 1.7, 0.38), C_STEEL, MAT_STEEL, bevel=0.04)
+    # Control tower cab + warm glowing concourse windows + diesel refuel tank
+    b.box((-1.3, 1.35, 4.45), (1.1, 0.95, 1.25), C_CONC_DARK, MAT_CONC, bevel=0.04)
+    b.box((-1.3, 0.85, 4.55), (0.85, 0.10, 0.42), C_WARM_WIN, MAT_WINDOW)
+    b.cyl((1.35, 1.45, 2.2), 0.48, 0.48, 1.6, 10, C_RUST, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    b.cyl((1.35, 1.45, 2.2), 0.52, 0.52, 0.22, 10, C_AMBER, MAT_FLUID, rot=(0, math.pi / 2, 0))
+    b.box((0, -1.56, 2.75), (2.4, 0.12, 0.34), C_WARM_WIN, MAT_WINDOW)
+    return b
+
+
+def build_rail_track():
+    """Seamless 1.0-tile armored rail segment running along X axis."""
+    b = MeshBuilder("bld_rail_track")
+    b.box((0, 0, 0.06), (1.02, 1.48, 0.12), C_CONC_DARK, MAT_CONC)
+    # Heavy timber/concrete sleepers
+    for sx in (-0.34, 0.0, 0.34):
+        b.box((sx, 0, 0.14), (0.16, 1.34, 0.09), C_WOOD, MAT_CONC)
+    # Twin heavy steel flanged rails
+    for ry in (-0.42, 0.42):
+        b.box((0, ry, 0.24), (1.02, 0.14, 0.15), C_STEEL_LIGHT, MAT_STEEL)
+    return b
+
+
+def build_rival_outpost():
+    """Fortified Trench State concrete command citadel with crimson identification plates."""
+    b = MeshBuilder("bld_rival_outpost")
+    b.box((0, 0, 0.24), (3.8, 3.8, 0.48), C_CONC_DARK, MAT_CONC, bevel=0.06)
+    b.box((0, 0, 1.65), (3.2, 3.1, 2.4), C_CONC, MAT_CONC, bevel=0.09)
+    # Stepped watchtower & command bunker
+    b.cyl((-0.7, 0.6, 3.65), 1.05, 0.92, 1.75, 8, C_CONC_DARK, MAT_CONC)
+    b.box((-0.7, -0.25, 3.85), (1.0, 0.14, 0.30), C_RED, MAT_BEACON)
+    # Distinct crimson Trench State banner stripes
+    b.box((0, -1.58, 1.7), (2.7, 0.12, 0.42), C_RED, MAT_BEACON)
+    b.box((0, 1.58, 1.7), (2.7, 0.12, 0.42), C_RED, MAT_BEACON)
+    # Side diesel reserve tank & radio mast
+    b.cyl((1.35, 0.7, 1.7), 0.56, 0.56, 1.9, 10, C_RUST_DARK, MAT_STEEL)
+    b.cyl((1.35, 0.7, 2.1), 0.60, 0.60, 0.22, 10, C_AMBER, MAT_FLUID)
+    b.cyl((0.8, -0.8, 4.1), 0.06, 0.03, 2.8, 6, C_STEEL_LIGHT, MAT_STEEL)
+    b.sphere((0.8, -0.8, 5.55), 0.14, 6, 5, C_RED, MAT_BEACON)
+    # Sandbag firing apron
+    for sx in (-1.2, -0.4, 0.4, 1.2):
+        b.box((sx, -1.85, 0.46), (0.68, 0.36, 0.44), C_SANDBAG, MAT_CONC, bevel=0.05)
+    return b
+
+
+def _build_tank_hull(name, hull_col, stripe_col=None, stripe_alpha=MAT_BEACON):
+    b = MeshBuilder(name)
+    # Wide armored crawler tracks
+    for ty in (-0.98, 0.98):
+        b.box((0, ty, 0.42), (3.1, 0.52, 0.78), C_STEEL, MAT_STEEL, bevel=0.08)
+    # Sloped heavy armor hull
+    b.box((-0.05, 0, 0.88), (2.85, 1.65, 0.78), hull_col, MAT_STEEL, bevel=0.10)
+    b.wedge((1.55, 0, 0.72), (0.72, 1.56, 0.52), hull_col, MAT_STEEL)
+    # Engine deck louvers & twin exhausts
+    b.box((-0.95, 0, 1.32), (0.85, 1.28, 0.16), C_CONC_DARK, MAT_STEEL)
+    for ey in (-0.48, 0.48):
+        b.cyl((-1.25, ey, 1.28), 0.10, 0.08, 0.65, 6, C_STEEL_LIGHT, MAT_STEEL, rot=(0, -0.5, 0))
+    # Armored headlights
+    for hy in (-0.55, 0.55):
+        b.box((1.55, hy, 0.98), (0.14, 0.22, 0.16), C_WARM_WIN, MAT_WINDOW)
+    if stripe_col is not None:
+        for sy in (-0.86, 0.86):
+            b.box((0.2, sy, 0.92), (1.9, 0.08, 0.22), stripe_col, stripe_alpha)
+        b.box((1.22, 0, 0.98), (0.28, 1.15, 0.08), stripe_col, stripe_alpha)
+    return b
+
+
+def build_medium_tank():
+    return _build_tank_hull("veh_medium_tank", C_OLIVE, C_CYAN, MAT_FLUID)
+
+
+def build_trench_tank():
+    return _build_tank_hull("veh_trench_tank", C_CONC_DARK, C_RED, MAT_BEACON)
+
+
+def build_part_tank_turret():
+    """Articulated tank turret with long 76mm cannon barrel pointing along +X."""
+    b = MeshBuilder("part_tank_turret")
+    b.box((-0.08, 0, 0.30), (1.32, 1.16, 0.58), C_STEEL_LIGHT, MAT_STEEL, bevel=0.10)
+    b.cyl((-0.32, 0.22, 0.64), 0.24, 0.22, 0.18, 8, C_STEEL, MAT_STEEL)
+    b.cyl((1.18, 0, 0.32), 0.11, 0.08, 2.05, 8, C_STEEL, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    b.cyl((2.16, 0, 0.32), 0.15, 0.15, 0.24, 8, C_STEEL_LIGHT, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    return b
+
+
+def build_artillery():
+    b = MeshBuilder("veh_artillery")
+    # Heavy tracked SPG chassis + rear recoil spades
+    for ty in (-0.98, 0.98):
+        b.box((0, ty, 0.42), (3.3, 0.54, 0.78), C_STEEL, MAT_STEEL, bevel=0.08)
+        b.box((-1.82, ty * 0.75, 0.32), (0.55, 0.32, 0.58), C_CONC_DARK, MAT_STEEL, rot=(0, 0.4, 0))
+    b.box((-0.1, 0, 0.88), (2.95, 1.62, 0.74), C_OLIVE, MAT_STEEL, bevel=0.08)
+    # Armored gun casemate shield & elevated long howitzer barrel
+    b.box((0.15, 0, 1.48), (1.55, 1.44, 0.68), C_CONC, MAT_STEEL, bevel=0.06)
+    b.cyl((1.15, 0, 2.15), 0.15, 0.12, 2.85, 8, C_STEEL_LIGHT, MAT_STEEL, rot=(0, 1.05, 0))
+    b.cyl((2.32, 0, 2.85), 0.20, 0.20, 0.28, 8, C_STEEL, MAT_STEEL, rot=(0, 1.05, 0))
+    # Rear ammo bustle box with amber badge
+    b.box((-1.15, 0, 1.42), (0.85, 1.28, 0.52), C_RUST_DARK, MAT_STEEL)
+    b.box((-1.60, 0, 1.44), (0.08, 0.44, 0.24), C_AMBER, MAT_FLUID)
+    return b
+
+
+def _build_train_base(name, body_col, accent_col, accent_alpha, is_consortium=False):
+    b = MeshBuilder(name)
+    # Heavy wheeled armored bogie undercarriage
+    b.box((0, 0, 0.34), (4.6, 1.52, 0.58), C_STEEL, MAT_STEEL, bevel=0.05)
+    # Massive armored locomotive boiler hull & rear cab
+    b.box((-0.3, 0, 1.28), (3.85, 1.78, 1.45), body_col, MAT_STEEL, bevel=0.10)
+    b.box((-1.55, 0, 1.95), (1.42, 1.92, 1.15), C_CONC_DARK, MAT_STEEL, bevel=0.07)
+    # Twin stub smokestacks
+    for sx in (0.45, 1.15):
+        b.cyl((sx, 0, 2.28), 0.28, 0.22, 0.85, 10, C_STEEL_LIGHT, MAT_STEEL)
+    # Heavy angled V-snowplow cowcatcher on nose (+X)
+    b.wedge((2.25, 0, 0.72), (1.12, 1.92, 1.18), C_STEEL_LIGHT, MAT_STEEL)
+    # Warm cab viewport slit + bright headlight
+    b.box((-0.82, 0, 2.15), (0.12, 1.45, 0.28), C_WARM_WIN, MAT_WINDOW)
+    b.cyl((1.72, 0, 1.55), 0.24, 0.24, 0.22, 8, C_YELLOW_RAIDER if is_consortium else C_WARM_WIN, MAT_BEACON, rot=(0, math.pi / 2, 0))
+    # Distinct faction identification stripe / turret
+    for sy in (-0.92, 0.92):
+        b.box((-0.1, sy, 1.35), (3.2, 0.08, 0.32), accent_col, accent_alpha)
+    if is_consortium:
+        # Pressurized incendiary fuel tanks flanking boiler + hazard black-yellow stripes
+        for ty in (-0.98, 0.98):
+            b.cyl((0.55, ty, 1.15), 0.28, 0.28, 1.85, 8, C_ORANGE_FIRE, MAT_BEACON, rot=(0, math.pi / 2, 0))
+        b.box((-0.25, -0.94, 0.92), (1.4, 0.09, 0.20), C_YELLOW_RAIDER, MAT_BEACON)
+        b.box((-0.25, 0.94, 0.92), (1.4, 0.09, 0.20), C_YELLOW_RAIDER, MAT_BEACON)
+    else:
+        # Roof rail-defense cupola turret
+        b.cyl((0.0, 0, 2.15), 0.56, 0.48, 0.46, 8, C_STEEL_LIGHT, MAT_STEEL)
+        b.cyl((0.88, 0, 2.18), 0.10, 0.08, 1.35, 8, C_STEEL, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    return b
+
+
+def build_armored_train():
+    return _build_train_base("veh_armored_train", C_CONC, C_CYAN, MAT_FLUID, is_consortium=False)
+
+
+def build_consortium_train():
+    return _build_train_base("veh_consortium_train", C_STEEL, C_YELLOW_RAIDER, MAT_BEACON, is_consortium=True)
+
+
+# ---------------------------------------------------------------------------
 # 5 Sculpted Human Citizen Archetypes (diorama scale ~1.65m, facing -Y -> +Z)
 # ---------------------------------------------------------------------------
 
@@ -833,6 +990,16 @@ def main():
         _build_citizen_base("cit_driver", C_LEATHER, C_RUST_DARK, MAT_STEEL),
         _build_citizen_base("cit_soldier", C_OLIVE, C_STEEL, MAT_STEEL, has_rifle=True),
         _build_citizen_base("cit_militia", C_CONC_DARK, C_OCHRE, MAT_STEEL, has_rifle=True, has_armband=True),
+        # 9 Milestone 5 Frontier Warfare & Rail Meshes
+        build_train_station(),
+        build_rail_track(),
+        build_rival_outpost(),
+        build_medium_tank(),
+        build_trench_tank(),
+        build_part_tank_turret(),
+        build_artillery(),
+        build_armored_train(),
+        build_consortium_train(),
     ]
 
     total_tris = 0

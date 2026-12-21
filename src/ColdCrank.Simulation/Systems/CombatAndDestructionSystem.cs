@@ -561,6 +561,10 @@ public static class CombatAndDestructionSystem
             if (world.CombatUnits.Has(target))
             {
                 ref CombatUnitComponent tu = ref world.CombatUnits.GetRef(target);
+                if (world.IsM5Enabled && u.FactionId != 0 && tu.FactionId != 0 && u.FactionId != tu.FactionId)
+                {
+                    world.M5Milestones.RivalVsRivalSkirmishObserved = 1;
+                }
                 float dmg = u.AttackDamage * (tu.InCover != 0 ? 0.45f : 1.0f);
                 tu.CurrentHp = MathF.Max(0f, tu.CurrentHp - dmg);
                 if (tu.CurrentHp <= 0f && world.Buildings.Has(target))
@@ -603,6 +607,7 @@ public static class CombatAndDestructionSystem
         {
             EntityId cand = uEntities[i];
             if (cand.Raw == self.Raw || units[i].FactionId == myFaction || units[i].CurrentHp <= 0f) continue;
+            if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, myFaction, units[i].FactionId)) continue;
             ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cand);
             if (myFaction == 0 && !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(ct.CurrX), (int)MathF.Floor(ct.CurrY)))
             {
@@ -617,14 +622,23 @@ public static class CombatAndDestructionSystem
         }
         if (best.IsValid) return best;
 
-        // Raiders may target player buildings directly when no combat unit is closer.
-        if (myFaction != 0)
+        // Raiders may target player buildings directly (and in M5, hostile factions target enemy buildings).
+        if (myFaction != 0 || world.IsM5Enabled)
         {
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
             Span<BuildingComponent> buildings = world.Buildings.Data;
             for (int i = 0; i < bEntities.Length; i++)
             {
-                if (buildings[i].FactionId != 0 || buildings[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+                if (buildings[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+                if (buildings[i].FactionId == myFaction) continue;
+                if (world.IsM5Enabled)
+                {
+                    if (!M5WarfareAndDiplomacySystem.AreFactionsHostile(world, myFaction, buildings[i].FactionId)) continue;
+                }
+                else if (buildings[i].FactionId != 0)
+                {
+                    continue;
+                }
                 ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
                 float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
                 if (dSq <= bestDistSq)

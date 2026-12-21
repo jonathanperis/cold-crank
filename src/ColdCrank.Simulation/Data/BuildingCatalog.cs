@@ -183,6 +183,20 @@ public static class BuildingCatalog
             dieselConsumePerSec: 0.28f, tankCapacity: 35f,
             defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
 
+        VisualKind.BuildingTrainStation => new(
+            kind, steelCost: 65f, requiredWorkers: 2, requiredDrivers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.30f, tankCapacity: 80f,
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+
+        VisualKind.BuildingRailTrack => new(
+            kind, steelCost: 8f, defaultShiftMode: ShiftMode.TwoShifts24h,
+            defaultPriority: LogisticsPriority.Normal),
+
+        VisualKind.BuildingRivalOutpost => new(
+            kind, steelCost: 80f, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.25f, tankCapacity: 40f,
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+
         _ => new(kind, steelCost: 15f),
     };
 

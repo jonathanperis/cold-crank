@@ -48,6 +48,14 @@ public sealed class SimulationWorld
     public readonly ComponentPool<DualFactoryComponent> DualFactories = new(32, 8);
     public StrategicMilestonesState Milestones;
 
+    // M5 Tier 3 warfare, Armored Trains, Artillery, 3 Rival factions & Pragmatic Diplomacy
+    public readonly ComponentPool<M5UnitKindComponent> M5UnitKinds = new(256, 32);
+    public readonly ComponentPool<ArmoredTrainComponent> ArmoredTrains = new(16, 8);
+    public readonly ComponentPool<ArtilleryComponent> Artilleries = new(32, 8);
+    public readonly ComponentPool<DiplomaticConvoyComponent> DiplomaticConvoys = new(32, 8);
+    public readonly FactionDiplomacyState[] FactionDiplomacy = new FactionDiplomacyState[4];
+    public M5MilestonesState M5Milestones;
+
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ClimateState Climate = new();
@@ -59,6 +67,7 @@ public sealed class SimulationWorld
     public readonly bool IsM1Enabled;
     public readonly bool IsM2Enabled;
     public readonly bool IsM3Enabled;
+    public readonly bool IsM5Enabled;
 
     private FixedRng _simRng;
     internal FixedRng SimRng
@@ -68,17 +77,28 @@ public sealed class SimulationWorld
     }
     public float AmbientTempC { get; private set; } = -15f;
 
-    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false, bool enableM3 = false)
+    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false, bool enableM3 = false, bool enableM5 = false)
     {
         Seed = seed;
         Chunks = new ChunkManager(seed);
-        IsM3Enabled = enableM3;
-        IsM2Enabled = enableM2 || enableM3;
+        IsM5Enabled = enableM5;
+        IsM3Enabled = enableM3 || enableM5;
+        IsM2Enabled = enableM2 || IsM3Enabled;
         IsM1Enabled = enableM1 || IsM2Enabled;
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
         for (int i = 0; i < DistrictPolicies.Length; i++)
         {
             DistrictPolicies[i] = new DistrictPolicy { DistrictId = i };
+        }
+        for (int f = 0; f < FactionDiplomacy.Length; f++)
+        {
+            FactionDiplomacy[f] = new FactionDiplomacyState
+            {
+                Faction = (RivalFactionId)f,
+                Status = DiplomacyStatus.Hostile,
+                Standing = 0,
+                OutpostEntity = EntityId.None,
+            };
         }
     }
 
@@ -152,6 +172,10 @@ public sealed class SimulationWorld
             {
                 VisibilityAndRadarSystem.Step(this, dt);
                 RivalNomadAISystem.Step(this, dt);
+                if (IsM5Enabled)
+                {
+                    M5WarfareAndDiplomacySystem.Step(this, dt);
+                }
                 CombatAndDestructionSystem.Step(this, dt);
             }
             if ((Clock.Tick % 20) == 0)
@@ -365,6 +389,18 @@ public sealed class SimulationWorld
                 }
                 case SimCommandKind.SpawnNomadRaid:
                     if (IsM3Enabled) RivalNomadAISystem.SpawnRaidWave(this, -32f, -6f);
+                    break;
+                case SimCommandKind.DiplomacyAction:
+                    if (IsM5Enabled) M5WarfareAndDiplomacySystem.IssueDiplomacyAction(this, (byte)cmd.Arg0, cmd.Flag0);
+                    break;
+                case SimCommandKind.ToggleArtilleryFireOnBlip:
+                {
+                    EntityId ae = new((uint)cmd.Arg0);
+                    if (Artilleries.Has(ae)) Artilleries.GetRef(ae).FireOnRadarBlip = cmd.Flag0;
+                    break;
+                }
+                case SimCommandKind.CaptureRivalOutpost:
+                    if (IsM5Enabled) M5WarfareAndDiplomacySystem.CaptureOutpostIntact(this, new EntityId((uint)cmd.Arg0));
                     break;
             }
         }
@@ -858,6 +894,182 @@ public sealed class SimulationWorld
         VisibilityAndRadarSystem.Step(this, 0f);
         SyncInitialM1Telemetry();
         ExportSnapshot();
+    }
+
+    public EntityId SpawnMediumTank(float x, float y, byte factionId = 0)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = x, PrevY = y, CurrX = x, CurrY = y });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 80f, MaxFuel = 80f, FuelType = FluidType.AdditiveDiesel, Active = 1, Speed = 4.0f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 220f, CurrentHp = 220f,
+            AttackDamage = 26f, AttackRange = 18f, AttackCooldown = 1.4f, Ammo = 24f, MaxAmmo = 32f,
+        });
+        M5UnitKinds.Add(id, new M5UnitKindComponent
+        {
+            Kind = factionId == 2 ? VisualKind.VehicleTrenchTank : VisualKind.VehicleMediumTank,
+            Faction = (RivalFactionId)factionId,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public EntityId SpawnArtillery(float x, float y, byte factionId = 0, bool fireOnRadarBlip = true)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = x, PrevY = y, CurrX = x, CurrY = y });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 60f, MaxFuel = 60f, FuelType = FluidType.AdditiveDiesel, Active = 1, Speed = 2.6f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 130f, CurrentHp = 130f,
+            AttackDamage = 0f, AttackRange = 32f, AttackCooldown = 4.0f, Ammo = 18f, MaxAmmo = 24f,
+        });
+        Artilleries.Add(id, new ArtilleryComponent
+        {
+            FactionId = factionId,
+            FireOnRadarBlip = fireOnRadarBlip ? (byte)1 : (byte)0,
+            DispersionRadius = 3.2f,
+            AmmoPerSalvo = 3.0f,
+            SalvoCooldown = 4.0f,
+            SalvoTimer = 0.5f,
+        });
+        M5UnitKinds.Add(id, new M5UnitKindComponent
+        {
+            Kind = VisualKind.VehicleArtillery,
+            Faction = (RivalFactionId)factionId,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public EntityId SpawnArmoredTrain(int startX, int railY, int minX, int maxX, byte factionId, FluidType fuelType = FluidType.AdditiveDiesel, bool isIncendiary = false)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = startX, PrevY = railY, CurrX = startX, CurrY = railY });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 140f, MaxFuel = 140f, FuelType = fuelType, Active = 1, Speed = 4.8f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 360f, CurrentHp = 360f,
+            AttackDamage = 24f, AttackRange = 18f, AttackCooldown = 1.2f, Ammo = 48f, MaxAmmo = 60f,
+        });
+        ArmoredTrains.Add(id, new ArmoredTrainComponent
+        {
+            FactionId = factionId,
+            RailMinX = minX,
+            RailMaxX = maxX,
+            RailY = railY,
+            Direction = 1,
+            CargoSteel = 25f,
+            CargoDiesel = 40f,
+            IsIncendiary = isIncendiary ? (byte)1 : (byte)0,
+        });
+        M5UnitKinds.Add(id, new M5UnitKindComponent
+        {
+            Kind = factionId == 3 ? VisualKind.VehicleConsortiumTrain : VisualKind.VehicleArmoredTrain,
+            Faction = (RivalFactionId)factionId,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk(startX, railY);
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public void LayRailLine(int minX, int maxX, int railY, byte factionId = 0)
+    {
+        for (int x = minX; x <= maxX; x++)
+        {
+            SpawnBuilding(x, railY, (ushort)VisualKind.BuildingRailTrack, districtId: factionId == 0 ? 0 : 1, factionId: factionId);
+        }
+    }
+
+    public void PopulateM5FrontierWarScenario()
+    {
+        PopulateM3FullSliceScenario();
+        Economy.Steel = 280f;
+        Economy.Ammo = 135f;
+        Economy.Chemicals = 95f;
+        Economy.CommonDieselStored = 160f;
+        Economy.AdditiveReservePool = 90f;
+
+        // Player northern armored rail corridor (y = -18, x = -22..18) + Train Station + Player Armored Train.
+        LayRailLine(-22, 18, -18, factionId: 0);
+        SpawnBuilding(-14, -18, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
+        SpawnArmoredTrain(-12, -18, -22, 18, factionId: 0, FluidType.AdditiveDiesel, isIncendiary: false);
+
+        // Player Tier 3 mobile force: Medium Tank & Self-Propelled Artillery (radar-blip barrage enabled!).
+        SpawnMediumTank(-15f, -9f, factionId: 0);
+        SpawnArtillery(-10f, -12f, factionId: 0, fireOnRadarBlip: true);
+
+        // Rival #2 — Trench State persistent outpost (east, factionId = 2) + Bunker + Trench Tank!
+        EntityId trenchOutpost = SpawnBuilding(34, -18, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
+        FactionDiplomacy[2].OutpostEntity = trenchOutpost;
+        SpawnBuilding(29, -15, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
+        EntityId trenchBunker = FindBuildingAtTile(29, -15, 1);
+        if (trenchBunker.IsValid && CombatUnits.Has(trenchBunker))
+        {
+            CombatUnits.GetRef(trenchBunker).FactionId = 2;
+        }
+        SpawnMediumTank(28f, -13f, factionId: 2);
+
+        // Rival #3 — Rail Consortium corridor (north, y = -28, x = -24..20) + Incendiary Armored Train!
+        LayRailLine(-24, 20, -28, factionId: 3);
+        SpawnArmoredTrain(-18, -28, -24, 20, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
+
+        // Rival #1 — Nomad scouts positioned near western & northern frontier (triggers living-world skirmishes!).
+        SpawnNomadRaider(-26f, -25f, FluidType.AdditiveDiesel);
+        SpawnNomadRaider(-28f, -21f, FluidType.CommonDiesel);
+
+        PipelineGraph.RefreshTopology(this);
+        UpdateThermalGrids();
+        VisibilityAndRadarSystem.Step(this, 0f);
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
+    }
+
+    public string BuildDiplomacySummary()
+    {
+        if (!IsM5Enabled) return string.Empty;
+        string FName(int f) => f switch
+        {
+            1 => LocalizationTable.Get("SIM_FAC_NOMADS"),
+            2 => LocalizationTable.Get("SIM_FAC_TRENCH"),
+            3 => LocalizationTable.Get("SIM_FAC_CONSORTIUM"),
+            _ => "Player",
+        };
+        string SName(DiplomacyStatus s) => s switch
+        {
+            DiplomacyStatus.Truce => LocalizationTable.Get("SIM_DIP_TRUCE"),
+            DiplomacyStatus.Trade => LocalizationTable.Get("SIM_DIP_TRADE"),
+            DiplomacyStatus.Subjugated => LocalizationTable.Get("SIM_DIP_SUBJUGATED"),
+            _ => LocalizationTable.Get("SIM_DIP_HOSTILE"),
+        };
+        System.Text.StringBuilder sb = new(256);
+        for (int f = 1; f <= 3; f++)
+        {
+            ref readonly FactionDiplomacyState d = ref FactionDiplomacy[f];
+            if (f > 1) sb.Append('\n');
+            sb.Append(FName(f)).Append(": ").Append(SName(d.Status));
+            if (d.TruceRemainingSeconds > 0.5f)
+            {
+                sb.Append(" (").Append((int)d.TruceRemainingSeconds).Append("s)");
+            }
+            sb.Append(" | ").Append(LocalizationTable.Get("SIM_DIP_DEALS")).Append(':').Append(d.DealsCompleted);
+        }
+        sb.Append('\n').Append(LocalizationTable.Get("SIM_M5_CONVOYS")).Append(':').Append(DiplomaticConvoys.Count)
+          .Append(" | ").Append(LocalizationTable.Get("SIM_M5_REFUGEES")).Append(':').Append(M5Milestones.TotalRefugeesAbsorbed)
+          .Append(" | ").Append(LocalizationTable.Get("SIM_M5_SALVOS")).Append(':').Append(M5Milestones.TotalArtillerySalvos);
+        return sb.ToString();
     }
 
     public EntityId SpawnSnowplow(EntityId garageEntity, float x, float y)
@@ -2060,6 +2272,51 @@ public sealed class SimulationWorld
             {
                 h.MixByte(DualFactories.Data[i].MilitaryMode);
                 h.MixFloat(DualFactories.Data[i].RetoolProgress);
+            }
+        }
+
+        if (IsM5Enabled)
+        {
+            M5Milestones.MixIntoHash(ref h);
+            for (int f = 1; f <= 3; f++)
+            {
+                FactionDiplomacy[f].MixIntoHash(ref h);
+            }
+            h.MixInt32(M5UnitKinds.Count);
+            for (int i = 0; i < M5UnitKinds.Count; i++)
+            {
+                h.MixUInt32(M5UnitKinds.Entities[i].Raw);
+                h.MixByte((byte)M5UnitKinds.Data[i].Kind);
+                h.MixByte((byte)M5UnitKinds.Data[i].Faction);
+            }
+            h.MixInt32(ArmoredTrains.Count);
+            for (int i = 0; i < ArmoredTrains.Count; i++)
+            {
+                h.MixUInt32(ArmoredTrains.Entities[i].Raw);
+                ref readonly ArmoredTrainComponent trn = ref ArmoredTrains.Data[i];
+                h.MixByte(trn.FactionId);
+                h.MixByte(trn.HaltedByBrokenRail);
+                h.MixInt32(trn.HaltedRailTileX);
+                h.MixByte((byte)trn.Direction);
+            }
+            h.MixInt32(Artilleries.Count);
+            for (int i = 0; i < Artilleries.Count; i++)
+            {
+                h.MixUInt32(Artilleries.Entities[i].Raw);
+                ref readonly ArtilleryComponent art = ref Artilleries.Data[i];
+                h.MixByte(art.FireOnRadarBlip);
+                h.MixFloat(art.SalvoTimer);
+                h.MixInt32(art.TotalSalvosFired);
+                h.MixInt32(art.TotalBlindBlipSalvos);
+            }
+            h.MixInt32(DiplomaticConvoys.Count);
+            for (int i = 0; i < DiplomaticConvoys.Count; i++)
+            {
+                h.MixUInt32(DiplomaticConvoys.Entities[i].Raw);
+                ref readonly DiplomaticConvoyComponent dc = ref DiplomaticConvoys.Data[i];
+                h.MixByte((byte)dc.TargetFaction);
+                h.MixByte(dc.ActionKind);
+                h.MixByte(dc.Delivered);
             }
         }
 

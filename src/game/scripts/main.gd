@@ -40,6 +40,8 @@ const BUILD_CATEGORIES: Array[Dictionary] = [
 		{"kind": 36, "label": "UI_BLD_AMMO", "cost": 45.0},
 		{"kind": 37, "label": "UI_BLD_DUAL", "cost": 55.0},
 		{"kind": 7, "label": "UI_BLD_BUNKER", "cost": 20.0},
+		{"kind": 44, "label": "UI_BLD_RAIL", "cost": 8.0},
+		{"kind": 43, "label": "UI_BLD_STATION", "cost": 65.0},
 	]},
 	{"name": "UI_CAT_ROADS", "items": [
 		{"kind": 101, "label": "UI_ROAD_COMPACT", "cost": 1.0},
@@ -107,6 +109,25 @@ var _hud_milestones_panel: PanelContainer = null
 var _hud_milestones_text: Label = null
 var _hud_milestones_btn: Button = null
 var _hud_milestones_open: bool = false
+var _hud_diplo_panel: PanelContainer = null
+var _hud_diplo_text: Label = null
+var _hud_diplo_btn: Button = null
+var _hud_diplo_open: bool = false
+var _hud_system_panel: PanelContainer = null
+var _hud_system_open: bool = false
+var _hud_menu_btn: Button = null
+var _hud_achievements_label: Label = null
+var _hud_toast_label: Label = null
+var _hud_toast_timer: float = 0.0
+var _hud_save_btns: Array[Button] = []
+var _hud_load_btns: Array[Button] = []
+var _hud_locale_btn: OptionButton = null
+var _hud_preset_high_btn: Button = null
+var _hud_preset_deck_btn: Button = null
+var _current_graphics_preset: String = "High"
+var _master_db: float = -14.0
+var _ambience_scale: float = 1.0
+var _sfx_scale: float = 1.0
 var _hud_ruin_btns: Array[Button] = []
 var _hud_retool_btn: Button = null
 var _hud_valve_btns: Array[Button] = []
@@ -128,6 +149,9 @@ const ARCHETYPE_GLB_MAP: Dictionary = {
 	34: "bld_barracks", 35: "bld_militia_armory", 36: "bld_ammo_factory",
 	37: "bld_dual_factory", 38: "bld_ruined",
 	39: "veh_halftrack", 40: "veh_nomad_raider", 41: "veh_rubble_tractor",
+	43: "bld_train_station", 44: "bld_rail_track", 45: "bld_rival_outpost",
+	46: "veh_medium_tank", 47: "veh_artillery", 48: "veh_armored_train",
+	49: "veh_trench_tank", 50: "veh_consortium_train",
 }
 
 const ARTICULATED_GLB_MAP: Dictionary = {
@@ -137,6 +161,7 @@ const ARTICULATED_GLB_MAP: Dictionary = {
 	4: "part_pipe_segment",
 	7: "part_fire_plume",
 	8: "part_smoke_puff",
+	9: "part_tank_turret",
 }
 
 var _use_glb_rig: bool = true
@@ -181,8 +206,8 @@ func _ready() -> void:
 	_build_hud()
 	if not skip_auto_init:
 		_create_sim_bridge()
-		sim.init_m3_slice_city(0x1337C01DC2A4)
-		_camera_rig.position = Vector3(-4.0, 0.0, -3.0)
+		sim.init_m5_frontier_city(0x1337C01DC2A4)
+		_camera_rig.position = Vector3(-4.0, 0.0, -8.0)
 		_refresh_visuals()
 		_update_surface_texture()
 		_refresh_hud()
@@ -358,6 +383,10 @@ func _process(delta: float) -> void:
 
 	_update_lighting_and_atmosphere(delta)
 	_update_audio_and_fire_lights(delta)
+	if _hud_toast_timer > 0.0:
+		_hud_toast_timer -= delta
+		if _hud_toast_timer <= 0.0 and _hud_toast_label != null:
+			_hud_toast_label.visible = false
 	_update_ghost_preview()
 	_refresh_hud()
 
@@ -586,6 +615,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_overlay_dirty = true
 			KEY_TAB:
 				_hud_milestones_open = not _hud_milestones_open
+			KEY_Y:
+				_hud_diplo_open = not _hud_diplo_open
+			KEY_F10:
+				_toggle_system_menu()
+			KEY_S:
+				if k.ctrl_pressed or k.meta_pressed:
+					save_slot(1)
+			KEY_L:
+				if k.ctrl_pressed or k.meta_pressed:
+					load_slot(1)
 			KEY_G:
 				_local_alarm_on = not _local_alarm_on
 				sim.toggle_district_alarm(0, _local_alarm_on)
@@ -610,10 +649,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _build_mode:
 					_rotation_step_45 = (_rotation_step_45 + 1) % 8
 			KEY_ESCAPE:
-				if _build_mode:
+				if _hud_system_open:
+					_toggle_system_menu()
+				elif _hud_diplo_open:
+					_hud_diplo_open = false
+				elif _build_mode:
 					_build_mode = false
-				else:
+				elif _selected_entity_raw != 0:
 					_clear_selection()
+				else:
+					_toggle_system_menu()
 			KEY_V:
 				_additive_diesel = not _additive_diesel
 				sim.toggle_additive_diesel(_additive_diesel)
@@ -798,8 +843,8 @@ func _build_hud() -> void:
 	_hud_top_style.bg_color = Color(0.102, 0.122, 0.141, 0.92) # #1A1F24
 	_hud_top_style.border_color = Color(0.29, 0.314, 0.337, 1.0)
 	_hud_top_style.set_border_width_all(1)
-	_hud_top_style.content_margin_left = 10
-	_hud_top_style.content_margin_right = 10
+	_hud_top_style.content_margin_left = 8
+	_hud_top_style.content_margin_right = 8
 	_hud_top_style.content_margin_top = 4
 	_hud_top_style.content_margin_bottom = 4
 
@@ -819,28 +864,29 @@ func _build_hud() -> void:
 	layer.add_child(_hud_top_panel)
 
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 6)
+	top_row.add_theme_constant_override("separation", 4)
 	_hud_top_panel.add_child(top_row)
 
 	_hud_resources = Label.new()
 	_hud_resources.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud_resources.add_theme_font_size_override("font_size", 13)
+	_hud_resources.add_theme_font_size_override("font_size", 12)
 	_hud_resources.add_theme_color_override("font_color", SNOW_TEXT)
 	top_row.add_child(_hud_resources)
 
 	_hud_pause_badge = Label.new()
 	_hud_pause_badge.text = tr("UI_PAUSED")
-	_hud_pause_badge.add_theme_font_size_override("font_size", 13)
+	_hud_pause_badge.add_theme_font_size_override("font_size", 12)
 	_hud_pause_badge.add_theme_color_override("font_color", AMBER)
 	_hud_pause_badge.visible = false
 	top_row.add_child(_hud_pause_badge)
 
 	_hud_clock = Label.new()
-	_hud_clock.add_theme_font_size_override("font_size", 13)
+	_hud_clock.add_theme_font_size_override("font_size", 12)
 	_hud_clock.add_theme_color_override("font_color", AMBER)
 	top_row.add_child(_hud_clock)
 
 	_hud_policy_btn = Button.new()
+	_hud_policy_btn.add_theme_font_size_override("font_size", 12)
 	_hud_policy_btn.text = tr("UI_POLICY_MANUAL")
 	_hud_policy_btn.pressed.connect(func():
 		sim.toggle_district_blizzard_policy(0)
@@ -848,14 +894,30 @@ func _build_hud() -> void:
 	)
 	top_row.add_child(_hud_policy_btn)
 
+	_hud_diplo_btn = Button.new()
+	_hud_diplo_btn.add_theme_font_size_override("font_size", 12)
+	_hud_diplo_btn.text = tr("UI_DIPLO_BTN")
+	_hud_diplo_btn.pressed.connect(func():
+		_hud_diplo_open = not _hud_diplo_open
+	)
+	top_row.add_child(_hud_diplo_btn)
+
 	_hud_milestones_btn = Button.new()
+	_hud_milestones_btn.add_theme_font_size_override("font_size", 12)
 	_hud_milestones_btn.text = tr("UI_MILESTONES_BTN")
 	_hud_milestones_btn.pressed.connect(func():
 		_hud_milestones_open = not _hud_milestones_open
 	)
 	top_row.add_child(_hud_milestones_btn)
 
+	_hud_menu_btn = Button.new()
+	_hud_menu_btn.add_theme_font_size_override("font_size", 12)
+	_hud_menu_btn.text = tr("UI_MENU_BTN")
+	_hud_menu_btn.pressed.connect(_toggle_system_menu)
+	top_row.add_child(_hud_menu_btn)
+
 	var pause_btn := Button.new()
+	pause_btn.add_theme_font_size_override("font_size", 12)
 	pause_btn.text = "||"
 	pause_btn.pressed.connect(_toggle_pause)
 	top_row.add_child(pause_btn)
@@ -863,6 +925,7 @@ func _build_hud() -> void:
 
 	for spd in [1, 2, 4]:
 		var btn := Button.new()
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.text = "%dx" % spd
 		btn.pressed.connect(func(): _set_speed(spd))
 		top_row.add_child(btn)
@@ -948,7 +1011,7 @@ func _build_hud() -> void:
 	_hud_alerts_panel.add_theme_stylebox_override("panel", alert_bg)
 	_hud_alerts_panel.anchor_left = 1.0
 	_hud_alerts_panel.anchor_right = 1.0
-	_hud_alerts_panel.offset_left = -255
+	_hud_alerts_panel.offset_left = -340
 	_hud_alerts_panel.offset_top = 52
 	_hud_alerts_panel.offset_right = -8
 	_hud_alerts_panel.offset_bottom = 110
@@ -981,6 +1044,215 @@ func _build_hud() -> void:
 	_hud_milestones_text.add_theme_font_size_override("font_size", 13)
 	_hud_milestones_text.add_theme_color_override("font_color", SNOW_TEXT)
 	_hud_milestones_panel.add_child(_hud_milestones_text)
+
+	# M5 Pragmatic Diplomacy Panel (toggle via Y or Diplo button)
+	var dip_style := _hud_top_style.duplicate() as StyleBoxFlat
+	dip_style.border_color = CYAN
+	_hud_diplo_panel = PanelContainer.new()
+	_hud_diplo_panel.add_theme_stylebox_override("panel", dip_style)
+	_hud_diplo_panel.anchor_left = 1.0
+	_hud_diplo_panel.anchor_right = 1.0
+	_hud_diplo_panel.offset_left = -360
+	_hud_diplo_panel.offset_top = 345
+	_hud_diplo_panel.offset_right = -8
+	_hud_diplo_panel.offset_bottom = 550
+	_hud_diplo_panel.visible = false
+	layer.add_child(_hud_diplo_panel)
+
+	var dip_vbox := VBoxContainer.new()
+	dip_vbox.add_theme_constant_override("separation", 5)
+	_hud_diplo_panel.add_child(dip_vbox)
+
+	var dip_title := Label.new()
+	dip_title.text = tr("UI_DIPLO_TITLE")
+	dip_title.add_theme_font_size_override("font_size", 13)
+	dip_title.add_theme_color_override("font_color", CYAN)
+	dip_vbox.add_child(dip_title)
+
+	_hud_diplo_text = Label.new()
+	_hud_diplo_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_diplo_text.add_theme_font_size_override("font_size", 12)
+	_hud_diplo_text.add_theme_color_override("font_color", SNOW_TEXT)
+	dip_vbox.add_child(_hud_diplo_text)
+
+	var dip_specs := [
+		["UI_DIP_NOMAD_TRIBUTE", 1, 1],
+		["UI_DIP_TRENCH_TRUCE", 2, 2],
+		["UI_DIP_RAIL_TRADE", 3, 3],
+	]
+	for ds in dip_specs:
+		var db := Button.new()
+		db.text = tr(ds[0])
+		db.add_theme_font_size_override("font_size", 12)
+		var fid: int = ds[1]
+		var akind: int = ds[2]
+		db.pressed.connect(func():
+			var ok: bool = sim.issue_diplomacy_action(fid, akind)
+			_show_toast("Convoy dispatched." if ok else "Insufficient resources.")
+		)
+		dip_vbox.add_child(db)
+
+	# M6 Steam-Ready Brutalist Pause / System Menu (F10 / Esc / Menu button)
+	var sys_style := _hud_top_style.duplicate() as StyleBoxFlat
+	sys_style.bg_color = Color(0.08, 0.098, 0.118, 0.96)
+	sys_style.border_color = AMBER
+	sys_style.set_border_width_all(2)
+	sys_style.content_margin_left = 18
+	sys_style.content_margin_right = 18
+	sys_style.content_margin_top = 14
+	sys_style.content_margin_bottom = 14
+	_hud_system_panel = PanelContainer.new()
+	_hud_system_panel.add_theme_stylebox_override("panel", sys_style)
+	_hud_system_panel.anchor_left = 0.5
+	_hud_system_panel.anchor_right = 0.5
+	_hud_system_panel.anchor_top = 0.5
+	_hud_system_panel.anchor_bottom = 0.5
+	_hud_system_panel.offset_left = -255
+	_hud_system_panel.offset_right = 255
+	_hud_system_panel.offset_top = -230
+	_hud_system_panel.offset_bottom = 230
+	_hud_system_panel.visible = false
+	layer.add_child(_hud_system_panel)
+
+	var sys_vbox := VBoxContainer.new()
+	sys_vbox.add_theme_constant_override("separation", 8)
+	_hud_system_panel.add_child(sys_vbox)
+
+	var sys_hdr := HBoxContainer.new()
+	sys_vbox.add_child(sys_hdr)
+	var sys_title := Label.new()
+	sys_title.text = tr("UI_SYS_TITLE")
+	sys_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sys_title.add_theme_font_size_override("font_size", 16)
+	sys_title.add_theme_color_override("font_color", AMBER)
+	sys_hdr.add_child(sys_title)
+	var resume_btn := Button.new()
+	resume_btn.text = tr("UI_SYS_RESUME")
+	resume_btn.pressed.connect(_toggle_system_menu)
+	sys_hdr.add_child(resume_btn)
+
+	var saves_lbl := Label.new()
+	saves_lbl.text = tr("UI_SYS_SAVES")
+	saves_lbl.add_theme_font_size_override("font_size", 12)
+	saves_lbl.add_theme_color_override("font_color", CYAN)
+	sys_vbox.add_child(saves_lbl)
+
+	_hud_save_btns.clear()
+	_hud_load_btns.clear()
+	for slot in [1, 2, 3]:
+		var srow := HBoxContainer.new()
+		srow.add_theme_constant_override("separation", 8)
+		sys_vbox.add_child(srow)
+		var slbl := Label.new()
+		slbl.text = "Slot %d (slot_%d.ccsv)" % [slot, slot]
+		slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slbl.add_theme_font_size_override("font_size", 12)
+		slbl.add_theme_color_override("font_color", SNOW_TEXT)
+		srow.add_child(slbl)
+		var sb := Button.new()
+		sb.text = "%s %d" % [tr("UI_SYS_SAVE_SLOT"), slot]
+		var cs: int = slot
+		sb.pressed.connect(func(): save_slot(cs))
+		srow.add_child(sb)
+		_hud_save_btns.append(sb)
+		var lb := Button.new()
+		lb.text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), slot]
+		lb.pressed.connect(func(): load_slot(cs))
+		srow.add_child(lb)
+		_hud_load_btns.append(lb)
+
+	var aud_lbl := Label.new()
+	aud_lbl.text = tr("UI_SYS_AUDIO")
+	aud_lbl.add_theme_font_size_override("font_size", 12)
+	aud_lbl.add_theme_color_override("font_color", CYAN)
+	sys_vbox.add_child(aud_lbl)
+
+	for spec in [[tr("UI_SYS_MASTER"), -48.0, 0.0, _master_db, 0], [tr("UI_SYS_WIND"), 0.0, 1.5, _ambience_scale, 1], [tr("UI_SYS_SFX"), 0.0, 1.5, _sfx_scale, 2]]:
+		var arow := HBoxContainer.new()
+		arow.add_theme_constant_override("separation", 8)
+		sys_vbox.add_child(arow)
+		var al := Label.new()
+		al.text = spec[0]
+		al.custom_minimum_size = Vector2(72, 0)
+		al.add_theme_font_size_override("font_size", 12)
+		arow.add_child(al)
+		var sl := HSlider.new()
+		sl.min_value = spec[1]
+		sl.max_value = spec[2]
+		sl.step = 0.05 if spec[4] > 0 else 1.0
+		sl.value = spec[3]
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ch: int = spec[4]
+		sl.value_changed.connect(func(v: float):
+			if ch == 0: _master_db = v
+			elif ch == 1: _ambience_scale = v
+			else: _sfx_scale = v
+			if _audio != null:
+				_audio.set_volumes(_master_db, _ambience_scale, _sfx_scale)
+		)
+		arow.add_child(sl)
+
+	var gfx_row := HBoxContainer.new()
+	gfx_row.add_theme_constant_override("separation", 8)
+	sys_vbox.add_child(gfx_row)
+	var gfx_lbl := Label.new()
+	gfx_lbl.text = tr("UI_SYS_GRAPHICS")
+	gfx_lbl.add_theme_font_size_override("font_size", 12)
+	gfx_lbl.add_theme_color_override("font_color", CYAN)
+	gfx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gfx_row.add_child(gfx_lbl)
+	_hud_preset_high_btn = Button.new()
+	_hud_preset_high_btn.text = tr("UI_SYS_PRESET_HIGH")
+	_hud_preset_high_btn.pressed.connect(func(): apply_graphics_preset("High"))
+	gfx_row.add_child(_hud_preset_high_btn)
+	_hud_preset_deck_btn = Button.new()
+	_hud_preset_deck_btn.text = tr("UI_SYS_PRESET_DECK")
+	_hud_preset_deck_btn.pressed.connect(func(): apply_graphics_preset("Steam Deck"))
+	gfx_row.add_child(_hud_preset_deck_btn)
+
+	var lang_row := HBoxContainer.new()
+	lang_row.add_theme_constant_override("separation", 8)
+	sys_vbox.add_child(lang_row)
+	var lang_lbl := Label.new()
+	lang_lbl.text = tr("UI_SYS_LANGUAGE")
+	lang_lbl.add_theme_font_size_override("font_size", 12)
+	lang_lbl.add_theme_color_override("font_color", CYAN)
+	lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lang_row.add_child(lang_lbl)
+	_hud_locale_btn = OptionButton.new()
+	var locales := TranslationServer.get_loaded_locales()
+	if locales.is_empty():
+		locales = PackedStringArray(["en"])
+	for loc in locales:
+		_hud_locale_btn.add_item(loc)
+	_hud_locale_btn.item_selected.connect(func(idx: int):
+		apply_locale(_hud_locale_btn.get_item_text(idx))
+	)
+	lang_row.add_child(_hud_locale_btn)
+
+	var ach_hdr := Label.new()
+	ach_hdr.text = tr("UI_SYS_ACHIEVEMENTS")
+	ach_hdr.add_theme_font_size_override("font_size", 12)
+	ach_hdr.add_theme_color_override("font_color", AMBER)
+	sys_vbox.add_child(ach_hdr)
+	_hud_achievements_label = Label.new()
+	_hud_achievements_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_achievements_label.add_theme_font_size_override("font_size", 12)
+	_hud_achievements_label.add_theme_color_override("font_color", SNOW_TEXT)
+	sys_vbox.add_child(_hud_achievements_label)
+
+	# Transient status toast (top-center below HUD bar)
+	_hud_toast_label = Label.new()
+	_hud_toast_label.anchor_left = 0.5
+	_hud_toast_label.anchor_right = 0.5
+	_hud_toast_label.offset_left = -180
+	_hud_toast_label.offset_right = 180
+	_hud_toast_label.offset_top = 50
+	_hud_toast_label.offset_bottom = 74
+	_hud_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_toast_label.add_theme_color_override("font_color", AMBER)
+	_hud_toast_label.visible = false
+	layer.add_child(_hud_toast_label)
 
 	# Bottom dock (<6% height)
 	var bot_bar := PanelContainer.new()
@@ -1265,6 +1537,24 @@ func _refresh_hud() -> void:
 	if _hud_milestones_btn != null:
 		_hud_milestones_btn.modulate = AMBER if _hud_milestones_open else Color.WHITE
 
+	if _hud_diplo_panel != null:
+		_hud_diplo_panel.visible = _hud_diplo_open
+		if _hud_diplo_open:
+			_hud_diplo_text.text = sim.get_diplomacy_summary()
+	if _hud_diplo_btn != null:
+		_hud_diplo_btn.modulate = CYAN if _hud_diplo_open else Color.WHITE
+
+	if _hud_system_panel != null:
+		_hud_system_panel.visible = _hud_system_open
+		if _hud_system_open and _hud_achievements_label != null:
+			_hud_achievements_label.text = sim.get_achievements_unlocked()
+	if _hud_menu_btn != null:
+		_hud_menu_btn.modulate = AMBER if _hud_system_open else Color.WHITE
+	if _hud_preset_high_btn != null:
+		_hud_preset_high_btn.modulate = CYAN if _current_graphics_preset == "High" else Color.WHITE
+	if _hud_preset_deck_btn != null:
+		_hud_preset_deck_btn.modulate = AMBER if _current_graphics_preset == "Steam Deck" else Color.WHITE
+
 	if _hud_f1_btn != null:
 		_hud_f1_btn.modulate = AMBER if _overlay_mode == 1 else Color.WHITE
 	if _hud_f2_btn != null:
@@ -1275,3 +1565,93 @@ func _refresh_hud() -> void:
 		_hud_f4_btn.modulate = CYAN if _overlay_mode == 4 else Color.WHITE
 	if _hud_f5_btn != null:
 		_hud_f5_btn.modulate = RED if _overlay_mode == 5 else Color.WHITE
+
+
+func _toggle_system_menu() -> void:
+	_hud_system_open = not _hud_system_open
+	if sim == null:
+		return
+	if _hud_system_open:
+		if sim.get_speed() > 0:
+			_last_active_speed = sim.get_speed()
+		sim.set_speed(0)
+	else:
+		sim.set_speed(_last_active_speed)
+
+
+func _show_toast(msg: String) -> void:
+	if _hud_toast_label == null:
+		return
+	_hud_toast_label.text = msg
+	_hud_toast_label.visible = true
+	_hud_toast_timer = 2.6
+
+
+func save_slot(slot_idx: int) -> bool:
+	if sim == null or slot_idx < 1 or slot_idx > 3:
+		return false
+	DirAccess.make_dir_recursive_absolute("user://saves")
+	var bytes: PackedByteArray = sim.save_portable_bytes()
+	if bytes.size() < 64:
+		_show_toast("Save failed.")
+		return false
+	var path := "user://saves/slot_%d.ccsv" % slot_idx
+	var fa := FileAccess.open(path, FileAccess.WRITE)
+	if fa == null:
+		_show_toast("Save write error.")
+		return false
+	fa.store_buffer(bytes)
+	fa.close()
+	_show_toast("Saved Slot %d (%d KB)" % [slot_idx, bytes.size() / 1024])
+	return true
+
+
+func load_slot(slot_idx: int) -> bool:
+	if sim == null or slot_idx < 1 or slot_idx > 3:
+		return false
+	var path := "user://saves/slot_%d.ccsv" % slot_idx
+	if not FileAccess.file_exists(path):
+		_show_toast("Slot %d empty." % slot_idx)
+		return false
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		return false
+	var bytes := fa.get_buffer(fa.get_length())
+	fa.close()
+	var ok: bool = sim.load_portable_bytes(bytes)
+	if ok:
+		_overlay_dirty = true
+		_refresh_visuals()
+		_update_surface_texture()
+		_refresh_hud()
+		_show_toast("Loaded Slot %d." % slot_idx)
+	else:
+		_show_toast("Invalid save file.")
+	return ok
+
+
+func apply_graphics_preset(preset: String) -> void:
+	_current_graphics_preset = preset
+	var is_deck := preset == "Steam Deck"
+	if _world_env != null and _world_env.environment != null:
+		_world_env.environment.ssao_enabled = not is_deck
+		_world_env.environment.glow_enabled = not is_deck
+	if _snow_particles != null:
+		_snow_particles.amount = 140 if is_deck else 380
+	_show_toast("Preset: %s" % preset)
+
+
+func apply_locale(locale_code: String) -> void:
+	TranslationServer.set_locale(locale_code)
+	_sync_sim_localization()
+	if _hud_f1_btn != null: _hud_f1_btn.text = tr("UI_OVERLAY_HEAT")
+	if _hud_f2_btn != null: _hud_f2_btn.text = tr("UI_OVERLAY_DIESEL")
+	if _hud_f3_btn != null: _hud_f3_btn.text = tr("UI_OVERLAY_SNOW")
+	if _hud_f4_btn != null: _hud_f4_btn.text = tr("UI_OVERLAY_RADAR")
+	if _hud_f5_btn != null: _hud_f5_btn.text = tr("UI_OVERLAY_DIST")
+	if _hud_diplo_btn != null: _hud_diplo_btn.text = tr("UI_DIPLO_BTN")
+	if _hud_milestones_btn != null: _hud_milestones_btn.text = tr("UI_MILESTONES_BTN")
+	if _hud_menu_btn != null: _hud_menu_btn.text = tr("UI_MENU_BTN")
+	if _hud_pause_badge != null: _hud_pause_badge.text = tr("UI_PAUSED")
+	_populate_build_category_buttons()
+	_refresh_hud()

@@ -87,6 +87,14 @@ public enum VisualKind : byte
     VehicleNomadRaider = 40,
     VehicleRubbleTractor = 41,
     EffectChemicalFire = 42,
+    BuildingTrainStation = 43,
+    BuildingRailTrack = 44,
+    BuildingRivalOutpost = 45,
+    VehicleMediumTank = 46,
+    VehicleArtillery = 47,
+    VehicleArmoredTrain = 48,
+    VehicleTrenchTank = 49,
+    VehicleConsortiumTrain = 50,
 }
 
 public struct SimTransform2D

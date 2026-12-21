@@ -217,7 +217,7 @@ public static class LocalizationTable
         ["SIM_ALERT_GENERIC"] = "Alert",
 
         // Milestones
-        ["SIM_MS_TITLE"] = "MILESTONES — M3 Vertical Slice",
+        ["SIM_MS_TITLE"] = "STRATEGIC MILESTONES",
         ["SIM_MS_BLIZZARD"] = "Survived 1st Severe Blizzard",
         ["SIM_MS_RAID_SEEN"] = "1st Nomad Raid detected",
         ["SIM_MS_RAID_REPELLED"] = "Raid repelled",
@@ -229,6 +229,32 @@ public static class LocalizationTable
         ["SIM_MS_FIRES"] = "Chemical fires",
         ["SIM_MS_RUINS"] = "Ruins created",
         ["SIM_MS_RUIN_POLICY"] = "Ruin Policy (D0)",
+
+        // M5 Frontier, Trains, Rivals & Diplomacy
+        ["SIM_BLD_TRAIN_STATION"] = "Train Station",
+        ["SIM_BLD_RAIL_TRACK"] = "Armored Rail",
+        ["SIM_BLD_RIVAL_OUTPOST"] = "Rival Outpost",
+        ["SIM_VEH_MEDIUM_TANK"] = "Medium Tank",
+        ["SIM_VEH_ARTILLERY"] = "Artillery SPG",
+        ["SIM_VEH_ARMORED_TRAIN"] = "Armored Train",
+        ["SIM_VEH_TRENCH_TANK"] = "Trench Tank",
+        ["SIM_VEH_CONSORTIUM_TRAIN"] = "Consortium Train",
+        ["SIM_FAC_NOMADS"] = "Nomads",
+        ["SIM_FAC_TRENCH"] = "Trench State",
+        ["SIM_FAC_CONSORTIUM"] = "Rail Consortium",
+        ["SIM_DIP_HOSTILE"] = "HOSTILE",
+        ["SIM_DIP_TRUCE"] = "TRUCE",
+        ["SIM_DIP_TRADE"] = "TRADE",
+        ["SIM_DIP_SUBJUGATED"] = "SUBJUGATED",
+        ["SIM_DIP_DEALS"] = "Deals",
+        ["SIM_M5_CONVOYS"] = "Convoys",
+        ["SIM_M5_REFUGEES"] = "Refugees",
+        ["SIM_M5_SALVOS"] = "Salvos",
+        ["SIM_ALERT_TRAIN_HALTED"] = "Train halted (rail break)",
+        ["SIM_ALERT_TRENCH_BOMBARD"] = "Trench bombardment",
+        ["SIM_ALERT_CONSORTIUM_TRAIN"] = "Consortium train",
+        ["SIM_ALERT_OUTPOST_CAPTURE"] = "Outpost captured",
+        ["SIM_ALERT_CONVOY_ARRIVED"] = "Convoy delivered",
     };
 
     private static readonly Dictionary<string, string> s_overrides = new(StringComparer.Ordinal);

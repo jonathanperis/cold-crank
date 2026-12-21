@@ -28,6 +28,11 @@ public enum AlertKind : byte
     ChemicalFireActive = 17,
     AmmoLow = 18,
     NomadRaidIncoming = 19,
+    ArmoredTrainHalted = 20,
+    TrenchBombardment = 21,
+    ConsortiumTrainInbound = 22,
+    OutpostInterdicted = 23,
+    DiplomaticConvoyArrived = 24,
 }
 
 public struct AlertEntry

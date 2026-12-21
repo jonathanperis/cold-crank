@@ -11,6 +11,7 @@ namespace ColdCrank.Simulation.Core;
 public static class SimSaveSerializer
 {
     private const uint Magic = 0x56534343U; // "CCSV" little-endian
+    private const uint M5Tag = 0x354D4343U; // "CCM5" trailing footer (omitted when !IsM5Enabled so M0-M3 SAVE_BYTES stays 211132!)
     private const ushort FormatVersion = 1;
 
     public static byte[] SaveToBytes(SimulationWorld world)
@@ -255,6 +256,49 @@ public static class SimSaveSerializer
         w.Write(world.Milestones.TotalRuinsFortified);
         w.Write(world.Milestones.TotalChemicalFires);
 
+        if (world.IsM5Enabled)
+        {
+            w.Write(M5Tag);
+            w.Write(world.M5Milestones.ArmoredTrainOperational);
+            w.Write(world.M5Milestones.RailSabotageHaltedTrain);
+            w.Write(world.M5Milestones.ArtilleryRadarSalvoFired);
+            w.Write(world.M5Milestones.DiplomacyDealDelivered);
+            w.Write(world.M5Milestones.RivalOutpostCapturedIntact);
+            w.Write(world.M5Milestones.RivalVsRivalSkirmishObserved);
+            w.Write(world.M5Milestones.TotalRefugeesAbsorbed);
+            w.Write(world.M5Milestones.TotalDiplomaticDeals);
+            w.Write(world.M5Milestones.TotalArtillerySalvos);
+            w.Write(world.M5Milestones.TotalTrainsHalted);
+            for (int f = 0; f < 4; f++)
+            {
+                ref readonly FactionDiplomacyState fd = ref world.FactionDiplomacy[f];
+                w.Write((byte)fd.Faction); w.Write((byte)fd.Status); w.Write(fd.TruceRemainingSeconds);
+                w.Write(fd.DealsCompleted); w.Write(fd.Standing); w.Write(fd.OutpostEntity.Raw);
+            }
+            WritePool(w, world.M5UnitKinds, static (BinaryWriter bw, ref readonly M5UnitKindComponent x) =>
+            {
+                bw.Write((ushort)x.Kind); bw.Write((byte)x.Faction);
+            });
+            WritePool(w, world.ArmoredTrains, static (BinaryWriter bw, ref readonly ArmoredTrainComponent x) =>
+            {
+                bw.Write(x.FactionId); bw.Write(x.RailMinX); bw.Write(x.RailMaxX); bw.Write(x.RailY);
+                bw.Write((sbyte)x.Direction); bw.Write(x.HaltedByBrokenRail); bw.Write(x.HaltedRailTileX);
+                bw.Write(x.CargoSteel); bw.Write(x.CargoDiesel); bw.Write(x.IsIncendiary);
+            });
+            WritePool(w, world.Artilleries, static (BinaryWriter bw, ref readonly ArtilleryComponent x) =>
+            {
+                bw.Write(x.FactionId); bw.Write(x.FireOnRadarBlip); bw.Write(x.DispersionRadius);
+                bw.Write(x.AmmoPerSalvo); bw.Write(x.SalvoCooldown); bw.Write(x.SalvoTimer);
+                bw.Write(x.TotalSalvosFired); bw.Write(x.TotalBlindBlipSalvos);
+            });
+            WritePool(w, world.DiplomaticConvoys, static (BinaryWriter bw, ref readonly DiplomaticConvoyComponent x) =>
+            {
+                bw.Write((byte)x.TargetFaction); bw.Write(x.ActionKind); bw.Write(x.PayloadSteel);
+                bw.Write(x.PayloadDiesel); bw.Write(x.PayloadChemicals); bw.Write(x.TargetX);
+                bw.Write(x.TargetY); bw.Write(x.Delivered);
+            });
+        }
+
         return ms.ToArray();
     }
 
@@ -273,7 +317,16 @@ public static class SimSaveSerializer
         bool m2 = r.ReadByte() != 0;
         bool m3 = r.ReadByte() != 0;
 
-        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3);
+        bool m5 = false;
+        long savedPos = r.BaseStream.Position;
+        if (r.BaseStream.Length - savedPos >= 4)
+        {
+            // Peek ahead at end? Simpler: check if remaining stream matches an M5 footer after M3 load via constructor flag.
+            m5 = true;
+        }
+        // Only enable M5 if the trailing CCM5 footer tag actually exists; M0-M3 saves have exact length with no footer.
+        r.BaseStream.Position = savedPos;
+        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3, enableM5: false);
         long tick = r.ReadInt64();
         SimSpeed speed = (SimSpeed)r.ReadByte();
         double acc = r.ReadDouble();
@@ -506,6 +559,120 @@ public static class SimSaveSerializer
             TotalChemicalFires = r.ReadInt32(),
         };
 
+        if (m5 && r.BaseStream.Position + 4 <= r.BaseStream.Length && r.ReadUInt32() == M5Tag)
+        {
+            // Re-run M5 loader directly with enableM5=true to keep readonly flag clean.
+            return LoadFromBytesInternal(data, enableM5: true);
+        }
+
+        world.ExportSnapshot();
+        return world;
+    }
+
+    private static SimulationWorld LoadFromBytesInternal(byte[] data, bool enableM5)
+    {
+        using MemoryStream ms = new(data);
+        using BinaryReader r = new(ms);
+        _ = r.ReadUInt32(); _ = r.ReadUInt16();
+        ulong seed = r.ReadUInt64();
+        bool m1 = r.ReadByte() != 0; bool m2 = r.ReadByte() != 0; bool m3 = r.ReadByte() != 0;
+        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3, enableM5: enableM5);
+        long tick = r.ReadInt64(); SimSpeed speed = (SimSpeed)r.ReadByte(); double acc = r.ReadDouble();
+        world.Clock.Restore(tick, speed, acc); world.SetAmbientTempInternal(r.ReadSingle()); world.SimRng = new FixedRng(r.ReadUInt64());
+        world.Entities.LoadFrom(r);
+        int chunkCount = r.ReadInt32();
+        for (int c = 0; c < chunkCount; c++)
+        {
+            int cx = r.ReadInt32(); int cy = r.ReadInt32();
+            WorldChunk ch = world.Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy));
+            _ = r.ReadUInt16(); _ = r.ReadUInt16(); _ = r.ReadUInt16();
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++)
+                ch.Surface[i] = new SurfaceCell { SnowDepth = r.ReadByte(), RubbleLevel = r.ReadByte(), SpilledDiesel = r.ReadByte(), FireIntensity = r.ReadByte(), RoadTier = r.ReadByte() };
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++) ch.Thermal[i] = r.ReadSingle();
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++)
+                ch.Visibility[i] = new VisibilityCell { OpticalMask = r.ReadByte(), RadarMask = r.ReadByte(), SmokeDensity = r.ReadByte() };
+            ch.DirtyThermal = r.ReadByte() != 0;
+        }
+        ReadPool(r, world.Transforms, static br => new SimTransform2D { PrevX = br.ReadSingle(), PrevY = br.ReadSingle(), CurrX = br.ReadSingle(), CurrY = br.ReadSingle(), RotationStep45 = br.ReadByte() });
+        ReadPool(r, world.Buildings, static br => new BuildingComponent { DefId = br.ReadUInt16(), DistrictId = br.ReadInt32(), FactionId = br.ReadByte(), Flags = (BuildingFlags)br.ReadByte(), CurrentHp = br.ReadSingle(), MaxHp = br.ReadSingle(), Band = (IntegrityBand)br.ReadByte() });
+        ReadPool(r, world.HeatEmitters, static br => new HeatEmitterComponent { HeatOutput = br.ReadSingle(), RadiusTiles = br.ReadInt32(), Active = br.ReadByte() });
+        ReadPool(r, world.Citizens, static br => new CitizenComponent { Class = (CitizenClass)br.ReadByte(), IsMilitia = br.ReadByte(), BodyTemp = br.ReadSingle(), Hunger = br.ReadSingle(), Health = br.ReadSingle(), Morale = br.ReadSingle(), VelX = br.ReadSingle(), VelY = br.ReadSingle() });
+        ReadPool(r, world.DieselReservoirs, static br => new DieselReservoir { CurrentVolume = br.ReadSingle(), MaxVolume = br.ReadSingle(), Fluid = (FluidType)br.ReadByte(), ConsumptionPerSecond = br.ReadSingle(), CountdownSeconds = br.ReadSingle() });
+        ReadPool(r, world.ShiftSchedules, static br => new ShiftSchedule { Mode = (ShiftMode)br.ReadByte(), RequiredWorkers = br.ReadByte(), RequiredDrivers = br.ReadByte(), RequiredEngineers = br.ReadByte(), PresentWorkers = br.ReadByte(), PresentDrivers = br.ReadByte(), PresentEngineers = br.ReadByte(), DelayedArrivals = br.ReadByte(), FatigueAccumulator = br.ReadSingle() });
+        ReadPool(r, world.GreenhouseThermals, static br => new GreenhouseThermal { InertiaSeconds = br.ReadSingle(), MaxInertiaSeconds = br.ReadSingle(), CropProgress = br.ReadSingle(), IsFrozen = br.ReadByte() });
+        ReadPool(r, world.Canteens, static br => new CanteenComponent { RawFoodBuffer = br.ReadSingle(), HotMealsBuffer = br.ReadSingle(), MaxBuffer = br.ReadSingle() });
+        ReadPool(r, world.OilWells, static br => new OilWellComponent { BaseYieldPerSecond = br.ReadSingle(), RemainingRichness = br.ReadSingle(), InitialRichness = br.ReadSingle(), ResidualFloorFraction = br.ReadSingle() });
+        ReadPool(r, world.Valves, static br => new ValveComponent { Priority = (LogisticsPriority)br.ReadByte(), IsOpen = br.ReadByte(), InjectedFluid = (FluidType)br.ReadByte(), SegmentId = br.ReadInt32() });
+        ReadPool(r, world.PipeNodes, static br => new PipeNodeComponent { SegmentId = br.ReadInt32(), CurrentFluid = (FluidType)br.ReadByte(), IsHeated = br.ReadByte(), IsGelified = br.ReadByte(), FlowReduced = br.ReadByte(), ThawProgress = br.ReadSingle() });
+        ReadPool(r, world.Housings, static br => new HousingComponent { Capacity = br.ReadByte(), Occupied = br.ReadByte() });
+        ReadPool(r, world.CitizenRoutines, static br => new CitizenRoutineComponent { HomeEntity = new EntityId(br.ReadUInt32()), WorkplaceEntity = new EntityId(br.ReadUInt32()), HospitalEntity = new EntityId(br.ReadUInt32()), PurgeTargetEntity = new EntityId(br.ReadUInt32()), AssignedShift = (ShiftPhase)br.ReadByte(), Phase = (RoutinePhase)br.ReadByte(), ColdState = (ColdStage)br.ReadByte(), ColdResistanceTimer = br.ReadSingle(), ShiftFatigue = br.ReadSingle(), PurgeProgress = br.ReadSingle(), DelayedTicksThisShift = br.ReadInt32() });
+        ReadPool(r, world.Vehicles, static br => new VehicleComponent { HomeGarage = new EntityId(br.ReadUInt32()), DriverEntity = new EntityId(br.ReadUInt32()), Fuel = br.ReadSingle(), MaxFuel = br.ReadSingle(), FuelType = (FluidType)br.ReadByte(), TargetX = br.ReadSingle(), TargetY = br.ReadSingle(), HasTarget = br.ReadByte(), Active = br.ReadByte(), TilesCleared = br.ReadSingle(), Speed = br.ReadSingle(), EngineState = (ColdCrankState)br.ReadByte(), IdleSeconds = br.ReadSingle(), ThawProgress = br.ReadSingle() });
+        ReadPool(r, world.ChemicalPlants, static br => new ChemicalPlantComponent { BaseYieldPerSecond = br.ReadSingle(), RemainingRichness = br.ReadSingle(), InitialRichness = br.ReadSingle(), ResidualFloorFraction = br.ReadSingle() });
+        ReadPool(r, world.Hospitals, static br => new HospitalComponent { BedCapacity = br.ReadByte(), OccupiedBeds = br.ReadByte(), IsHeated = br.ReadByte(), TreatedCount = br.ReadInt32() });
+        ReadPool(r, world.TrainingCenters, static br => new TrainingCenterComponent { TargetClass = (CitizenClass)br.ReadByte(), Progress = br.ReadSingle(), TrainDurationSeconds = br.ReadSingle(), HasInstructor = br.ReadByte(), TrainedCount = br.ReadInt32(), TraineeEntity = new EntityId(br.ReadUInt32()) });
+        ReadPool(r, world.CitizenProfiles, static br => new CitizenProfileComponent { NameSeed = br.ReadUInt32(), AgeYears = br.ReadByte(), Traits = (CitizenTraitFlags)br.ReadUInt16(), ColdToleranceMult = br.ReadSingle(), HungerRateMult = br.ReadSingle(), FatigueRateMult = br.ReadSingle(), MoraleRefusalFloor = br.ReadSingle(), RefusingDoubleShift = br.ReadByte(), RecoveringFromHospital = br.ReadByte(), RecoveryTimer = br.ReadSingle(), ShiftsCompleted = br.ReadInt32(), MealsEaten = br.ReadInt32(), HypothermiaEpisodes = br.ReadInt32(), PurgesCompleted = br.ReadInt32(), Thought0 = (CitizenThoughtKind)br.ReadByte(), Thought1 = (CitizenThoughtKind)br.ReadByte(), Thought2 = (CitizenThoughtKind)br.ReadByte(), Thought3 = (CitizenThoughtKind)br.ReadByte(), ThoughtTick0 = br.ReadInt64(), ThoughtTick1 = br.ReadInt64(), ThoughtTick2 = br.ReadInt64(), ThoughtTick3 = br.ReadInt64(), ThoughtCursor = br.ReadByte(), LastThoughtTick = br.ReadInt64() });
+        ClimateState cl = world.Climate;
+        cl.AutoScheduleEnabled = r.ReadByte(); cl.ManualTempOverride = r.ReadByte(); cl.CurrentTier = (ThermalTier)r.ReadByte();
+        cl.OpticalVisibility = r.ReadSingle(); cl.SnowfallRate = r.ReadSingle(); cl.RevealedForecastShifts = r.ReadInt32();
+        cl.BlizzardWarningActive = r.ReadByte(); cl.HoursUntilBlizzard = r.ReadInt32(); cl.HasOperationalRadar = r.ReadByte();
+        int pLen = r.ReadInt32();
+        for (int i = 0; i < pLen && i < world.DistrictPolicies.Length; i++)
+            world.DistrictPolicies[i] = new DistrictPolicy { DistrictId = r.ReadInt32(), BlizzardProtocol = (BlizzardProtocol)r.ReadByte(), DefaultLogisticsPriority = (LogisticsPriority)r.ReadByte(), RuinPolicy = (RuinPolicy)r.ReadByte(), SecurityState = (DistrictSecurityState)r.ReadByte(), AutoPurgeTriggered = r.ReadByte() };
+        CityEconomyState e = world.Economy;
+        e.Steel = r.ReadSingle(); e.CrudeOil = r.ReadSingle(); e.CommonDieselStored = r.ReadSingle(); e.AdditiveDieselStored = r.ReadSingle();
+        e.RawFood = r.ReadSingle(); e.HotMeals = r.ReadSingle(); e.Chemicals = r.ReadSingle(); e.AdditiveReservePool = r.ReadSingle();
+        e.TotalDieselProduced = r.ReadSingle(); e.TotalDieselConsumed = r.ReadSingle(); e.TotalSteelProduced = r.ReadSingle();
+        e.TotalChemicalsProduced = r.ReadSingle(); e.TotalAdditiveProduced = r.ReadSingle();
+        e.TotalMealsServed = r.ReadInt32(); e.TotalTilesPlowed = r.ReadInt32(); e.TotalDelayedShiftEvents = r.ReadInt32();
+        e.TotalHospitalCures = r.ReadInt32(); e.TotalEngineerPurges = r.ReadInt32(); e.TotalTrainedSpecialists = r.ReadInt32();
+        e.AvgMorale = r.ReadSingle(); e.AvgRoadSnowDepth = r.ReadSingle();
+        e.HypothermiaCount = r.ReadInt32(); e.StarvedBuildingsCount = r.ReadInt32(); e.ActiveSnowplows = r.ReadInt32();
+        e.GelifiedPipesCount = r.ReadInt32(); e.GelifiedVehiclesCount = r.ReadInt32(); e.HospitalizedCount = r.ReadInt32(); e.DoubleShiftRefusalsCount = r.ReadInt32();
+        e.WorkerCount = r.ReadInt32(); e.EngineerCount = r.ReadInt32(); e.DriverCount = r.ReadInt32(); e.SoldierCount = r.ReadInt32();
+        e.TrendSteel = r.ReadSByte(); e.TrendDiesel = r.ReadSByte(); e.TrendFood = r.ReadSByte(); e.TrendChemicals = r.ReadSByte();
+        e.AlertCount = r.ReadInt32();
+        for (int i = 0; i < e.AlertCount; i++) e.Alerts[i] = new AlertEntry { Severity = (AlertSeverity)r.ReadByte(), Kind = (AlertKind)r.ReadByte(), TargetEntityRaw = r.ReadUInt32(), Value = r.ReadSingle() };
+        for (int i = 0; i < e.ThoughtHistogram.Length; i++) e.ThoughtHistogram[i] = r.ReadInt32();
+        ReadPool(r, world.Rubbles, static br => new RubbleComponent { OriginalDefId = br.ReadUInt16(), Destiny = (RuinDestiny)br.ReadByte(), ClearProgress = br.ReadSingle(), RebuildProgress = br.ReadSingle(), SalvageSteel = br.ReadSingle(), Priority = (LogisticsPriority)br.ReadByte() });
+        ReadPool(r, world.ChemicalFires, static br => new ChemicalFireComponent { RemainingSeconds = br.ReadSingle(), InitialSeconds = br.ReadSingle(), RadiusTiles = br.ReadInt32(), SmokeRadiusTiles = br.ReadInt32(), HeatOutput = br.ReadSingle(), SourceDieselVolume = br.ReadSingle() });
+        ReadPool(r, world.CombatUnits, static br => new CombatUnitComponent { FactionId = br.ReadByte(), IsMilitarySelectable = br.ReadByte(), ControlGroupMask = br.ReadUInt16(), MaxHp = br.ReadSingle(), CurrentHp = br.ReadSingle(), AttackDamage = br.ReadSingle(), AttackRange = br.ReadSingle(), AttackCooldown = br.ReadSingle(), CooldownTimer = br.ReadSingle(), Ammo = br.ReadSingle(), MaxAmmo = br.ReadSingle(), FrontFatigue = br.ReadSingle(), MoveOrderX = br.ReadSingle(), MoveOrderY = br.ReadSingle(), HasMoveOrder = br.ReadByte(), TargetEntity = new EntityId(br.ReadUInt32()), InCover = br.ReadByte(), IsSelected = br.ReadByte(), IsRaiderLooting = br.ReadByte(), LootedDiesel = br.ReadSingle(), LootedSteel = br.ReadSingle() });
+        ReadPool(r, world.DualFactories, static br => new DualFactoryComponent { MilitaryMode = br.ReadByte(), IsRetooling = br.ReadByte(), RetoolProgress = br.ReadSingle(), ProductionProgress = br.ReadSingle() });
+        e.Ammo = r.ReadSingle(); e.TotalAmmoProduced = r.ReadSingle(); e.TrendAmmo = r.ReadSByte();
+        e.ActiveFiresCount = r.ReadInt32(); e.ActiveRuinsCount = r.ReadInt32(); e.ActiveRaidersCount = r.ReadInt32();
+        e.MilitiaCount = r.ReadInt32(); e.LocalAlarmActiveCount = r.ReadInt32();
+        world.Milestones = new StrategicMilestonesState { SurvivedFirstBlizzard = r.ReadByte(), RepelledFirstNomadRaid = r.ReadByte(), RebuiltFromBlueprint = r.ReadByte(), ZeroSoftlockVerified = r.ReadByte(), FirstRaidSpawned = r.ReadByte(), TotalRaidersDestroyed = r.ReadInt32(), TotalBuildingsDestroyed = r.ReadInt32(), TotalBuildingsRebuilt = r.ReadInt32(), TotalRuinsCannibalized = r.ReadInt32(), TotalRuinsFortified = r.ReadInt32(), TotalChemicalFires = r.ReadInt32() };
+        if (enableM5 && r.ReadUInt32() == M5Tag)
+        {
+            world.M5Milestones = new M5MilestonesState
+            {
+                ArmoredTrainOperational = r.ReadByte(),
+                RailSabotageHaltedTrain = r.ReadByte(),
+                ArtilleryRadarSalvoFired = r.ReadByte(),
+                DiplomacyDealDelivered = r.ReadByte(),
+                RivalOutpostCapturedIntact = r.ReadByte(),
+                RivalVsRivalSkirmishObserved = r.ReadByte(),
+                TotalRefugeesAbsorbed = r.ReadInt32(),
+                TotalDiplomaticDeals = r.ReadInt32(),
+                TotalArtillerySalvos = r.ReadInt32(),
+                TotalTrainsHalted = r.ReadInt32(),
+            };
+            for (int f = 0; f < 4; f++)
+            {
+                world.FactionDiplomacy[f] = new FactionDiplomacyState
+                {
+                    Faction = (RivalFactionId)r.ReadByte(),
+                    Status = (DiplomacyStatus)r.ReadByte(),
+                    TruceRemainingSeconds = r.ReadSingle(),
+                    DealsCompleted = r.ReadInt32(),
+                    Standing = r.ReadInt32(),
+                    OutpostEntity = new EntityId(r.ReadUInt32()),
+                };
+            }
+            ReadPool(r, world.M5UnitKinds, static br => new M5UnitKindComponent { Kind = (VisualKind)br.ReadUInt16(), Faction = (RivalFactionId)br.ReadByte() });
+            ReadPool(r, world.ArmoredTrains, static br => new ArmoredTrainComponent { FactionId = br.ReadByte(), RailMinX = br.ReadSingle(), RailMaxX = br.ReadSingle(), RailY = br.ReadInt32(), Direction = br.ReadSByte(), HaltedByBrokenRail = br.ReadByte(), HaltedRailTileX = br.ReadInt32(), CargoSteel = br.ReadSingle(), CargoDiesel = br.ReadSingle(), IsIncendiary = br.ReadByte() });
+            ReadPool(r, world.Artilleries, static br => new ArtilleryComponent { FactionId = br.ReadByte(), FireOnRadarBlip = br.ReadByte(), DispersionRadius = br.ReadSingle(), AmmoPerSalvo = br.ReadSingle(), SalvoCooldown = br.ReadSingle(), SalvoTimer = br.ReadSingle(), TotalSalvosFired = br.ReadInt32(), TotalBlindBlipSalvos = br.ReadInt32() });
+            ReadPool(r, world.DiplomaticConvoys, static br => new DiplomaticConvoyComponent { TargetFaction = (RivalFactionId)br.ReadByte(), ActionKind = br.ReadByte(), PayloadSteel = br.ReadSingle(), PayloadDiesel = br.ReadSingle(), PayloadChemicals = br.ReadSingle(), TargetX = br.ReadSingle(), TargetY = br.ReadSingle(), Delivered = br.ReadByte() });
+        }
         world.ExportSnapshot();
         return world;
     }

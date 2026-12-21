@@ -21,7 +21,7 @@ func _init() -> void:
 		_fail("Could not load res://scenes/main.tscn.")
 		return
 	_scene = packed.instantiate()
-	_scene.skip_auto_init = false
+	_scene.skip_auto_init = true
 	root.add_child(_scene)
 
 
@@ -29,6 +29,11 @@ func _process(_delta: float) -> bool:
 	if _failed or _scene == null:
 		return true
 	if _frame_step == 0:
+		_scene._create_sim_bridge()
+		_scene.sim.init_m3_slice_city(0x1337C01DC2A4)
+		_scene._refresh_visuals()
+		_scene._update_surface_texture()
+		_scene._refresh_hud()
 		_frame_step = 1
 		return false
 

@@ -15,6 +15,9 @@ var _cue_duration: float = 0.0
 var _paused: bool = false
 var _blizzard_level: float = 0.0
 var _noise_seed: int = 1337
+var _master_db: float = -14.0
+var _ambience_scale: float = 1.0
+var _sfx_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -37,6 +40,14 @@ func _ready() -> void:
 func set_state(is_paused: bool, climate_tier: int) -> void:
 	_paused = is_paused
 	_blizzard_level = clampf(float(climate_tier - 1) / 3.0, 0.0, 1.0)
+
+
+func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float) -> void:
+	_master_db = clampf(master_db, -48.0, 0.0)
+	_ambience_scale = clampf(ambience_scale, 0.0, 1.5)
+	_sfx_scale = clampf(sfx_scale, 0.0, 1.5)
+	if _player != null:
+		_player.volume_db = _master_db
 
 
 func trigger_cue(cue_kind: int) -> void:
@@ -68,7 +79,7 @@ func _process(delta: float) -> void:
 		return
 
 	var dt_sample := 1.0 / SAMPLE_RATE
-	var wind_gain := lerpf(0.035, 0.11, _blizzard_level) * (0.45 if _paused else 1.0)
+	var wind_gain := lerpf(0.035, 0.11, _blizzard_level) * (0.45 if _paused else 1.0) * _ambience_scale
 
 	for _i in range(frames):
 		_noise_seed = (_noise_seed * 1103515245 + 12345) & 0x7fffffff
@@ -103,7 +114,7 @@ func _process(delta: float) -> void:
 					cue_sample = (white * 0.8 + sin(_phase * TAU * 42.0) * 0.7) * 0.34 * (1.0 - t * 0.85)
 				10: # Mechanical UI click
 					cue_sample = sin(_phase * TAU * 1200.0) * 0.12 * (1.0 - t)
-			s += cue_sample * (0.35 if (_paused and _active_cue != 10) else 1.0)
+			s += cue_sample * (0.35 if (_paused and _active_cue != 10) else 1.0) * _sfx_scale
 			_cue_time += dt_sample
 			if _cue_time >= _cue_duration:
 				_active_cue = 0

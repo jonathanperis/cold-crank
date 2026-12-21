@@ -19,9 +19,9 @@ public static class SnowplowVehicleSystem
         for (int i = 0; i < vEntities.Length; i++)
         {
             EntityId id = vEntities[i];
-            if (world.IsM3Enabled && world.CombatUnits.Has(id))
+            if ((world.IsM3Enabled && world.CombatUnits.Has(id)) || (world.IsM5Enabled && (world.DiplomaticConvoys.Has(id) || world.ArmoredTrains.Has(id))))
             {
-                continue; // Combat/support vehicles (Half-Track, Tractor, Nomad Raider) are handled by M3 systems.
+                continue; // Combat/support vehicles, trains & diplomatic convoys are handled by M3/M5 systems.
             }
             ref VehicleComponent v = ref vehicles[i];
             ref SimTransform2D tr = ref world.Transforms.GetRef(id);
