@@ -21,6 +21,7 @@ public static class CitizenRoutineSystem
         {
             schedules[i].PresentWorkers = 0;
             schedules[i].PresentDrivers = 0;
+            schedules[i].PresentEngineers = 0;
             schedules[i].DelayedArrivals = 0;
         }
 
@@ -30,7 +31,9 @@ public static class CitizenRoutineSystem
         int workers = 0, engineers = 0, drivers = 0, soldiers = 0;
         int hypothermiaCount = 0;
         int delayedCount = 0;
+        int refusalCount = 0;
         float moraleSum = 0f;
+        bool isM2 = world.IsM2Enabled;
 
         for (int i = 0; i < entities.Length; i++)
         {
@@ -52,7 +55,55 @@ public static class CitizenRoutineSystem
                 rt.ColdResistanceTimer = MathF.Max(0f, rt.ColdResistanceTimer - dt);
             }
 
-            // Determine active shift duty (including Double Shift Emergency override).
+            bool hasProfile = isM2 && world.CitizenProfiles.Has(id);
+            float coldMult = 1f;
+            float hungerMultTrait = 1f;
+            float fatigueMultTrait = 1f;
+            float refusalFloor = 42f;
+            bool isColdSensitive = false;
+            bool isMethodical = false;
+
+            if (hasProfile)
+            {
+                ref CitizenProfileComponent prof = ref world.CitizenProfiles.GetRef(id);
+                coldMult = prof.ColdToleranceMult;
+                hungerMultTrait = prof.HungerRateMult;
+                fatigueMultTrait = prof.FatigueRateMult;
+                refusalFloor = prof.MoraleRefusalFloor;
+                isColdSensitive = (prof.Traits & CitizenTraitFlags.ColdSensitive) != 0;
+                isMethodical = (prof.Traits & CitizenTraitFlags.Methodical) != 0;
+                if (prof.RecoveringFromHospital != 0)
+                {
+                    coldMult *= 1.20f;
+                    prof.RecoveryTimer = MathF.Max(0f, prof.RecoveryTimer - dt);
+                    if (prof.RecoveryTimer <= 0.01f) prof.RecoveringFromHospital = 0;
+                }
+                if (world.Clock.Tick > 0 && (world.Clock.Tick % SimConstants.TicksPerShift) == 0 && rt.Phase == RoutinePhase.Working)
+                {
+                    prof.ShiftsCompleted++;
+                }
+            }
+
+            // Skip normal routine for citizens currently hospitalized or training in M2.
+            if (isM2 && rt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training)
+            {
+                if (rt.ColdState >= ColdStage.Freezing) hypothermiaCount++;
+                moraleSum += cit.Morale;
+                continue;
+            }
+
+            // Active Engineer purge of gelified pipes / Cold-Crank-stalled vehicles (M2).
+            if (isM2 && cit.Class == CitizenClass.Engineer)
+            {
+                if (TryStepEngineerPurge(world, id, ref rt, ref cit, ref tr, dt, hasProfile, isMethodical))
+                {
+                    if (rt.ColdState >= ColdStage.Freezing) hypothermiaCount++;
+                    moraleSum += cit.Morale;
+                    continue;
+                }
+            }
+
+            // Determine active shift duty (including Double Shift Emergency override & RCT individual refusal).
             bool doubleShiftActive = false;
             bool oneShiftOnly = false;
             if (rt.WorkplaceEntity.IsValid && world.ShiftSchedules.Has(rt.WorkplaceEntity))
@@ -62,7 +113,25 @@ public static class CitizenRoutineSystem
                 oneShiftOnly = ws.Mode == ShiftMode.OneShift12h;
             }
 
-            bool isMyShift = doubleShiftActive ||
+            bool refusedDouble = false;
+            if (hasProfile)
+            {
+                ref CitizenProfileComponent prof = ref world.CitizenProfiles.GetRef(id);
+                if (doubleShiftActive && world.Clock.CurrentShift != rt.AssignedShift &&
+                    (cit.Morale < refusalFloor || rt.ShiftFatigue >= 65f))
+                {
+                    prof.RefusingDoubleShift = 1;
+                    refusedDouble = true;
+                    refusalCount++;
+                    prof.PushThought(CitizenThoughtKind.RefusedDoubleShift, world.Clock.Tick);
+                }
+                else
+                {
+                    prof.RefusingDoubleShift = 0;
+                }
+            }
+
+            bool isMyShift = (doubleShiftActive && !refusedDouble) ||
                 (oneShiftOnly ? world.Clock.CurrentShift == ShiftPhase.Day && rt.AssignedShift == ShiftPhase.Day
                               : world.Clock.CurrentShift == rt.AssignedShift);
 
@@ -76,9 +145,11 @@ public static class CitizenRoutineSystem
                 localTemp += 14f;
             }
 
-            // Determine target entity & phase.
+            // Determine target entity & phase (ColdSensitive seeks shelter earlier!).
+            bool needsUrgentShelter = rt.ColdState == ColdStage.SevereHypothermia ||
+                (hasProfile && isColdSensitive && cit.BodyTemp < 33.2f);
             EntityId target = rt.HomeEntity;
-            if (rt.ColdState == ColdStage.SevereHypothermia && rt.HomeEntity.IsValid)
+            if (needsUrgentShelter && rt.HomeEntity.IsValid)
             {
                 rt.Phase = RoutinePhase.SeekingShelter;
                 target = rt.HomeEntity;
@@ -98,6 +169,10 @@ public static class CitizenRoutineSystem
                         {
                             ws.PresentDrivers++;
                         }
+                        else if (isM2 && cit.Class == CitizenClass.Engineer)
+                        {
+                            ws.PresentEngineers++;
+                        }
                         else
                         {
                             ws.PresentWorkers++;
@@ -105,9 +180,22 @@ public static class CitizenRoutineSystem
 
                         if (doubleShiftActive && world.Clock.CurrentShift != rt.AssignedShift)
                         {
-                            rt.ShiftFatigue = MathF.Min(100f, rt.ShiftFatigue + (0.28f * dt));
+                            rt.ShiftFatigue = MathF.Min(100f, rt.ShiftFatigue + (0.28f * fatigueMultTrait * dt));
                             ws.FatigueAccumulator = MathF.Min(100f, ws.FatigueAccumulator + (0.08f * dt));
-                            cit.Morale = MathF.Max(0f, cit.Morale - (0.14f * dt));
+                            cit.Morale = MathF.Max(0f, cit.Morale - (0.14f * fatigueMultTrait * dt));
+                            if (hasProfile)
+                            {
+                                world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.DoubleShiftExhausted, world.Clock.Tick);
+                            }
+                        }
+                    }
+
+                    if (hasProfile && world.Buildings.Has(target))
+                    {
+                        bool starvedWp = (world.Buildings.GetRef(target).Flags & BuildingFlags.StarvedOfFuel) != 0;
+                        if (starvedWp)
+                        {
+                            world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.WorkplaceColdOrStarved, world.Clock.Tick);
                         }
                     }
                 }
@@ -122,6 +210,14 @@ public static class CitizenRoutineSystem
                     if (rt.DelayedTicksThisShift == 25)
                     {
                         world.Economy.TotalDelayedShiftEvents++;
+                        if (hasProfile && cell.SnowDepth >= 40)
+                        {
+                            world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.SnowDelayedCommute, world.Clock.Tick);
+                        }
+                    }
+                    if (hasProfile && cell.RoadTier > 0 && cell.SnowDepth < 12 && rt.DelayedTicksThisShift < 12)
+                    {
+                        world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.PlowClearedRoad, world.Clock.Tick);
                     }
                     delayedCount++;
                 }
@@ -129,7 +225,8 @@ public static class CitizenRoutineSystem
             else
             {
                 rt.DelayedTicksThisShift = 0;
-                EntityId canteenTarget = cit.Hunger >= 28f ? FindNearestStockedCanteen(world, tr.CurrX, tr.CurrY) : EntityId.None;
+                float hungerThreshold = hasProfile && (world.CitizenProfiles.GetRef(id).Traits & CitizenTraitFlags.FastMetabolism) != 0 ? 22f : 28f;
+                EntityId canteenTarget = cit.Hunger >= hungerThreshold ? FindNearestStockedCanteen(world, tr.CurrX, tr.CurrY) : EntityId.None;
                 if (canteenTarget.IsValid)
                 {
                     target = canteenTarget;
@@ -143,6 +240,12 @@ public static class CitizenRoutineSystem
                         cit.Morale = MathF.Min(100f, cit.Morale + 12f);
                         rt.ColdResistanceTimer = 90f; // Hot meal grants cold resistance!
                         world.Economy.TotalMealsServed++;
+                        if (hasProfile)
+                        {
+                            ref CitizenProfileComponent prof = ref world.CitizenProfiles.GetRef(id);
+                            prof.MealsEaten++;
+                            prof.PushThought(CitizenThoughtKind.HotMealGrateful, world.Clock.Tick);
+                        }
                     }
                     else
                     {
@@ -151,12 +254,23 @@ public static class CitizenRoutineSystem
                 }
                 else if (rt.HomeEntity.IsValid && world.Entities.IsAlive(rt.HomeEntity))
                 {
+                    if (hasProfile && cit.Hunger >= 65f)
+                    {
+                        world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.HungryNoMeal, world.Clock.Tick);
+                    }
                     target = rt.HomeEntity;
                     ref readonly SimTransform2D ht = ref world.Transforms.GetRef(target);
                     if (Distance(tr.CurrX, tr.CurrY, ht.CurrX, ht.CurrY) <= 2.1f)
                     {
                         rt.Phase = RoutinePhase.AtHome;
                         rt.ShiftFatigue = MathF.Max(0f, rt.ShiftFatigue - (0.30f * dt));
+                        if (hasProfile)
+                        {
+                            if (localTemp < -2f)
+                                world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.HousingTooCold, world.Clock.Tick);
+                            else if (cit.Morale >= 75f)
+                                world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.WarmAndContent, world.Clock.Tick);
+                        }
                     }
                     else
                     {
@@ -203,6 +317,11 @@ public static class CitizenRoutineSystem
 
             // Thermal vitals: indoors shelter warmth + fueled industrial heat + hunger coupling + hot meal resistance.
             float effectiveTemp = localTemp;
+            if (isM2 && rt.Phase is RoutinePhase.AtHome or RoutinePhase.Eating or RoutinePhase.SeekingShelter && localTemp > world.AmbientTempC + 6f)
+            {
+                // Brutalist concrete walls retain Boiler warmth inside the district thermal umbrella.
+                effectiveTemp += 16f;
+            }
             if (rt.Phase == RoutinePhase.Working && rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity))
             {
                 ref readonly BuildingComponent wb = ref world.Buildings.GetRef(rt.WorkplaceEntity);
@@ -217,8 +336,19 @@ public static class CitizenRoutineSystem
                 {
                     effectiveTemp += 22f; // Active industrial combustion/shelter warmth (Housing still relies on Boiler).
                 }
+                else if (isM2 && fueledWorkplace && wb.DefId is
+                    (ushort)VisualKind.BuildingChemicalPlant or
+                    (ushort)VisualKind.BuildingAdditiveRefinery or
+                    (ushort)VisualKind.BuildingHospital or
+                    (ushort)VisualKind.BuildingRadar or
+                    (ushort)VisualKind.BuildingTechSchool or
+                    (ushort)VisualKind.BuildingDrivingCenter)
+                {
+                    effectiveTemp += 22f;
+                }
             }
 
+            ColdStage prevCold = rt.ColdState;
             bool indoorsWarm = (rt.Phase is RoutinePhase.AtHome or RoutinePhase.Working or RoutinePhase.Eating or RoutinePhase.SeekingShelter) && effectiveTemp >= -4f;
             if (indoorsWarm || effectiveTemp >= 2f)
             {
@@ -228,7 +358,7 @@ public static class CitizenRoutineSystem
             {
                 float hungerMult = cit.Hunger > 65f ? 1.45f : 1f;
                 float mealMult = rt.ColdResistanceTimer > 0f ? 0.55f : 1f;
-                float chill = ((-effectiveTemp) * 0.0045f) * hungerMult * mealMult * dt;
+                float chill = ((-effectiveTemp) * 0.0045f) * hungerMult * mealMult * coldMult * dt;
                 cit.BodyTemp = MathF.Max(28f, cit.BodyTemp - chill);
             }
 
@@ -240,10 +370,16 @@ public static class CitizenRoutineSystem
             if (rt.ColdState >= ColdStage.Freezing)
             {
                 hypothermiaCount++;
+                if (hasProfile && prevCold < ColdStage.Freezing)
+                {
+                    ref CitizenProfileComponent prof = ref world.CitizenProfiles.GetRef(id);
+                    prof.HypothermiaEpisodes++;
+                    prof.PushThought(CitizenThoughtKind.FreezingOutdoors, world.Clock.Tick);
+                }
             }
 
             // Hunger & Morale dynamics.
-            float hungerRate = rt.Phase == RoutinePhase.Working ? 0.14f : 0.06f;
+            float hungerRate = (rt.Phase == RoutinePhase.Working ? 0.14f : 0.06f) * hungerMultTrait;
             cit.Hunger = MathF.Min(100f, cit.Hunger + (hungerRate * dt));
             if (rt.ColdState >= ColdStage.Freezing || cit.Hunger > 75f)
             {
@@ -263,6 +399,19 @@ public static class CitizenRoutineSystem
         world.Economy.SoldierCount = soldiers;
         world.Economy.HypothermiaCount = hypothermiaCount;
         world.Economy.AvgMorale = entities.Length > 0 ? moraleSum / entities.Length : 80f;
+
+        if (isM2)
+        {
+            world.Economy.DoubleShiftRefusalsCount = refusalCount;
+            if (refusalCount >= 2)
+            {
+                world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.DoubleShiftRefusals, 0, refusalCount);
+            }
+            if ((world.Clock.Tick % 10) == 0)
+            {
+                UpdateThoughtHistogram(world);
+            }
+        }
 
         if (hypothermiaCount > 0)
         {
@@ -325,6 +474,8 @@ public static class CitizenRoutineSystem
         Span<byte> nightW = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
         Span<byte> dayD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
         Span<byte> nightD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> dayE = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> nightE = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
 
         for (int i = 0; i < cEntities.Length; i++)
         {
@@ -342,6 +493,10 @@ public static class CitizenRoutineSystem
             if (cls == CitizenClass.Driver)
             {
                 if (isDay) dayD[idx]++; else nightD[idx]++;
+            }
+            else if (world.IsM2Enabled && cls == CitizenClass.Engineer)
+            {
+                if (isDay) dayE[idx]++; else nightE[idx]++;
             }
             else if (cls == CitizenClass.Worker)
             {
@@ -364,20 +519,26 @@ public static class CitizenRoutineSystem
                 byte haveW = targetShift == ShiftPhase.Day ? dayW[w] : nightW[w];
                 byte needD = schedules[w].RequiredDrivers;
                 byte haveD = targetShift == ShiftPhase.Day ? dayD[w] : nightD[w];
+                byte needE = world.IsM2Enabled ? schedules[w].RequiredEngineers : (byte)0;
+                byte haveE = targetShift == ShiftPhase.Day ? dayE[w] : nightE[w];
 
-                if (haveW >= needW && haveD >= needD)
+                if (haveW >= needW && haveD >= needD && haveE >= needE)
                 {
                     continue;
                 }
 
-                for (int i = 0; i < cEntities.Length && (haveW < needW || haveD < needD); i++)
+                for (int i = 0; i < cEntities.Length && (haveW < needW || haveD < needD || haveE < needE); i++)
                 {
                     if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity))
                     {
                         continue;
                     }
 
-                    // Do not draft hungry or freezing citizens onto a new shift before they recover.
+                    // Do not draft hungry, freezing, hospitalized, or training citizens.
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank)
+                    {
+                        continue;
+                    }
                     if (world.Citizens.GetRef(cEntities[i]).Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing)
                     {
                         continue;
@@ -400,7 +561,153 @@ public static class CitizenRoutineSystem
                         haveD++;
                         if (targetShift == ShiftPhase.Day) dayD[w] = haveD; else nightD[w] = haveD;
                     }
+                    else if (world.IsM2Enabled && cls == CitizenClass.Engineer && haveE < needE)
+                    {
+                        routines[i].WorkplaceEntity = sEntities[w];
+                        routines[i].AssignedShift = targetShift;
+                        routines[i].Phase = RoutinePhase.CommutingToWork;
+                        haveE++;
+                        if (targetShift == ShiftPhase.Day) dayE[w] = haveE; else nightE[w] = haveE;
+                    }
                 }
+            }
+        }
+    }
+
+    private static bool TryStepEngineerPurge(
+        SimulationWorld world,
+        EntityId id,
+        ref CitizenRoutineComponent rt,
+        ref CitizenComponent cit,
+        ref SimTransform2D tr,
+        float dt,
+        bool hasProfile,
+        bool isMethodical)
+    {
+        // Validate existing purge target.
+        if (rt.PurgeTargetEntity.IsValid)
+        {
+            EntityId tgt = rt.PurgeTargetEntity;
+            bool stillGelified = world.Entities.IsAlive(tgt) &&
+                ((world.PipeNodes.Has(tgt) && world.PipeNodes.GetRef(tgt).IsGelified != 0) ||
+                 (world.Vehicles.Has(tgt) && world.Vehicles.GetRef(tgt).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified));
+            if (!stillGelified)
+            {
+                rt.PurgeTargetEntity = EntityId.None;
+                rt.PurgeProgress = 0f;
+                rt.Phase = RoutinePhase.AtHome;
+                return false;
+            }
+        }
+        else
+        {
+            // Idle/reserve Engineers automatically seek the nearest gelified pipe or stalled vehicle.
+            bool isReserve = !rt.WorkplaceEntity.IsValid || !world.Entities.IsAlive(rt.WorkplaceEntity);
+            if (!isReserve)
+            {
+                return false;
+            }
+
+            EntityId found = FindNearestGelifiedTarget(world, tr.CurrX, tr.CurrY);
+            if (!found.IsValid)
+            {
+                return false;
+            }
+
+            rt.PurgeTargetEntity = found;
+            rt.PurgeProgress = 0f;
+            rt.Phase = RoutinePhase.PurgingColdCrank;
+            if (hasProfile)
+            {
+                world.CitizenProfiles.GetRef(id).PushThought(CitizenThoughtKind.PurgingGelifiedPipe, world.Clock.Tick);
+            }
+        }
+
+        rt.Phase = RoutinePhase.PurgingColdCrank;
+        ref readonly SimTransform2D targetTr = ref world.Transforms.GetRef(rt.PurgeTargetEntity);
+        tr.PrevX = tr.CurrX;
+        tr.PrevY = tr.CurrY;
+        float dx = targetTr.CurrX - tr.CurrX;
+        float dy = targetTr.CurrY - tr.CurrY;
+        float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+        if (dist > 2.2f)
+        {
+            float step = MathF.Min(dist, 3.6f * dt);
+            tr.CurrX += (dx / dist) * step;
+            tr.CurrY += (dy / dist) * step;
+            return true;
+        }
+
+        float purgeDuration = isMethodical ? 2.4f : 3.0f;
+        rt.PurgeProgress += (100f / purgeDuration) * dt;
+        if (rt.PurgeProgress >= 100f)
+        {
+            EntityId tgt = rt.PurgeTargetEntity;
+            if (world.PipeNodes.Has(tgt))
+            {
+                ref PipeNodeComponent pn = ref world.PipeNodes.GetRef(tgt);
+                pn.IsGelified = 0;
+                pn.ThawProgress = 0f;
+            }
+            if (world.Vehicles.Has(tgt))
+            {
+                ref VehicleComponent v = ref world.Vehicles.GetRef(tgt);
+                v.EngineState = ColdCrankState.Running;
+                v.IdleSeconds = 0f;
+                v.ThawProgress = 0f;
+            }
+            world.Economy.TotalEngineerPurges++;
+            if (hasProfile)
+            {
+                world.CitizenProfiles.GetRef(id).PurgesCompleted++;
+            }
+            rt.PurgeTargetEntity = EntityId.None;
+            rt.PurgeProgress = 0f;
+            rt.Phase = RoutinePhase.AtHome;
+        }
+        return true;
+    }
+
+    public static EntityId FindNearestGelifiedTarget(SimulationWorld world, float fromX, float fromY)
+    {
+        EntityId best = EntityId.None;
+        float bestDistSq = float.MaxValue;
+
+        ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
+        Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+        for (int i = 0; i < pEntities.Length; i++)
+        {
+            if (pNodes[i].IsGelified == 0) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pEntities[i]);
+            float dSq = ((tr.CurrX - fromX) * (tr.CurrX - fromX)) + ((tr.CurrY - fromY) * (tr.CurrY - fromY));
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = pEntities[i]; }
+        }
+
+        ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+        Span<VehicleComponent> vehicles = world.Vehicles.Data;
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            if (vehicles[i].EngineState is not (ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vEntities[i]);
+            float dSq = ((tr.CurrX - fromX) * (tr.CurrX - fromX)) + ((tr.CurrY - fromY) * (tr.CurrY - fromY));
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = vEntities[i]; }
+        }
+
+        return best;
+    }
+
+    private static void UpdateThoughtHistogram(SimulationWorld world)
+    {
+        int[] hist = world.Economy.ThoughtHistogram;
+        Array.Clear(hist, 0, hist.Length);
+        Span<CitizenProfileComponent> profiles = world.CitizenProfiles.Data;
+        for (int i = 0; i < profiles.Length; i++)
+        {
+            CitizenThoughtKind latest = profiles[i].GetThoughtFromNewest(0);
+            int idx = (int)latest;
+            if (idx > 0 && idx < hist.Length)
+            {
+                hist[idx]++;
             }
         }
     }

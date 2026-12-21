@@ -79,17 +79,22 @@ func set_yaw_rad(rad: float) -> void:
 	_apply_transform()
 
 
-func screen_to_ground_tile(screen_pos: Vector2) -> Vector2i:
+func screen_to_ground_pos(screen_pos: Vector2) -> Vector3:
 	if _camera == null:
-		return Vector2i.ZERO
+		return Vector3(position.x, 0.0, position.z)
 	var origin := _camera.project_ray_origin(screen_pos)
 	var dir := _camera.project_ray_normal(screen_pos)
 	if absf(dir.y) < 0.0001:
-		return Vector2i(int(floor(position.x)), int(floor(position.z)))
+		return Vector3(position.x, 0.0, position.z)
 	var t := -origin.y / dir.y
 	if t < 0.0:
-		return Vector2i(int(floor(position.x)), int(floor(position.z)))
+		return Vector3(position.x, 0.0, position.z)
 	var hit := origin + dir * t
+	return Vector3(hit.x, 0.0, hit.z)
+
+
+func screen_to_ground_tile(screen_pos: Vector2) -> Vector2i:
+	var hit := screen_to_ground_pos(screen_pos)
 	return Vector2i(int(floor(hit.x)), int(floor(hit.z)))
 
 

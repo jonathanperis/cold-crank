@@ -66,6 +66,13 @@ Os estados formam um ciclo claro de aviso antes do colapso:
 
 O jogador enxerga os sintomas cedo e decide onde intervir (abrir rota com limpa-neves, racionar, priorizar hospital ou desmobilizar tropas).
 
+### 3.1. Individualidade Estilo *RollerCoaster Tycoon* (Perfil, Traços, Pensamentos e *Vozes da Cidade*)
+Para dar alma a cada habitante sem quebrar a **escala ilimitada** nem gerar fadiga de microgestão, todo cidadão carrega um perfil individual compacto (`CitizenProfileComponent`, struct *unmanaged* zero-allocation):
+- **Identidade e Histórico:** nome completo determinístico (`1.024` combinações dieselpunk), idade e contadores pessoais (`turnos concluídos`, `sopas quentes`, `episódios de hipotermia` e `purgas de Cold Crank`).
+- **Traços com Impacto Real na Simulação:** pares compatíveis como *Sangue Frio* (`×0,72` perda térmica) vs. *Friorento* (`×1,38` e busca abrigo antes), *Fôlego de Ferro*, *Apetite Forte*, *Metódico* (purga `20%` mais rápido), *Estoico* vs. *Crítico Vocal* (limiar individual de moral para **recusar Turno Dobrado**) e *Veterano*.
+- **Diário Circular de Pensamentos (4 slots datados):** registra eventos reais vividos por aquele indivíduo (atraso na neve, sopa quente no refeitório, hipotermia, recusa de dobra, purga de duto, previsão de nevasca, promoção na escola técnica).
+- **Ponte Macro (*Vozes da Cidade*):** um histograma agregado (`ThoughtHistogram[16]`) espelha o painel de pensamentos de *RollerCoaster Tycoon* — o jogador acompanha os problemas dominantes da população num único botão e, com 1 clique, salta e segue a câmera em um cidadão vivendo exatamente aquele problema.
+
 ---
 
 ## 4. As 4 Classes de Trabalhadores

@@ -35,20 +35,43 @@ public sealed class SimulationWorld
     public readonly ComponentPool<CitizenRoutineComponent> CitizenRoutines = new(1024, 128);
     public readonly ComponentPool<VehicleComponent> Vehicles = new(128, 32);
 
+    // M2 + RCT individual NPC pools
+    public readonly ComponentPool<ChemicalPlantComponent> ChemicalPlants = new(32, 8);
+    public readonly ComponentPool<HospitalComponent> Hospitals = new(32, 8);
+    public readonly ComponentPool<TrainingCenterComponent> TrainingCenters = new(32, 8);
+    public readonly ComponentPool<CitizenProfileComponent> CitizenProfiles = new(1024, 128);
+
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
+    public readonly ClimateState Climate = new();
+    public readonly DistrictPolicy[] DistrictPolicies = new DistrictPolicy[8];
     public readonly ChunkManager Chunks;
     public readonly SimSnapshot Snapshot = new(1280);
     public readonly bool IsM1Enabled;
+    public readonly bool IsM2Enabled;
 
     private FixedRng _simRng;
     public float AmbientTempC { get; private set; } = -15f;
 
-    public SimulationWorld(ulong seed, bool enableM1 = false)
+    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false)
     {
         Chunks = new ChunkManager(seed);
-        IsM1Enabled = enableM1;
+        IsM2Enabled = enableM2;
+        IsM1Enabled = enableM1 || enableM2;
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
+        for (int i = 0; i < DistrictPolicies.Length; i++)
+        {
+            DistrictPolicies[i] = new DistrictPolicy { DistrictId = i };
+        }
+    }
+
+    internal void SetAmbientTempInternal(float tempCelsius)
+    {
+        if (MathF.Abs(AmbientTempC - tempCelsius) > 0.0001f)
+        {
+            AmbientTempC = tempCelsius;
+            Chunks.MarkAllThermalDirty();
+        }
     }
 
     public void EnqueueCommand(in SimCommand command)
@@ -92,9 +115,17 @@ public sealed class SimulationWorld
         {
             Economy.ClearAlerts();
             const float dt = SimConstants.FixedDeltaSeconds;
+            if (IsM2Enabled)
+            {
+                ClimateAndForecastSystem.Step(this, dt);
+            }
             CitizenRoutineSystem.Step(this, dt);
             PipelineFluidSystem.Step(this, dt);
             ProductionAndThermalSystem.Step(this, dt);
+            if (IsM2Enabled)
+            {
+                HospitalAndTrainingSystem.Step(this, dt);
+            }
             SnowplowVehicleSystem.Step(this, dt);
             if ((Clock.Tick % 20) == 0)
             {
@@ -202,12 +233,43 @@ public sealed class SimulationWorld
                 }
 
                 case SimCommandKind.SetAmbientTemp:
+                    Climate.ManualTempOverride = IsM2Enabled ? (byte)1 : (byte)0;
                     if (MathF.Abs(AmbientTempC - cmd.Float0) > 0.0001f)
                     {
                         AmbientTempC = cmd.Float0;
                         Chunks.MarkAllThermalDirty();
                     }
                     break;
+
+                case SimCommandKind.SetDistrictBlizzardPolicy:
+                {
+                    int d = cmd.Arg0;
+                    if (d >= 0 && d < DistrictPolicies.Length && cmd.Flag0 <= 1)
+                    {
+                        DistrictPolicies[d].BlizzardProtocol = (BlizzardProtocol)cmd.Flag0;
+                        if (DistrictPolicies[d].BlizzardProtocol == BlizzardProtocol.Manual)
+                        {
+                            DistrictPolicies[d].AutoPurgeTriggered = 0;
+                        }
+                    }
+                    break;
+                }
+
+                case SimCommandKind.SetClimateAutoSchedule:
+                    Climate.AutoScheduleEnabled = cmd.Flag0;
+                    if (cmd.Flag0 != 0)
+                    {
+                        Climate.ManualTempOverride = 0;
+                    }
+                    break;
+
+                case SimCommandKind.TriggerEngineerPurge:
+                {
+                    if (!IsM2Enabled) break;
+                    EntityId requested = cmd.Arg0 != 0 ? new EntityId((uint)cmd.Arg0) : EntityId.None;
+                    DispatchEngineerPurge(requested);
+                    break;
+                }
 
                 case SimCommandKind.SetDistrictAlarm:
                 {
@@ -335,7 +397,7 @@ public sealed class SimulationWorld
             {
                 SegmentId = 0,
                 CurrentFluid = FluidType.CommonDiesel,
-                IsHeated = 0,
+                IsHeated = kind == VisualKind.BuildingHeatedPipe ? (byte)1 : (byte)0,
                 IsGelified = 0,
             });
         }
@@ -346,6 +408,7 @@ public sealed class SimulationWorld
             {
                 VisualKind.BuildingReserveTank => def.TankCapacity * 0.78f,
                 VisualKind.BuildingRefinery => 35f,
+                VisualKind.BuildingAdditiveRefinery => 30f,
                 VisualKind.BuildingBoiler => 40f,
                 VisualKind.BuildingExpeditionCore => 55f,
                 VisualKind.BuildingSnowplowGarage => 40f,
@@ -355,19 +418,20 @@ public sealed class SimulationWorld
             {
                 CurrentVolume = startVol,
                 MaxVolume = def.TankCapacity,
-                Fluid = FluidType.CommonDiesel,
+                Fluid = kind == VisualKind.BuildingAdditiveRefinery ? FluidType.AdditiveDiesel : FluidType.CommonDiesel,
                 ConsumptionPerSecond = def.DieselConsumePerSec,
                 CountdownSeconds = def.DieselConsumePerSec > 0f ? startVol / def.DieselConsumePerSec : 999f,
             });
         }
 
-        if (def.RequiredWorkers > 0 || def.RequiredDrivers > 0)
+        if (def.RequiredWorkers > 0 || def.RequiredDrivers > 0 || (IsM2Enabled && def.RequiredEngineers > 0))
         {
             ShiftSchedules.Add(id, new ShiftSchedule
             {
                 Mode = def.DefaultShiftMode,
                 RequiredWorkers = def.RequiredWorkers,
                 RequiredDrivers = def.RequiredDrivers,
+                RequiredEngineers = IsM2Enabled ? def.RequiredEngineers : (byte)0,
             });
         }
 
@@ -382,14 +446,23 @@ public sealed class SimulationWorld
             {
                 HeatEmitterComponent emitter = new()
                 {
-                    HeatOutput = def.HeatOutput,
-                    RadiusTiles = def.HeatRadius,
+                    HeatOutput = IsM2Enabled ? 42f : def.HeatOutput,
+                    RadiusTiles = IsM2Enabled ? 9 : def.HeatRadius,
                     Active = 1,
                 };
                 HeatEmitters.Add(id, emitter);
                 Chunks.MarkThermalDirtyInRadius(tileX, tileY, emitter.RadiusTiles);
                 break;
             }
+            case VisualKind.BuildingBoiler:
+                if (IsM2Enabled && HeatEmitters.Has(id))
+                {
+                    ref HeatEmitterComponent be = ref HeatEmitters.GetRef(id);
+                    be.HeatOutput = 68f;
+                    be.RadiusTiles = 16;
+                    Chunks.MarkThermalDirtyInRadius(tileX, tileY, be.RadiusTiles);
+                }
+                break;
             case VisualKind.BuildingOilWell:
                 OilWells.Add(id, new OilWellComponent
                 {
@@ -427,6 +500,40 @@ public sealed class SimulationWorld
                 break;
             case VisualKind.BuildingSnowplowGarage:
                 SpawnSnowplow(id, tileX, tileY + 2);
+                break;
+            case VisualKind.BuildingChemicalPlant:
+                ChemicalPlants.Add(id, new ChemicalPlantComponent
+                {
+                    BaseYieldPerSecond = def.ChemicalsProducePerSec,
+                    RemainingRichness = 500f,
+                    InitialRichness = 500f,
+                    ResidualFloorFraction = 0.20f,
+                });
+                break;
+            case VisualKind.BuildingHospital:
+                Hospitals.Add(id, new HospitalComponent
+                {
+                    BedCapacity = 8,
+                    OccupiedBeds = 0,
+                    IsHeated = 1,
+                    TreatedCount = 0,
+                });
+                break;
+            case VisualKind.BuildingTechSchool:
+                TrainingCenters.Add(id, new TrainingCenterComponent
+                {
+                    TargetClass = CitizenClass.Engineer,
+                    TrainDurationSeconds = 40f,
+                    TraineeEntity = EntityId.None,
+                });
+                break;
+            case VisualKind.BuildingDrivingCenter:
+                TrainingCenters.Add(id, new TrainingCenterComponent
+                {
+                    TargetClass = CitizenClass.Driver,
+                    TrainDurationSeconds = 28f,
+                    TraineeEntity = EntityId.None,
+                });
                 break;
         }
     }
@@ -485,7 +592,7 @@ public sealed class SimulationWorld
             }
         }
 
-        int minClearance = (defId == (ushort)VisualKind.BuildingPipe || defId == (ushort)VisualKind.BuildingValve) ? 1 : 2;
+        int minClearance = (defId == (ushort)VisualKind.BuildingPipe || defId == (ushort)VisualKind.BuildingValve || defId == (ushort)VisualKind.BuildingHeatedPipe) ? 1 : 2;
         ReadOnlySpan<EntityId> entities = Buildings.Entities;
         for (int i = 0; i < entities.Length; i++)
         {
@@ -658,6 +765,7 @@ public sealed class SimulationWorld
             CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
         }
 
+        PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
         SyncInitialM1Telemetry();
         ExportSnapshot();
@@ -747,7 +855,372 @@ public sealed class SimulationWorld
 
         (ChunkCoord chunkCoord, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
         Chunks.GetOrCreateChunk(chunkCoord);
+        if (IsM2Enabled)
+        {
+            AttachCitizenProfile(id, citizenClass);
+        }
         return id;
+    }
+
+    private void AttachCitizenProfile(EntityId id, CitizenClass cls)
+    {
+        uint nameSeed = ((uint)_simRng.NextUInt64());
+        byte age = (byte)(21 + (int)(((uint)_simRng.NextUInt64()) % 36U));
+        CitizenTraitFlags traits = CitizenTraitFlags.None;
+        float coldMult = 1.0f;
+        float hungerMult = 1.0f;
+        float fatigueMult = 1.0f;
+        float refusalFloor = 42f;
+
+        uint roll = ((uint)_simRng.NextUInt64()) % 100U;
+        if (roll < 24)
+        {
+            traits |= CitizenTraitFlags.ColdHardened;
+            coldMult = 0.72f;
+        }
+        else if (roll < 46)
+        {
+            traits |= CitizenTraitFlags.ColdSensitive;
+            coldMult = 1.38f;
+        }
+
+        uint roll2 = ((uint)_simRng.NextUInt64()) % 100U;
+        if (roll2 < 22)
+        {
+            traits |= CitizenTraitFlags.IronStamina;
+            fatigueMult = 0.70f;
+        }
+        else if (roll2 < 40)
+        {
+            traits |= CitizenTraitFlags.FastMetabolism;
+            hungerMult = 1.32f;
+        }
+        else if (roll2 < 56)
+        {
+            traits |= CitizenTraitFlags.Stoic;
+            refusalFloor = 28f;
+        }
+        else if (roll2 < 72)
+        {
+            traits |= CitizenTraitFlags.VocalCritic;
+            refusalFloor = 58f;
+        }
+
+        if (cls == CitizenClass.Engineer && (((uint)_simRng.NextUInt64()) % 2U) == 0)
+        {
+            traits |= CitizenTraitFlags.Methodical;
+        }
+        if (age >= 45)
+        {
+            traits |= CitizenTraitFlags.Veteran;
+            coldMult *= 0.92f;
+            fatigueMult *= 0.92f;
+        }
+
+        CitizenProfileComponent prof = new()
+        {
+            NameSeed = nameSeed,
+            AgeYears = age,
+            Traits = traits,
+            ColdToleranceMult = coldMult,
+            HungerRateMult = hungerMult,
+            FatigueRateMult = fatigueMult,
+            MoraleRefusalFloor = refusalFloor,
+        };
+        prof.PushThought(CitizenThoughtKind.WarmAndContent, Clock.Tick, force: true);
+        CitizenProfiles.Add(id, prof);
+    }
+
+    public void DispatchEngineerPurge(EntityId requestedTarget)
+    {
+        EntityId target = requestedTarget;
+        if (!target.IsValid || !Entities.IsAlive(target))
+        {
+            target = CitizenRoutineSystem.FindNearestGelifiedTarget(this, 0f, 0f);
+        }
+        if (!target.IsValid)
+        {
+            return;
+        }
+
+        ReadOnlySpan<EntityId> cEntities = CitizenRoutines.Entities;
+        Span<CitizenRoutineComponent> routines = CitizenRoutines.Data;
+        int bestIdx = -1;
+        bool bestWasReserve = false;
+
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            EntityId cid = cEntities[i];
+            if (Citizens.GetRef(cid).Class != CitizenClass.Engineer) continue;
+            if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training) continue;
+            bool isReserve = !routines[i].WorkplaceEntity.IsValid || !Entities.IsAlive(routines[i].WorkplaceEntity);
+            if (isReserve)
+            {
+                bestIdx = i;
+                bestWasReserve = true;
+                break;
+            }
+            if (bestIdx < 0)
+            {
+                bestIdx = i;
+            }
+        }
+
+        if (bestIdx >= 0)
+        {
+            EntityId eng = cEntities[bestIdx];
+            if (!bestWasReserve)
+            {
+                routines[bestIdx].WorkplaceEntity = EntityId.None;
+            }
+            routines[bestIdx].PurgeTargetEntity = target;
+            routines[bestIdx].PurgeProgress = 0f;
+            routines[bestIdx].Phase = RoutinePhase.PurgingColdCrank;
+            if (CitizenProfiles.Has(eng))
+            {
+                CitizenProfiles.GetRef(eng).PushThought(CitizenThoughtKind.PurgingGelifiedPipe, Clock.Tick, force: true);
+            }
+        }
+    }
+
+    public EntityId FindSelectableEntityAtWorld(float wx, float wz)
+    {
+        float alpha = Clock.InterpolationAlpha;
+
+        // 1. Citizens first (RCT-style easy clicking!)
+        EntityId bestCit = EntityId.None;
+        float bestCitDistSq = 1.6f * 1.6f;
+        ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(cEntities[i]);
+            float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+            float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+            float dSq = ((px - wx) * (px - wx)) + ((pz - wz) * (pz - wz));
+            if (dSq < bestCitDistSq)
+            {
+                bestCitDistSq = dSq;
+                bestCit = cEntities[i];
+            }
+        }
+        if (bestCit.IsValid) return bestCit;
+
+        // 2. Vehicles
+        EntityId bestVeh = EntityId.None;
+        float bestVehDistSq = 2.0f * 2.0f;
+        ReadOnlySpan<EntityId> vEntities = Vehicles.Entities;
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(vEntities[i]);
+            float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+            float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+            float dSq = ((px - wx) * (px - wx)) + ((pz - wz) * (pz - wz));
+            if (dSq < bestVehDistSq)
+            {
+                bestVehDistSq = dSq;
+                bestVeh = vEntities[i];
+            }
+        }
+        if (bestVeh.IsValid) return bestVeh;
+
+        // 3. Buildings
+        return FindBuildingAtTile((int)MathF.Floor(wx), (int)MathF.Floor(wz), 2);
+    }
+
+    public EntityId FindCitizenWithThought(CitizenThoughtKind kind)
+    {
+        ReadOnlySpan<EntityId> pEntities = CitizenProfiles.Entities;
+        Span<CitizenProfileComponent> profiles = CitizenProfiles.Data;
+        for (int i = 0; i < pEntities.Length; i++)
+        {
+            if (profiles[i].GetThoughtFromNewest(0) == kind)
+            {
+                return pEntities[i];
+            }
+        }
+        return EntityId.None;
+    }
+
+    public void PopulateM2BlizzardScenario()
+    {
+        Economy.Steel = 160f;
+        Economy.CrudeOil = 100f;
+        Economy.RawFood = 36f;
+        Economy.Chemicals = 45f;
+        Economy.AdditiveReservePool = 60f;
+        DistrictPolicies[0].BlizzardProtocol = BlizzardProtocol.Manual;
+
+        // Producer Segment (West of main valve (-9, -6)) — twin Oil Wells feed Refinery + Additive Refinery!
+        EntityId oilWell = SpawnBuilding(-24, -6, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        SpawnBuilding(-20, -1, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        SpawnBuilding(-19, -6, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId refinery = SpawnBuilding(-14, -6, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+
+        // Main Isolation Valve
+        SpawnBuilding(-9, -6, (ushort)VisualKind.BuildingValve, districtId: 0);
+
+        // Protected District Core (East of valve)
+        SpawnBuilding(-4, -6, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        SpawnBuilding(1, -6, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId boiler = SpawnBuilding(6, -6, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        SpawnBuilding(8, -10, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId core = SpawnBuilding(12, -12, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
+        EntityId greenhouse = SpawnBuilding(1, -1, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        SpawnBuilding(5, -1, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId canteen = SpawnBuilding(5, 2, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId foundry = SpawnBuilding(-4, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId garage = SpawnBuilding(-4, -12, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
+
+        // Tier 2 Structures (M2)
+        EntityId chemPlant = SpawnBuilding(-14, 0, (ushort)VisualKind.BuildingChemicalPlant, districtId: 0);
+        EntityId addRefinery = SpawnBuilding(-9, 0, (ushort)VisualKind.BuildingAdditiveRefinery, districtId: 0);
+        EntityId hospital = SpawnBuilding(13, -1, (ushort)VisualKind.BuildingHospital, districtId: 0);
+        EntityId radar = SpawnBuilding(13, -7, (ushort)VisualKind.BuildingRadar, districtId: 0);
+        EntityId techSchool = SpawnBuilding(-14, -12, (ushort)VisualKind.BuildingTechSchool, districtId: 0);
+        EntityId driveCenter = SpawnBuilding(-9, -12, (ushort)VisualKind.BuildingDrivingCenter, districtId: 0);
+
+        // Exposed Southern Branch with unheated standard Pipe (demonstrates real gelification vs HeatedPipe/Additive!)
+        SpawnBuilding(-14, 6, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        SpawnBuilding(-19, 6, (ushort)VisualKind.BuildingPipe, districtId: 0);
+
+        // Housing blocks clustered inside Boiler's warm thermal core
+        EntityId housing1 = SpawnBuilding(8, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing2 = SpawnBuilding(10, -2, (ushort)VisualKind.BuildingHousing, districtId: 0);
+
+        // Road hierarchy
+        for (int x = -24; x <= 16; x++) { SetRoadTile(x, -3, 2); SetRoadTile(x, -2, 2); }
+        for (int y = -14; y <= 9; y++) { SetRoadTile(3, y, 2); SetRoadTile(4, y, 2); }
+        for (int x = -16; x <= 14; x++) SetRoadTile(x, -12, 1);
+        for (int x = 1; x <= 13; x++) SetRoadTile(x, 2, 3);
+        for (int y = -6; y <= 2; y++) SetRoadTile(6, y, 3);
+        for (int x = -20; x <= -8; x++) SetRoadTile(x, 4, 1);
+
+        IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            SurfaceCell[] surface = chunks[c].Surface;
+            for (int i = 0; i < surface.Length; i++)
+            {
+                if (surface[i].RoadTier is 1 or 2)
+                {
+                    surface[i].SnowDepth = 30;
+                }
+            }
+            chunks[c].DirtySurface = true;
+        }
+
+        // Starter population: 60 citizens (40 Workers, 10 Engineers, 6 Drivers, 4 Soldiers) with individual RCT profiles!
+        EntityId[] homes = [housing1, housing2, core];
+        int homeCursor = 0;
+        EntityId NextHome()
+        {
+            EntityId h = homes[homeCursor % homes.Length];
+            homeCursor++;
+            return h;
+        }
+
+        void AssignCrew(EntityId workplace, CitizenClass cls, int dayCount, int nightCount)
+        {
+            ref readonly SimTransform2D wt = ref Transforms.GetRef(workplace);
+            for (int d = 0; d < dayCount; d++)
+            {
+                EntityId cid = SpawnCitizen(wt.CurrX, wt.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = NextHome(),
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Day,
+                    Phase = RoutinePhase.Working,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+            for (int n = 0; n < nightCount; n++)
+            {
+                EntityId home = NextHome();
+                ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+                EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = home,
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Night,
+                    Phase = RoutinePhase.AtHome,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+        }
+
+        // Workers (40 total)
+        AssignCrew(oilWell, CitizenClass.Worker, 2, 2);
+        AssignCrew(refinery, CitizenClass.Worker, 3, 3);
+        AssignCrew(boiler, CitizenClass.Worker, 2, 2);
+        AssignCrew(greenhouse, CitizenClass.Worker, 2, 2);
+        AssignCrew(canteen, CitizenClass.Worker, 1, 1);
+        AssignCrew(foundry, CitizenClass.Worker, 3, 0);
+        AssignCrew(garage, CitizenClass.Worker, 1, 1);
+        AssignCrew(chemPlant, CitizenClass.Worker, 2, 2);
+        AssignCrew(addRefinery, CitizenClass.Worker, 2, 2);
+        // Reserve Workers (7 -> 33 + 7 = 40) walking visibly along main avenues!
+        for (int i = 0; i < 7; i++)
+        {
+            float wx = -12f + (i * 4.2f);
+            EntityId cid = SpawnCitizen(wx, -2.5f, CitizenClass.Worker);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = NextHome(), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // Engineers (10 total: Hospital 2+2, Radar 1+1, AddRefinery 1+1, ChemPlant 1+1)
+        // Wait — 2+2+1+1+1+1+1+1 = 10; leave 0? Better give 12 Engineers? Keep 10: Hospital 1+1 (operational), Radar 1+1, AddRefinery 1+1, ChemPlant 1+1, 2 reserve (also TechSchool + active purge!).
+        AssignCrew(hospital, CitizenClass.Engineer, 1, 1);
+        AssignCrew(radar, CitizenClass.Engineer, 1, 1);
+        AssignCrew(addRefinery, CitizenClass.Engineer, 1, 1);
+        AssignCrew(chemPlant, CitizenClass.Engineer, 1, 1);
+        for (int i = 0; i < 2; i++)
+        {
+            EntityId home = NextHome();
+            EntityId cid = SpawnCitizen(2.0f + (i * 2.5f), -2.5f, CitizenClass.Engineer);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // Drivers (6 total: Garage 1+1, DrivingCenter 1 day, 3 reserve)
+        AssignCrew(garage, CitizenClass.Driver, 1, 1);
+        AssignCrew(driveCenter, CitizenClass.Driver, 1, 0);
+        for (int i = 0; i < 3; i++)
+        {
+            EntityId home = NextHome();
+            EntityId cid = SpawnCitizen(-2.0f + (i * 3.0f), -2.5f, CitizenClass.Driver);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // Soldiers (4 total)
+        for (int i = 0; i < 4; i++)
+        {
+            EntityId home = NextHome();
+            ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+            EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, CitizenClass.Soldier);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // Tally initial Day-shift staff presence so Radar starts operational (48h forecast) at Tick 0.
+        ReadOnlySpan<EntityId> rtEntities = CitizenRoutines.Entities;
+        Span<CitizenRoutineComponent> rtData = CitizenRoutines.Data;
+        for (int i = 0; i < rtEntities.Length; i++)
+        {
+            if (rtData[i].Phase != RoutinePhase.Working || !rtData[i].WorkplaceEntity.IsValid || !ShiftSchedules.Has(rtData[i].WorkplaceEntity))
+            {
+                continue;
+            }
+            ref ShiftSchedule ws = ref ShiftSchedules.GetRef(rtData[i].WorkplaceEntity);
+            CitizenClass cls = Citizens.GetRef(rtEntities[i]).Class;
+            if (cls == CitizenClass.Driver) ws.PresentDrivers++;
+            else if (cls == CitizenClass.Engineer) ws.PresentEngineers++;
+            else ws.PresentWorkers++;
+        }
+
+        PipelineGraph.RefreshTopology(this);
+        UpdateThermalGrids();
+        ClimateAndForecastSystem.Step(this, 0f);
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
     }
 
     private void UpdateClimateAndSnow()
@@ -757,7 +1230,9 @@ public sealed class SimulationWorld
             return;
         }
 
-        byte increment = AmbientTempC <= -40f ? (byte)2 : (byte)1;
+        byte increment = IsM2Enabled
+            ? (byte)Math.Clamp((int)MathF.Ceiling(Climate.SnowfallRate), 1, 4)
+            : (AmbientTempC <= -40f ? (byte)2 : (byte)1);
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
         for (int c = 0; c < chunks.Count; c++)
         {
@@ -1149,6 +1624,68 @@ public sealed class SimulationWorld
                 h.MixFloat(v.Fuel);
                 h.MixByte(v.Active);
                 h.MixFloat(v.TilesCleared);
+            }
+        }
+
+        if (IsM2Enabled)
+        {
+            Climate.MixIntoHash(ref h);
+            Economy.MixM2IntoHash(ref h);
+            for (int i = 0; i < DistrictPolicies.Length; i++)
+            {
+                h.MixByte((byte)DistrictPolicies[i].BlizzardProtocol);
+                h.MixByte(DistrictPolicies[i].AutoPurgeTriggered);
+            }
+            h.MixInt32(PipeNodes.Count);
+            for (int i = 0; i < PipeNodes.Count; i++)
+            {
+                h.MixUInt32(PipeNodes.Entities[i].Raw);
+                ref readonly PipeNodeComponent pn = ref PipeNodes.Data[i];
+                h.MixByte((byte)pn.CurrentFluid);
+                h.MixByte(pn.IsGelified);
+                h.MixFloat(pn.ThawProgress);
+            }
+            h.MixInt32(Hospitals.Count);
+            for (int i = 0; i < Hospitals.Count; i++)
+            {
+                h.MixUInt32(Hospitals.Entities[i].Raw);
+                ref readonly HospitalComponent hc = ref Hospitals.Data[i];
+                h.MixByte(hc.OccupiedBeds);
+                h.MixInt32(hc.TreatedCount);
+            }
+            h.MixInt32(TrainingCenters.Count);
+            for (int i = 0; i < TrainingCenters.Count; i++)
+            {
+                h.MixUInt32(TrainingCenters.Entities[i].Raw);
+                ref readonly TrainingCenterComponent tc = ref TrainingCenters.Data[i];
+                h.MixFloat(tc.Progress);
+                h.MixInt32(tc.TrainedCount);
+            }
+            h.MixInt32(ChemicalPlants.Count);
+            for (int i = 0; i < ChemicalPlants.Count; i++)
+            {
+                h.MixUInt32(ChemicalPlants.Entities[i].Raw);
+                h.MixFloat(ChemicalPlants.Data[i].RemainingRichness);
+            }
+            h.MixInt32(Vehicles.Count);
+            for (int i = 0; i < Vehicles.Count; i++)
+            {
+                h.MixByte((byte)Vehicles.Data[i].EngineState);
+                h.MixFloat(Vehicles.Data[i].ThawProgress);
+            }
+            h.MixInt32(CitizenProfiles.Count);
+            for (int i = 0; i < CitizenProfiles.Count; i++)
+            {
+                h.MixUInt32(CitizenProfiles.Entities[i].Raw);
+                ref readonly CitizenProfileComponent cp = ref CitizenProfiles.Data[i];
+                h.MixUInt32(cp.NameSeed);
+                h.MixByte(cp.AgeYears);
+                h.MixUInt16((ushort)cp.Traits);
+                h.MixByte(cp.RefusingDoubleShift);
+                h.MixInt32(cp.MealsEaten);
+                h.MixInt32(cp.HypothermiaEpisodes);
+                h.MixInt32(cp.PurgesCompleted);
+                h.MixByte((byte)cp.GetThoughtFromNewest(0));
             }
         }
 

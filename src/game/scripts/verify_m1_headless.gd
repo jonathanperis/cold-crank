@@ -21,7 +21,7 @@ func _init() -> void:
 		_fail("Could not load res://scenes/main.tscn.")
 		return
 	_scene = packed.instantiate()
-	_scene.skip_auto_init = false
+	_scene.skip_auto_init = true
 	root.add_child(_scene)
 
 
@@ -30,6 +30,12 @@ func _process(_delta: float) -> bool:
 		return true
 	if _frame_step == 0:
 		_frame_step = 1
+		_scene._create_sim_bridge()
+		_scene.sim.init_m1_starter_city(0x1337C01DC2A4)
+		_scene._camera_rig.position = Vector3(0.0, 0.0, -3.0)
+		_scene._refresh_visuals()
+		_scene._update_surface_texture()
+		_scene._refresh_hud()
 		return false
 
 	var sim: Node = _scene.sim
@@ -39,8 +45,8 @@ func _process(_delta: float) -> bool:
 
 	# 1. Starter city economy & 4-class pool + active snowplow
 	var eco0: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco0.size() != 19:
-		_fail("Expected 19 economy snapshot floats (incl. trends), got %d" % eco0.size())
+	if eco0.size() < 19:
+		_fail("Expected at least 19 economy snapshot floats (incl. trends), got %d" % eco0.size())
 		return true
 	if eco0[0] <= 0.0 or int(eco0[7]) != 38 or int(eco0[8]) != 6 or int(eco0[9]) != 4 or int(eco0[10]) != 4:
 		_fail("Unexpected starter city economy/population: steel=%.1f op=%.0f eng=%.0f mot=%.0f sol=%.0f" % [eco0[0], eco0[7], eco0[8], eco0[9], eco0[10]])

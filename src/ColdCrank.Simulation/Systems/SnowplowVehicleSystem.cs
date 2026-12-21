@@ -12,6 +12,9 @@ public static class SnowplowVehicleSystem
         ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
         Span<VehicleComponent> vehicles = world.Vehicles.Data;
         int activeCount = 0;
+        int gelifiedVehicles = 0;
+        uint firstStalledVehicleRaw = 0;
+        ThermalTier tier = ClimateState.ClassifyTemp(world.AmbientTempC);
 
         for (int i = 0; i < vEntities.Length; i++)
         {
@@ -45,7 +48,87 @@ public static class SnowplowVehicleSystem
             if (!hasDriver || v.Fuel <= 0.05f)
             {
                 v.Active = 0;
+                if (world.IsM2Enabled && v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.IntenseCold)
+                {
+                    v.IdleSeconds += dt;
+                    if (v.IdleSeconds >= 5f)
+                    {
+                        v.EngineState = tier >= ThermalTier.SevereBlizzard ? ColdCrankState.Gelified : ColdCrankState.ColdCrankStalled;
+                        v.ThawProgress = 0f;
+                    }
+                }
+                if (world.IsM2Enabled && v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                {
+                    if (world.AmbientTempC >= -20f)
+                    {
+                        v.ThawProgress += 10f * dt;
+                        if (v.ThawProgress >= 100f)
+                        {
+                            v.EngineState = ColdCrankState.Running;
+                            v.IdleSeconds = 0f;
+                            v.ThawProgress = 0f;
+                        }
+                    }
+                    if (v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                    {
+                        gelifiedVehicles++;
+                        if (firstStalledVehicleRaw == 0) firstStalledVehicleRaw = id.Raw;
+                    }
+                }
                 continue;
+            }
+
+            if (world.IsM2Enabled)
+            {
+                // Natural slow thaw when weather returns to Moderate Cold.
+                if (v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                {
+                    if (world.AmbientTempC >= -20f)
+                    {
+                        v.ThawProgress += 10f * dt;
+                        if (v.ThawProgress >= 100f)
+                        {
+                            v.EngineState = ColdCrankState.Running;
+                            v.IdleSeconds = 0f;
+                            v.ThawProgress = 0f;
+                        }
+                    }
+                    if (v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                    {
+                        v.Active = 0;
+                        gelifiedVehicles++;
+                        if (firstStalledVehicleRaw == 0) firstStalledVehicleRaw = id.Raw;
+                        continue;
+                    }
+                }
+
+                // Additive Diesel is immune to Cold Crank across all 4 tiers.
+                if (v.FuelType == FluidType.AdditiveDiesel)
+                {
+                    v.EngineState = ColdCrankState.Running;
+                    v.IdleSeconds = 0f;
+                }
+                else
+                {
+                    float tileTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
+                    if (tier >= ThermalTier.SevereBlizzard && tileTemp <= -35f)
+                    {
+                        v.IdleSeconds += dt;
+                        if (v.IdleSeconds >= 6f)
+                        {
+                            v.EngineState = ColdCrankState.Gelified;
+                            v.Active = 0;
+                            v.ThawProgress = 0f;
+                            gelifiedVehicles++;
+                            if (firstStalledVehicleRaw == 0) firstStalledVehicleRaw = id.Raw;
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        v.IdleSeconds = MathF.Max(0f, v.IdleSeconds - dt);
+                    }
+                }
             }
 
             v.Active = 1;
@@ -70,7 +153,23 @@ public static class SnowplowVehicleSystem
                 else
                 {
                     v.HasTarget = 0;
+                    if (world.IsM2Enabled && tier >= ThermalTier.IntenseCold && v.FuelType == FluidType.CommonDiesel)
+                    {
+                        v.EngineState = ColdCrankState.IdlingWarm;
+                        v.Fuel = MathF.Max(0f, v.Fuel - (0.04f * dt));
+                    }
                 }
+            }
+
+            if (world.IsM2Enabled && v.HasTarget == 0 && tier >= ThermalTier.IntenseCold && v.FuelType == FluidType.CommonDiesel)
+            {
+                // Active idle resists +1 thermal tier at continuous diesel cost.
+                v.EngineState = ColdCrankState.IdlingWarm;
+                v.Fuel = MathF.Max(0f, v.Fuel - (0.04f * dt));
+            }
+            else if (world.IsM2Enabled && v.HasTarget != 0)
+            {
+                v.EngineState = ColdCrankState.Running;
             }
 
             if (v.HasTarget != 0)
@@ -101,6 +200,14 @@ public static class SnowplowVehicleSystem
         }
 
         world.Economy.ActiveSnowplows = activeCount;
+        if (world.IsM2Enabled)
+        {
+            world.Economy.GelifiedVehiclesCount = gelifiedVehicles;
+            if (gelifiedVehicles > 0)
+            {
+                world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.VehicleColdCrank, firstStalledVehicleRaw, gelifiedVehicles);
+            }
+        }
 
         // Recompute average road snow depth deterministically every 5 ticks.
         if ((world.Clock.Tick % 5) == 0)

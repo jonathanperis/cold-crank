@@ -85,6 +85,12 @@ public static class PipelineFluidSystem
             }
         }
 
+        // 2b. M2 Chemical Plants (20% residual floor), Additive Refineries & natural slow thaw.
+        if (world.IsM2Enabled)
+        {
+            StepChemicalsAndAdditive(world, dt);
+        }
+
         // 3. Solve segment-based pipeline distribution (Critical -> Normal -> Low).
         world.PipelineGraph.SolveStep(world, dt);
 
@@ -158,7 +164,111 @@ public static class PipelineFluidSystem
         }
 
         int present = sched.PresentWorkers + sched.PresentDrivers;
+        if (world.IsM2Enabled)
+        {
+            req += sched.RequiredEngineers;
+            present += sched.PresentEngineers;
+        }
         float ratio = (float)present / req;
         return ratio > 1f ? 1f : ratio;
+    }
+
+    private static void StepChemicalsAndAdditive(SimulationWorld world, float dt)
+    {
+        // Chemical Plants extract Chemicals with progressive exhaustion down to 20% residual floor.
+        ReadOnlySpan<EntityId> cEntities = world.ChemicalPlants.Entities;
+        Span<ChemicalPlantComponent> plants = world.ChemicalPlants.Data;
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            EntityId id = cEntities[i];
+            ref ChemicalPlantComponent plant = ref plants[i];
+            ref BuildingComponent b = ref world.Buildings.GetRef(id);
+            if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0)
+            {
+                continue;
+            }
+
+            float staffRatio = GetStaffRatio(world, id);
+            bool hasEngineer = !world.ShiftSchedules.Has(id) || world.ShiftSchedules.GetRef(id).PresentEngineers >= 1;
+            if (staffRatio <= 0.01f || !hasEngineer)
+            {
+                b.Flags |= BuildingFlags.Understaffed;
+                continue;
+            }
+
+            b.Flags &= ~BuildingFlags.Understaffed;
+            float richness = plant.InitialRichness > 0.01f
+                ? plant.RemainingRichness / plant.InitialRichness
+                : plant.ResidualFloorFraction;
+            if (richness < plant.ResidualFloorFraction) richness = plant.ResidualFloorFraction;
+
+            float produced = plant.BaseYieldPerSecond * richness * staffRatio * dt;
+            world.Economy.Chemicals = MathF.Min(400f, world.Economy.Chemicals + produced);
+            world.Economy.TotalChemicalsProduced += produced;
+            float floorRichness = plant.InitialRichness * plant.ResidualFloorFraction;
+            plant.RemainingRichness = MathF.Max(floorRichness, plant.RemainingRichness - (produced * 0.04f));
+        }
+
+        // Additive Refineries blend Chemicals + Crude/CommonDiesel -> Additive Diesel.
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        BuildingDef addDef = BuildingCatalog.Get(VisualKind.BuildingAdditiveRefinery);
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            if (buildings[i].DefId != (ushort)VisualKind.BuildingAdditiveRefinery) continue;
+            EntityId id = bEntities[i];
+            bool hasEngineer = !world.ShiftSchedules.Has(id) || world.ShiftSchedules.GetRef(id).PresentEngineers >= 1;
+            float staffRatio = GetStaffRatio(world, id);
+            if (staffRatio <= 0.01f || !hasEngineer)
+            {
+                buildings[i].Flags |= BuildingFlags.Understaffed;
+                continue;
+            }
+
+            buildings[i].Flags &= ~BuildingFlags.Understaffed;
+            float maxOut = addDef.AdditiveProducePerSec * staffRatio * dt;
+            float chemNeed = maxOut * 0.45f;
+            float crudeNeed = maxOut * 0.65f;
+            if (chemNeed <= 0.0001f || world.Economy.Chemicals <= 0.01f || world.Economy.CrudeOil <= 0.01f)
+            {
+                continue;
+            }
+
+            float chemRatio = world.Economy.Chemicals >= chemNeed ? 1f : world.Economy.Chemicals / chemNeed;
+            float crudeRatio = world.Economy.CrudeOil >= crudeNeed ? 1f : world.Economy.CrudeOil / crudeNeed;
+            float factor = MathF.Min(chemRatio, crudeRatio);
+            float produced = maxOut * factor;
+            world.Economy.Chemicals -= chemNeed * factor;
+            world.Economy.CrudeOil -= crudeNeed * factor;
+            world.Economy.AdditiveReservePool = MathF.Min(320f, world.Economy.AdditiveReservePool + produced);
+            world.Economy.TotalAdditiveProduced += produced;
+            world.Economy.TotalDieselProduced += produced;
+            if (world.DieselReservoirs.Has(id))
+            {
+                ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
+                res.Fluid = FluidType.AdditiveDiesel;
+                res.CurrentVolume = MathF.Min(res.MaxVolume, res.CurrentVolume + (produced * 0.35f));
+            }
+        }
+
+        // Natural slow thaw post-blizzard (when AmbientTempC >= -20C, no eternal micro!).
+        if (world.AmbientTempC >= -20f)
+        {
+            ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
+            Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+            for (int i = 0; i < pEntities.Length; i++)
+            {
+                if (pNodes[i].IsGelified == 0) continue;
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pEntities[i]);
+                float localTemp = world.Chunks.GetTemperatureAt((int)tr.CurrX, (int)tr.CurrY, world.AmbientTempC);
+                float rate = localTemp >= 0f ? 20f : 10f;
+                pNodes[i].ThawProgress += rate * dt;
+                if (pNodes[i].ThawProgress >= 100f)
+                {
+                    pNodes[i].IsGelified = 0;
+                    pNodes[i].ThawProgress = 0f;
+                }
+            }
+        }
     }
 }

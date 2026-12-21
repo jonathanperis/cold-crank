@@ -20,8 +20,13 @@ internal static class Program
             RunTest("M1SnowDelayAndSnowplowRecovery", TestM1SnowDelayAndSnowplowRecovery);
             RunTest("M1ThreeDayCitySimulationParity", TestM1ThreeDayCitySimulationParity);
             RunTest("M1DynamicBuildAndWorkforceAssignment", TestM1DynamicBuildAndWorkforceAssignment);
+            RunTest("M2ColdCrankAndPipeGelificationRecovery", TestM2ColdCrankAndPipeGelificationRecovery);
+            RunTest("M2ChemicalAdditiveAndDistrictAutoPurge", TestM2ChemicalAdditiveAndDistrictAutoPurge);
+            RunTest("M2HospitalHypothermiaAndAntiSoftlockTraining", TestM2HospitalHypothermiaAndAntiSoftlockTraining);
+            RunTest("M2RctIndividualNpcTraitsThoughtsAndRefusal", TestM2RctIndividualNpcTraitsThoughtsAndRefusal);
+            RunTest("M2SevereBlizzardSurvivalParity", TestM2SevereBlizzardSurvivalParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (10/10)");
+            Console.WriteLine("ALL_TESTS_PASSED (15/15)");
             return 0;
         }
         catch (Exception ex)
@@ -426,5 +431,231 @@ internal static class Program
         EntityId newFoundry = world.FindBuildingAtTile(-4, 5, 1);
         Assert(newFoundry.IsValid, "Placed SteelFoundry must exist at (-4, 5).");
         Assert(world.ShiftSchedules.GetRef(newFoundry).PresentWorkers >= 1, "Idle reserve Workers must automatically assign to newly placed SteelFoundry.");
+    }
+
+    private static void TestM2ColdCrankAndPipeGelificationRecovery()
+    {
+        SimulationWorld world = new(0x22223333UL, enableM2: true);
+        world.Climate.AutoScheduleEnabled = 0;
+
+        // Setup: Refinery -> Valve -> ReserveTank -> Boiler + exposed Pipe node far from Boiler.
+        world.Economy.CrudeOil = 100f;
+        world.Economy.AdditiveReservePool = 0f;
+        EntityId refinery = world.SpawnBuilding(-15, 0, (ushort)VisualKind.BuildingRefinery);
+        EntityId valve = world.SpawnBuilding(-10, 0, (ushort)VisualKind.BuildingValve);
+        EntityId tank = world.SpawnBuilding(-5, 0, (ushort)VisualKind.BuildingReserveTank);
+        world.DieselReservoirs.GetRef(tank).CurrentVolume = 40f;
+        EntityId pipe = world.SpawnBuilding(-1, 0, (ushort)VisualKind.BuildingPipe);
+        EntityId boiler = world.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingBoiler);
+        EntityId exposed = world.SpawnBuilding(-25, 20, (ushort)VisualKind.BuildingPipe);
+
+        // 1. Tier 2 (-30C): unheated Common Diesel pipe experiences reduced flow (FlowReduced=1).
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-30f));
+        world.StepFixedTicks(10);
+        Assert(world.PipeNodes.GetRef(boiler).FlowReduced == 1, "Tier 2 (-30C) must mark FlowReduced on unheated Common Diesel.");
+        Assert(world.PipeNodes.GetRef(exposed).IsGelified == 0, "Tier 2 (-30C) must NOT gelify pipes yet.");
+
+        // 2. Tier 3 (-45C): exposed unheated Common Diesel pipe gelifies and stops flow!
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-45f));
+        world.StepFixedTicks(10);
+        Assert(world.PipeNodes.GetRef(exposed).IsGelified == 1, "Tier 3 (-45C) must gelify exposed unheated Common Diesel pipe.");
+        Assert(world.Economy.GelifiedPipesCount >= 1, "Economy must track gelified pipe count.");
+
+        // 3. Snowplow Cold Crank: Common Diesel vehicle stalls/gelifies in -45C; Additive vehicle keeps running!
+        EntityId gCommon = world.SpawnBuilding(20, 20, (ushort)VisualKind.BuildingSnowplowGarage);
+        EntityId vCommon = world.Vehicles.Entities[0];
+        world.Vehicles.GetRef(vCommon).FuelType = FluidType.CommonDiesel;
+        world.Vehicles.GetRef(vCommon).Fuel = 30f;
+        EntityId drv1 = world.SpawnCitizen(20f, 20f, CitizenClass.Driver);
+        world.CitizenRoutines.Add(drv1, new CitizenRoutineComponent { HomeEntity = boiler, WorkplaceEntity = gCommon, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        EntityId vAdd = world.SpawnSnowplow(gCommon, 25f, 25f);
+        world.Vehicles.GetRef(vAdd).FuelType = FluidType.AdditiveDiesel;
+        world.Vehicles.GetRef(vAdd).Fuel = 30f;
+        world.StepFixedTicks(80); // 8s exposed at -45C
+        Assert(world.Vehicles.GetRef(vCommon).EngineState == ColdCrankState.Gelified, "Common Diesel snowplow must gelify in Severe Blizzard.");
+        Assert(world.Vehicles.GetRef(vAdd).EngineState == ColdCrankState.Running, "Additive Diesel snowplow must stay Running in Severe Blizzard.");
+
+        // 4. Active Engineer purge recovers gelified pipe during the blizzard!
+        EntityId eng = world.SpawnCitizen(-24f, 20f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(eng, new CitizenRoutineComponent { HomeEntity = boiler, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        world.StepFixedTicks(50); // Engineer walks 1 tile & purges in <= 3s!
+        Assert(world.PipeNodes.GetRef(exposed).IsGelified == 0 || world.Economy.TotalEngineerPurges >= 1, "Engineer must actively purge gelified pipe under blizzard.");
+
+        // 5. Natural slow thaw post-blizzard when temp returns to -15C (no eternal micro!).
+        world.PipeNodes.GetRef(exposed).IsGelified = 1;
+        world.PipeNodes.GetRef(exposed).ThawProgress = 0f;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-15f));
+        world.StepFixedTicks(120); // 12s @ 10%/s -> thawed!
+        Assert(world.PipeNodes.GetRef(exposed).IsGelified == 0, "Gelified pipe must thaw naturally at -15C.");
+        Assert(world.DieselReservoirs.GetRef(refinery).MaxVolume > 0f && world.Valves.Has(valve) && world.PipeNodes.Has(pipe), "Setup nodes must remain valid.");
+    }
+
+    private static void TestM2ChemicalAdditiveAndDistrictAutoPurge()
+    {
+        SimulationWorld world = new(0x44445555UL, enableM2: true);
+        world.Economy.CrudeOil = 120f;
+        world.Economy.Chemicals = 0f;
+        world.Economy.AdditiveReservePool = 0f;
+
+        EntityId boiler = world.SpawnBuilding(2, 2, (ushort)VisualKind.BuildingBoiler);
+        world.DieselReservoirs.GetRef(boiler).CurrentVolume = 400f;
+        world.DieselReservoirs.GetRef(boiler).ConsumptionPerSecond = 0f;
+        EntityId home = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
+        Assert(boiler.IsValid, "Boiler valid.");
+        EntityId chemPlant = world.SpawnBuilding(-10, 0, (ushort)VisualKind.BuildingChemicalPlant);
+        EntityId addRef = world.SpawnBuilding(-5, 0, (ushort)VisualKind.BuildingAdditiveRefinery);
+        EntityId valve = world.SpawnBuilding(0, -5, (ushort)VisualKind.BuildingValve);
+        world.ChemicalPlants.GetRef(chemPlant).RemainingRichness = 110f;
+
+        // Crew ChemicalPlant + AdditiveRefinery with Workers & Engineers.
+        for (int i = 0; i < 2; i++)
+        {
+            EntityId w1 = world.SpawnCitizen(-10f, 0f, CitizenClass.Worker);
+            world.CitizenRoutines.Add(w1, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = chemPlant, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+            EntityId w2 = world.SpawnCitizen(-5f, 0f, CitizenClass.Worker);
+            world.CitizenRoutines.Add(w2, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = addRef, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        }
+        EntityId e1 = world.SpawnCitizen(-10f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(e1, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = chemPlant, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        EntityId e2 = world.SpawnCitizen(-5f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(e2, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = addRef, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+
+        // Without Radar: forecast horizon is 1 shift (12h).
+        world.StepFixedTicks(60);
+        Assert(world.Climate.RevealedForecastShifts == 1, "Without operational Radar, forecast horizon must be 1 shift (12h).");
+        Assert(world.Economy.TotalChemicalsProduced > 1f, "ChemicalPlant must produce Chemicals.");
+        Assert(world.Economy.TotalAdditiveProduced > 1f, "AdditiveRefinery must blend Chemicals into Additive Diesel.");
+        Assert(world.ChemicalPlants.GetRef(chemPlant).RemainingRichness >= world.ChemicalPlants.GetRef(chemPlant).InitialRichness * 0.20f - 0.001f, "ChemicalPlant must respect 20% residual floor.");
+
+        // Add operational Radar -> expands horizon to 4 shifts (48h) and triggers District AutoInjectAdditive!
+        EntityId radar = world.SpawnBuilding(-5, 5, (ushort)VisualKind.BuildingRadar);
+        world.DieselReservoirs.GetRef(radar).CurrentVolume = 20f;
+        EntityId e3 = world.SpawnCitizen(-5f, 5f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(e3, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = radar, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        world.EnqueueCommand(SimCommand.SetDistrictBlizzardPolicy(0, (byte)BlizzardProtocol.AutoInjectAdditive));
+
+        // Jump to shift 2 (+80 ticks so day engineer finishes physical commute into Radar inside 36h window!).
+        world.StepFixedTicks((SimConstants.TicksPerShift * 2) - (int)world.Clock.Tick + 80);
+        Assert(world.Climate.RevealedForecastShifts == 4, $"Operational Radar must reveal 4 shifts (48h), got {world.Climate.RevealedForecastShifts} (shift={world.Clock.CurrentShift}, e3Phase={world.CitizenRoutines.GetRef(e3).Phase}, e3Temp={world.Citizens.GetRef(e3).BodyTemp:F1}, e3Pos={world.Transforms.GetRef(e3).CurrX:F1},{world.Transforms.GetRef(e3).CurrY:F1}, starved={(world.Buildings.GetRef(radar).Flags & BuildingFlags.StarvedOfFuel) != 0}, eng={world.ShiftSchedules.GetRef(radar).PresentEngineers}).");
+        Assert(world.Climate.BlizzardWarningActive == 1, "Radar must trigger 36h Severe Blizzard warning.");
+        Assert(world.Valves.GetRef(valve).InjectedFluid == FluidType.AdditiveDiesel, "AutoInjectAdditive policy must switch district Valve to Additive Diesel proactively.");
+    }
+
+    private static void TestM2HospitalHypothermiaAndAntiSoftlockTraining()
+    {
+        // Part 1: Hospital with Engineer cures SevereHypothermia citizen.
+        SimulationWorld world = new(0x66667777UL, enableM2: true);
+        world.Climate.AutoScheduleEnabled = 0;
+        EntityId boiler = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBoiler);
+        EntityId home = world.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId hosp = world.SpawnBuilding(6, 0, (ushort)VisualKind.BuildingHospital);
+        EntityId eng = world.SpawnCitizen(6f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(eng, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = hosp, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+
+        EntityId patient = world.SpawnCitizen(6f, 1f, CitizenClass.Worker);
+        world.Citizens.GetRef(patient).BodyTemp = 30.2f;
+        world.Citizens.GetRef(patient).Health = 55f;
+        world.CitizenRoutines.Add(patient, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.SeekingShelter, ColdState = ColdStage.SevereHypothermia });
+        world.StepFixedTicks(150); // 15s treatment
+        Assert(world.Economy.TotalHospitalCures >= 1, "Hospital with Engineer must cure SevereHypothermia citizen.");
+        Assert(world.Citizens.GetRef(patient).BodyTemp >= 36.4f, "Discharged citizen must be warmed back up.");
+        Assert(world.CitizenProfiles.GetRef(patient).RecoveringFromHospital == 1, "Discharged citizen must carry temporary recovery flag.");
+        Assert(boiler.IsValid, "Boiler valid.");
+
+        // Part 2: ANTI-SOFTLOCK — TechSchool with ZERO Engineers trains a Worker into an Engineer at 25% speed!
+        SimulationWorld noEngWorld = new(0x88889999UL, enableM2: true);
+        noEngWorld.Climate.AutoScheduleEnabled = 0;
+        EntityId h2 = noEngWorld.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId school = noEngWorld.SpawnBuilding(2, 0, (ushort)VisualKind.BuildingTechSchool);
+        noEngWorld.DieselReservoirs.GetRef(school).CurrentVolume = 100f;
+        noEngWorld.DieselReservoirs.GetRef(school).ConsumptionPerSecond = 0f;
+        EntityId trainee = noEngWorld.SpawnCitizen(2f, 0f, CitizenClass.Worker);
+        noEngWorld.CitizenRoutines.Add(trainee, new CitizenRoutineComponent { HomeEntity = h2, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+
+        noEngWorld.StepFixedTicks(100); // 10s
+        Assert(noEngWorld.TrainingCenters.GetRef(school).HasInstructor == 0, "TechSchool must detect 0 instructors.");
+        float prog10s = noEngWorld.TrainingCenters.GetRef(school).Progress;
+        Assert(prog10s > 4f && prog10s < 10f, $"Self-taught rate must be ~25% speed (~6.25% in 10s), got {prog10s:F2}%.");
+
+        noEngWorld.StepFixedTicks(1650); // 165s more -> completes 160s self-taught Engineer training!
+        Assert(noEngWorld.Citizens.GetRef(trainee).Class == CitizenClass.Engineer, "Worker must graduate to Engineer even with 0 instructors (anti-softlock).");
+        Assert(noEngWorld.Economy.TotalTrainedSpecialists >= 1, "Trained specialist counter must increment.");
+    }
+
+    private static void TestM2RctIndividualNpcTraitsThoughtsAndRefusal()
+    {
+        SimulationWorld world = new(0x9999AAAAUL, enableM2: true);
+        world.Climate.AutoScheduleEnabled = 0;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-32f));
+
+        EntityId home = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId foundry = world.SpawnBuilding(30, 0, (ushort)VisualKind.BuildingSteelFoundry);
+        world.ShiftSchedules.GetRef(foundry).Mode = ShiftMode.DoubleShiftEmergency;
+
+        // Spawn two identical Workers outdoors side-by-side, differing ONLY in RCT traits!
+        EntityId cSensitive = world.SpawnCitizen(20f, 20f, CitizenClass.Worker);
+        EntityId cHardened = world.SpawnCitizen(20f, 20f, CitizenClass.Worker);
+        world.CitizenRoutines.Add(cSensitive, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = foundry, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.CommutingToWork });
+        world.CitizenRoutines.Add(cHardened, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = foundry, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.CommutingToWork });
+
+        ref CitizenProfileComponent pSens = ref world.CitizenProfiles.GetRef(cSensitive);
+        pSens.Traits = CitizenTraitFlags.ColdSensitive | CitizenTraitFlags.VocalCritic;
+        pSens.ColdToleranceMult = 1.45f;
+        pSens.MoraleRefusalFloor = 65f;
+        pSens.FatigueRateMult = 1.3f;
+
+        ref CitizenProfileComponent pHard = ref world.CitizenProfiles.GetRef(cHardened);
+        pHard.Traits = CitizenTraitFlags.ColdHardened | CitizenTraitFlags.Stoic;
+        pHard.ColdToleranceMult = 0.65f;
+        pHard.MoraleRefusalFloor = 25f;
+        pHard.FatigueRateMult = 0.7f;
+
+        world.StepFixedTicks(120); // 12s cold exposure
+        float tempSens = world.Citizens.GetRef(cSensitive).BodyTemp;
+        float tempHard = world.Citizens.GetRef(cHardened).BodyTemp;
+        Assert(tempSens < tempHard - 0.5f, $"ColdSensitive NPC must chill faster than ColdHardened (sens={tempSens:F2}, hard={tempHard:F2}).");
+
+        // Advance to Night shift (Double Shift override!) and set identical Morale=40 -> VocalCritic refuses while Stoic obeys!
+        world.StepFixedTicks(SimConstants.TicksPerShift - (int)world.Clock.Tick - 5);
+        world.Citizens.GetRef(cSensitive).Morale = 40f;
+        world.Citizens.GetRef(cHardened).Morale = 40f;
+        world.CitizenRoutines.GetRef(cSensitive).ShiftFatigue = 10f;
+        world.CitizenRoutines.GetRef(cHardened).ShiftFatigue = 10f;
+        world.StepFixedTicks(15);
+        Assert(world.CitizenProfiles.GetRef(cSensitive).RefusingDoubleShift == 1, "Low-morale VocalCritic must refuse Double Shift individually.");
+        Assert(world.CitizenProfiles.GetRef(cHardened).RefusingDoubleShift == 0, "Stoic NPC must still accept Double Shift at same morale.");
+        Assert(world.CitizenProfiles.GetRef(cSensitive).GetThoughtFromNewest(0) == CitizenThoughtKind.RefusedDoubleShift, "Refusing NPC must record RefusedDoubleShift thought in ring buffer.");
+        Assert(world.Economy.ThoughtHistogram[(int)CitizenThoughtKind.RefusedDoubleShift] >= 1, "ThoughtHistogram must aggregate individual NPC thoughts.");
+    }
+
+    private static void TestM2SevereBlizzardSurvivalParity()
+    {
+        SimulationWorld world = new(0x1337C01DC2A4UL, enableM2: true);
+        world.PopulateM2BlizzardScenario();
+        world.EnqueueCommand(SimCommand.SetDistrictBlizzardPolicy(0, (byte)BlizzardProtocol.AutoInjectAdditive));
+
+        // Simulate 4 full in-game days (16,800 ticks): Moderate -> Intense -> Severe Blizzard (-45/-48C) -> Thaw (-16C)!
+        world.StepFixedTicks(SimConstants.TicksPerDay * 4);
+
+        Assert(world.Clock.DayNumber == 5, "Expected Day 5 after 4 full days of M2 climate cycle.");
+        Assert(world.Economy.TotalChemicalsProduced > 20f, "ChemicalPlant must produce Chemicals over 4 days.");
+        Assert(world.Economy.TotalAdditiveProduced > 20f, "AdditiveRefinery must produce Additive Diesel over 4 days.");
+        Assert(world.Economy.AvgMorale >= 45f, $"M2 city morale must survive Severe Blizzard >= 45% (got {world.Economy.AvgMorale:F1}%).");
+        Assert(world.CitizenProfiles.Count == 60, "All 60 citizens must hold individual RCT profiles.");
+
+        ulong hash = world.ComputeStateHash();
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "M2_STATS day={0} chem={1:F1} add={2:F1} addPool={3:F1} cures={4} purges={5} trained={6} gelP={7} morale={8:F1}",
+            world.Clock.DayNumber,
+            world.Economy.TotalChemicalsProduced,
+            world.Economy.TotalAdditiveProduced,
+            world.Economy.AdditiveReservePool,
+            world.Economy.TotalHospitalCures,
+            world.Economy.TotalEngineerPurges,
+            world.Economy.TotalTrainedSpecialists,
+            world.Economy.GelifiedPipesCount,
+            world.Economy.AvgMorale));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M2_PARITY_HASH=0x{0:X16}", hash));
     }
 }

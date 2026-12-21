@@ -72,7 +72,12 @@ public enum VisualKind : byte
     BuildingCanteen = 25,
     BuildingSteelFoundry = 26,
     BuildingSnowplowGarage = 27,
+    BuildingChemicalPlant = 28,
+    BuildingAdditiveRefinery = 29,
     VehicleSnowplow = 30,
+    BuildingHeatedPipe = 31,
+    BuildingTechSchool = 32,
+    BuildingDrivingCenter = 33,
 }
 
 public struct SimTransform2D

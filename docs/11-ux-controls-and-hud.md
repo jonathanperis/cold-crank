@@ -75,7 +75,8 @@ Em **Cold Crank**, o jogador alterna o tempo todo entre planejar uma metrópole 
 4. **Base Esquerda (Minimapa Radar + 5 Overlays `F1–F5`):** Exibe contornos de distritos, manchas de calor âmbar, varredura de radar ciano e blips rivais vermelhos.
 5. **Base Centro/Direita (Docagem Contextual Única):**
    - *Sem seleção:* 5 abas compactas de construção (`Térmico` · `Logística` · `Indústria/Sobrevivência` · `Militar` · `Vias & Distritos`).
-   - *Prédio selecionado:* Integridade (`Íntegro/Danificado/Crítico`), chave de turnos (`1× / 2× / Dobrado`), Prioridade (`Crítico/Normal/Baixo`) e ação especial (ex.: botão `T` **Retooling Civil ↔ Militar** na Fábrica Dupla, `V` **Injetar Aditivado** na Válvula ou `G` **Alarme Local** no Distrito).
+   - *Prédio selecionado:* Integridade (`Íntegro/Danificado/Crítico`), chave de turnos (`1× / 2× / Dobrado`), Prioridade (`Crítico/Normal/Baixo`) e ação especial (ex.: botão `T` **Retooling Civil ↔ Militar** na Fábrica Dupla, `V` **Injetar Aditivado** na Válvula, **`P` Purgar (Eng)** ou `G` **Alarme Local** no Distrito).
+   - *Cidadão selecionado (Inspetor Individual estilo RCT):* Abre cartão lateral compacto à esquerda exibindo **nome, idade, classe, traços individuais, 5 vitais, histórico pessoal, últimos 4 pensamentos datados** e botão **`[Seguir Câmera]`** para acompanhar o cidadão caminhando pela cidade; abaixo da faixa de previsão (`48h`), o botão clicável **`Vozes`** resume os pensamentos mais frequentes da cidade e salta/seleciona um cidadão afetado em 1 clique.
    - *Ruína selecionada:* 3 botões grandes e imediatos — **`[B]` Reconstruir** · **`[K]` Canibalizar (+Aço)** · **`[F]` Fortificar (Bunker)**.
    - *Unidades selecionadas:* Ações RTS (Mover/Atacar/Manter Posição/Abrigar/Escoltar) + 3 micro-medidores físicos (**Diesel · Munição · Ração/Fadiga**).
 

@@ -25,6 +25,15 @@ const BUILD_CATEGORIES: Array[Dictionary] = [
 		{"kind": 26, "label": "Fundição (30)", "cost": 30.0},
 		{"kind": 27, "label": "Garagem (30)", "cost": 30.0},
 	]},
+	{"name": "T2 / Clima", "items": [
+		{"kind": 28, "label": "Pl. Química (45)", "cost": 45.0},
+		{"kind": 29, "label": "Ref. Adit. (50)", "cost": 50.0},
+		{"kind": 31, "label": "Duto Aq. (6)", "cost": 6.0},
+		{"kind": 5, "label": "Hospital (40)", "cost": 40.0},
+		{"kind": 6, "label": "Radar (30)", "cost": 30.0},
+		{"kind": 32, "label": "Esc. Téc. (35)", "cost": 35.0},
+		{"kind": 33, "label": "C. Cond. (35)", "cost": 35.0},
+	]},
 	{"name": "Vias", "items": [
 		{"kind": 101, "label": "Compactada (1)", "cost": 1.0},
 		{"kind": 102, "label": "Concreto (3)", "cost": 3.0},
@@ -46,6 +55,19 @@ var _build_mode: bool = false
 var _build_index: int = 0
 var _rotation_step_45: int = 0
 var _selected_entity_raw: int = 0
+var _is_drag_painting: bool = false
+var _last_drag_tile: Vector2i = Vector2i(99999, 99999)
+var _day_blend: float = 1.0
+var _follow_entity_raw: int = 0
+var _climate_cycle_idx: int = 0
+
+var _snow_particles: CPUParticles3D = null
+var _hud_forecast: Label = null
+var _hud_policy_btn: Button = null
+var _hud_voices_btn: Button = null
+var _hud_citizen_panel: PanelContainer = null
+var _hud_citizen_text: Label = null
+var _hud_follow_btn: Button = null
 
 var _overlay_dirty: bool = true
 var _overlay_timer: float = 0.0
@@ -74,6 +96,9 @@ var _hud_f2_btn: Button = null
 var _hud_f3_btn: Button = null
 
 @onready var _camera_rig: Node3D = $TacticalCameraRig
+@onready var _world_env: WorldEnvironment = $WorldEnvironment
+@onready var _sun_light: DirectionalLight3D = $DirectionalLight3D
+@onready var _boiler_light: OmniLight3D = $BoilerLight
 @onready var _ground_mesh: MeshInstance3D = $GroundMesh
 @onready var _buildings_mmi: MultiMeshInstance3D = $BuildingsMultiMesh
 @onready var _details_mmi: MultiMeshInstance3D = $DetailsMultiMesh
@@ -90,11 +115,12 @@ func _ready() -> void:
 		for item in cat["items"]:
 			_build_items_flat.append(item)
 	_setup_multimeshes()
+	_setup_snow_particles()
 	_build_hud()
 	if not skip_auto_init:
 		_create_sim_bridge()
-		sim.init_m1_starter_city(0x1337C01DC2A4)
-		_camera_rig.position = Vector3(0.0, 0.0, -3.0)
+		sim.init_m2_blizzard_city(0x1337C01DC2A4)
+		_camera_rig.position = Vector3(-1.0, 0.0, -3.0)
 		_refresh_visuals()
 		_update_surface_texture()
 		_refresh_hud()
@@ -157,8 +183,73 @@ func _process(delta: float) -> void:
 			_overlay_dirty = false
 			_update_overlay_texture()
 
+	_update_lighting_and_atmosphere(delta)
 	_update_ghost_preview()
 	_refresh_hud()
+
+
+func _setup_snow_particles() -> void:
+	_snow_particles = CPUParticles3D.new()
+	_snow_particles.name = "BlizzardSnow"
+	_snow_particles.amount = 380
+	_snow_particles.lifetime = 2.6
+	_snow_particles.preprocess = 1.2
+	_snow_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_snow_particles.emission_box_extents = Vector3(52.0, 3.0, 52.0)
+	_snow_particles.position = Vector3(0.0, 22.0, 0.0)
+	_snow_particles.direction = Vector3(0.35, -1.0, 0.15)
+	_snow_particles.spread = 10.0
+	_snow_particles.gravity = Vector3(0.0, -2.5, 0.0)
+	_snow_particles.initial_velocity_min = 4.0
+	_snow_particles.initial_velocity_max = 7.0
+	var pmesh := BoxMesh.new()
+	pmesh.size = Vector3(0.06, 0.06, 0.42)
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(0.90, 0.94, 0.99, 0.58)
+	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pmesh.material = pmat
+	_snow_particles.mesh = pmesh
+	_camera_rig.add_child(_snow_particles)
+
+
+func _update_lighting_and_atmosphere(delta: float) -> void:
+	var target_day := 1.0 if sim.get_shift_phase() == 0 else 0.0
+	_day_blend = lerpf(_day_blend, target_day, minf(1.0, delta * 2.5))
+	var tier: int = sim.get_climate_tier()
+	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
+	if _sun_light != null:
+		var base_energy := lerpf(0.42, 1.35, _day_blend)
+		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.68, blizzard_factor)
+		var base_col := Color(0.42, 0.56, 0.78).lerp(Color(0.84, 0.90, 0.97), _day_blend)
+		_sun_light.light_color = base_col.lerp(Color(0.66, 0.77, 0.88), blizzard_factor * 0.6)
+	if _boiler_light != null:
+		_boiler_light.light_energy = lerpf(3.9, 2.7, _day_blend) + blizzard_factor * 0.8
+	if _world_env != null and _world_env.environment != null:
+		var env := _world_env.environment
+		env.ambient_light_energy = lerpf(0.24, 0.50, _day_blend)
+		var bg_base := Color(0.055, 0.082, 0.125).lerp(Color(0.106, 0.149, 0.192), _day_blend)
+		env.background_color = bg_base.lerp(Color(0.56, 0.65, 0.73), blizzard_factor * (0.45 + 0.35 * _day_blend))
+		var fog_base := Color(0.12, 0.17, 0.24).lerp(Color(0.32, 0.41, 0.49), _day_blend)
+		env.fog_light_color = fog_base.lerp(Color(0.68, 0.76, 0.84), blizzard_factor * 0.8)
+		env.fog_density = 0.0040 + (blizzard_factor * blizzard_factor * 0.0155)
+	if _snow_particles != null:
+		_snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
+		_snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
+		_snow_particles.gravity = Vector3(lerpf(0.5, 16.0, blizzard_factor), -3.0, lerpf(0.2, 4.0, blizzard_factor))
+		_snow_particles.initial_velocity_min = lerpf(4.0, 14.0, blizzard_factor)
+		_snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
+
+	# Follow-camera & live selection ring tracking for moving citizens/vehicles.
+	if _selected_entity_raw != 0:
+		var pos: PackedFloat32Array = sim.get_entity_world_pos(_selected_entity_raw)
+		if pos.size() == 2:
+			_selection_ring.visible = true
+			_selection_ring.position = Vector3(pos[0], 0.2, pos[1])
+			if _follow_entity_raw == _selected_entity_raw:
+				_camera_rig.position = _camera_rig.position.lerp(Vector3(pos[0], 0.0, pos[1]), minf(1.0, delta * 6.0))
+		else:
+			_clear_selection()
 
 
 func _refresh_visuals() -> void:
@@ -269,14 +360,38 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.toggle_additive_diesel(_additive_diesel)
 				_overlay_dirty = true
 			KEY_K:
-				_blizzard_mode = not _blizzard_mode
-				sim.set_ambient_temp(-42.0 if _blizzard_mode else -15.0)
+				var temps := [-15.0, -30.0, -45.0, -62.0]
+				_climate_cycle_idx = (_climate_cycle_idx + 1) % temps.size()
+				sim.set_ambient_temp(temps[_climate_cycle_idx])
 				_overlay_dirty = true
+			KEY_P:
+				sim.trigger_engineer_purge(_selected_entity_raw)
+				_overlay_dirty = true
+	elif event is InputEventMouseMotion:
+		if _is_drag_painting and _build_mode:
+			var mm := event as InputEventMouseMotion
+			var tile: Vector2i = _camera_rig.screen_to_ground_tile(mm.position)
+			if tile != _last_drag_tile:
+				_last_drag_tile = tile
+				var kind: int = _build_items_flat[_build_index]["kind"]
+				if kind >= 100:
+					sim.place_road(tile.x, tile.y, kind - 100)
+					_update_surface_texture()
+					_overlay_dirty = true
+					_refresh_visuals()
+				elif kind == 22 or kind == 31:
+					sim.place_building(tile.x, tile.y, kind, _rotation_step_45)
+					_overlay_dirty = true
+					_refresh_visuals()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			_is_drag_painting = false
+			return
 		if not mb.pressed:
 			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_is_drag_painting = false
 			if _build_mode:
 				_build_mode = false
 			else:
@@ -288,22 +403,32 @@ func _unhandled_input(event: InputEvent) -> void:
 				if kind >= 100:
 					sim.place_road(tile.x, tile.y, kind - 100)
 					_update_surface_texture()
+					_is_drag_painting = true
+					_last_drag_tile = tile
 				else:
 					sim.place_building(tile.x, tile.y, kind, _rotation_step_45)
+					if kind == 22 or kind == 31:
+						_is_drag_painting = true
+						_last_drag_tile = tile
 				_overlay_dirty = true
 				_refresh_visuals()
 			else:
-				var ent: int = sim.get_entity_at_tile(tile.x, tile.y)
+				var hit: Vector3 = _camera_rig.screen_to_ground_pos(mb.position)
+				var ent: int = sim.get_selectable_entity_at_world(hit.x, hit.z)
 				if ent != 0:
 					_selected_entity_raw = ent
+					_follow_entity_raw = 0
+					var epos: PackedFloat32Array = sim.get_entity_world_pos(ent)
+					if epos.size() == 2:
+						_selection_ring.position = Vector3(epos[0], 0.2, epos[1])
 					_selection_ring.visible = true
-					_selection_ring.position = Vector3(float(tile.x) + 0.5, 0.2, float(tile.y) + 0.5)
 				else:
 					_clear_selection()
 
 
 func _clear_selection() -> void:
 	_selected_entity_raw = 0
+	_follow_entity_raw = 0
 	_selection_ring.visible = false
 
 
@@ -400,6 +525,14 @@ func _build_hud() -> void:
 	_hud_clock.add_theme_color_override("font_color", AMBER)
 	top_row.add_child(_hud_clock)
 
+	_hud_policy_btn = Button.new()
+	_hud_policy_btn.text = "Manual"
+	_hud_policy_btn.pressed.connect(func():
+		sim.toggle_district_blizzard_policy(0)
+		_overlay_dirty = true
+	)
+	top_row.add_child(_hud_policy_btn)
+
 	var pause_btn := Button.new()
 	pause_btn.text = "||"
 	pause_btn.pressed.connect(_toggle_pause)
@@ -412,6 +545,81 @@ func _build_hud() -> void:
 		btn.pressed.connect(func(): _set_speed(spd))
 		top_row.add_child(btn)
 		_hud_speed_btns[spd] = btn
+
+	# Compact left-edge Weather Forecast + RCT "Vozes da Cidade" strip
+	var left_strip := VBoxContainer.new()
+	left_strip.anchor_left = 0.0
+	left_strip.anchor_right = 0.0
+	left_strip.offset_left = 8
+	left_strip.offset_top = 50
+	left_strip.offset_right = 340
+	left_strip.offset_bottom = 110
+	left_strip.add_theme_constant_override("separation", 4)
+	layer.add_child(left_strip)
+
+	var forecast_panel := PanelContainer.new()
+	forecast_panel.add_theme_stylebox_override("panel", _hud_top_style.duplicate())
+	left_strip.add_child(forecast_panel)
+	_hud_forecast = Label.new()
+	_hud_forecast.add_theme_color_override("font_color", CYAN)
+	forecast_panel.add_child(_hud_forecast)
+
+	_hud_voices_btn = Button.new()
+	_hud_voices_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hud_voices_btn.add_theme_color_override("font_color", SNOW_TEXT)
+	_hud_voices_btn.visible = false
+	_hud_voices_btn.pressed.connect(func():
+		var cid: int = sim.find_citizen_with_top_thought(0)
+		if cid != 0:
+			_selected_entity_raw = cid
+			_follow_entity_raw = cid
+			var pos: PackedFloat32Array = sim.get_entity_world_pos(cid)
+			if pos.size() == 2:
+				_camera_rig.position = Vector3(pos[0], 0.0, pos[1])
+				_selection_ring.position = Vector3(pos[0], 0.2, pos[1])
+				_selection_ring.visible = true
+	)
+	left_strip.add_child(_hud_voices_btn)
+
+	# RCT Individual Citizen Inspector Card (left side, visible only when a Citizen is selected)
+	var cit_style := _hud_top_style.duplicate() as StyleBoxFlat
+	cit_style.border_color = CYAN
+	_hud_citizen_panel = PanelContainer.new()
+	_hud_citizen_panel.add_theme_stylebox_override("panel", cit_style)
+	_hud_citizen_panel.offset_left = 8
+	_hud_citizen_panel.offset_top = 122
+	_hud_citizen_panel.offset_right = 385
+	_hud_citizen_panel.offset_bottom = 325
+	_hud_citizen_panel.visible = false
+	layer.add_child(_hud_citizen_panel)
+
+	var cit_vbox := VBoxContainer.new()
+	cit_vbox.add_theme_constant_override("separation", 6)
+	_hud_citizen_panel.add_child(cit_vbox)
+
+	_hud_citizen_text = Label.new()
+	_hud_citizen_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_citizen_text.add_theme_color_override("font_color", SNOW_TEXT)
+	cit_vbox.add_child(_hud_citizen_text)
+
+	var cit_btns := HBoxContainer.new()
+	cit_btns.add_theme_constant_override("separation", 6)
+	cit_vbox.add_child(cit_btns)
+
+	_hud_follow_btn = Button.new()
+	_hud_follow_btn.text = "Seguir Câmera"
+	_hud_follow_btn.pressed.connect(func():
+		if _follow_entity_raw == _selected_entity_raw:
+			_follow_entity_raw = 0
+		else:
+			_follow_entity_raw = _selected_entity_raw
+	)
+	cit_btns.add_child(_hud_follow_btn)
+
+	var close_cit_btn := Button.new()
+	close_cit_btn.text = "Fechar"
+	close_cit_btn.pressed.connect(_clear_selection)
+	cit_btns.add_child(close_cit_btn)
 
 	# Right-edge clickable alert stack (hidden when empty)
 	_hud_alerts_panel = PanelContainer.new()
@@ -536,6 +744,14 @@ func _build_hud() -> void:
 	)
 	_hud_inspect_row.add_child(shift_btn)
 
+	var purge_btn := Button.new()
+	purge_btn.text = "Purgar (Eng)"
+	purge_btn.pressed.connect(func():
+		sim.trigger_engineer_purge(_selected_entity_raw)
+		_overlay_dirty = true
+	)
+	_hud_inspect_row.add_child(purge_btn)
+
 
 func _populate_build_category_buttons() -> void:
 	if _hud_build_items_row == null:
@@ -564,7 +780,17 @@ func _refresh_hud() -> void:
 	if _hud_resources == null or sim == null:
 		return
 	var eco: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco.size() == 19:
+	if eco.size() >= 25:
+		_hud_resources.text = "Aço %.0f%s | Petr %.0f | Quím %.0f%s | Dies %.0f/%.0f%s | Com %.0f | Op%d Eng%d Mot%d Sol%d | Mor %.0f%%" % [
+			eco[0], _trend_arrow(eco[16]),
+			eco[1],
+			eco[19], _trend_arrow(eco[20]),
+			eco[2], eco[3] + eco[24], _trend_arrow(eco[17]),
+			eco[5],
+			int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]),
+			eco[6]
+		]
+	elif eco.size() >= 19:
 		_hud_resources.text = "Aço %.0f%s | Petr %.0f | Dies %.0f/%.0f%s | Com %.0f/%.0f%s | Op%d Eng%d Mot%d Sol%d | Mor %.0f%%" % [
 			eco[0], _trend_arrow(eco[16]),
 			eco[1],
@@ -573,6 +799,16 @@ func _refresh_hud() -> void:
 			int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]),
 			eco[6]
 		]
+	if _hud_policy_btn != null:
+		var auto_pol: bool = sim.get_district_blizzard_policy(0) == 1
+		_hud_policy_btn.text = "Auto-Adit." if auto_pol else "Manual"
+		_hud_policy_btn.modulate = CYAN if auto_pol else Color.WHITE
+	if _hud_forecast != null:
+		_hud_forecast.text = sim.get_forecast_string()
+	if _hud_voices_btn != null:
+		var voices: String = sim.get_city_voices_summary()
+		_hud_voices_btn.visible = not voices.is_empty()
+		_hud_voices_btn.text = voices
 	var spd: int = sim.get_speed()
 	_hud_pause_badge.visible = spd == 0
 	_hud_top_style.border_color = AMBER if spd == 0 else Color(0.29, 0.314, 0.337, 1.0)
@@ -591,10 +827,21 @@ func _refresh_hud() -> void:
 	_hud_alerts_btn.text = alert_txt
 
 	var inspecting := _selected_entity_raw != 0
-	_hud_build_row.visible = not inspecting
-	_hud_inspect_row.visible = inspecting
+	var insp_txt := ""
 	if inspecting:
-		_hud_inspector.text = sim.get_selected_inspector_text(_selected_entity_raw)
+		insp_txt = sim.get_selected_inspector_text(_selected_entity_raw)
+	var is_citizen := inspecting and insp_txt.contains("Pensamentos:")
+
+	_hud_build_row.visible = not inspecting or is_citizen
+	_hud_inspect_row.visible = inspecting and not is_citizen
+	_hud_citizen_panel.visible = is_citizen
+	if is_citizen:
+		_hud_citizen_text.text = insp_txt
+		if _hud_follow_btn != null:
+			_hud_follow_btn.text = "Seguindo ✓" if _follow_entity_raw == _selected_entity_raw else "Seguir Câmera"
+			_hud_follow_btn.modulate = CYAN if _follow_entity_raw == _selected_entity_raw else Color.WHITE
+	elif inspecting:
+		_hud_inspector.text = insp_txt
 
 	if _hud_f1_btn != null:
 		_hud_f1_btn.modulate = AMBER if _overlay_mode == 1 else Color.WHITE

@@ -4,6 +4,7 @@ using System.Text;
 using ColdCrank.GdExtension.Platform;
 using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
+using ColdCrank.Simulation.Data;
 using ColdCrank.Simulation.Ecs;
 using ColdCrank.Simulation.Snapshots;
 using ColdCrank.Simulation.World;
@@ -65,6 +66,19 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetDetailMultiMeshBuffer = 39;
     private const int MethodGetAlertTargetTile = 40;
 
+    // M2 + RCT individual NPC methods
+    private const int MethodInitM2BlizzardCity = 41;
+    private const int MethodGetForecastString = 42;
+    private const int MethodGetClimateTier = 43;
+    private const int MethodGetOpticalVisibility = 44;
+    private const int MethodToggleDistrictBlizzardPolicy = 45;
+    private const int MethodGetDistrictBlizzardPolicy = 46;
+    private const int MethodTriggerEngineerPurge = 47;
+    private const int MethodGetSelectableEntityAtWorld = 48;
+    private const int MethodGetEntityWorldPos = 49;
+    private const int MethodGetCityVoicesSummary = 50;
+    private const int MethodFindCitizenWithTopThought = 51;
+
     private static float[] s_detailScratch = new float[16 * 128];
 
     public static void RegisterClass()
@@ -98,6 +112,27 @@ internal static unsafe class SimBridgeNode
 
         RegisterMethod(&className, "init_m1_starter_city\0"u8, MethodInitM1StarterCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+
+        RegisterMethod(&className, "init_m2_blizzard_city\0"u8, MethodInitM2BlizzardCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+
+        RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
+        RegisterMethod(&className, "get_optical_visibility\0"u8, MethodGetOpticalVisibility, true, GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble);
+        RegisterMethod(&className, "toggle_district_blizzard_policy\0"u8, MethodToggleDistrictBlizzardPolicy, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "get_district_blizzard_policy\0"u8, MethodGetDistrictBlizzardPolicy, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "trigger_engineer_purge\0"u8, MethodTriggerEngineerPurge, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+        RegisterMethod(&className, "get_selectable_entity_at_world\0"u8, MethodGetSelectableEntityAtWorld, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wx\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wz\0"u8);
+        RegisterMethod(&className, "get_entity_world_pos\0"u8, MethodGetEntityWorldPos, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+        RegisterMethod(&className, "get_city_voices_summary\0"u8, MethodGetCityVoicesSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "find_citizen_with_top_thought\0"u8, MethodFindCitizenWithTopThought, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "rank\0"u8);
 
         RegisterMethod(&className, "step_real_time\0"u8, MethodStepRealTime, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "delta\0"u8);
@@ -536,6 +571,70 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
 
+            case MethodInitM2BlizzardCity:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                InitM2BlizzardCity(state, (ulong)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodGetForecastString:
+                GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
+                break;
+
+            case MethodGetClimateTier:
+                GdApi.SetReturnInt(rReturn, (long)state.World.Climate.CurrentTier);
+                break;
+
+            case MethodGetOpticalVisibility:
+                GdApi.SetReturnFloat(rReturn, state.World.Climate.OpticalVisibility);
+                break;
+
+            case MethodToggleDistrictBlizzardPolicy:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                ToggleDistrictBlizzardPolicy(state, (int)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodGetDistrictBlizzardPolicy:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdApi.SetReturnInt(rReturn, GetDistrictBlizzardPolicy(state, (int)GdApi.ReadVariantInt(args[0])));
+                break;
+
+            case MethodTriggerEngineerPurge:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)GdApi.ReadVariantInt(args[0])));
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodGetSelectableEntityAtWorld:
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                GdApi.SetReturnInt(rReturn, state.World.FindSelectableEntityAtWorld(
+                    (float)GdApi.ReadVariantFloat(args[0]),
+                    (float)GdApi.ReadVariantFloat(args[1])).Raw);
+                break;
+
+            case MethodGetEntityWorldPos:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillEntityWorldPos(state, (uint)GdApi.ReadVariantInt(args[0]), &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodGetCityVoicesSummary:
+                GdApi.SetReturnManagedString(rReturn, BuildCityVoicesSummary(state.World));
+                break;
+
+            case MethodFindCitizenWithTopThought:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdApi.SetReturnInt(rReturn, FindCitizenWithTopThought(state.World, (int)GdApi.ReadVariantInt(args[0])).Raw);
+                break;
+
             case MethodStepRealTime:
                 if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
                 state.World.StepRealTime(GdApi.ReadVariantFloat(args[0]));
@@ -785,6 +884,40 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodInitM1StarterCity:
                 InitM1StarterCity(state, (ulong)(*(long*)args[0]));
+                break;
+            case MethodInitM2BlizzardCity:
+                InitM2BlizzardCity(state, (ulong)(*(long*)args[0]));
+                break;
+            case MethodGetForecastString:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
+                break;
+            case MethodGetClimateTier:
+                *(long*)rRet = (long)state.World.Climate.CurrentTier;
+                break;
+            case MethodGetOpticalVisibility:
+                *(double*)rRet = state.World.Climate.OpticalVisibility;
+                break;
+            case MethodToggleDistrictBlizzardPolicy:
+                ToggleDistrictBlizzardPolicy(state, (int)(*(long*)args[0]));
+                break;
+            case MethodGetDistrictBlizzardPolicy:
+                *(long*)rRet = GetDistrictBlizzardPolicy(state, (int)(*(long*)args[0]));
+                break;
+            case MethodTriggerEngineerPurge:
+                state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)(*(long*)args[0])));
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodGetSelectableEntityAtWorld:
+                *(long*)rRet = state.World.FindSelectableEntityAtWorld((float)(*(double*)args[0]), (float)(*(double*)args[1])).Raw;
+                break;
+            case MethodGetEntityWorldPos:
+                FillEntityWorldPos(state, (uint)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetCityVoicesSummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildCityVoicesSummary(state.World));
+                break;
+            case MethodFindCitizenWithTopThought:
+                *(long*)rRet = FindCitizenWithTopThought(state.World, (int)(*(long*)args[0])).Raw;
                 break;
             case MethodStepRealTime:
                 state.World.StepRealTime(*(double*)args[0]);
@@ -1062,6 +1195,117 @@ internal static unsafe class SimBridgeNode
         state.World = world;
     }
 
+    private static void InitM2BlizzardCity(SimBridgeState state, ulong seed)
+    {
+        SimulationWorld world = new(seed, enableM2: true);
+        world.PopulateM2BlizzardScenario();
+        state.World = world;
+    }
+
+    private static void ToggleDistrictBlizzardPolicy(SimBridgeState state, int districtId)
+    {
+        if (districtId < 0 || districtId >= state.World.DistrictPolicies.Length) return;
+        byte next = state.World.DistrictPolicies[districtId].BlizzardProtocol == BlizzardProtocol.Manual
+            ? (byte)BlizzardProtocol.AutoInjectAdditive
+            : (byte)BlizzardProtocol.Manual;
+        state.World.EnqueueCommand(SimCommand.SetDistrictBlizzardPolicy(districtId, next));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static long GetDistrictBlizzardPolicy(SimBridgeState state, int districtId)
+    {
+        if (districtId < 0 || districtId >= state.World.DistrictPolicies.Length) return 0;
+        return (long)state.World.DistrictPolicies[districtId].BlizzardProtocol;
+    }
+
+    private static void FillEntityWorldPos(SimBridgeState state, uint entityRaw, GdPackedFloat32Array* arr)
+    {
+        EntityId id = new(entityRaw);
+        if (entityRaw == 0 || !state.World.Entities.IsAlive(id) || !state.World.Transforms.Has(id))
+        {
+            GdApi.ResizePackedFloat32(arr, 0);
+            return;
+        }
+        ref readonly SimTransform2D tr = ref state.World.Transforms.GetRef(id);
+        float alpha = state.World.Clock.InterpolationAlpha;
+        bool isBuilding = state.World.Buildings.Has(id);
+        GdApi.ResizePackedFloat32(arr, 2);
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        dst[0] = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha) + (isBuilding ? 0.5f : 0f);
+        dst[1] = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha) + (isBuilding ? 0.5f : 0f);
+    }
+
+    private static string BuildForecastString(SimulationWorld world)
+    {
+        ClimateState cl = world.Climate;
+        int curShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
+        int horizonHours = cl.RevealedForecastShifts * 12;
+        StringBuilder sb = new(96);
+        sb.Append($"Prev({horizonHours}h):");
+        for (int offset = 1; offset <= cl.RevealedForecastShifts; offset++)
+        {
+            int slot = (curShift + offset) % ClimateState.SlotCount;
+            float t = cl.Forecast[slot].TargetTempC;
+            sb.Append($" {t:F0}°");
+        }
+        return sb.ToString();
+    }
+
+    private static void GetTopThoughts(SimulationWorld world, out CitizenThoughtKind t0, out int c0, out CitizenThoughtKind t1, out int c1, out CitizenThoughtKind t2, out int c2)
+    {
+        t0 = t1 = t2 = CitizenThoughtKind.None;
+        c0 = c1 = c2 = 0;
+        int[] hist = world.Economy.ThoughtHistogram;
+        for (int i = 1; i < hist.Length; i++)
+        {
+            int count = hist[i];
+            if (count <= 0) continue;
+            CitizenThoughtKind k = (CitizenThoughtKind)i;
+            if (count > c0)
+            {
+                t2 = t1; c2 = c1;
+                t1 = t0; c1 = c0;
+                t0 = k; c0 = count;
+            }
+            else if (count > c1)
+            {
+                t2 = t1; c2 = c1;
+                t1 = k; c1 = count;
+            }
+            else if (count > c2)
+            {
+                t2 = k; c2 = count;
+            }
+        }
+    }
+
+    private static string BuildCityVoicesSummary(SimulationWorld world)
+    {
+        if (!world.IsM2Enabled) return string.Empty;
+        GetTopThoughts(world, out var t0, out int c0, out var t1, out int c1, out _, out _);
+        if (c0 == 0) return string.Empty;
+        string s = $"Vozes: \"{CitizenNameCatalog.GetVoiceShortLabel(t0)}\" ({c0})";
+        if (c1 > 0) s += $" · \"{CitizenNameCatalog.GetVoiceShortLabel(t1)}\" ({c1})";
+        return s;
+    }
+
+    private static EntityId FindCitizenWithTopThought(SimulationWorld world, int rank)
+    {
+        GetTopThoughts(world, out var t0, out int c0, out var t1, out int c1, out var t2, out int c2);
+        CitizenThoughtKind target = rank switch
+        {
+            1 => t1,
+            2 => t2,
+            _ => t0,
+        };
+        int count = rank switch { 1 => c1, 2 => c2, _ => c0 };
+        if (count == 0 || target == CitizenThoughtKind.None)
+        {
+            return world.CitizenProfiles.Count > 0 ? world.CitizenProfiles.Entities[0] : EntityId.None;
+        }
+        return world.FindCitizenWithThought(target);
+    }
+
     private static string BuildClockString(SimulationWorld world)
     {
         string shift = world.Clock.CurrentShift == ShiftPhase.Day ? "DIA" : "NOITE";
@@ -1096,6 +1340,12 @@ internal static unsafe class SimBridgeNode
                 AlertKind.ShiftDelayed => $"Atraso de turno ({a.Value:F0})",
                 AlertKind.OilWellExhausting => $"Poço residual ({a.Value:F0}%)",
                 AlertKind.BuildingStarved => "Prédio sem diesel",
+                AlertKind.BlizzardForecast36h => a.Value <= 0f ? "NEVASCA SEVERA ATIVA" : $"Nevasca em {a.Value:F0}h",
+                AlertKind.PipeGelified => $"Duto gelificado ({a.Value:F0})",
+                AlertKind.VehicleColdCrank => $"Cold Crank veículo ({a.Value:F0})",
+                AlertKind.HospitalFull => $"Hospital lotado ({a.Value:F0})",
+                AlertKind.AdditiveDepleted => "Aditivado esgotado!",
+                AlertKind.DoubleShiftRefusals => $"Recusa dobra ({a.Value:F0})",
                 _ => "Alerta",
             });
         }
@@ -1105,7 +1355,92 @@ internal static unsafe class SimBridgeNode
     private static string BuildInspectorText(SimulationWorld world, uint entityRaw)
     {
         EntityId id = new(entityRaw);
-        if (!world.Entities.IsAlive(id) || !world.Buildings.Has(id))
+        if (!world.Entities.IsAlive(id))
+        {
+            return string.Empty;
+        }
+
+        // 1. RCT-style Individual Citizen Inspector
+        if (world.Citizens.Has(id))
+        {
+            ref readonly CitizenComponent cit = ref world.Citizens.GetRef(id);
+            string clsTxt = cit.Class switch
+            {
+                CitizenClass.Engineer => "Engenheiro",
+                CitizenClass.Driver => "Motorista",
+                CitizenClass.Soldier => "Soldado",
+                _ => "Operário",
+            };
+            StringBuilder csb = new(320);
+            if (world.CitizenProfiles.Has(id))
+            {
+                ref readonly CitizenProfileComponent p = ref world.CitizenProfiles.GetRef(id);
+                csb.Append($"{CitizenNameCatalog.GetFullName(p.NameSeed)} ({p.AgeYears}a) · {clsTxt}\n");
+                csb.Append($"Traços: {CitizenNameCatalog.GetTraitShortList(p.Traits)}");
+                if (p.RecoveringFromHospital != 0) csb.Append(" [Recuperando]");
+                if (p.RefusingDoubleShift != 0) csb.Append(" [RECUSA DOBRA]");
+                csb.Append('\n');
+            }
+            else
+            {
+                csb.Append($"Cidadão #{id.Index} · {clsTxt}\n");
+            }
+
+            if (world.CitizenRoutines.Has(id))
+            {
+                ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(id);
+                string phaseTxt = rt.Phase switch
+                {
+                    RoutinePhase.Working => "Trabalhando",
+                    RoutinePhase.CommutingToWork => "Indo ao trabalho",
+                    RoutinePhase.CommutingToCanteen => "Indo ao refeitório",
+                    RoutinePhase.Eating => "Comendo",
+                    RoutinePhase.CommutingHome => "Voltando p/ casa",
+                    RoutinePhase.SeekingShelter => "Buscando abrigo",
+                    RoutinePhase.Hospitalized => "Internado",
+                    RoutinePhase.PurgingColdCrank => "Purgando gelo",
+                    RoutinePhase.Training => "Em instrução",
+                    _ => "Em casa",
+                };
+                csb.Append($"Estado: {phaseTxt} | Temp {cit.BodyTemp:F1}°C · Fome {cit.Hunger:F0}% · Saúde {cit.Health:F0}% · Moral {cit.Morale:F0}% · Fad {rt.ShiftFatigue:F0}%\n");
+            }
+
+            if (world.CitizenProfiles.Has(id))
+            {
+                ref readonly CitizenProfileComponent p = ref world.CitizenProfiles.GetRef(id);
+                csb.Append($"Histórico: {p.ShiftsCompleted} turnos · {p.MealsEaten} sopas · {p.HypothermiaEpisodes} hipo · {p.PurgesCompleted} purgas\n");
+                csb.Append("Pensamentos:\n");
+                for (int i = 0; i < 4; i++)
+                {
+                    CitizenThoughtKind tk = p.GetThoughtFromNewest(i);
+                    if (tk == CitizenThoughtKind.None) break;
+                    long tick = p.GetThoughtTickFromNewest(i);
+                    int day = (int)(tick / SimConstants.TicksPerDay) + 1;
+                    int mins = (int)(((tick % SimConstants.TicksPerDay) * 1440L) / SimConstants.TicksPerDay);
+                    int shifted = (mins + 360) % 1440;
+                    csb.Append($"• [D{day} {shifted / 60:D2}:{shifted % 60:D2}] \"{CitizenNameCatalog.GetThoughtText(tk)}\"");
+                    if (i < 3) csb.Append('\n');
+                }
+            }
+            return csb.ToString().TrimEnd('\n');
+        }
+
+        // 2. Vehicle (Snowplow) Inspector
+        if (world.Vehicles.Has(id))
+        {
+            ref readonly VehicleComponent v = ref world.Vehicles.GetRef(id);
+            string engTxt = v.EngineState switch
+            {
+                ColdCrankState.IdlingWarm => "Marcha Lenta Quente",
+                ColdCrankState.ColdCrankStalled => "COLD CRANK TRAVADO",
+                ColdCrankState.Gelified => "GELIFICADO",
+                _ => "Operando",
+            };
+            string fl = v.FuelType == FluidType.AdditiveDiesel ? "Aditivado" : "Comum";
+            return $"Limpa-Neve | {engTxt} | {fl} {v.Fuel:F0}/{v.MaxFuel:F0}L | Vias limpas: {v.TilesCleared:F0}";
+        }
+
+        if (!world.Buildings.Has(id))
         {
             return string.Empty;
         }
@@ -1117,6 +1452,7 @@ internal static unsafe class SimBridgeNode
             VisualKind.BuildingOilWell => "Poço de Petróleo",
             VisualKind.BuildingRefinery => "Refinaria Básica",
             VisualKind.BuildingPipe => "Oleoduto",
+            VisualKind.BuildingHeatedPipe => "Oleoduto Aquecido",
             VisualKind.BuildingValve => "Válvula de Isolamento",
             VisualKind.BuildingReserveTank => "Tanque de Reserva",
             VisualKind.BuildingBoiler => "Caldeira de Distrito",
@@ -1125,16 +1461,25 @@ internal static unsafe class SimBridgeNode
             VisualKind.BuildingCanteen => "Refeitório",
             VisualKind.BuildingSteelFoundry => "Fundição de Aço",
             VisualKind.BuildingSnowplowGarage => "Garagem Limpa-Neve",
+            VisualKind.BuildingChemicalPlant => "Planta Química",
+            VisualKind.BuildingAdditiveRefinery => "Refinaria Aditivação",
             VisualKind.BuildingHospital => "Hospital",
             VisualKind.BuildingRadar => "Torre Rádio/Radar",
+            VisualKind.BuildingTechSchool => "Escola Técnica",
+            VisualKind.BuildingDrivingCenter => "Centro de Condução",
             VisualKind.BuildingBunker => "Bunker",
             _ => "Estrutura",
         };
 
-        StringBuilder sb = new(160);
+        StringBuilder sb = new(192);
         sb.Append(name);
         if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0) sb.Append(" [SEM DIESEL]");
         else if ((b.Flags & BuildingFlags.Understaffed) != 0) sb.Append(" [SEM EQUIPE]");
+
+        if (world.PipeNodes.Has(id) && world.PipeNodes.GetRef(id).IsGelified != 0)
+        {
+            sb.Append($" [GELIFICADO {world.PipeNodes.GetRef(id).ThawProgress:F0}%]");
+        }
 
         if (world.Valves.Has(id))
         {
@@ -1166,14 +1511,11 @@ internal static unsafe class SimBridgeNode
                 ShiftMode.DoubleShiftEmergency => "Dobrado!",
                 _ => "2x12h",
             };
-            if (s.RequiredDrivers > 0)
-            {
-                sb.Append($" | Turno {modeTxt} (Op {s.PresentWorkers}/{s.RequiredWorkers} · Mot {s.PresentDrivers}/{s.RequiredDrivers})");
-            }
-            else
-            {
-                sb.Append($" | Turno {modeTxt} ({s.PresentWorkers}/{s.RequiredWorkers})");
-            }
+            sb.Append($" | Turno {modeTxt} (");
+            if (s.RequiredWorkers > 0) sb.Append($"Op {s.PresentWorkers}/{s.RequiredWorkers}");
+            if (s.RequiredDrivers > 0) sb.Append($"{(s.RequiredWorkers > 0 ? " · " : "")}Mot {s.PresentDrivers}/{s.RequiredDrivers}");
+            if (s.RequiredEngineers > 0) sb.Append($"{((s.RequiredWorkers > 0 || s.RequiredDrivers > 0) ? " · " : "")}Eng {s.PresentEngineers}/{s.RequiredEngineers}");
+            sb.Append(')');
         }
 
         if (world.GreenhouseThermals.Has(id))
@@ -1189,6 +1531,31 @@ internal static unsafe class SimBridgeNode
             sb.Append($" | Jazida {pct:F0}%");
         }
 
+        if (world.ChemicalPlants.Has(id))
+        {
+            ref readonly ChemicalPlantComponent cp = ref world.ChemicalPlants.GetRef(id);
+            float pct = cp.InitialRichness > 0.01f ? (cp.RemainingRichness / cp.InitialRichness) * 100f : 20f;
+            sb.Append($" | Jazida {pct:F0}%");
+        }
+
+        if (world.Hospitals.Has(id))
+        {
+            ref readonly HospitalComponent h = ref world.Hospitals.GetRef(id);
+            sb.Append($" | Leitos {h.OccupiedBeds}/{h.BedCapacity} · Curas: {h.TreatedCount}");
+        }
+
+        if (world.TrainingCenters.Has(id))
+        {
+            ref readonly TrainingCenterComponent tc = ref world.TrainingCenters.GetRef(id);
+            string inst = tc.HasInstructor != 0 ? "Instrutor 100%" : "Instrutor 0 (25% Autodidata)";
+            sb.Append($" | {inst} · {tc.Progress:F0}% · Formados: {tc.TrainedCount}");
+        }
+
+        if ((VisualKind)b.DefId == VisualKind.BuildingRadar)
+        {
+            sb.Append($" | Alcance {world.Climate.RevealedForecastShifts * 12}h");
+        }
+
         if (world.Canteens.Has(id))
         {
             ref readonly CanteenComponent c = ref world.Canteens.GetRef(id);
@@ -1200,7 +1567,7 @@ internal static unsafe class SimBridgeNode
 
     private static void FillEconomySnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
     {
-        GdApi.ResizePackedFloat32(arr, 19);
+        GdApi.ResizePackedFloat32(arr, 25);
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
         CityEconomyState e = state.World.Economy;
         dst[0] = e.Steel;
@@ -1222,6 +1589,12 @@ internal static unsafe class SimBridgeNode
         dst[16] = e.TrendSteel;
         dst[17] = e.TrendDiesel;
         dst[18] = e.TrendFood;
+        dst[19] = e.Chemicals;
+        dst[20] = e.TrendChemicals;
+        dst[21] = e.GelifiedPipesCount;
+        dst[22] = e.GelifiedVehiclesCount;
+        dst[23] = e.HospitalizedCount;
+        dst[24] = e.AdditiveReservePool;
     }
 
     private static void FillAlertTargetTile(SimBridgeState state, int alertIndex, GdPackedFloat32Array* arr)
@@ -1378,13 +1751,47 @@ internal static unsafe class SimBridgeNode
                     if (world.Valves.Has(id))
                     {
                         ref readonly ValveComponent v = ref world.Valves.GetRef(id);
-                        float vr = 0.80f, vg = 0.84f, vb = 0.88f;
+                        float vr = 0.62f, vg = 0.68f, vb = 0.74f;
                         if (v.IsOpen == 0) { vr = 0.851f; vg = 0.220f; vb = 0.161f; }
                         else if (v.InjectedFluid == FluidType.AdditiveDiesel || additive) { vr = 0.247f; vg = 0.820f; vb = 0.910f; }
                         else if (v.Priority == LogisticsPriority.Critical) { vr = 0.949f; vg = 0.624f; vb = 0.239f; }
                         else if (v.Priority == LogisticsPriority.Low) { vr = 0.427f; vg = 0.502f; vb = 0.569f; }
                         EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.1f, 0f, 0.85f, 0.85f, 0.85f, vr, vg, vb, 0.80f);
                     }
+                    break;
+
+                case VisualKind.BuildingHeatedPipe:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, 0f, 1.75f, 0.35f, 1.75f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingChemicalPlant:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.0f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0.9f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 6.2f, -0.9f, 0.9f, 3.4f, 0.9f, 0.14f, 0.16f, 0.19f, 1f);
+                    break;
+
+                case VisualKind.BuildingAdditiveRefinery:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 5.8f, 0f, 1.2f, 3.4f, 1.2f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 5.2f, 0f, 1.0f, 2.6f, 1.0f, 0.17f, 0.20f, 0.24f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.2f, 1.72f, 2.8f, 0.65f, 0.20f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingHospital:
+                    // Original industrial medical emblem (white/amber bars on dark slate plate — NO Red Cross, Geneva compliance!)
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.55f, 0f, 2.1f, 0.42f, 2.1f, 0.15f, 0.18f, 0.21f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.82f, 0f, 1.4f, 0.20f, 0.42f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.82f, 0f, 0.42f, 0.20f, 1.4f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.7f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingTechSchool:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.8f, 0f, 3.6f, 0.45f, 2.6f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.6f, 1.52f, 2.8f, 0.55f, 0.16f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingDrivingCenter:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.3f, 0f, 3.8f, 0.45f, 2.8f, 0.24f, 0.20f, 0.16f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, 1.62f, 2.8f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingHousing:
@@ -1512,6 +1919,7 @@ internal static unsafe class SimBridgeNode
                     ? (4.4f, 4.6f, 3.4f, 0.14f, 0.28f, 0.33f)
                     : (4.4f, 4.6f, 3.4f, 0.32f, 0.22f, 0.16f),
                 VisualKind.BuildingPipe => (1.5f, 1.3f, 1.5f, 0.26f, 0.24f, 0.22f),
+                VisualKind.BuildingHeatedPipe => (1.7f, 1.4f, 1.7f, 0.34f, 0.25f, 0.17f),
                 VisualKind.BuildingValve => (1.9f, 2.5f, 1.9f, 0.22f, 0.25f, 0.28f),
                 VisualKind.BuildingReserveTank => additive
                     ? (3.2f, 3.9f, 3.2f, 0.16f, 0.30f, 0.36f)
@@ -1521,7 +1929,11 @@ internal static unsafe class SimBridgeNode
                 VisualKind.BuildingCanteen => (3.4f, 2.5f, 2.8f, 0.33f, 0.28f, 0.23f),
                 VisualKind.BuildingSteelFoundry => (4.4f, 3.8f, 3.6f, 0.20f, 0.22f, 0.25f),
                 VisualKind.BuildingSnowplowGarage => (4.2f, 3.1f, 3.4f, 0.28f, 0.27f, 0.24f),
-                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.52f, 0.56f, 0.60f),
+                VisualKind.BuildingChemicalPlant => (4.2f, 4.0f, 3.4f, 0.16f, 0.28f, 0.34f),
+                VisualKind.BuildingAdditiveRefinery => (4.4f, 4.4f, 3.4f, 0.13f, 0.31f, 0.39f),
+                VisualKind.BuildingTechSchool => (3.8f, 3.4f, 2.8f, 0.21f, 0.29f, 0.34f),
+                VisualKind.BuildingDrivingCenter => (4.0f, 2.9f, 3.0f, 0.29f, 0.25f, 0.20f),
+                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.44f, 0.49f, 0.53f),
                 VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.20f, 0.24f, 0.27f),
                 VisualKind.BuildingBunker => (2.8f, 1.8f, 2.8f, 0.169f, 0.188f, 0.212f),
                 _ => (3.0f, 3.0f, 3.0f, 0.290f, 0.314f, 0.337f),
@@ -1535,7 +1947,7 @@ internal static unsafe class SimBridgeNode
                 else if (v.Priority == LogisticsPriority.Critical) { r = 0.949f; g = 0.624f; b = 0.239f; }
                 else if (v.Priority == LogisticsPriority.Low) { r = 0.427f; g = 0.502f; b = 0.569f; }
             }
-            else if ((VisualKind)ri.VisualKind == VisualKind.BuildingPipe && world.PipeNodes.Has(entityId))
+            else if (((VisualKind)ri.VisualKind == VisualKind.BuildingPipe || (VisualKind)ri.VisualKind == VisualKind.BuildingHeatedPipe) && world.PipeNodes.Has(entityId))
             {
                 ref readonly PipeNodeComponent pn = ref world.PipeNodes.GetRef(entityId);
                 if (pn.IsGelified != 0) { r = 0.722f; g = 0.902f; b = 1.0f; }
@@ -1728,7 +2140,7 @@ internal static unsafe class SimBridgeNode
             for (int i = 0; i < bCount && emitterCount < 64; i++)
             {
                 ushort def = buildings[i].DefId;
-                if (def != (ushort)VisualKind.BuildingBoiler && def != (ushort)VisualKind.BuildingRefinery)
+                if (def != (ushort)VisualKind.BuildingBoiler && def != (ushort)VisualKind.BuildingRefinery && def != (ushort)VisualKind.BuildingAdditiveRefinery)
                 {
                     continue;
                 }
@@ -1736,7 +2148,10 @@ internal static unsafe class SimBridgeNode
                 ref readonly SimTransform2D tr = ref world.Transforms.GetRef(world.Buildings.Entities[i]);
                 emitterX[emitterCount] = (int)tr.CurrX;
                 emitterY[emitterCount] = (int)tr.CurrY;
-                emitterAdd[emitterCount] = (buildings[i].Flags & BuildingFlags.UsesAdditiveDiesel) != 0 ? (byte)1 : (byte)0;
+                bool isAdd = def == (ushort)VisualKind.BuildingAdditiveRefinery ||
+                    (buildings[i].Flags & BuildingFlags.UsesAdditiveDiesel) != 0 ||
+                    (world.PipeNodes.Has(world.Buildings.Entities[i]) && world.PipeNodes.GetRef(world.Buildings.Entities[i]).CurrentFluid == FluidType.AdditiveDiesel);
+                emitterAdd[emitterCount] = isAdd ? (byte)1 : (byte)0;
                 emitterCount++;
             }
 

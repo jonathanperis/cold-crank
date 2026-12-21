@@ -8,11 +8,14 @@ public readonly struct BuildingDef
     public readonly float SteelCost;
     public readonly byte RequiredWorkers;
     public readonly byte RequiredDrivers;
+    public readonly byte RequiredEngineers;
     public readonly ShiftMode DefaultShiftMode;
     public readonly float DieselConsumePerSec;
     public readonly float DieselProducePerSec;
     public readonly float CrudeProducePerSec;
     public readonly float SteelProducePerSec;
+    public readonly float ChemicalsProducePerSec;
+    public readonly float AdditiveProducePerSec;
     public readonly float HeatOutput;
     public readonly int HeatRadius;
     public readonly byte HousingCapacity;
@@ -25,11 +28,14 @@ public readonly struct BuildingDef
         float steelCost,
         byte requiredWorkers = 0,
         byte requiredDrivers = 0,
+        byte requiredEngineers = 0,
         ShiftMode defaultShiftMode = ShiftMode.TwoShifts24h,
         float dieselConsumePerSec = 0f,
         float dieselProducePerSec = 0f,
         float crudeProducePerSec = 0f,
         float steelProducePerSec = 0f,
+        float chemicalsProducePerSec = 0f,
+        float additiveProducePerSec = 0f,
         float heatOutput = 0f,
         int heatRadius = 0,
         byte housingCapacity = 0,
@@ -41,11 +47,14 @@ public readonly struct BuildingDef
         SteelCost = steelCost;
         RequiredWorkers = requiredWorkers;
         RequiredDrivers = requiredDrivers;
+        RequiredEngineers = requiredEngineers;
         DefaultShiftMode = defaultShiftMode;
         DieselConsumePerSec = dieselConsumePerSec;
         DieselProducePerSec = dieselProducePerSec;
         CrudeProducePerSec = crudeProducePerSec;
         SteelProducePerSec = steelProducePerSec;
+        ChemicalsProducePerSec = chemicalsProducePerSec;
+        AdditiveProducePerSec = additiveProducePerSec;
         HeatOutput = heatOutput;
         HeatRadius = heatRadius;
         HousingCapacity = housingCapacity;
@@ -79,12 +88,12 @@ public static class BuildingCatalog
             defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
 
         VisualKind.BuildingHospital => new(
-            kind, steelCost: 40f, requiredWorkers: 0, defaultShiftMode: ShiftMode.TwoShifts24h,
+            kind, steelCost: 40f, requiredEngineers: 2, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.18f, tankCapacity: 25f,
             defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
 
         VisualKind.BuildingRadar => new(
-            kind, steelCost: 30f, requiredWorkers: 0, defaultShiftMode: ShiftMode.TwoShifts24h,
+            kind, steelCost: 30f, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.15f, tankCapacity: 20f,
             defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
 
@@ -129,6 +138,31 @@ public static class BuildingCatalog
             kind, steelCost: 30f, requiredWorkers: 1, requiredDrivers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.15f, tankCapacity: 50f,
             defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+
+        VisualKind.BuildingChemicalPlant => new(
+            kind, steelCost: 45f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.28f, chemicalsProducePerSec: 1.4f, tankCapacity: 30f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+
+        VisualKind.BuildingAdditiveRefinery => new(
+            kind, steelCost: 50f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.20f, additiveProducePerSec: 2.2f, tankCapacity: 60f,
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+
+        VisualKind.BuildingHeatedPipe => new(
+            kind, steelCost: 6f, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.02f, tankCapacity: 4f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+
+        VisualKind.BuildingTechSchool => new(
+            kind, steelCost: 35f, requiredEngineers: 1, defaultShiftMode: ShiftMode.OneShift12h,
+            dieselConsumePerSec: 0.10f, tankCapacity: 15f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+
+        VisualKind.BuildingDrivingCenter => new(
+            kind, steelCost: 35f, requiredDrivers: 1, defaultShiftMode: ShiftMode.OneShift12h,
+            dieselConsumePerSec: 0.14f, tankCapacity: 20f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
 
         _ => new(kind, steelCost: 15f),
     };

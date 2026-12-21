@@ -13,6 +13,9 @@ public enum SimCommandKind : byte
     ToggleValveOpen = 9,
     SetBuildingShiftMode = 10,
     SetValveFluid = 11,
+    SetDistrictBlizzardPolicy = 12,
+    TriggerEngineerPurge = 13,
+    SetClimateAutoSchedule = 14,
 }
 
 /// <summary>
@@ -69,4 +72,13 @@ public readonly struct SimCommand
 
     public static SimCommand SetValveFluid(int valveEntityRaw, byte fluidType) =>
         new(SimCommandKind.SetValveFluid, arg0: valveEntityRaw, flag0: fluidType);
+
+    public static SimCommand SetDistrictBlizzardPolicy(int districtId, byte protocol) =>
+        new(SimCommandKind.SetDistrictBlizzardPolicy, arg0: districtId, flag0: protocol);
+
+    public static SimCommand TriggerEngineerPurge(int targetEntityRaw = 0) =>
+        new(SimCommandKind.TriggerEngineerPurge, arg0: targetEntityRaw);
+
+    public static SimCommand SetClimateAutoSchedule(bool autoEnabled) =>
+        new(SimCommandKind.SetClimateAutoSchedule, flag0: autoEnabled ? (byte)1 : (byte)0);
 }

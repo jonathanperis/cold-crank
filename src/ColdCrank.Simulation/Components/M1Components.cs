@@ -20,6 +20,9 @@ public enum RoutinePhase : byte
     CommutingHome = 5,
     SeekingShelter = 6,
     Incapacitated = 7,
+    Hospitalized = 8,
+    PurgingColdCrank = 9,
+    Training = 10,
 }
 
 public enum ColdStage : byte
@@ -44,8 +47,10 @@ public struct ShiftSchedule
     public ShiftMode Mode;
     public byte RequiredWorkers;
     public byte RequiredDrivers;
+    public byte RequiredEngineers;
     public byte PresentWorkers;
     public byte PresentDrivers;
+    public byte PresentEngineers;
     public byte DelayedArrivals;
     public float FatigueAccumulator;
 }
@@ -87,6 +92,8 @@ public struct PipeNodeComponent
     public FluidType CurrentFluid;
     public byte IsHeated;
     public byte IsGelified;
+    public byte FlowReduced;
+    public float ThawProgress;
 }
 
 public struct HousingComponent
@@ -99,11 +106,14 @@ public struct CitizenRoutineComponent
 {
     public EntityId HomeEntity;
     public EntityId WorkplaceEntity;
+    public EntityId HospitalEntity;
+    public EntityId PurgeTargetEntity;
     public ShiftPhase AssignedShift;
     public RoutinePhase Phase;
     public ColdStage ColdState;
     public float ColdResistanceTimer;
     public float ShiftFatigue;
+    public float PurgeProgress;
     public int DelayedTicksThisShift;
 }
 
@@ -120,4 +130,7 @@ public struct VehicleComponent
     public byte Active;
     public float TilesCleared;
     public float Speed;
+    public ColdCrankState EngineState;
+    public float IdleSeconds;
+    public float ThawProgress;
 }

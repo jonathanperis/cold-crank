@@ -16,6 +16,12 @@ public enum AlertKind : byte
     ShiftDelayed = 5,
     OilWellExhausting = 6,
     BuildingStarved = 7,
+    BlizzardForecast36h = 8,
+    PipeGelified = 9,
+    VehicleColdCrank = 10,
+    HospitalFull = 11,
+    AdditiveDepleted = 12,
+    DoubleShiftRefusals = 13,
 }
 
 public struct AlertEntry
@@ -36,19 +42,30 @@ public sealed class CityEconomyState
     public float AdditiveDieselStored;
     public float RawFood;
     public float HotMeals;
+    public float Chemicals;
+    public float AdditiveReservePool;
 
     public float TotalDieselProduced;
     public float TotalDieselConsumed;
     public float TotalSteelProduced;
+    public float TotalChemicalsProduced;
+    public float TotalAdditiveProduced;
     public int TotalMealsServed;
     public int TotalTilesPlowed;
     public int TotalDelayedShiftEvents;
+    public int TotalHospitalCures;
+    public int TotalEngineerPurges;
+    public int TotalTrainedSpecialists;
 
     public float AvgMorale = 80f;
     public float AvgRoadSnowDepth;
     public int HypothermiaCount;
     public int StarvedBuildingsCount;
     public int ActiveSnowplows;
+    public int GelifiedPipesCount;
+    public int GelifiedVehiclesCount;
+    public int HospitalizedCount;
+    public int DoubleShiftRefusalsCount;
 
     public int WorkerCount;
     public int EngineerCount;
@@ -58,36 +75,43 @@ public sealed class CityEconomyState
     public sbyte TrendSteel;
     public sbyte TrendDiesel;
     public sbyte TrendFood;
+    public sbyte TrendChemicals;
 
     private float _prevSteel;
     private float _prevDiesel;
     private float _prevFood;
+    private float _prevChemicals;
 
+    public readonly int[] ThoughtHistogram = new int[16];
     public readonly AlertEntry[] Alerts = new AlertEntry[MaxAlerts];
     public int AlertCount;
 
     public void SeedTrendBaselines()
     {
         _prevSteel = Steel;
-        _prevDiesel = CommonDieselStored + AdditiveDieselStored;
+        _prevDiesel = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
         _prevFood = RawFood + HotMeals;
+        _prevChemicals = Chemicals;
         TrendSteel = 0;
         TrendDiesel = 0;
         TrendFood = 0;
+        TrendChemicals = 0;
     }
 
     public void UpdateTrends()
     {
-        float dieselNow = CommonDieselStored + AdditiveDieselStored;
+        float dieselNow = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
         float foodNow = RawFood + HotMeals;
 
         TrendSteel = ComputeTrend(Steel, _prevSteel, 0.05f);
         TrendDiesel = ComputeTrend(dieselNow, _prevDiesel, 0.1f);
         TrendFood = ComputeTrend(foodNow, _prevFood, 0.05f);
+        TrendChemicals = ComputeTrend(Chemicals, _prevChemicals, 0.05f);
 
         _prevSteel = Steel;
         _prevDiesel = dieselNow;
         _prevFood = foodNow;
+        _prevChemicals = Chemicals;
     }
 
     private static sbyte ComputeTrend(float now, float prev, float eps)
@@ -148,6 +172,26 @@ public sealed class CityEconomyState
             h.MixByte((byte)Alerts[i].Kind);
             h.MixUInt32(Alerts[i].TargetEntityRaw);
             h.MixFloat(Alerts[i].Value);
+        }
+    }
+
+    public void MixM2IntoHash(ref StateHasher h)
+    {
+        h.MixFloat(Chemicals);
+        h.MixFloat(AdditiveReservePool);
+        h.MixFloat(TotalChemicalsProduced);
+        h.MixFloat(TotalAdditiveProduced);
+        h.MixInt32(TotalHospitalCures);
+        h.MixInt32(TotalEngineerPurges);
+        h.MixInt32(TotalTrainedSpecialists);
+        h.MixInt32(GelifiedPipesCount);
+        h.MixInt32(GelifiedVehiclesCount);
+        h.MixInt32(HospitalizedCount);
+        h.MixInt32(DoubleShiftRefusalsCount);
+        h.MixByte((byte)TrendChemicals);
+        for (int i = 0; i < ThoughtHistogram.Length; i++)
+        {
+            h.MixInt32(ThoughtHistogram[i]);
         }
     }
 }
