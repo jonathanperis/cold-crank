@@ -207,6 +207,7 @@ public static class M5WarfareAndDiplomacySystem
         world.Chunks.MarkThermalDirtyInRadius(tx, ty, 4);
         world.Milestones.TotalChemicalFires++;
         world.AudioEvents.Emit(AudioCueKind.ChemicalExplosion, world.Clock.Tick, tx, ty, cooldownTicks: 60);
+        world.CombatVfx.Emit(CombatVfxKind.IncendiaryBurst, tx, ty, tx, ty, 2.2f);
     }
 
     private static void StepArtillery(SimulationWorld world, float dt)
@@ -255,6 +256,7 @@ public static class M5WarfareAndDiplomacySystem
             }
 
             world.AudioEvents.Emit(AudioCueKind.ChemicalExplosion, world.Clock.Tick, hitX, hitY, cooldownTicks: 30);
+            world.CombatVfx.Emit(CombatVfxKind.ArtilleryExplosion, tr.CurrX, tr.CurrY, hitX, hitY, 3.0f);
             if (art.FactionId != 0)
             {
                 world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.TrenchBombardment, target.Raw, art.TotalSalvosFired);

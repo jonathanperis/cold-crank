@@ -60,6 +60,7 @@ public sealed class SimulationWorld
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ClimateState Climate = new();
     public readonly AudioEventQueue AudioEvents = new();
+    public readonly CombatVfxQueue CombatVfx = new();
     public readonly DistrictPolicy[] DistrictPolicies = new DistrictPolicy[8];
     public readonly ChunkManager Chunks;
     public readonly SimSnapshot Snapshot = new(1280);

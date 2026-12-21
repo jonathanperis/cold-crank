@@ -111,6 +111,9 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetM5StatusSnapshot = 75;
     private const int MethodGetAchievementsUnlocked = 76;
 
+    // M7 Transient Combat VFX (non-hashed tracers & explosions)
+    private const int MethodDrainCombatVfx = 77;
+
     private static float[] s_detailScratch = new float[16 * 256];
 
     public static void RegisterClass()
@@ -204,6 +207,7 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_diplomacy_summary\0"u8, MethodGetDiplomacySummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_m5_status_snapshot\0"u8, MethodGetM5StatusSnapshot, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_achievements_unlocked\0"u8, MethodGetAchievementsUnlocked, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "drain_combat_vfx\0"u8, MethodDrainCombatVfx, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -861,6 +865,17 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnManagedString(rReturn, state.Platform.GetUnlockedAchievementsSummary());
                 break;
 
+            case MethodDrainCombatVfx:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillAndDrainCombatVfx(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -1268,6 +1283,9 @@ internal static unsafe class SimBridgeNode
             case MethodGetAchievementsUnlocked:
                 SyncPlatformAchievements(state);
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.Platform.GetUnlockedAchievementsSummary());
+                break;
+            case MethodDrainCombatVfx:
+                FillAndDrainCombatVfx(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
@@ -2854,7 +2872,7 @@ internal static unsafe class SimBridgeNode
                 dst[idx + 1] = (byte)(cell.RoadTier > 3 ? 255 : cell.RoadTier * 85);
                 int normT = (int)(((temp + 40f) / 70f) * 255f);
                 dst[idx + 2] = (byte)(normT < 0 ? 0 : normT > 255 ? 255 : normT);
-                dst[idx + 3] = 255;
+                dst[idx + 3] = cell.FireIntensity > 0 ? (byte)255 : (cell.RubbleLevel > 0 ? (byte)140 : (byte)0);
             }
         }
     }
@@ -3574,32 +3592,35 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
-            case 7: // Chemical Fire Plume Cores (part_fire_plume.glb)
+            case 7: // Volumetric Chemical Fire Billboards (vfx_fire.gdshader)
             {
                 ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
                 Span<ChemicalFireComponent> fires = world.ChemicalFires.Data;
                 for (int i = 0; i < fireEntities.Length; i++)
                 {
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
-                    float pulse = 0.88f + 0.22f * MathF.Sin((world.Clock.Tick * 0.65f) + i * 1.7f);
-                    float s = Math.Clamp(fires[i].RadiusTiles * 0.55f, 1.0f, 2.2f) * pulse;
-                    EmitDetail(ref count, tr.CurrX + 0.5f, 0.2f, tr.CurrY + 0.5f, s, s * 1.25f, s, (world.Clock.Tick * 0.08f) + i, 0f, 0f, 0.5f, 1f);
+                    float s = Math.Clamp(fires[i].RadiusTiles * 0.85f, 1.35f, 3.0f);
+                    float seed = ((i * 73) & 255) / 255f;
+                    EmitDetail(ref count, tr.CurrX + 0.5f, s * 0.72f, tr.CurrY + 0.5f, s * 1.15f, s * 1.45f, s, 0f, 0f, 0.2f, seed, 1.15f);
+                    EmitDetail(ref count, tr.CurrX + 0.95f, s * 0.45f, tr.CurrY + 0.35f, s * 0.72f, s * 0.95f, s, 0f, 0f, 0.5f, (seed + 0.37f) % 1.0f, 0.95f);
                 }
                 break;
             }
 
-            case 8: // Billowing Charcoal Smoke Puffs (Chemical Fires + Active Boilers + Damaged/Critical)
+            case 8: // Soft Turbulent Coal Smoke Billboards (vfx_smoke.gdshader, smooth lifecycle fade!)
             {
-                float t = (world.Clock.Tick + alpha) * 0.12f;
+                float t = (world.Clock.Tick + alpha) * 0.09f;
                 ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
                 for (int i = 0; i < fireEntities.Length; i++)
                 {
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
-                    for (int k = 0; k < 4; k++)
+                    for (int k = 0; k < 5; k++)
                     {
-                        float p = (t * 0.45f + k * 0.25f + i * 0.13f) % 1.0f;
-                        float s = 0.58f + p * 0.95f;
-                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 2.6f, 2.3f + p * 6.8f, tr.CurrY + 0.5f - p * 0.8f, s, s * 0.72f, s, p * 3.1f + i, 0f, 0.8f, 0.2f, 1f);
+                        float p = (t * 0.42f + k * 0.20f + i * 0.13f) % 1.0f;
+                        float s = 0.85f + p * 2.15f;
+                        float fade = MathF.Sin(p * MathF.PI);
+                        float seed = ((i * 31 + k * 67) & 255) / 255f;
+                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 4.4f, 1.6f + p * 7.8f, tr.CurrY + 0.5f - p * 1.4f, s, s, s, 0f, 0f, 0.95f, seed, fade);
                     }
                 }
                 ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
@@ -3611,12 +3632,15 @@ internal static unsafe class SimBridgeNode
                     bool crit = buildings[i].DefId != (ushort)VisualKind.BuildingRuined && buildings[i].Band == IntegrityBand.Critical;
                     if (!boiler && !foundry && !crit) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
-                    float baseY = boiler ? 7.6f : foundry ? 7.2f : 4.2f;
-                    for (int k = 0; k < 2; k++)
+                    float baseY = boiler ? 7.8f : foundry ? 7.4f : 3.9f;
+                    int puffs = boiler ? 3 : 2;
+                    for (int k = 0; k < puffs; k++)
                     {
-                        float p = (t * 0.35f + k * 0.5f + i * 0.17f) % 1.0f;
-                        float s = 0.34f + p * 0.58f;
-                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 2.6f, baseY + p * 4.2f, tr.CurrY - 0.1f - p * 0.7f, s, s * 0.65f, s, p * 2.2f + i, 0f, 0.5f, 0.6f, 1f);
+                        float p = (t * 0.34f + k * (1f / puffs) + i * 0.17f) % 1.0f;
+                        float s = 0.65f + p * 1.65f;
+                        float fade = MathF.Sin(p * MathF.PI) * (crit ? 0.90f : 0.78f);
+                        float seed = ((i * 19 + k * 89) & 255) / 255f;
+                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 3.8f, baseY + p * 5.2f, tr.CurrY - 0.1f - p * 1.2f, s, s, s, 0f, 0f, crit ? 0.85f : 0.45f, seed, fade);
                     }
                 }
                 break;
@@ -3643,9 +3667,55 @@ internal static unsafe class SimBridgeNode
                 }
                 break;
             }
+
+            case 10: // Ground Headlight Light Pools cast onto snow ahead of active vehicles!
+            {
+                ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+                Span<VehicleComponent> vehs = world.Vehicles.Data;
+                for (int i = 0; i < vEntities.Length; i++)
+                {
+                    EntityId vid = vEntities[i];
+                    if (vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified) continue;
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                    float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+                    float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+                    float rot = -tr.RotationStep45 * (MathF.PI / 4f);
+                    float fx = MathF.Cos(rot);
+                    float fz = -MathF.Sin(rot);
+                    bool isRaider = world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId == 1;
+                    bool isTrain = world.ArmoredTrains.Has(vid);
+                    float len = isTrain ? 7.0f : 4.2f;
+                    float wid = isTrain ? 3.2f : 2.3f;
+                    float off = isTrain ? 5.2f : 2.8f;
+                    EmitDetail(ref count, px + fx * off, 0.08f, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 0.92f : 0.45f);
+                }
+                break;
+            }
         }
 
         CopyScratchToPacked(count, arr);
+    }
+
+    private static void FillAndDrainCombatVfx(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        ReadOnlySpan<CombatVfxEvent> evs = state.World.CombatVfx.AsSpan();
+        int n = evs.Length;
+        GdApi.ResizePackedFloat32(arr, n * 6L);
+        if (n > 0)
+        {
+            float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+            for (int i = 0; i < n; i++)
+            {
+                int o = i * 6;
+                dst[o] = (float)evs[i].Kind;
+                dst[o + 1] = evs[i].X0;
+                dst[o + 2] = evs[i].Y0;
+                dst[o + 3] = evs[i].X1;
+                dst[o + 4] = evs[i].Y1;
+                dst[o + 5] = evs[i].Scale;
+            }
+            state.World.CombatVfx.Clear();
+        }
     }
 
     private static void FillM5StatusSnapshot(SimBridgeState state, GdPackedFloat32Array* arr)

@@ -557,6 +557,8 @@ public static class CombatAndDestructionSystem
             u.FrontFatigue = MathF.Min(100f, u.FrontFatigue + 1.2f);
             ref readonly SimTransform2D tt = ref world.Transforms.GetRef(target);
             world.AudioEvents.Emit(AudioCueKind.GunfireBurst, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 18);
+            bool isHeavy = u.AttackDamage >= 20f;
+            world.CombatVfx.Emit(isHeavy ? CombatVfxKind.TankShell : CombatVfxKind.BulletTracer, tr.CurrX, tr.CurrY, tt.CurrX, tt.CurrY, isHeavy ? 1.4f : 1.0f);
 
             if (world.CombatUnits.Has(target))
             {

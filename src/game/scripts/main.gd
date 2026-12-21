@@ -172,6 +172,12 @@ var _archetype_meshes: Dictionary = {}
 var _brutalist_mat: ShaderMaterial = null
 var _citizen_mat: ShaderMaterial = null
 var _box_emissive_mat: ShaderMaterial = null
+var _smoke_vfx_mat: ShaderMaterial = null
+var _fire_vfx_mat: ShaderMaterial = null
+var _headlight_mat: ShaderMaterial = null
+var _tracer_mmi: MultiMeshInstance3D = null
+var _active_tracers: Array[Dictionary] = []
+var _pbr_textures_loaded: int = 0
 var _citizen_sim_time: float = 0.0
 var _ghost_default_mesh: Mesh = null
 var _last_ghost_kind: int = -1
@@ -293,6 +299,7 @@ func _setup_archetype_glb_rig() -> void:
 	_brutalist_mat.shader = pbr_sh
 	_citizen_mat = ShaderMaterial.new()
 	_citizen_mat.shader = cit_sh
+	_load_m7_pbr_textures()
 
 	_archetype_rig = Node3D.new()
 	_archetype_rig.name = "ArchetypeMeshRig"
@@ -321,6 +328,8 @@ func _setup_archetype_glb_rig() -> void:
 		_archetype_mmis[kind] = mmi
 
 	for pk in ARTICULATED_GLB_MAP.keys():
+		if pk == 7 or pk == 8:
+			continue # M7 replaces opaque cone/sphere fire & smoke with volumetric billboard quads!
 		var stem: String = ARTICULATED_GLB_MAP[pk]
 		var am := _extract_glb_mesh("res://assets/meshes/%s.glb" % stem)
 		if am == null:
@@ -338,6 +347,8 @@ func _setup_archetype_glb_rig() -> void:
 		_archetype_rig.add_child(mmi)
 		_articulated_mmis[pk] = mmi
 
+	_setup_m7_vfx_layers()
+
 	for pk in [5, 6]:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "OverlayPart_%d" % pk
@@ -350,6 +361,161 @@ func _setup_archetype_glb_rig() -> void:
 	_details_mmi.visible = false
 	_citizens_mmi.visible = false
 	_vehicles_mmi.visible = false
+
+
+func _load_m7_pbr_textures() -> void:
+	_pbr_textures_loaded = 0
+	var paths := {
+		"concrete_detail_tex": "res://assets/textures/brutalist_concrete_detail.png",
+		"concrete_normal_tex": "res://assets/textures/brutalist_concrete_normal.png",
+		"steel_detail_tex": "res://assets/textures/brutalist_steel_detail.png",
+		"steel_normal_tex": "res://assets/textures/brutalist_steel_normal.png",
+	}
+	var loaded_all := true
+	for param in paths.keys():
+		var tex := load(paths[param]) as Texture2D
+		if tex != null:
+			_brutalist_mat.set_shader_parameter(param, tex)
+			_pbr_textures_loaded += 1
+		else:
+			loaded_all = false
+	_brutalist_mat.set_shader_parameter("has_pbr_maps", 1.0 if loaded_all else 0.0)
+
+	var snow_n := load("res://assets/textures/brutalist_snow_normal.png") as Texture2D
+	var gmat := _ground_mesh.material_override as ShaderMaterial
+	if snow_n != null and gmat != null:
+		gmat.set_shader_parameter("snow_normal_tex", snow_n)
+		gmat.set_shader_parameter("has_snow_normal", 1.0)
+		_pbr_textures_loaded += 1
+
+
+func _setup_m7_vfx_layers() -> void:
+	var smoke_sh := load("res://shaders/vfx_smoke.gdshader") as Shader
+	var fire_sh := load("res://shaders/vfx_fire.gdshader") as Shader
+	var hl_sh := load("res://shaders/headlight_pool.gdshader") as Shader
+
+	if fire_sh != null:
+		_fire_vfx_mat = ShaderMaterial.new()
+		_fire_vfx_mat.shader = fire_sh
+		var qf := QuadMesh.new()
+		qf.size = Vector2(2.8, 2.8)
+		qf.material = _fire_vfx_mat
+		var mmf := MultiMesh.new()
+		mmf.transform_format = MultiMesh.TRANSFORM_3D
+		mmf.use_colors = false
+		mmf.use_custom_data = true
+		mmf.mesh = qf
+		var mmif := MultiMeshInstance3D.new()
+		mmif.name = "VfxFireBillboards"
+		mmif.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmif.multimesh = mmf
+		_archetype_rig.add_child(mmif)
+		_articulated_mmis[7] = mmif
+
+	if smoke_sh != null:
+		_smoke_vfx_mat = ShaderMaterial.new()
+		_smoke_vfx_mat.shader = smoke_sh
+		var qs := QuadMesh.new()
+		qs.size = Vector2(2.8, 2.8)
+		qs.material = _smoke_vfx_mat
+		var mms := MultiMesh.new()
+		mms.transform_format = MultiMesh.TRANSFORM_3D
+		mms.use_colors = false
+		mms.use_custom_data = true
+		mms.mesh = qs
+		var mmis := MultiMeshInstance3D.new()
+		mmis.name = "VfxSmokeBillboards"
+		mmis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmis.multimesh = mms
+		_archetype_rig.add_child(mmis)
+		_articulated_mmis[8] = mmis
+
+	if hl_sh != null:
+		_headlight_mat = ShaderMaterial.new()
+		_headlight_mat.shader = hl_sh
+		var qh := QuadMesh.new()
+		qh.size = Vector2(1.0, 1.0)
+		qh.orientation = PlaneMesh.FACE_Y
+		qh.material = _headlight_mat
+		var mmh := MultiMesh.new()
+		mmh.transform_format = MultiMesh.TRANSFORM_3D
+		mmh.use_colors = false
+		mmh.use_custom_data = true
+		mmh.mesh = qh
+		var mmih := MultiMeshInstance3D.new()
+		mmih.name = "VfxHeadlightPools"
+		mmih.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmih.multimesh = mmh
+		_archetype_rig.add_child(mmih)
+		_articulated_mmis[10] = mmih
+
+	var tr_mat := StandardMaterial3D.new()
+	tr_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tr_mat.vertex_color_use_as_albedo = true
+	tr_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tr_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var tr_mesh := BoxMesh.new()
+	tr_mesh.size = Vector3(1.0, 0.14, 0.14)
+	tr_mesh.material = tr_mat
+	var tr_mm := MultiMesh.new()
+	tr_mm.transform_format = MultiMesh.TRANSFORM_3D
+	tr_mm.use_colors = true
+	tr_mm.mesh = tr_mesh
+	_tracer_mmi = MultiMeshInstance3D.new()
+	_tracer_mmi.name = "CombatTracersMmi"
+	_tracer_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tracer_mmi.multimesh = tr_mm
+	_archetype_rig.add_child(_tracer_mmi)
+
+
+func _update_combat_tracers(delta: float) -> void:
+	if _tracer_mmi == null or sim == null:
+		return
+	var evs: PackedFloat32Array = sim.drain_combat_vfx()
+	var n := evs.size() / 6
+	for i in range(n):
+		var o := i * 6
+		_active_tracers.append({
+			"kind": int(evs[o]),
+			"x0": evs[o + 1],
+			"z0": evs[o + 2],
+			"x1": evs[o + 3],
+			"z1": evs[o + 4],
+			"scale": evs[o + 5],
+			"life": 0.35 if int(evs[o]) >= 3 else 0.18,
+			"max_life": 0.35 if int(evs[o]) >= 3 else 0.18,
+		})
+	var keep: Array[Dictionary] = []
+	for tr_ev in _active_tracers:
+		tr_ev["life"] = float(tr_ev["life"]) - delta
+		if float(tr_ev["life"]) > 0.0:
+			keep.append(tr_ev)
+	_active_tracers = keep
+	var mm := _tracer_mmi.multimesh
+	if mm.instance_count != _active_tracers.size():
+		mm.instance_count = _active_tracers.size()
+	for i in range(_active_tracers.size()):
+		var ev: Dictionary = _active_tracers[i]
+		var frac := clampf(float(ev["life"]) / maxf(0.01, float(ev["max_life"])), 0.0, 1.0)
+		var kind: int = ev["kind"]
+		if kind >= 3:
+			var r: float = float(ev["scale"]) * (1.8 - frac * 1.1)
+			var xf := Transform3D(Basis().scaled(Vector3(r, 0.35 * frac + 0.12, r * 6.0)), Vector3(float(ev["x1"]), 0.6, float(ev["z1"])))
+			mm.set_instance_transform(i, xf)
+			mm.set_instance_color(i, Color(1.0, 0.48, 0.10, frac * 0.85))
+		else:
+			var x0: float = ev["x0"]
+			var z0: float = ev["z0"]
+			var x1: float = ev["x1"]
+			var z1: float = ev["z1"]
+			var dx := x1 - x0
+			var dz := z1 - z0
+			var dist := maxf(0.2, sqrt(dx * dx + dz * dz))
+			var ang := -atan2(dz, dx)
+			var b := Basis(Vector3.UP, ang).scaled(Vector3(dist, 1.0 if kind == 1 else 2.2, 1.0 if kind == 1 else 2.2))
+			mm.set_instance_transform(i, Transform3D(b, Vector3((x0 + x1) * 0.5, 1.35, (z0 + z1) * 0.5)))
+			var col := Color(1.0, 0.82, 0.35, frac) if kind == 1 else Color(1.0, 0.55, 0.15, frac)
+			mm.set_instance_color(i, col)
 
 
 func _make_box_multimesh_mat(box_size: Vector3, mat: Material) -> MultiMesh:
@@ -383,6 +549,10 @@ func _process(delta: float) -> void:
 
 	_update_lighting_and_atmosphere(delta)
 	_update_audio_and_fire_lights(delta)
+	_update_combat_tracers(delta)
+	var gmat := _ground_mesh.material_override as ShaderMaterial
+	if gmat != null:
+		gmat.set_shader_parameter("build_grid_alpha", 0.24 if _build_mode else 0.0)
 	if _hud_toast_timer > 0.0:
 		_hud_toast_timer -= delta
 		if _hud_toast_timer <= 0.0 and _hud_toast_label != null:

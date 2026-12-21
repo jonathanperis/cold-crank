@@ -227,9 +227,13 @@ def build_boiler():
     b = MeshBuilder("bld_boiler")
     # Heavy foundation plinth
     b.box((0, 0, 0.25), (3.8, 3.8, 0.50), C_CONC_DARK, MAT_CONC, bevel=0.06)
-    # Main iron-banded boiler hall
+    # Main iron-banded boiler hall + brutalist corner buttresses & parapet coping
     b.box((0, -0.1, 1.85), (3.4, 3.0, 2.7), C_CONC, MAT_CONC, bevel=0.12)
-    b.box((0, -0.1, 3.35), (3.0, 2.6, 0.45), C_STEEL, MAT_STEEL, bevel=0.06)
+    b.box((0, -0.1, 3.35), (3.24, 2.84, 0.45), C_STEEL, MAT_STEEL, bevel=0.06)
+    b.box((0, -0.1, 3.62), (3.32, 2.92, 0.14), C_CONC_DARK, MAT_CONC)
+    for bx in (-1.62, 1.62):
+        for by in (-1.42, 1.22):
+            b.box((bx, by, 1.15), (0.38, 0.42, 1.9), C_CONC_DARK, MAT_CONC, bevel=0.04)
     # External steel reinforcement ribs
     for x in (-1.35, -0.45, 0.45, 1.35):
         b.box((x, -0.1, 1.85), (0.18, 3.22, 2.72), C_STEEL, MAT_STEEL)
@@ -732,12 +736,12 @@ def build_part_raider_turret():
 
 
 def build_part_pipe_segment():
-    """Unit-length X=[-0.5..+0.5] cylindrical flanged pipe."""
+    """Unit-length X=[-0.5..+0.5] cylindrical flanged pipe with slim industrial pressure gauge collar."""
     b = MeshBuilder("part_pipe_segment")
-    b.cyl((0, 0, 0), 0.24, 0.24, 1.0, 10, C_STEEL_LIGHT, MAT_STEEL, rot=(0, math.pi / 2, 0))
-    for fx in (-0.46, 0.46):
-        b.cyl((fx, 0, 0), 0.31, 0.31, 0.08, 10, C_STEEL, MAT_STEEL, rot=(0, math.pi / 2, 0))
-    b.cyl((0, 0, 0), 0.29, 0.29, 0.18, 10, C_AMBER, MAT_FLUID, rot=(0, math.pi / 2, 0))
+    b.cyl((0, 0, 0), 0.22, 0.22, 1.0, 10, C_STEEL_LIGHT, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    for fx in (-0.46, -0.09, 0.09, 0.46):
+        b.cyl((fx, 0, 0), 0.30, 0.30, 0.06, 10, C_STEEL, MAT_STEEL, rot=(0, math.pi / 2, 0))
+    b.cyl((0, 0, 0), 0.27, 0.27, 0.10, 10, C_AMBER, MAT_FLUID, rot=(0, math.pi / 2, 0))
     return b
 
 
@@ -921,14 +925,21 @@ def _build_citizen_base(name, coat_col, helmet_col, helmet_alpha=MAT_STEEL, has_
     # Wide-stance boots & legs (X = +-0.16 so GPU shader swings left/right along Z!)
     for lx in (-0.16, 0.16):
         b.box((lx, 0.0, 0.28), (0.18, 0.22, 0.56), C_CONC_DARK, MAT_CONC, bevel=0.03)
-    # Heavy quilted winter greatcoat torso
+        b.box((lx, -0.02, 0.10), (0.20, 0.26, 0.18), C_LEATHER, MAT_STEEL, bevel=0.02)
+    # Heavy quilted winter greatcoat torso + belt & pouch
     b.box((0, 0, 0.88), (0.58, 0.36, 0.70), coat_col, MAT_CONC, bevel=0.06)
-    # Arms
+    b.box((0, 0, 0.68), (0.62, 0.40, 0.09), C_LEATHER, MAT_STEEL)
+    b.box((0.26, -0.18, 0.64), (0.14, 0.12, 0.16), C_RUST_DARK, MAT_STEEL)
+    # Fur/wool arctic scarf collar
+    b.cyl((0, 0.0, 1.24), 0.27, 0.25, 0.14, 8, C_SANDBAG, MAT_CONC)
+    # Arms + winter gloves
     for ax in (-0.36, 0.36):
         b.box((ax, -0.04, 0.88), (0.17, 0.20, 0.58), coat_col, MAT_CONC, bevel=0.03)
+        b.box((ax, -0.05, 0.56), (0.15, 0.18, 0.14), C_LEATHER, MAT_CONC)
     # Head + brutalist industrial helmet
     b.sphere((0, -0.02, 1.38), 0.19, 8, 6, C_SKIN, MAT_CONC)
     b.cyl((0, -0.02, 1.50), 0.25, 0.18, 0.20, 10, helmet_col, helmet_alpha)
+    b.box((0, -0.20, 1.44), (0.34, 0.14, 0.05), helmet_col, helmet_alpha)
     if has_backpack:
         # Engineer cylindrical cyan additive backpack tank!
         b.cyl((0, 0.26, 0.92), 0.15, 0.15, 0.54, 8, C_CYAN, MAT_BEACON)

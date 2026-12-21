@@ -64,6 +64,8 @@ transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0
 light_color = Color(0.84, 0.90, 0.97, 1)
 light_energy = 1.35
 shadow_enabled = true
+shadow_blur = 1.6
+directional_shadow_mode = 2
 
 [node name="BoilerLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 3.8, -2.2)
