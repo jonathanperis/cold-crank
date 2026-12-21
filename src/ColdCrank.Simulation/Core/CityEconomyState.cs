@@ -55,8 +55,48 @@ public sealed class CityEconomyState
     public int DriverCount;
     public int SoldierCount;
 
+    public sbyte TrendSteel;
+    public sbyte TrendDiesel;
+    public sbyte TrendFood;
+
+    private float _prevSteel;
+    private float _prevDiesel;
+    private float _prevFood;
+
     public readonly AlertEntry[] Alerts = new AlertEntry[MaxAlerts];
     public int AlertCount;
+
+    public void SeedTrendBaselines()
+    {
+        _prevSteel = Steel;
+        _prevDiesel = CommonDieselStored + AdditiveDieselStored;
+        _prevFood = RawFood + HotMeals;
+        TrendSteel = 0;
+        TrendDiesel = 0;
+        TrendFood = 0;
+    }
+
+    public void UpdateTrends()
+    {
+        float dieselNow = CommonDieselStored + AdditiveDieselStored;
+        float foodNow = RawFood + HotMeals;
+
+        TrendSteel = ComputeTrend(Steel, _prevSteel, 0.05f);
+        TrendDiesel = ComputeTrend(dieselNow, _prevDiesel, 0.1f);
+        TrendFood = ComputeTrend(foodNow, _prevFood, 0.05f);
+
+        _prevSteel = Steel;
+        _prevDiesel = dieselNow;
+        _prevFood = foodNow;
+    }
+
+    private static sbyte ComputeTrend(float now, float prev, float eps)
+    {
+        float delta = now - prev;
+        if (delta > eps) return 1;
+        if (delta < -eps) return -1;
+        return 0;
+    }
 
     public void ClearAlerts()
     {
@@ -98,6 +138,9 @@ public sealed class CityEconomyState
         h.MixInt32(HypothermiaCount);
         h.MixInt32(StarvedBuildingsCount);
         h.MixInt32(ActiveSnowplows);
+        h.MixByte((byte)TrendSteel);
+        h.MixByte((byte)TrendDiesel);
+        h.MixByte((byte)TrendFood);
         h.MixInt32(AlertCount);
         for (int i = 0; i < AlertCount; i++)
         {

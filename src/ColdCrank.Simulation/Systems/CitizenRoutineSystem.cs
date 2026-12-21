@@ -9,6 +9,12 @@ public static class CitizenRoutineSystem
 {
     public static void Step(SimulationWorld world, float dt)
     {
+        // Periodically assign idle citizens to new homes and understaffed workplaces (deterministic).
+        if ((world.Clock.Tick % 10) == 1)
+        {
+            AssignIdleWorkforce(world);
+        }
+
         // 1. Reset shift presence counters before evaluating physical positions.
         Span<ShiftSchedule> schedules = world.ShiftSchedules.Data;
         for (int i = 0; i < schedules.Length; i++)
@@ -195,17 +201,34 @@ public static class CitizenRoutineSystem
                 }
             }
 
-            // Thermal vitals: indoors shelter warmth + hunger coupling + hot meal resistance.
-            bool indoorsWarm = (rt.Phase is RoutinePhase.AtHome or RoutinePhase.Working or RoutinePhase.Eating or RoutinePhase.SeekingShelter) && localTemp >= -4f;
-            if (indoorsWarm || localTemp >= 2f)
+            // Thermal vitals: indoors shelter warmth + fueled industrial heat + hunger coupling + hot meal resistance.
+            float effectiveTemp = localTemp;
+            if (rt.Phase == RoutinePhase.Working && rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity))
             {
-                cit.BodyTemp = MathF.Min(37f, cit.BodyTemp + (0.20f * dt));
+                ref readonly BuildingComponent wb = ref world.Buildings.GetRef(rt.WorkplaceEntity);
+                bool fueledWorkplace = (wb.Flags & BuildingFlags.StarvedOfFuel) == 0;
+                if (fueledWorkplace && wb.DefId is
+                    (ushort)VisualKind.BuildingRefinery or
+                    (ushort)VisualKind.BuildingOilWell or
+                    (ushort)VisualKind.BuildingSteelFoundry or
+                    (ushort)VisualKind.BuildingSnowplowGarage or
+                    (ushort)VisualKind.BuildingCanteen or
+                    (ushort)VisualKind.BuildingGreenhouse)
+                {
+                    effectiveTemp += 22f; // Active industrial combustion/shelter warmth (Housing still relies on Boiler).
+                }
             }
-            else if (localTemp < -2f)
+
+            bool indoorsWarm = (rt.Phase is RoutinePhase.AtHome or RoutinePhase.Working or RoutinePhase.Eating or RoutinePhase.SeekingShelter) && effectiveTemp >= -4f;
+            if (indoorsWarm || effectiveTemp >= 2f)
+            {
+                cit.BodyTemp = MathF.Min(37f, cit.BodyTemp + (0.22f * dt));
+            }
+            else if (effectiveTemp < -2f)
             {
                 float hungerMult = cit.Hunger > 65f ? 1.45f : 1f;
                 float mealMult = rt.ColdResistanceTimer > 0f ? 0.55f : 1f;
-                float chill = ((-localTemp) * 0.0045f) * hungerMult * mealMult * dt;
+                float chill = ((-effectiveTemp) * 0.0045f) * hungerMult * mealMult * dt;
                 cit.BodyTemp = MathF.Max(28f, cit.BodyTemp - chill);
             }
 
@@ -249,6 +272,149 @@ public static class CitizenRoutineSystem
         {
             world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ShiftDelayed, 0, delayedCount);
         }
+    }
+
+    private static void AssignIdleWorkforce(SimulationWorld world)
+    {
+        ReadOnlySpan<EntityId> cEntities = world.CitizenRoutines.Entities;
+        Span<CitizenRoutineComponent> routines = world.CitizenRoutines.Data;
+
+        // 1. Recompute housing occupancy & assign homeless citizens.
+        Span<HousingComponent> housings = world.Housings.Data;
+        for (int h = 0; h < housings.Length; h++)
+        {
+            housings[h].Occupied = 0;
+        }
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            EntityId home = routines[i].HomeEntity;
+            if (home.IsValid && world.Housings.Has(home))
+            {
+                ref HousingComponent hc = ref world.Housings.GetRef(home);
+                if (hc.Occupied < hc.Capacity) hc.Occupied++;
+            }
+        }
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            if (routines[i].HomeEntity.IsValid && world.Entities.IsAlive(routines[i].HomeEntity))
+            {
+                continue;
+            }
+            ReadOnlySpan<EntityId> hEntities = world.Housings.Entities;
+            for (int h = 0; h < hEntities.Length; h++)
+            {
+                if (housings[h].Occupied < housings[h].Capacity)
+                {
+                    routines[i].HomeEntity = hEntities[h];
+                    housings[h].Occupied++;
+                    break;
+                }
+            }
+        }
+
+        // 2. Count assigned Day/Night Workers and Drivers per workplace, then fill vacancies.
+        ReadOnlySpan<EntityId> sEntities = world.ShiftSchedules.Entities;
+        Span<ShiftSchedule> schedules = world.ShiftSchedules.Data;
+        int sCount = sEntities.Length;
+        if (sCount == 0)
+        {
+            return;
+        }
+
+        Span<byte> dayW = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> nightW = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> dayD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> nightD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            EntityId wp = routines[i].WorkplaceEntity;
+            if (!wp.IsValid || !world.ShiftSchedules.Has(wp))
+            {
+                continue;
+            }
+
+            int idx = IndexOfEntity(sEntities, wp);
+            if (idx < 0) continue;
+
+            CitizenClass cls = world.Citizens.GetRef(cEntities[i]).Class;
+            bool isDay = routines[i].AssignedShift == ShiftPhase.Day;
+            if (cls == CitizenClass.Driver)
+            {
+                if (isDay) dayD[idx]++; else nightD[idx]++;
+            }
+            else if (cls == CitizenClass.Worker)
+            {
+                if (isDay) dayW[idx]++; else nightW[idx]++;
+            }
+        }
+
+        // Assign idle reserve citizens: Day shifts first, then Night shifts (skip Night if OneShift12h).
+        for (int pass = 0; pass < 2; pass++)
+        {
+            ShiftPhase targetShift = pass == 0 ? ShiftPhase.Day : ShiftPhase.Night;
+            for (int w = 0; w < sCount; w++)
+            {
+                if (targetShift == ShiftPhase.Night && schedules[w].Mode == ShiftMode.OneShift12h)
+                {
+                    continue;
+                }
+
+                byte needW = schedules[w].RequiredWorkers;
+                byte haveW = targetShift == ShiftPhase.Day ? dayW[w] : nightW[w];
+                byte needD = schedules[w].RequiredDrivers;
+                byte haveD = targetShift == ShiftPhase.Day ? dayD[w] : nightD[w];
+
+                if (haveW >= needW && haveD >= needD)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < cEntities.Length && (haveW < needW || haveD < needD); i++)
+                {
+                    if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity))
+                    {
+                        continue;
+                    }
+
+                    // Do not draft hungry or freezing citizens onto a new shift before they recover.
+                    if (world.Citizens.GetRef(cEntities[i]).Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing)
+                    {
+                        continue;
+                    }
+
+                    CitizenClass cls = world.Citizens.GetRef(cEntities[i]).Class;
+                    if (cls == CitizenClass.Worker && haveW < needW)
+                    {
+                        routines[i].WorkplaceEntity = sEntities[w];
+                        routines[i].AssignedShift = targetShift;
+                        routines[i].Phase = RoutinePhase.CommutingToWork;
+                        haveW++;
+                        if (targetShift == ShiftPhase.Day) dayW[w] = haveW; else nightW[w] = haveW;
+                    }
+                    else if (cls == CitizenClass.Driver && haveD < needD)
+                    {
+                        routines[i].WorkplaceEntity = sEntities[w];
+                        routines[i].AssignedShift = targetShift;
+                        routines[i].Phase = RoutinePhase.CommutingToWork;
+                        haveD++;
+                        if (targetShift == ShiftPhase.Day) dayD[w] = haveD; else nightD[w] = haveD;
+                    }
+                }
+            }
+        }
+    }
+
+    private static int IndexOfEntity(ReadOnlySpan<EntityId> entities, EntityId target)
+    {
+        for (int i = 0; i < entities.Length; i++)
+        {
+            if (entities[i].Raw == target.Raw)
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static EntityId FindNearestStockedCanteen(SimulationWorld world, float x, float y)

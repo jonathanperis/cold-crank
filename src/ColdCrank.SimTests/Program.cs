@@ -19,8 +19,9 @@ internal static class Program
             RunTest("M1GreenhouseInertiaAndCanteenMeals", TestM1GreenhouseInertiaAndCanteenMeals);
             RunTest("M1SnowDelayAndSnowplowRecovery", TestM1SnowDelayAndSnowplowRecovery);
             RunTest("M1ThreeDayCitySimulationParity", TestM1ThreeDayCitySimulationParity);
+            RunTest("M1DynamicBuildAndWorkforceAssignment", TestM1DynamicBuildAndWorkforceAssignment);
 
-            Console.WriteLine("ALL_TESTS_PASSED (9/9)");
+            Console.WriteLine("ALL_TESTS_PASSED (10/10)");
             return 0;
         }
         catch (Exception ex)
@@ -384,7 +385,7 @@ internal static class Program
         Assert(world.Economy.TotalSteelProduced > 20f, "SteelFoundry must produce Steel over 3 days.");
         Assert(world.Economy.TotalTilesPlowed > 0, "Snowplow must plow road snow over 3 days.");
         Assert(world.Economy.TotalMealsServed > 0, "Canteen must serve hot meals over 3 days.");
-        Assert(world.Economy.AvgMorale > 10f, "Starter city must not softlock/collapse over 3 days.");
+        Assert(world.Economy.AvgMorale >= 55f, $"Starter city morale must remain healthy >= 55% over 3 days (got {world.Economy.AvgMorale:F1}%).");
 
         ulong hash = world.ComputeStateHash();
         Console.WriteLine(string.Format(
@@ -399,5 +400,31 @@ internal static class Program
             world.Economy.TotalDelayedShiftEvents,
             world.Economy.AvgMorale));
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M1_PARITY_HASH=0x{0:X16}", hash));
+    }
+
+    private static void TestM1DynamicBuildAndWorkforceAssignment()
+    {
+        SimulationWorld world = new(0x77778888UL, enableM1: true);
+        world.PopulateM1StarterCity();
+
+        // Overlap rejection on occupied Boiler tile (6, -6).
+        Assert(!world.CanPlaceBuildingAt(6, -6, (ushort)VisualKind.BuildingHousing), "Must reject overlapping placement.");
+        Assert(world.CanPlaceBuildingAt(-1, 5, (ushort)VisualKind.BuildingSteelFoundry), "Open tile with enough Steel must be placeable.");
+
+        // Insufficient Steel rejection.
+        float savedSteel = world.Economy.Steel;
+        world.Economy.Steel = 5f;
+        Assert(!world.CanPlaceBuildingAt(-1, 5, (ushort)VisualKind.BuildingSteelFoundry), "Must reject placement when Steel is insufficient.");
+        world.Economy.Steel = savedSteel;
+
+        // Place new SteelFoundry connected to pipe network near (-4, 0); idle reserve Workers should auto-assign!
+        float steelBefore = world.Economy.Steel;
+        world.EnqueueCommand(SimCommand.PlaceBuilding(-4, 5, (ushort)VisualKind.BuildingSteelFoundry));
+        world.StepFixedTicks(120); // 12s: auto-assign + commute + smelt!
+
+        Assert(world.Economy.Steel < steelBefore || world.Economy.TotalSteelProduced > 0.5f, "New foundry must deduct Steel and begin smelting.");
+        EntityId newFoundry = world.FindBuildingAtTile(-4, 5, 1);
+        Assert(newFoundry.IsValid, "Placed SteelFoundry must exist at (-4, 5).");
+        Assert(world.ShiftSchedules.GetRef(newFoundry).PresentWorkers >= 1, "Idle reserve Workers must automatically assign to newly placed SteelFoundry.");
     }
 }

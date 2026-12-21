@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/tactical_camera.gd" id="2_cam"]
@@ -9,11 +9,11 @@
 background_mode = 1
 background_color = Color(0.105882, 0.14902, 0.192157, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.427, 0.502, 0.569, 1)
-ambient_light_energy = 0.72
+ambient_light_color = Color(0.24, 0.33, 0.42, 1)
+ambient_light_energy = 0.50
 fog_enabled = true
-fog_light_color = Color(0.427, 0.502, 0.569, 1)
-fog_density = 0.004
+fog_light_color = Color(0.32, 0.41, 0.49, 1)
+fog_density = 0.0045
 
 [sub_resource type="ShaderMaterial" id="Mat_snow"]
 shader = ExtResource("3_snow")
@@ -52,9 +52,16 @@ environment = SubResource("Env_cold")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, -0.454519, 0.454519, 0, 0.707107, 0.707107, -0.642788, -0.541675, 0.541675, 0, 48, 0)
-light_color = Color(0.86, 0.91, 0.96, 1)
-light_energy = 1.15
+light_color = Color(0.84, 0.90, 0.97, 1)
+light_energy = 1.35
 shadow_enabled = true
+
+[node name="BoilerLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 3.8, -2.2)
+light_color = Color(0.95, 0.55, 0.16, 1)
+light_energy = 2.6
+omni_range = 20.0
+omni_attenuation = 1.4
 
 [node name="GroundMesh" type="MeshInstance3D" parent="."]
 material_override = SubResource("Mat_snow")
@@ -67,6 +74,8 @@ material_override = SubResource("Mat_overlay")
 mesh = SubResource("Mesh_overlay")
 
 [node name="BuildingsMultiMesh" type="MultiMeshInstance3D" parent="."]
+
+[node name="DetailsMultiMesh" type="MultiMeshInstance3D" parent="."]
 
 [node name="CitizensMultiMesh" type="MultiMeshInstance3D" parent="."]
 

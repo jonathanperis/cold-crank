@@ -61,6 +61,11 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetSurfaceRgba8 = 35;
     private const int MethodGetVehicleCount = 36;
     private const int MethodCycleValveFluid = 37;
+    private const int MethodCanPlaceBuilding = 38;
+    private const int MethodGetDetailMultiMeshBuffer = 39;
+    private const int MethodGetAlertTargetTile = 40;
+
+    private static float[] s_detailScratch = new float[16 * 128];
 
     public static void RegisterClass()
     {
@@ -154,6 +159,16 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_alert_summary\0"u8, MethodGetAlertSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_selected_inspector_text\0"u8, MethodGetSelectedInspectorText, true, GdConstants.VariantString, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "can_place_building\0"u8, MethodCanPlaceBuilding, true, GdConstants.VariantBool, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "visual_kind\0"u8);
+
+        RegisterMethod(&className, "get_detail_multimesh_buffer\0"u8, MethodGetDetailMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+
+        RegisterMethod(&className, "get_alert_target_tile\0"u8, MethodGetAlertTargetTile, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "index\0"u8);
 
         RegisterMethod(&className, "get_economy_snapshot\0"u8, MethodGetEconomySnapshot, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_building_multimesh_buffer\0"u8, MethodGetBuildingMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
@@ -637,6 +652,37 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnManagedString(rReturn, BuildInspectorText(state.World, (uint)GdApi.ReadVariantInt(args[0])));
                 break;
 
+            case MethodCanPlaceBuilding:
+                if (argCount < 3) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 3; return; }
+                GdApi.SetReturnBool(rReturn, state.World.CanPlaceBuildingAt(
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (int)GdApi.ReadVariantInt(args[1]),
+                    (ushort)GdApi.ReadVariantInt(args[2])));
+                break;
+
+            case MethodGetDetailMultiMeshBuffer:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillDetailMultiMesh(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodGetAlertTargetTile:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillAlertTargetTile(state, (int)GdApi.ReadVariantInt(args[0]), &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
             case MethodGetEconomySnapshot:
             {
                 GdPackedFloat32Array arr = default;
@@ -819,6 +865,18 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodGetSelectedInspectorText:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildInspectorText(state.World, (uint)(*(long*)args[0])));
+                break;
+            case MethodCanPlaceBuilding:
+                *(byte*)rRet = state.World.CanPlaceBuildingAt(
+                    (int)(*(long*)args[0]),
+                    (int)(*(long*)args[1]),
+                    (ushort)(*(long*)args[2])) ? (byte)1 : (byte)0;
+                break;
+            case MethodGetDetailMultiMeshBuffer:
+                FillDetailMultiMesh(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetAlertTargetTile:
+                FillAlertTargetTile(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetEconomySnapshot:
                 FillEconomySnapshot(state, (GdPackedFloat32Array*)rRet);
@@ -1142,7 +1200,7 @@ internal static unsafe class SimBridgeNode
 
     private static void FillEconomySnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
     {
-        GdApi.ResizePackedFloat32(arr, 16);
+        GdApi.ResizePackedFloat32(arr, 19);
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
         CityEconomyState e = state.World.Economy;
         dst[0] = e.Steel;
@@ -1161,6 +1219,253 @@ internal static unsafe class SimBridgeNode
         dst[13] = e.TotalDelayedShiftEvents;
         dst[14] = e.HypothermiaCount;
         dst[15] = e.AlertCount;
+        dst[16] = e.TrendSteel;
+        dst[17] = e.TrendDiesel;
+        dst[18] = e.TrendFood;
+    }
+
+    private static void FillAlertTargetTile(SimBridgeState state, int alertIndex, GdPackedFloat32Array* arr)
+    {
+        CityEconomyState eco = state.World.Economy;
+        if (alertIndex < 0 || alertIndex >= eco.AlertCount)
+        {
+            GdApi.ResizePackedFloat32(arr, 0);
+            return;
+        }
+
+        uint raw = eco.Alerts[alertIndex].TargetEntityRaw;
+        EntityId id = new(raw);
+        if (raw == 0 || !state.World.Entities.IsAlive(id) || !state.World.Transforms.Has(id))
+        {
+            GdApi.ResizePackedFloat32(arr, 2);
+            float* d0 = GdApi.PackedFloat32ArrayIndex(arr, 0);
+            d0[0] = 2f; d0[1] = -2f;
+            return;
+        }
+
+        ref readonly SimTransform2D tr = ref state.World.Transforms.GetRef(id);
+        GdApi.ResizePackedFloat32(arr, 2);
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        dst[0] = tr.CurrX;
+        dst[1] = tr.CurrY;
+    }
+
+    private static void EmitDetail(ref int count, float x, float y, float z, float sx, float sy, float sz, float rotRad, float r, float g, float b, float a)
+    {
+        int needed = (count + 1) * 16;
+        if (needed > s_detailScratch.Length)
+        {
+            float[] grown = new float[s_detailScratch.Length * 2];
+            Array.Copy(s_detailScratch, grown, count * 16);
+            s_detailScratch = grown;
+        }
+
+        fixed (float* p = s_detailScratch)
+        {
+            WriteTransformAndColor(p + (count * 16), x, y, z, sx, sy, sz, rotRad, r, g, b, a);
+        }
+        count++;
+    }
+
+    private static void EmitLocalDetail(ref int count, float ox, float oz, float rotRad, float lx, float ly, float lz, float sx, float sy, float sz, float r, float g, float b, float a)
+    {
+        float c = MathF.Cos(rotRad);
+        float s = MathF.Sin(rotRad);
+        float wx = ox + (c * lx) + (s * lz);
+        float wz = oz - (s * lx) + (c * lz);
+        EmitDetail(ref count, wx, ly, wz, sx, sy, sz, rotRad, r, g, b, a);
+    }
+
+    private static void FillDetailMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld world = state.World;
+        int count = 0;
+
+        // 1. Elevated pipeline runs connecting nearby PipeNodes (Manhattan <= 6)
+        ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
+        Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+        for (int i = 0; i < pEntities.Length; i++)
+        {
+            ref readonly SimTransform2D ti = ref world.Transforms.GetRef(pEntities[i]);
+            int ix = (int)ti.CurrX;
+            int iy = (int)ti.CurrY;
+            bool iValveClosed = world.Valves.Has(pEntities[i]) && world.Valves.GetRef(pEntities[i]).IsOpen == 0;
+
+            for (int j = i + 1; j < pEntities.Length; j++)
+            {
+                ref readonly SimTransform2D tj = ref world.Transforms.GetRef(pEntities[j]);
+                int distM = Math.Abs(ix - (int)tj.CurrX) + Math.Abs(iy - (int)tj.CurrY);
+                if (distM > 6 || distM == 0)
+                {
+                    continue;
+                }
+
+                bool jValveClosed = world.Valves.Has(pEntities[j]) && world.Valves.GetRef(pEntities[j]).IsOpen == 0;
+                float x0 = ti.CurrX + 0.5f, z0 = ti.CurrY + 0.5f;
+                float x1 = tj.CurrX + 0.5f, z1 = tj.CurrY + 0.5f;
+                float dx = x1 - x0, dz = z1 - z0;
+                float len = MathF.Sqrt((dx * dx) + (dz * dz));
+                float angle = -MathF.Atan2(dz, dx);
+
+                float pr = 0.36f, pg = 0.25f, pb = 0.16f, pa = 1.0f;
+                if (iValveClosed || jValveClosed) { pr = 0.851f; pg = 0.220f; pb = 0.161f; pa = 0.80f; }
+                else if (pNodes[i].IsGelified != 0 || pNodes[j].IsGelified != 0) { pr = 0.722f; pg = 0.902f; pb = 1.0f; pa = 0.80f; }
+                else if (pNodes[i].CurrentFluid == FluidType.AdditiveDiesel || pNodes[j].CurrentFluid == FluidType.AdditiveDiesel) { pr = 0.247f; pg = 0.820f; pb = 0.910f; pa = 0.80f; }
+
+                EmitDetail(ref count, (x0 + x1) * 0.5f, 1.05f, (z0 + z1) * 0.5f, len, 0.38f, 0.42f, angle, pr, pg, pb, pa);
+            }
+        }
+
+        // 2. Architectural silhouettes & diegetic emissive accents per building
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            EntityId id = bEntities[i];
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(id);
+            float ox = tr.CurrX + 0.5f;
+            float oz = tr.CurrY + 0.5f;
+            float rot = tr.RotationStep45 * (MathF.PI / 4f);
+            bool starved = (buildings[i].Flags & BuildingFlags.StarvedOfFuel) != 0;
+            bool additive = (buildings[i].Flags & BuildingFlags.UsesAdditiveDiesel) != 0;
+            float tileTemp = world.Chunks.GetTemperatureAt((int)tr.CurrX, (int)tr.CurrY, world.AmbientTempC);
+
+            switch ((VisualKind)buildings[i].DefId)
+            {
+                case VisualKind.BuildingBoiler:
+                    EmitLocalDetail(ref count, ox, oz, rot, -0.95f, 7.6f, -0.85f, 1.05f, 4.6f, 1.05f, 0.13f, 0.15f, 0.17f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0.95f, 6.8f, -0.85f, 0.85f, 3.2f, 0.85f, 0.16f, 0.18f, 0.20f, 1f);
+                    if (!starved)
+                    {
+                        float fr = additive ? 0.247f : 0.949f, fg = additive ? 0.820f : 0.624f, fb = additive ? 0.910f : 0.239f;
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.85f, 1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.85f, -1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
+                    }
+                    break;
+
+                case VisualKind.BuildingExpeditionCore:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.2f, 1.8f, 2.2f, 0.18f, 0.21f, 0.24f, 1f);
+                    if (!starved)
+                    {
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 2.02f, 1.8f, 1.0f, 0.2f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    }
+                    break;
+
+                case VisualKind.BuildingOilWell:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 7.6f, 0f, 1.15f, 5.0f, 1.15f, 0.11f, 0.12f, 0.14f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 9.8f, 0f, 2.6f, 0.45f, 0.7f, 0.22f, 0.18f, 0.16f, 1f);
+                    break;
+
+                case VisualKind.BuildingRefinery:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.2f, 6.2f, -0.4f, 1.3f, 3.6f, 1.3f, 0.17f, 0.19f, 0.22f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 5.6f, 0.3f, 1.15f, 2.8f, 1.15f, 0.24f, 0.18f, 0.14f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.4f, 0.4f, 0.5f, 0.38f, 0.27f, 0.18f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.0f, 1.72f, 2.4f, 0.55f, 0.18f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingReserveTank:
+                {
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 4.15f, 0f, 3.45f, 0.48f, 3.45f, 0.15f, 0.17f, 0.19f, 1f);
+                    bool lowRes = world.DieselReservoirs.Has(id) && world.DieselReservoirs.GetRef(id).CountdownSeconds < 40f;
+                    float br = lowRes ? 0.851f : additive ? 0.247f : 0.949f;
+                    float bg = lowRes ? 0.220f : additive ? 0.820f : 0.624f;
+                    float bb = lowRes ? 0.161f : additive ? 0.910f : 0.239f;
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.4f, 0f, 3.32f, 0.38f, 3.32f, br, bg, bb, 0.80f);
+                    break;
+                }
+
+                case VisualKind.BuildingValve:
+                    if (world.Valves.Has(id))
+                    {
+                        ref readonly ValveComponent v = ref world.Valves.GetRef(id);
+                        float vr = 0.80f, vg = 0.84f, vb = 0.88f;
+                        if (v.IsOpen == 0) { vr = 0.851f; vg = 0.220f; vb = 0.161f; }
+                        else if (v.InjectedFluid == FluidType.AdditiveDiesel || additive) { vr = 0.247f; vg = 0.820f; vb = 0.910f; }
+                        else if (v.Priority == LogisticsPriority.Critical) { vr = 0.949f; vg = 0.624f; vb = 0.239f; }
+                        else if (v.Priority == LogisticsPriority.Low) { vr = 0.427f; vg = 0.502f; vb = 0.569f; }
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.1f, 0f, 0.85f, 0.85f, 0.85f, vr, vg, vb, 0.80f);
+                    }
+                    break;
+
+                case VisualKind.BuildingHousing:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 4.18f, 0f, 4.4f, 0.35f, 3.0f, 0.16f, 0.18f, 0.21f, 1f);
+                    if (tileTemp >= -2f)
+                    {
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.55f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.85f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.55f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.85f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    }
+                    break;
+
+                case VisualKind.BuildingGreenhouse:
+                {
+                    bool frozen = world.GreenhouseThermals.Has(id) && world.GreenhouseThermals.GetRef(id).IsFrozen != 0;
+                    float gr = frozen ? 0.722f : 0.949f, gg = frozen ? 0.902f : 0.74f, gb = frozen ? 1.0f : 0.36f;
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.65f, 0f, 4.1f, 0.35f, 0.45f, 0.18f, 0.21f, 0.23f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.25f, 1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.25f, -1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
+                    break;
+                }
+
+                case VisualKind.BuildingCanteen:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0.9f, 3.6f, 0f, 0.65f, 2.2f, 0.65f, 0.18f, 0.20f, 0.22f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.15f, 1.43f, 2.2f, 0.65f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingSteelFoundry:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.3f, 6.2f, -1.1f, 0.95f, 3.0f, 0.95f, 0.12f, 0.13f, 0.15f, 1f);
+                    if (!starved)
+                    {
+                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.15f, 1.82f, 1.8f, 1.05f, 0.18f, 1.0f, 0.42f, 0.10f, 0.80f);
+                    }
+                    break;
+
+                case VisualKind.BuildingSnowplowGarage:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.35f, 0f, 4.4f, 0.55f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.45f, 1.72f, 2.6f, 0.35f, 0.18f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingRadar:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 7.6f, 0f, 5.2f, 0.55f, 0.42f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    break;
+            }
+        }
+
+        // 3. Snowplow V-blade & warm amber headlights
+        ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+        Span<VehicleComponent> vehicles = world.Vehicles.Data;
+        float alpha = world.Clock.InterpolationAlpha;
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vEntities[i]);
+            float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+            float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+            float rot = tr.RotationStep45 * (MathF.PI / 4f);
+            bool active = vehicles[i].Active != 0;
+
+            EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.62f, 0f, 0.65f, 1.05f, 2.35f, 0.18f, 0.20f, 0.22f, 1f);
+            if (active)
+            {
+                EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, -0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, 0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+            }
+        }
+
+        int totalFloats = count * 16;
+        GdApi.ResizePackedFloat32(arr, totalFloats);
+        if (totalFloats == 0)
+        {
+            return;
+        }
+
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        fixed (float* src = s_detailScratch)
+        {
+            Buffer.MemoryCopy(src, dst, (long)totalFloats * sizeof(float), (long)totalFloats * sizeof(float));
+        }
     }
 
     private static void FillBuildingMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
@@ -1199,25 +1504,25 @@ internal static unsafe class SimBridgeNode
             (float sx, float sy, float sz, float r, float g, float b) = (VisualKind)ri.VisualKind switch
             {
                 VisualKind.BuildingBoiler => additive
-                    ? (3.6f, 5.4f, 3.6f, 0.247f, 0.820f, 0.910f)
-                    : (3.6f, 5.4f, 3.6f, 0.949f, 0.624f, 0.239f),
-                VisualKind.BuildingExpeditionCore => (4.0f, 4.4f, 4.0f, 0.85f, 0.56f, 0.22f),
-                VisualKind.BuildingOilWell => (3.0f, 6.2f, 3.0f, 0.22f, 0.16f, 0.14f),
+                    ? (3.6f, 5.4f, 3.6f, 0.14f, 0.34f, 0.40f)
+                    : (3.6f, 5.4f, 3.6f, 0.25f, 0.23f, 0.21f),
+                VisualKind.BuildingExpeditionCore => (4.0f, 4.4f, 4.0f, 0.26f, 0.28f, 0.30f),
+                VisualKind.BuildingOilWell => (3.0f, 5.2f, 3.0f, 0.18f, 0.16f, 0.15f),
                 VisualKind.BuildingRefinery => additive
-                    ? (4.4f, 4.6f, 3.4f, 0.114f, 0.557f, 0.659f)
-                    : (4.4f, 4.6f, 3.4f, 0.361f, 0.231f, 0.157f),
-                VisualKind.BuildingPipe => (3.2f, 0.85f, 0.95f, 0.52f, 0.38f, 0.22f),
-                VisualKind.BuildingValve => (1.8f, 2.2f, 1.8f, 0.72f, 0.76f, 0.80f),
+                    ? (4.4f, 4.6f, 3.4f, 0.14f, 0.28f, 0.33f)
+                    : (4.4f, 4.6f, 3.4f, 0.32f, 0.22f, 0.16f),
+                VisualKind.BuildingPipe => (1.5f, 1.3f, 1.5f, 0.26f, 0.24f, 0.22f),
+                VisualKind.BuildingValve => (1.9f, 2.5f, 1.9f, 0.22f, 0.25f, 0.28f),
                 VisualKind.BuildingReserveTank => additive
-                    ? (3.2f, 3.9f, 3.2f, 0.18f, 0.66f, 0.78f)
-                    : (3.2f, 3.9f, 3.2f, 0.52f, 0.33f, 0.19f),
+                    ? (3.2f, 3.9f, 3.2f, 0.16f, 0.30f, 0.36f)
+                    : (3.2f, 3.9f, 3.2f, 0.34f, 0.22f, 0.15f),
                 VisualKind.BuildingHousing => (4.2f, 4.0f, 2.8f, 0.290f, 0.314f, 0.337f),
-                VisualKind.BuildingGreenhouse => (4.0f, 2.4f, 3.2f, 0.38f, 0.62f, 0.48f),
-                VisualKind.BuildingCanteen => (3.4f, 2.5f, 2.8f, 0.68f, 0.50f, 0.28f),
-                VisualKind.BuildingSteelFoundry => (4.4f, 3.8f, 3.6f, 0.24f, 0.26f, 0.29f),
-                VisualKind.BuildingSnowplowGarage => (4.2f, 3.0f, 3.4f, 0.48f, 0.44f, 0.30f),
-                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.720f, 0.760f, 0.790f),
-                VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.247f, 0.820f, 0.910f),
+                VisualKind.BuildingGreenhouse => (4.0f, 2.5f, 3.2f, 0.26f, 0.36f, 0.32f),
+                VisualKind.BuildingCanteen => (3.4f, 2.5f, 2.8f, 0.33f, 0.28f, 0.23f),
+                VisualKind.BuildingSteelFoundry => (4.4f, 3.8f, 3.6f, 0.20f, 0.22f, 0.25f),
+                VisualKind.BuildingSnowplowGarage => (4.2f, 3.1f, 3.4f, 0.28f, 0.27f, 0.24f),
+                VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.52f, 0.56f, 0.60f),
+                VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.20f, 0.24f, 0.27f),
                 VisualKind.BuildingBunker => (2.8f, 1.8f, 2.8f, 0.169f, 0.188f, 0.212f),
                 _ => (3.0f, 3.0f, 3.0f, 0.290f, 0.314f, 0.337f),
             };

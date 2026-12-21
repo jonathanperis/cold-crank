@@ -192,11 +192,15 @@ public static class SnowplowVehicleSystem
                 }
 
                 int idx = WorldChunk.CellIndex(lx, ly);
-                if (chunk.Surface[idx].SnowDepth > 0)
+                byte depth = chunk.Surface[idx].SnowDepth;
+                if (depth > 0)
                 {
                     chunk.Surface[idx].SnowDepth = 0;
                     chunk.DirtySurface = true;
-                    cleared++;
+                    if (depth >= 6)
+                    {
+                        cleared++;
+                    }
                 }
             }
         }

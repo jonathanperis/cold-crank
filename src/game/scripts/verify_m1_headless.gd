@@ -39,8 +39,8 @@ func _process(_delta: float) -> bool:
 
 	# 1. Starter city economy & 4-class pool + active snowplow
 	var eco0: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco0.size() != 16:
-		_fail("Expected 16 economy snapshot floats, got %d" % eco0.size())
+	if eco0.size() != 19:
+		_fail("Expected 19 economy snapshot floats (incl. trends), got %d" % eco0.size())
 		return true
 	if eco0[0] <= 0.0 or int(eco0[7]) != 38 or int(eco0[8]) != 6 or int(eco0[9]) != 4 or int(eco0[10]) != 4:
 		_fail("Unexpected starter city economy/population: steel=%.1f op=%.0f eng=%.0f mot=%.0f sol=%.0f" % [eco0[0], eco0[7], eco0[8], eco0[9], eco0[10]])
@@ -48,8 +48,18 @@ func _process(_delta: float) -> bool:
 	if sim.get_vehicle_count() < 1:
 		_fail("Expected at least 1 physical snowplow vehicle.")
 		return true
-	print("PASS m1_starter_city b=%d c=%d v=%d steel=%.1f clock=%s" % [
-		sim.get_building_count(), sim.get_citizen_count(), sim.get_vehicle_count(), eco0[0], sim.get_clock_string()
+	var detail_buf: PackedFloat32Array = sim.get_detail_multimesh_buffer()
+	if detail_buf.size() < 16 * 15:
+		_fail("Expected architectural detail/pipeline instances in detail MultiMesh buffer, got %d floats." % detail_buf.size())
+		return true
+	if sim.can_place_building(6, -6, 2):
+		_fail("can_place_building must reject overlapping Boiler tile (6, -6).")
+		return true
+	if not sim.can_place_building(-1, 6, 2):
+		_fail("can_place_building must allow open tile (-1, 6).")
+		return true
+	print("PASS m1_starter_city b=%d d=%d c=%d v=%d steel=%.1f clock=%s" % [
+		sim.get_building_count(), detail_buf.size() / 16, sim.get_citizen_count(), sim.get_vehicle_count(), eco0[0], sim.get_clock_string()
 	])
 
 	# 2. Valve inspection, open/close toggle, priority cycle & shift mode cycle
