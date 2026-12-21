@@ -44,17 +44,25 @@ public sealed class SimulationWorld
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ClimateState Climate = new();
+    public readonly AudioEventQueue AudioEvents = new();
     public readonly DistrictPolicy[] DistrictPolicies = new DistrictPolicy[8];
     public readonly ChunkManager Chunks;
     public readonly SimSnapshot Snapshot = new(1280);
+    public readonly ulong Seed;
     public readonly bool IsM1Enabled;
     public readonly bool IsM2Enabled;
 
     private FixedRng _simRng;
+    internal FixedRng SimRng
+    {
+        get => _simRng;
+        set => _simRng = value;
+    }
     public float AmbientTempC { get; private set; } = -15f;
 
     public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false)
     {
+        Seed = seed;
         Chunks = new ChunkManager(seed);
         IsM2Enabled = enableM2;
         IsM1Enabled = enableM1 || enableM2;
@@ -113,6 +121,10 @@ public sealed class SimulationWorld
         UpdateThermalGrids();
         if (IsM1Enabled)
         {
+            if (Clock.Tick > 0 && (Clock.Tick % SimConstants.TicksPerShift) == 0)
+            {
+                AudioEvents.Emit(Clock.CurrentShift == ShiftPhase.Day ? AudioCueKind.ShiftWhistleDay : AudioCueKind.ShiftWhistleNight, Clock.Tick);
+            }
             Economy.ClearAlerts();
             const float dt = SimConstants.FixedDeltaSeconds;
             if (IsM2Enabled)
@@ -1079,9 +1091,12 @@ public sealed class SimulationWorld
         EntityId techSchool = SpawnBuilding(-14, -12, (ushort)VisualKind.BuildingTechSchool, districtId: 0);
         EntityId driveCenter = SpawnBuilding(-9, -12, (ushort)VisualKind.BuildingDrivingCenter, districtId: 0);
 
-        // Exposed Southern Branch with unheated standard Pipe (demonstrates real gelification vs HeatedPipe/Additive!)
-        SpawnBuilding(-14, 6, (ushort)VisualKind.BuildingPipe, districtId: 0);
-        SpawnBuilding(-19, 6, (ushort)VisualKind.BuildingPipe, districtId: 0);
+        // Exposed Southern Branch in District 1 (isolated closed valve keeps it on Common Diesel -> real gelification & Engineer purge in Severe Blizzard!)
+        EntityId southValve = SpawnBuilding(-14, 4, (ushort)VisualKind.BuildingValve, districtId: 1);
+        Valves.GetRef(southValve).IsOpen = 0;
+        Valves.GetRef(southValve).InjectedFluid = FluidType.CommonDiesel;
+        SpawnBuilding(-14, 7, (ushort)VisualKind.BuildingPipe, districtId: 1);
+        SpawnBuilding(-19, 7, (ushort)VisualKind.BuildingPipe, districtId: 1);
 
         // Housing blocks clustered inside Boiler's warm thermal core
         EntityId housing1 = SpawnBuilding(8, 2, (ushort)VisualKind.BuildingHousing, districtId: 0);

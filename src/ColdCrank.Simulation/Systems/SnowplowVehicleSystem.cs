@@ -119,6 +119,7 @@ public static class SnowplowVehicleSystem
                             v.EngineState = ColdCrankState.Gelified;
                             v.Active = 0;
                             v.ThawProgress = 0f;
+                            world.AudioEvents.Emit(AudioCueKind.ColdCrankStall, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
                             gelifiedVehicles++;
                             if (firstStalledVehicleRaw == 0) firstStalledVehicleRaw = id.Raw;
                             continue;

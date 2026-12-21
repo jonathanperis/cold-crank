@@ -25,8 +25,9 @@ internal static class Program
             RunTest("M2HospitalHypothermiaAndAntiSoftlockTraining", TestM2HospitalHypothermiaAndAntiSoftlockTraining);
             RunTest("M2RctIndividualNpcTraitsThoughtsAndRefusal", TestM2RctIndividualNpcTraitsThoughtsAndRefusal);
             RunTest("M2SevereBlizzardSurvivalParity", TestM2SevereBlizzardSurvivalParity);
+            RunTest("M0aPortableSaveRoundTripParity", TestM0aPortableSaveRoundTripParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (15/15)");
+            Console.WriteLine("ALL_TESTS_PASSED (16/16)");
             return 0;
         }
         catch (Exception ex)
@@ -657,5 +658,24 @@ internal static class Program
             world.Economy.GelifiedPipesCount,
             world.Economy.AvgMorale));
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M2_PARITY_HASH=0x{0:X16}", hash));
+    }
+
+    private static void TestM0aPortableSaveRoundTripParity()
+    {
+        SimulationWorld continuous = new(0x5A7E10ADUL, enableM2: true);
+        continuous.PopulateM2BlizzardScenario();
+        continuous.StepFixedTicks(180);
+
+        byte[] bytes = SimSaveSerializer.SaveToBytes(continuous);
+        Assert(bytes.Length > 1000, $"Portable save buffer too small ({bytes.Length} bytes).");
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(bytes);
+
+        continuous.StepFixedTicks(120);
+        loaded.StepFixedTicks(120);
+
+        ulong hCont = continuous.ComputeStateHash();
+        ulong hLoad = loaded.ComputeStateHash();
+        Assert(hCont == hLoad, $"Save/Load round-trip hash mismatch: cont=0x{hCont:X16} vs load=0x{hLoad:X16}");
+        Console.WriteLine($"SAVE_BYTES={bytes.Length} SAVE_PARITY_HASH=0x{hLoad:X16}");
     }
 }

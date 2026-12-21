@@ -7,6 +7,12 @@ public struct FixedRng
 {
     private ulong _state;
 
+    public ulong State
+    {
+        readonly get => _state;
+        set => _state = value;
+    }
+
     public FixedRng(ulong seed)
     {
         _state = seed;

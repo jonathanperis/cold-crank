@@ -93,4 +93,40 @@ public sealed class EntityRegistry
         _generations = newGen;
         _alive = newAlive;
     }
+
+    internal void SaveTo(BinaryWriter w)
+    {
+        w.Write(_nextIndex);
+        w.Write(AliveCount);
+        w.Write(_generations.Length);
+        w.Write(_generations);
+        for (int i = 0; i < _alive.Length; i++)
+        {
+            w.Write(_alive[i] ? (byte)1 : (byte)0);
+        }
+        w.Write(_freeCount);
+        for (int i = 0; i < _freeCount; i++)
+        {
+            w.Write(_freeIndices[i]);
+        }
+    }
+
+    internal void LoadFrom(BinaryReader r)
+    {
+        _nextIndex = r.ReadInt32();
+        AliveCount = r.ReadInt32();
+        int cap = r.ReadInt32();
+        _generations = r.ReadBytes(cap);
+        _alive = new bool[cap];
+        for (int i = 0; i < cap; i++)
+        {
+            _alive[i] = r.ReadByte() != 0;
+        }
+        _freeCount = r.ReadInt32();
+        _freeIndices = new int[Math.Max(cap, _freeCount + 16)];
+        for (int i = 0; i < _freeCount; i++)
+        {
+            _freeIndices[i] = r.ReadInt32();
+        }
+    }
 }

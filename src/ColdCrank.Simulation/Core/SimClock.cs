@@ -95,4 +95,11 @@ public sealed class SimClock
     {
         Tick++;
     }
+
+    internal void Restore(long tick, SimSpeed speed, double accumulatorSeconds)
+    {
+        Tick = tick;
+        Speed = speed;
+        AccumulatorSeconds = accumulatorSeconds;
+    }
 }

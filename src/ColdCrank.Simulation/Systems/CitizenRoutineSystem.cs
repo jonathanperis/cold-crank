@@ -237,7 +237,8 @@ public static class CitizenRoutineSystem
                         ref CanteenComponent canteen = ref world.Canteens.GetRef(target);
                         canteen.HotMealsBuffer -= 1f;
                         cit.Hunger = MathF.Max(0f, cit.Hunger - 60f);
-                        cit.Morale = MathF.Min(100f, cit.Morale + 12f);
+                        float mealCap = (isM2 && world.Climate.CurrentTier >= ThermalTier.SevereBlizzard) ? 88f : 100f;
+                        cit.Morale = MathF.Min(mealCap, MathF.Max(cit.Morale, MathF.Min(mealCap, cit.Morale + 12f)));
                         rt.ColdResistanceTimer = 90f; // Hot meal grants cold resistance!
                         world.Economy.TotalMealsServed++;
                         if (hasProfile)
@@ -385,9 +386,20 @@ public static class CitizenRoutineSystem
             {
                 cit.Morale = MathF.Max(0f, cit.Morale - (0.25f * dt));
             }
+            else if (isM2 && world.Climate.CurrentTier >= ThermalTier.SevereBlizzard)
+            {
+                bool isStoic = hasProfile && (world.CitizenProfiles.GetRef(id).Traits & CitizenTraitFlags.Stoic) != 0;
+                float stormStress = (rt.Phase == RoutinePhase.AtHome && localTemp >= -2f) ? 0.03f : 0.09f;
+                if (isStoic) stormStress *= 0.5f;
+                cit.Morale = MathF.Max(0f, cit.Morale - (stormStress * dt));
+            }
             else if (rt.Phase == RoutinePhase.AtHome && localTemp >= -2f && cit.Hunger < 55f)
             {
-                cit.Morale = MathF.Min(100f, cit.Morale + (0.16f * dt));
+                float maxHomeMorale = (isM2 && world.Climate.CurrentTier >= ThermalTier.IntenseCold) ? 88f : 100f;
+                if (cit.Morale < maxHomeMorale)
+                {
+                    cit.Morale = MathF.Min(maxHomeMorale, cit.Morale + (0.16f * dt));
+                }
             }
 
             moraleSum += cit.Morale;

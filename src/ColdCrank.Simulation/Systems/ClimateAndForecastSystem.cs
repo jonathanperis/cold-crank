@@ -93,6 +93,7 @@ public static class ClimateAndForecastSystem
 
         if (warningActive && hoursUntilBlizzard >= 0)
         {
+            world.AudioEvents.Emit(AudioCueKind.BlizzardMorseWarning, world.Clock.Tick, cooldownTicks: 600);
             world.Economy.PushAlert(
                 hoursUntilBlizzard == 0 ? AlertSeverity.Critical : AlertSeverity.Warning,
                 AlertKind.BlizzardForecast36h,
