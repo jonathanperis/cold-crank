@@ -54,9 +54,9 @@ void fragment() {
 
 	vec3 snow_col = vec3(0.58, 0.65, 0.73);
 	vec3 frost_col = vec3(0.32, 0.54, 0.76);
-	vec3 additive_cyan = vec3(0.10, 0.56, 0.72);
-	vec3 common_amber = vec3(0.88, 0.44, 0.09);
-	vec3 alarm_red = vec3(0.76, 0.10, 0.07);
+	vec3 additive_cyan = vec3(0.10, 0.48, 0.62);
+	vec3 common_amber = vec3(0.82, 0.42, 0.08);
+	vec3 alarm_red = vec3(0.68, 0.10, 0.07);
 
 	bool is_gelified = state_code > 0.65 && state_code < 0.85;
 	bool is_additive = state_code > 0.15 && state_code < 0.35;
@@ -95,7 +95,7 @@ void fragment() {
 		else if (is_additive) ind_col = additive_cyan;
 		else if (is_starved) ind_col = vec3(0.06, 0.07, 0.09);
 		ALBEDO = ind_col;
-		EMISSION = is_starved ? vec3(0.0) : ind_col * mix(1.35, 0.85, day_blend);
+		EMISSION = is_starved ? vec3(0.0) : ind_col * mix(0.88, 0.48, day_blend);
 		ROUGHNESS = 0.30;
 		METALLIC = 0.20;
 	} else if (mat_cls <= 0.73) {

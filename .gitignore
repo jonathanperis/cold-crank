@@ -10,3 +10,4 @@ artifacts/
 *.suo
 .DS_Store
 src/game/.godot/
+__pycache__/

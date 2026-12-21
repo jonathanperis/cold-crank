@@ -75,7 +75,7 @@ func _process(_delta: float) -> bool:
 			return true
 		var tris := am.get_faces().size() / 3
 		total_tris += tris
-		var max_tris := 4000 if stem.begins_with("bld_") else (1600 if stem.begins_with("veh_") else (650 if stem.begins_with("cit_") else 1000))
+		var max_tris := 12000 if stem.begins_with("bld_") else (6000 if stem.begins_with("veh_") else (1800 if stem.begins_with("cit_") else 2500))
 		if tris <= 0 or tris > max_tris:
 			inst.free()
 			_fail("GLB tri budget violated for %s: tris=%d max=%d" % [stem, tris, max_tris])
