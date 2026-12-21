@@ -100,6 +100,10 @@ internal static unsafe class SimBridgeNode
     private const int MethodApplyLocalizationUtf8 = 68;
     private const int MethodGetEntityKind = 69;
 
+    // M4 Archetype .glb & Articulated MultiMesh buffers
+    private const int MethodGetArchetypeMultiMeshBuffer = 70;
+    private const int MethodGetArticulatedMultiMeshBuffer = 71;
+
     private static float[] s_detailScratch = new float[16 * 256];
 
     public static void RegisterClass()
@@ -180,6 +184,10 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone, "utf8_tsv\0"u8);
         RegisterMethod(&className, "get_entity_kind\0"u8, MethodGetEntityKind, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+        RegisterMethod(&className, "get_archetype_multimesh_buffer\0"u8, MethodGetArchetypeMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "visual_kind\0"u8);
+        RegisterMethod(&className, "get_articulated_multimesh_buffer\0"u8, MethodGetArticulatedMultiMeshBuffer, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "part_kind\0"u8);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -774,6 +782,30 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnInt(rReturn, GetEntityKind(state.World, (uint)GdApi.ReadVariantInt(args[0])));
                 break;
 
+            case MethodGetArchetypeMultiMeshBuffer:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillArchetypeMultiMesh(state, (int)GdApi.ReadVariantInt(args[0]), &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodGetArticulatedMultiMeshBuffer:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillArticulatedMultiMesh(state, (int)GdApi.ReadVariantInt(args[0]), &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -1154,6 +1186,12 @@ internal static unsafe class SimBridgeNode
             }
             case MethodGetEntityKind:
                 *(long*)rRet = GetEntityKind(state.World, (uint)(*(long*)args[0]));
+                break;
+            case MethodGetArchetypeMultiMeshBuffer:
+                FillArchetypeMultiMesh(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetArticulatedMultiMeshBuffer:
+                FillArticulatedMultiMesh(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
@@ -3147,5 +3185,339 @@ internal static unsafe class SimBridgeNode
             dst[2 + i] = digits[(int)((value >> shift) & 0xFUL)];
         }
         dst[18] = 0;
+    }
+
+    private static void CopyScratchToPacked(int count, GdPackedFloat32Array* arr)
+    {
+        int totalFloats = count * 16;
+        GdApi.ResizePackedFloat32(arr, totalFloats);
+        if (totalFloats == 0)
+        {
+            return;
+        }
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        fixed (float* src = s_detailScratch)
+        {
+            Buffer.MemoryCopy(src, dst, (long)totalFloats * sizeof(float), (long)totalFloats * sizeof(float));
+        }
+    }
+
+    private static float GetBuildingStateCode(SimulationWorld world, EntityId id, in BuildingComponent bc)
+    {
+        if (world.PipeNodes.Has(id) && world.PipeNodes.GetRef(id).IsGelified != 0) return 0.75f;
+        if (world.Valves.Has(id))
+        {
+            ref readonly ValveComponent v = ref world.Valves.GetRef(id);
+            if (v.IsOpen == 0) return 1.0f;
+            if (v.InjectedFluid == FluidType.AdditiveDiesel) return 0.25f;
+        }
+        if ((bc.Flags & BuildingFlags.UnderLocalAlarm) != 0 || bc.Band == IntegrityBand.Critical) return 1.0f;
+        if ((bc.Flags & BuildingFlags.StarvedOfFuel) != 0) return 0.50f;
+        if (world.GreenhouseThermals.Has(id) && world.GreenhouseThermals.GetRef(id).IsFrozen != 0) return 0.50f;
+        if ((bc.Flags & BuildingFlags.UsesAdditiveDiesel) != 0) return 0.25f;
+        if (world.PipeNodes.Has(id) && world.PipeNodes.GetRef(id).CurrentFluid == FluidType.AdditiveDiesel) return 0.25f;
+        if (world.DualFactories.Has(id) && world.DualFactories.GetRef(id).MilitaryMode != 0) return 1.0f;
+        return 0.0f;
+    }
+
+    private static void FillArchetypeMultiMesh(SimBridgeState state, int visualKind, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld world = state.World;
+        int count = 0;
+        float alpha = world.Clock.InterpolationAlpha;
+
+        // 1. Sculpted Citizen Archetypes (10..13 non-militia, 14 = Militia!)
+        if (visualKind is >= 10 and <= 14)
+        {
+            ReadOnlySpan<EntityId> cEntities = world.Citizens.Entities;
+            Span<CitizenComponent> cits = world.Citizens.Data;
+            for (int i = 0; i < cEntities.Length; i++)
+            {
+                EntityId cid = cEntities[i];
+                bool isMil = cits[i].IsMilitia != 0;
+                if (visualKind == 14)
+                {
+                    if (!isMil) continue;
+                }
+                else
+                {
+                    if (isMil || ((int)VisualKind.CitizenWorker + (int)cits[i].Class) != visualKind) continue;
+                }
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(cid);
+                float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+                float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+                float dx = tr.CurrX - tr.PrevX;
+                float dz = tr.CurrY - tr.PrevY;
+                float moveSq = (dx * dx) + (dz * dz);
+                float rotRad = moveSq > 0.0001f ? MathF.Atan2(dx, dz) : 0f; // citizens face +Z!
+                float stateCode = cits[i].BodyTemp < 33f ? 1.0f : (cits[i].Class == CitizenClass.Engineer ? 0.25f : 0.0f);
+                float varSeed = (((uint)cid.Index * 2654435761u) & 255u) / 255f;
+                float moving = 1.0f;
+                if (world.CitizenRoutines.Has(cid))
+                {
+                    RoutinePhase ph = world.CitizenRoutines.GetRef(cid).Phase;
+                    moving = ph is RoutinePhase.AtHome or RoutinePhase.Hospitalized ? 0.0f : 1.0f;
+                }
+                EmitDetail(ref count, px, 0.0f, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, moving);
+            }
+            CopyScratchToPacked(count, arr);
+            return;
+        }
+
+        // 2. Sculpted Vehicles (30=Snowplow, 39=HalfTrack, 40=NomadRaider, 41=RubbleTractor)
+        if (visualKind is 30 or 39 or 40 or 41)
+        {
+            ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+            Span<VehicleComponent> vehs = world.Vehicles.Data;
+            for (int i = 0; i < vEntities.Length; i++)
+            {
+                EntityId vid = vEntities[i];
+                int kind = (int)VisualKind.VehicleSnowplow;
+                if (world.IsM3Enabled && world.CombatUnits.Has(vid))
+                {
+                    ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
+                    kind = cu.FactionId != 0
+                        ? (int)VisualKind.VehicleNomadRaider
+                        : (cu.IsMilitarySelectable != 0 ? (int)VisualKind.VehicleHalfTrack : (int)VisualKind.VehicleRubbleTractor);
+                }
+                if (kind != visualKind) continue;
+
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+                float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+                float rotRad = -tr.RotationStep45 * (MathF.PI / 4f);
+                bool gel = vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
+                float stateCode = gel ? 0.75f : (vehs[i].Active == 0 ? 0.50f : (vehs[i].FuelType == FluidType.AdditiveDiesel ? 0.25f : 0.0f));
+                float varSeed = (((uint)vid.Index * 2654435761u) & 255u) / 255f;
+                EmitDetail(ref count, px, 0.0f, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, vehs[i].Active != 0 ? 1f : 0f);
+            }
+            CopyScratchToPacked(count, arr);
+            return;
+        }
+
+        // 3. Sculpted Buildings (exact DefId match)
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            if (buildings[i].DefId != (ushort)visualKind) continue;
+            EntityId bid = bEntities[i];
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bid);
+            float rotRad = -tr.RotationStep45 * (MathF.PI / 4f);
+            float stateCode = GetBuildingStateCode(world, bid, in buildings[i]);
+            float dmg = buildings[i].Band switch
+            {
+                IntegrityBand.Critical => 1.0f,
+                IntegrityBand.Damaged => 0.5f,
+                _ => 0.0f,
+            };
+            float varSeed = (((uint)bid.Index * 2654435761u) & 255u) / 255f;
+            EmitDetail(ref count, tr.CurrX + 0.5f, 0.0f, tr.CurrY + 0.5f, 1f, 1f, 1f, rotRad, stateCode, dmg, varSeed, 1f);
+        }
+        CopyScratchToPacked(count, arr);
+    }
+
+    private static float AimAngleToNearestHostile(SimulationWorld world, float ox, float oz, byte myFaction, float fallbackRad)
+    {
+        float bestDistSq = 32f * 32f;
+        bool found = false;
+        float aim = fallbackRad;
+        ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> uData = world.CombatUnits.Data;
+        for (int i = 0; i < uEntities.Length; i++)
+        {
+            if (uData[i].FactionId == myFaction || uData[i].CurrentHp <= 0f) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uEntities[i]);
+            float dx = tr.CurrX - ox;
+            float dz = tr.CurrY - oz;
+            float dSq = (dx * dx) + (dz * dz);
+            if (dSq < bestDistSq && dSq > 0.2f)
+            {
+                bestDistSq = dSq;
+                aim = -MathF.Atan2(dz, dx);
+                found = true;
+            }
+        }
+        return found ? aim : fallbackRad;
+    }
+
+    private static void FillArticulatedMultiMesh(SimBridgeState state, int partKind, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld world = state.World;
+        int count = 0;
+        float alpha = world.Clock.InterpolationAlpha;
+
+        switch (partKind)
+        {
+            case 1: // Rotating Radar Dish (on top of bld_radar at y=6.85)
+            {
+                ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+                Span<BuildingComponent> buildings = world.Buildings.Data;
+                for (int i = 0; i < bEntities.Length; i++)
+                {
+                    if (buildings[i].DefId != (ushort)VisualKind.BuildingRadar) continue;
+                    EntityId bid = bEntities[i];
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bid);
+                    bool active = (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0 && (buildings[i].Flags & BuildingFlags.Understaffed) == 0;
+                    float ang = active ? ((world.Clock.Tick + alpha) * 0.14f) : -tr.RotationStep45 * (MathF.PI / 4f);
+                    EmitDetail(ref count, tr.CurrX + 0.5f, 6.85f, tr.CurrY + 0.5f, 1f, 1f, 1f, ang, active ? 0.25f : 0.50f, 0f, 0.5f, 1f);
+                }
+                break;
+            }
+
+            case 2: // Half-Track Turret (rotates & tracks even when vehicle is gelified — docs/07!)
+            case 3: // Nomad Raider Turret
+            {
+                byte wantFaction = partKind == 2 ? (byte)0 : (byte)1;
+                ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+                for (int i = 0; i < vEntities.Length; i++)
+                {
+                    EntityId vid = vEntities[i];
+                    if (!world.CombatUnits.Has(vid)) continue;
+                    ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
+                    if (cu.FactionId != wantFaction) continue;
+                    if (wantFaction == 0 && cu.IsMilitarySelectable == 0) continue;
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                    float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+                    float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+                    float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
+                    float aim = AimAngleToNearestHostile(world, px, pz, wantFaction, baseRot);
+                    float ty = partKind == 2 ? 1.52f : 1.18f;
+                    float ox = partKind == 2 ? MathF.Cos(baseRot) * -0.42f : 0f;
+                    float oz = partKind == 2 ? -MathF.Sin(baseRot) * -0.42f : 0f;
+                    bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
+                    EmitDetail(ref count, px + ox, ty, pz + oz, 1f, 1f, 1f, aim, gel ? 0.75f : (wantFaction == 0 ? 0.25f : 0.0f), 0f, 0.3f, 1f);
+                }
+                break;
+            }
+
+            case 4: // Elevated Cylindrical Flanged Pipeline Tubes (part_pipe_segment.glb)
+            {
+                ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
+                Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+                for (int i = 0; i < pEntities.Length; i++)
+                {
+                    ref readonly SimTransform2D ti = ref world.Transforms.GetRef(pEntities[i]);
+                    int ix = (int)ti.CurrX, iy = (int)ti.CurrY;
+                    bool iClosed = world.Valves.Has(pEntities[i]) && world.Valves.GetRef(pEntities[i]).IsOpen == 0;
+                    for (int j = i + 1; j < pEntities.Length; j++)
+                    {
+                        ref readonly SimTransform2D tj = ref world.Transforms.GetRef(pEntities[j]);
+                        int distM = Math.Abs(ix - (int)tj.CurrX) + Math.Abs(iy - (int)tj.CurrY);
+                        if (distM > 6 || distM == 0) continue;
+                        bool jClosed = world.Valves.Has(pEntities[j]) && world.Valves.GetRef(pEntities[j]).IsOpen == 0;
+                        float x0 = ti.CurrX + 0.5f, z0 = ti.CurrY + 0.5f;
+                        float x1 = tj.CurrX + 0.5f, z1 = tj.CurrY + 0.5f;
+                        float dx = x1 - x0, dz = z1 - z0;
+                        float len = MathF.Sqrt((dx * dx) + (dz * dz));
+                        float angle = -MathF.Atan2(dz, dx);
+                        float sc = (iClosed || jClosed) ? 1.0f
+                            : (pNodes[i].IsGelified != 0 || pNodes[j].IsGelified != 0) ? 0.75f
+                            : (pNodes[i].CurrentFluid == FluidType.AdditiveDiesel || pNodes[j].CurrentFluid == FluidType.AdditiveDiesel) ? 0.25f : 0.0f;
+                        EmitDetail(ref count, (x0 + x1) * 0.5f, 1.25f, (z0 + z1) * 0.5f, len, 1f, 1f, angle, sc, 0f, 0.5f, 1f);
+                    }
+                }
+                break;
+            }
+
+            case 5: // Blueprint Hologram Wireframe Bars (use_colors=true)
+            {
+                ReadOnlySpan<EntityId> rEntities = world.Rubbles.Entities;
+                for (int i = 0; i < rEntities.Length; i++)
+                {
+                    EntityId rid = rEntities[i];
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(rid);
+                    float ox = tr.CurrX + 0.5f, oz = tr.CurrY + 0.5f;
+                    RuinDestiny rd = world.Rubbles.GetRef(rid).Destiny;
+                    float br = rd == RuinDestiny.Cannibalize ? 0.949f : rd == RuinDestiny.FortifyBunker ? 0.45f : 0.247f;
+                    float bg = rd == RuinDestiny.Cannibalize ? 0.624f : rd == RuinDestiny.FortifyBunker ? 0.72f : 0.820f;
+                    float bb = rd == RuinDestiny.Cannibalize ? 0.239f : rd == RuinDestiny.FortifyBunker ? 0.38f : 0.910f;
+                    EmitDetail(ref count, ox - 1.75f, 1.6f, oz - 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox + 1.75f, 1.6f, oz - 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox - 1.75f, 1.6f, oz + 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox + 1.75f, 1.6f, oz + 1.45f, 0.14f, 2.8f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox, 3.0f, oz - 1.45f, 3.64f, 0.14f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox, 3.0f, oz + 1.45f, 3.64f, 0.14f, 0.14f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox - 1.75f, 3.0f, oz, 0.14f, 0.14f, 3.04f, 0f, br, bg, bb, 0.80f);
+                    EmitDetail(ref count, ox + 1.75f, 3.0f, oz, 0.14f, 0.14f, 3.04f, 0f, br, bg, bb, 0.80f);
+                }
+                break;
+            }
+
+            case 6: // Hollow RTS Selection Brackets (use_colors=true)
+            {
+                ReadOnlySpan<EntityId> cuEntities = world.CombatUnits.Entities;
+                Span<CombatUnitComponent> cuData = world.CombatUnits.Data;
+                for (int i = 0; i < cuEntities.Length; i++)
+                {
+                    if (cuData[i].FactionId != 0 || cuData[i].IsSelected == 0) continue;
+                    EntityId uid = cuEntities[i];
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
+                    float ux = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha) + (world.Buildings.Has(uid) ? 0.5f : 0f);
+                    float uz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha) + (world.Buildings.Has(uid) ? 0.5f : 0f);
+                    float sr = cuData[i].IsMilitarySelectable != 0 ? 0.247f : 0.949f;
+                    float sg = cuData[i].IsMilitarySelectable != 0 ? 0.820f : 0.624f;
+                    float sb = cuData[i].IsMilitarySelectable != 0 ? 0.910f : 0.239f;
+                    float half = world.Buildings.Has(uid) ? 2.05f : world.Vehicles.Has(uid) ? 1.75f : 0.95f;
+                    float thick = 0.14f;
+                    float span = half * 2f;
+                    EmitDetail(ref count, ux, 0.14f, uz - half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(ref count, ux, 0.14f, uz + half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(ref count, ux - half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(ref count, ux + half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
+                }
+                break;
+            }
+
+            case 7: // Chemical Fire Plume Cores (part_fire_plume.glb)
+            {
+                ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
+                Span<ChemicalFireComponent> fires = world.ChemicalFires.Data;
+                for (int i = 0; i < fireEntities.Length; i++)
+                {
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
+                    float pulse = 0.88f + 0.22f * MathF.Sin((world.Clock.Tick * 0.65f) + i * 1.7f);
+                    float s = Math.Clamp(fires[i].RadiusTiles * 0.55f, 1.0f, 2.2f) * pulse;
+                    EmitDetail(ref count, tr.CurrX + 0.5f, 0.2f, tr.CurrY + 0.5f, s, s * 1.25f, s, (world.Clock.Tick * 0.08f) + i, 0f, 0f, 0.5f, 1f);
+                }
+                break;
+            }
+
+            case 8: // Billowing Charcoal Smoke Puffs (Chemical Fires + Active Boilers + Damaged/Critical)
+            {
+                float t = (world.Clock.Tick + alpha) * 0.12f;
+                ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
+                for (int i = 0; i < fireEntities.Length; i++)
+                {
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float p = (t * 0.45f + k * 0.25f + i * 0.13f) % 1.0f;
+                        float s = 0.58f + p * 0.95f;
+                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 2.6f, 2.3f + p * 6.8f, tr.CurrY + 0.5f - p * 0.8f, s, s * 0.72f, s, p * 3.1f + i, 0f, 0.8f, 0.2f, 1f);
+                    }
+                }
+                ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+                Span<BuildingComponent> buildings = world.Buildings.Data;
+                for (int i = 0; i < bEntities.Length; i++)
+                {
+                    bool boiler = buildings[i].DefId == (ushort)VisualKind.BuildingBoiler && (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0;
+                    bool foundry = buildings[i].DefId == (ushort)VisualKind.BuildingSteelFoundry && (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0;
+                    bool crit = buildings[i].DefId != (ushort)VisualKind.BuildingRuined && buildings[i].Band == IntegrityBand.Critical;
+                    if (!boiler && !foundry && !crit) continue;
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
+                    float baseY = boiler ? 7.6f : foundry ? 7.2f : 4.2f;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float p = (t * 0.35f + k * 0.5f + i * 0.17f) % 1.0f;
+                        float s = 0.34f + p * 0.58f;
+                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 2.6f, baseY + p * 4.2f, tr.CurrY - 0.1f - p * 0.7f, s, s * 0.65f, s, p * 2.2f + i, 0f, 0.5f, 0.6f, 1f);
+                    }
+                }
+                break;
+            }
+        }
+
+        CopyScratchToPacked(count, arr);
     }
 }

@@ -117,6 +117,40 @@ var _local_alarm_on: bool = false
 var _box_selecting: bool = false
 var _box_civil_mode: bool = false
 var _box_start: Vector2 = Vector2.ZERO
+const ARCHETYPE_GLB_MAP: Dictionary = {
+	1: "bld_boiler", 2: "bld_housing", 3: "bld_refinery", 4: "bld_greenhouse",
+	5: "bld_hospital", 6: "bld_radar", 7: "bld_bunker",
+	10: "cit_worker", 11: "cit_engineer", 12: "cit_driver", 13: "cit_soldier", 14: "cit_militia",
+	20: "bld_expedition_core", 21: "bld_oil_well", 22: "bld_pipe", 23: "bld_valve",
+	24: "bld_reserve_tank", 25: "bld_canteen", 26: "bld_steel_foundry", 27: "bld_snowplow_garage",
+	28: "bld_chemical_plant", 29: "bld_additive_refinery", 30: "veh_snowplow",
+	31: "bld_heated_pipe", 32: "bld_tech_school", 33: "bld_driving_center",
+	34: "bld_barracks", 35: "bld_militia_armory", 36: "bld_ammo_factory",
+	37: "bld_dual_factory", 38: "bld_ruined",
+	39: "veh_halftrack", 40: "veh_nomad_raider", 41: "veh_rubble_tractor",
+}
+
+const ARTICULATED_GLB_MAP: Dictionary = {
+	1: "part_radar_dish",
+	2: "part_halftrack_turret",
+	3: "part_raider_turret",
+	4: "part_pipe_segment",
+	7: "part_fire_plume",
+	8: "part_smoke_puff",
+}
+
+var _use_glb_rig: bool = true
+var _archetype_rig: Node3D = null
+var _archetype_mmis: Dictionary = {}
+var _articulated_mmis: Dictionary = {}
+var _archetype_meshes: Dictionary = {}
+var _brutalist_mat: ShaderMaterial = null
+var _citizen_mat: ShaderMaterial = null
+var _box_emissive_mat: ShaderMaterial = null
+var _citizen_sim_time: float = 0.0
+var _ghost_default_mesh: Mesh = null
+var _last_ghost_kind: int = -1
+
 var _box_rect_ui: Panel = null
 var _box_style: StyleBoxFlat = null
 var _flicker_time: float = 0.0
@@ -200,6 +234,97 @@ func _setup_multimeshes() -> void:
 	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ghost_mat.albedo_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.45)
 	_ghost_preview.material_override = _ghost_mat
+	_ghost_default_mesh = _ghost_preview.mesh
+
+	_box_emissive_mat = b_mat
+	_setup_archetype_glb_rig()
+
+
+func _extract_glb_mesh(path: String) -> ArrayMesh:
+	var ps := load(path) as PackedScene
+	if ps == null:
+		return null
+	var root_n := ps.instantiate()
+	var mis := root_n.find_children("*", "MeshInstance3D", true, false)
+	var out_mesh: ArrayMesh = null
+	if not mis.is_empty():
+		var src_mesh := (mis[0] as MeshInstance3D).mesh as ArrayMesh
+		if src_mesh != null:
+			out_mesh = src_mesh.duplicate() as ArrayMesh
+	root_n.free()
+	return out_mesh
+
+
+func _setup_archetype_glb_rig() -> void:
+	if not _use_glb_rig:
+		return
+	var pbr_sh := load("res://shaders/brutalist_pbr.gdshader") as Shader
+	var cit_sh := load("res://shaders/citizens_animated.gdshader") as Shader
+	if pbr_sh == null or cit_sh == null:
+		_use_glb_rig = false
+		return
+
+	_brutalist_mat = ShaderMaterial.new()
+	_brutalist_mat.shader = pbr_sh
+	_citizen_mat = ShaderMaterial.new()
+	_citizen_mat.shader = cit_sh
+
+	_archetype_rig = Node3D.new()
+	_archetype_rig.name = "ArchetypeMeshRig"
+	add_child(_archetype_rig)
+
+	for kind in ARCHETYPE_GLB_MAP.keys():
+		var stem: String = ARCHETYPE_GLB_MAP[kind]
+		var am := _extract_glb_mesh("res://assets/meshes/%s.glb" % stem)
+		if am == null:
+			continue
+		var is_cit: bool = kind >= 10 and kind <= 14
+		var mat: ShaderMaterial = _citizen_mat if is_cit else _brutalist_mat
+		for s in range(am.get_surface_count()):
+			am.surface_set_material(s, mat)
+		_archetype_meshes[kind] = am
+
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = false
+		mm.use_custom_data = true
+		mm.mesh = am
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Arch_%d_%s" % [kind, stem]
+		mmi.multimesh = mm
+		_archetype_rig.add_child(mmi)
+		_archetype_mmis[kind] = mmi
+
+	for pk in ARTICULATED_GLB_MAP.keys():
+		var stem: String = ARTICULATED_GLB_MAP[pk]
+		var am := _extract_glb_mesh("res://assets/meshes/%s.glb" % stem)
+		if am == null:
+			continue
+		for s in range(am.get_surface_count()):
+			am.surface_set_material(s, _brutalist_mat)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = false
+		mm.use_custom_data = true
+		mm.mesh = am
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Part_%d_%s" % [pk, stem]
+		mmi.multimesh = mm
+		_archetype_rig.add_child(mmi)
+		_articulated_mmis[pk] = mmi
+
+	for pk in [5, 6]:
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "OverlayPart_%d" % pk
+		mmi.multimesh = _make_box_multimesh_mat(Vector3(1.0, 1.0, 1.0), _box_emissive_mat)
+		_archetype_rig.add_child(mmi)
+		_articulated_mmis[pk] = mmi
+
+	# Hide legacy greybox cube MultiMeshes when the sculpted .glb rig is active.
+	_buildings_mmi.visible = false
+	_details_mmi.visible = false
+	_citizens_mmi.visible = false
+	_vehicles_mmi.visible = false
 
 
 func _make_box_multimesh_mat(box_size: Vector3, mat: Material) -> MultiMesh:
@@ -307,15 +432,15 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	var tier: int = sim.get_climate_tier()
 	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 	if _sun_light != null:
-		var base_energy := lerpf(0.42, 1.35, _day_blend)
+		var base_energy := lerpf(0.36, 1.12, _day_blend)
 		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.68, blizzard_factor)
-		var base_col := Color(0.42, 0.56, 0.78).lerp(Color(0.84, 0.90, 0.97), _day_blend)
-		_sun_light.light_color = base_col.lerp(Color(0.66, 0.77, 0.88), blizzard_factor * 0.6)
+		var base_col := Color(0.40, 0.54, 0.76).lerp(Color(0.82, 0.89, 0.96), _day_blend)
+		_sun_light.light_color = base_col.lerp(Color(0.62, 0.74, 0.86), blizzard_factor * 0.6)
 	if _boiler_light != null:
-		_boiler_light.light_energy = lerpf(3.9, 2.7, _day_blend) + blizzard_factor * 0.8
+		_boiler_light.light_energy = lerpf(4.2, 2.8, _day_blend) + blizzard_factor * 0.8
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_energy = lerpf(0.20, 0.42, _day_blend)
+		env.ambient_light_energy = lerpf(0.18, 0.34, _day_blend)
 		var bg_base := Color(0.048, 0.068, 0.102).lerp(Color(0.095, 0.132, 0.172), _day_blend)
 		env.background_color = bg_base.lerp(Color(0.31, 0.39, 0.47), blizzard_factor * (0.45 + 0.30 * _day_blend))
 		var fog_base := Color(0.09, 0.13, 0.19).lerp(Color(0.22, 0.29, 0.36), _day_blend)
@@ -327,6 +452,16 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		_snow_particles.gravity = Vector3(lerpf(0.5, 16.0, blizzard_factor), -3.0, lerpf(0.2, 4.0, blizzard_factor))
 		_snow_particles.initial_velocity_min = lerpf(4.0, 14.0, blizzard_factor)
 		_snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
+
+	if _brutalist_mat != null:
+		_brutalist_mat.set_shader_parameter("day_blend", _day_blend)
+		_brutalist_mat.set_shader_parameter("snow_intensity", lerpf(0.68, 1.0, blizzard_factor))
+	if _citizen_mat != null:
+		var spd: int = sim.get_speed()
+		if spd > 0:
+			_citizen_sim_time += delta * float(spd)
+		_citizen_mat.set_shader_parameter("sim_time", _citizen_sim_time)
+		_citizen_mat.set_shader_parameter("blizzard_wind", blizzard_factor)
 
 	# Follow-camera & live selection ring tracking for moving citizens/vehicles.
 	if _selected_entity_raw != 0:
@@ -341,6 +476,14 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 
 
 func _refresh_visuals() -> void:
+	if _use_glb_rig and _archetype_rig != null:
+		for kind in _archetype_mmis.keys():
+			var mmi: MultiMeshInstance3D = _archetype_mmis[kind]
+			_apply_mm(mmi.multimesh, sim.get_archetype_multimesh_buffer(kind))
+		for pk in _articulated_mmis.keys():
+			var pmmi: MultiMeshInstance3D = _articulated_mmis[pk]
+			_apply_mm(pmmi.multimesh, sim.get_articulated_multimesh_buffer(pk))
+		return
 	_apply_mm(_buildings_mmi.multimesh, sim.get_building_multimesh_buffer())
 	_apply_mm(_details_mmi.multimesh, sim.get_detail_multimesh_buffer())
 	_apply_mm(_citizens_mmi.multimesh, sim.get_citizen_multimesh_buffer())
@@ -397,10 +540,16 @@ func _update_ghost_preview() -> void:
 		return
 	var mouse_pos := get_viewport().get_mouse_position()
 	var tile: Vector2i = _camera_rig.screen_to_ground_tile(mouse_pos)
-	_ghost_preview.position = Vector3(float(tile.x) + 0.5, 1.5, float(tile.y) + 0.5)
-	_ghost_preview.rotation = Vector3(0.0, float(_rotation_step_45) * (PI / 4.0), 0.0)
 	var item: Dictionary = _build_items_flat[_build_index]
 	var kind: int = item["kind"]
+	if kind != _last_ghost_kind:
+		_last_ghost_kind = kind
+		if kind < 100 and _archetype_meshes.has(kind):
+			_ghost_preview.mesh = _archetype_meshes[kind]
+		else:
+			_ghost_preview.mesh = _ghost_default_mesh
+	_ghost_preview.position = Vector3(float(tile.x) + 0.5, 0.0 if (kind < 100 and _archetype_meshes.has(kind)) else 1.5, float(tile.y) + 0.5)
+	_ghost_preview.rotation = Vector3(0.0, -float(_rotation_step_45) * (PI / 4.0), 0.0)
 	var valid := false
 	if kind >= 100:
 		var eco: PackedFloat32Array = sim.get_economy_snapshot()

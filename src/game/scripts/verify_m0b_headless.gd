@@ -100,6 +100,7 @@ func _init() -> void:
 		return
 	_scene = packed.instantiate()
 	_scene.skip_auto_init = true
+	_scene._use_glb_rig = false
 	root.add_child(_scene)
 
 
