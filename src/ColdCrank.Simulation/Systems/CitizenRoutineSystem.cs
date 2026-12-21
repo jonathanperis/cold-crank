@@ -146,8 +146,26 @@ public static class CitizenRoutineSystem
             }
 
             // Determine target entity & phase (ColdSensitive seeks shelter earlier!).
+            // Local Alarm shelters non-combatant civilians while keeping Boiler/Hospital/Radar running (docs/08 §4!).
+            bool localAlarmShelter = false;
+            if (world.IsM3Enabled && cit.IsMilitia == 0 && cit.Class != CitizenClass.Soldier && rt.HomeEntity.IsValid)
+            {
+                int distId = world.Buildings.Has(rt.HomeEntity) ? world.Buildings.GetRef(rt.HomeEntity).DistrictId : 0;
+                if (distId >= 0 && distId < world.DistrictPolicies.Length &&
+                    world.DistrictPolicies[distId].SecurityState == DistrictSecurityState.LocalAlarm)
+                {
+                    bool vitalJob = rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity) &&
+                        world.Buildings.GetRef(rt.WorkplaceEntity).DefId is
+                            (ushort)VisualKind.BuildingBoiler or
+                            (ushort)VisualKind.BuildingHospital or
+                            (ushort)VisualKind.BuildingRadar;
+                    localAlarmShelter = !vitalJob;
+                }
+            }
+
             bool needsUrgentShelter = rt.ColdState == ColdStage.SevereHypothermia ||
-                (hasProfile && isColdSensitive && cit.BodyTemp < 33.2f);
+                (hasProfile && isColdSensitive && cit.BodyTemp < 33.2f) ||
+                localAlarmShelter;
             EntityId target = rt.HomeEntity;
             if (needsUrgentShelter && rt.HomeEntity.IsValid)
             {

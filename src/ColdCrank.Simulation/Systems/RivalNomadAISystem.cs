@@ -1,0 +1,116 @@
+using ColdCrank.Simulation.Components;
+using ColdCrank.Simulation.Core;
+using ColdCrank.Simulation.Ecs;
+
+namespace ColdCrank.Simulation.Systems;
+
+/// <summary>
+/// Symmetrical Nomad Raider AI (Invariant #9): raiders carry real Diesel (Common raiders suffer
+/// Cold Crank & gelify at -40C!) and finite physical Ammo, attacking peripheral wells/tanks/radars.
+/// </summary>
+public static class RivalNomadAISystem
+{
+    public static void Step(SimulationWorld world, float dt)
+    {
+        // Trigger 1st Nomad Raid automatically when Severe Blizzard hits (Shift 4).
+        int currentShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
+        if (currentShift >= 4 && world.Milestones.FirstRaidSpawned == 0 && world.Economy.ActiveRaidersCount == 0)
+        {
+            SpawnRaidWave(world, -32f, -6f);
+        }
+
+        // Record SurvivedFirstBlizzard milestone once weather recovers after Severe Blizzard.
+        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0)
+        {
+            world.Milestones.SurvivedFirstBlizzard = 1;
+        }
+
+        // Move active raiders toward exposed player targets while obeying Cold Crank physics!
+        ThermalTier tier = ClimateState.ClassifyTemp(world.AmbientTempC);
+        ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        for (int i = 0; i < uEntities.Length; i++)
+        {
+            if (units[i].FactionId == 0 || units[i].CurrentHp <= 0f) continue;
+            EntityId rid = uEntities[i];
+            ref SimTransform2D tr = ref world.Transforms.GetRef(rid);
+
+            if (world.Vehicles.Has(rid))
+            {
+                ref VehicleComponent v = ref world.Vehicles.GetRef(rid);
+                // Symmetrical Cold Crank: Common Diesel raiders gelify in Severe Blizzard (-40C)!
+                if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
+                {
+                    v.IdleSeconds += dt;
+                    if (v.IdleSeconds >= 6f)
+                    {
+                        v.EngineState = ColdCrankState.Gelified;
+                        v.Active = 0;
+                    }
+                }
+                else if (v.FuelType == FluidType.AdditiveDiesel || world.AmbientTempC >= -20f)
+                {
+                    v.EngineState = ColdCrankState.Running;
+                }
+
+                if (v.Active != 0 && v.Fuel > 0.05f && units[i].HasMoveOrder == 0)
+                {
+                    EntityId tgt = FindPriorityRaiderTarget(world, tr.CurrX, tr.CurrY);
+                    if (tgt.IsValid)
+                    {
+                        ref readonly SimTransform2D tt = ref world.Transforms.GetRef(tgt);
+                        float dSq = ((tt.CurrX - tr.CurrX) * (tt.CurrX - tr.CurrX)) + ((tt.CurrY - tr.CurrY) * (tt.CurrY - tr.CurrY));
+                        if (dSq > 64f)
+                        {
+                            units[i].MoveOrderX = tt.CurrX - 5f;
+                            units[i].MoveOrderY = tt.CurrY;
+                            units[i].HasMoveOrder = 1;
+                            v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
+                        }
+                        else if (dSq <= 36f && world.DieselReservoirs.Has(tgt))
+                        {
+                            // Physical raiding: siphon a small amount of Diesel!
+                            ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(tgt);
+                            float steal = MathF.Min(dr.CurrentVolume, 1.0f * dt);
+                            dr.CurrentVolume -= steal;
+                            units[i].LootedDiesel += steal;
+                        }
+                    }
+                }
+            }
+
+            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.NomadRaidIncoming, rid.Raw, world.Economy.ActiveRaidersCount);
+        }
+    }
+
+    public static void SpawnRaidWave(SimulationWorld world, float originX, float originZ)
+    {
+        // 1 lead Raider with looted Additive Diesel + 2 flankers on Common Diesel (vulnerable to Cold Crank!).
+        world.SpawnNomadRaider(originX, originZ, FluidType.AdditiveDiesel);
+        world.SpawnNomadRaider(originX - 2f, originZ - 4f, FluidType.CommonDiesel);
+        world.SpawnNomadRaider(originX - 2f, originZ + 4f, FluidType.CommonDiesel);
+        world.Milestones.FirstRaidSpawned = 1;
+        world.AudioEvents.Emit(AudioCueKind.LocalAlarmSiren, world.Clock.Tick, originX, originZ, cooldownTicks: 60);
+    }
+
+    private static EntityId FindPriorityRaiderTarget(SimulationWorld world, float rx, float ry)
+    {
+        EntityId best = EntityId.None;
+        float bestScore = float.MaxValue;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            if (buildings[i].FactionId != 0 || buildings[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            VisualKind k = (VisualKind)buildings[i].DefId;
+            if (k is not (VisualKind.BuildingOilWell or VisualKind.BuildingReserveTank or VisualKind.BuildingRadar or VisualKind.BuildingBunker or VisualKind.BuildingBoiler))
+                continue;
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            float d = MathF.Sqrt(((bt.CurrX - rx) * (bt.CurrX - rx)) + ((bt.CurrY - ry) * (bt.CurrY - ry)));
+            float weight = k == VisualKind.BuildingOilWell ? 0.65f : k == VisualKind.BuildingRadar ? 0.75f : 1.0f;
+            float score = d * weight;
+            if (score < bestScore) { bestScore = score; best = bEntities[i]; }
+        }
+        return best;
+    }
+}

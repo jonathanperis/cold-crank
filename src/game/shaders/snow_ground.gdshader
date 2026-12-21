@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 snow_light : source_color = vec4(0.863, 0.902, 0.933, 1.0); // #DCE6EE
-uniform vec4 snow_mid : source_color = vec4(0.678, 0.749, 0.812, 1.0);
-uniform vec4 grid_line_color : source_color = vec4(0.427, 0.502, 0.569, 1.0); // #6D8091
-uniform vec4 chunk_border_color : source_color = vec4(0.106, 0.149, 0.192, 1.0); // #1B2631
+uniform vec4 snow_light : source_color = vec4(0.60, 0.67, 0.74, 1.0);
+uniform vec4 snow_mid : source_color = vec4(0.39, 0.46, 0.54, 1.0);
+uniform vec4 grid_line_color : source_color = vec4(0.28, 0.34, 0.40, 1.0);
+uniform vec4 chunk_border_color : source_color = vec4(0.08, 0.11, 0.15, 1.0);
 uniform sampler2D surface_tex : filter_nearest, repeat_disable;
 uniform float has_surface_tex = 0.0;
 

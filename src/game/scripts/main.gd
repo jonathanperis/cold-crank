@@ -10,34 +10,41 @@ const RED := Color(0.851, 0.220, 0.161, 1.0)   # #D93829
 const SNOW_TEXT := Color(0.863, 0.902, 0.933, 1.0)
 
 const BUILD_CATEGORIES: Array[Dictionary] = [
-	{"name": "Térmico", "items": [
-		{"kind": 21, "label": "Poço (15)", "cost": 15.0},
-		{"kind": 3, "label": "Refinaria (30)", "cost": 30.0},
-		{"kind": 22, "label": "Duto (2)", "cost": 2.0},
-		{"kind": 23, "label": "Válvula (5)", "cost": 5.0},
-		{"kind": 24, "label": "Tanque (20)", "cost": 20.0},
-		{"kind": 1, "label": "Caldeira (30)", "cost": 30.0},
+	{"name": "UI_CAT_THERMAL", "items": [
+		{"kind": 21, "label": "UI_BLD_WELL", "cost": 15.0},
+		{"kind": 3, "label": "UI_BLD_REFINERY", "cost": 30.0},
+		{"kind": 22, "label": "UI_BLD_PIPE", "cost": 2.0},
+		{"kind": 23, "label": "UI_BLD_VALVE", "cost": 5.0},
+		{"kind": 24, "label": "UI_BLD_TANK", "cost": 20.0},
+		{"kind": 1, "label": "UI_BLD_BOILER", "cost": 30.0},
 	]},
-	{"name": "Base/Ind.", "items": [
-		{"kind": 2, "label": "Habitação (25)", "cost": 25.0},
-		{"kind": 4, "label": "Estufa (30)", "cost": 30.0},
-		{"kind": 25, "label": "Refeitório (15)", "cost": 15.0},
-		{"kind": 26, "label": "Fundição (30)", "cost": 30.0},
-		{"kind": 27, "label": "Garagem (30)", "cost": 30.0},
+	{"name": "UI_CAT_BASE", "items": [
+		{"kind": 2, "label": "UI_BLD_HOUSING", "cost": 25.0},
+		{"kind": 4, "label": "UI_BLD_GREENHOUSE", "cost": 30.0},
+		{"kind": 25, "label": "UI_BLD_CANTEEN", "cost": 15.0},
+		{"kind": 26, "label": "UI_BLD_FOUNDRY", "cost": 30.0},
+		{"kind": 27, "label": "UI_BLD_GARAGE", "cost": 30.0},
 	]},
-	{"name": "T2 / Clima", "items": [
-		{"kind": 28, "label": "Pl. Química (45)", "cost": 45.0},
-		{"kind": 29, "label": "Ref. Adit. (50)", "cost": 50.0},
-		{"kind": 31, "label": "Duto Aq. (6)", "cost": 6.0},
-		{"kind": 5, "label": "Hospital (40)", "cost": 40.0},
-		{"kind": 6, "label": "Radar (30)", "cost": 30.0},
-		{"kind": 32, "label": "Esc. Téc. (35)", "cost": 35.0},
-		{"kind": 33, "label": "C. Cond. (35)", "cost": 35.0},
+	{"name": "UI_CAT_T2", "items": [
+		{"kind": 28, "label": "UI_BLD_CHEM", "cost": 45.0},
+		{"kind": 29, "label": "UI_BLD_ADD_REF", "cost": 50.0},
+		{"kind": 31, "label": "UI_BLD_HPIPE", "cost": 6.0},
+		{"kind": 5, "label": "UI_BLD_HOSPITAL", "cost": 40.0},
+		{"kind": 6, "label": "UI_BLD_RADAR", "cost": 30.0},
+		{"kind": 32, "label": "UI_BLD_SCHOOL", "cost": 35.0},
+		{"kind": 33, "label": "UI_BLD_DRIVING", "cost": 35.0},
 	]},
-	{"name": "Vias", "items": [
-		{"kind": 101, "label": "Compactada (1)", "cost": 1.0},
-		{"kind": 102, "label": "Concreto (3)", "cost": 3.0},
-		{"kind": 103, "label": "Corredor Aq. (6)", "cost": 6.0},
+	{"name": "UI_CAT_MILITARY", "items": [
+		{"kind": 34, "label": "UI_BLD_BARRACKS", "cost": 40.0},
+		{"kind": 35, "label": "UI_BLD_ARMORY", "cost": 30.0},
+		{"kind": 36, "label": "UI_BLD_AMMO", "cost": 45.0},
+		{"kind": 37, "label": "UI_BLD_DUAL", "cost": 55.0},
+		{"kind": 7, "label": "UI_BLD_BUNKER", "cost": 20.0},
+	]},
+	{"name": "UI_CAT_ROADS", "items": [
+		{"kind": 101, "label": "UI_ROAD_COMPACT", "cost": 1.0},
+		{"kind": 102, "label": "UI_ROAD_CONCRETE", "cost": 3.0},
+		{"kind": 103, "label": "UI_ROAD_HEATED", "cost": 6.0},
 	]},
 ]
 
@@ -94,6 +101,25 @@ var _hud_inspect_row: HBoxContainer = null
 var _hud_f1_btn: Button = null
 var _hud_f2_btn: Button = null
 var _hud_f3_btn: Button = null
+var _hud_f4_btn: Button = null
+var _hud_f5_btn: Button = null
+var _hud_milestones_panel: PanelContainer = null
+var _hud_milestones_text: Label = null
+var _hud_milestones_btn: Button = null
+var _hud_milestones_open: bool = false
+var _hud_ruin_btns: Array[Button] = []
+var _hud_retool_btn: Button = null
+var _hud_valve_btns: Array[Button] = []
+
+var _audio: Node = null
+var _fire_lights: Array[OmniLight3D] = []
+var _local_alarm_on: bool = false
+var _box_selecting: bool = false
+var _box_civil_mode: bool = false
+var _box_start: Vector2 = Vector2.ZERO
+var _box_rect_ui: Panel = null
+var _box_style: StyleBoxFlat = null
+var _flicker_time: float = 0.0
 
 @onready var _camera_rig: Node3D = $TacticalCameraRig
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
@@ -110,17 +136,19 @@ var _hud_f3_btn: Button = null
 
 
 func _ready() -> void:
+	TranslationServer.set_locale("en")
 	_build_items_flat.clear()
 	for cat in BUILD_CATEGORIES:
 		for item in cat["items"]:
 			_build_items_flat.append(item)
 	_setup_multimeshes()
 	_setup_snow_particles()
+	_setup_audio_and_fire_lights()
 	_build_hud()
 	if not skip_auto_init:
 		_create_sim_bridge()
-		sim.init_m2_blizzard_city(0x1337C01DC2A4)
-		_camera_rig.position = Vector3(-1.0, 0.0, -3.0)
+		sim.init_m3_slice_city(0x1337C01DC2A4)
+		_camera_rig.position = Vector3(-4.0, 0.0, -3.0)
 		_refresh_visuals()
 		_update_surface_texture()
 		_refresh_hud()
@@ -132,6 +160,26 @@ func _create_sim_bridge() -> void:
 	sim = ClassDB.instantiate("ColdCrankSimBridge") as Node
 	sim.name = "ColdCrankSimBridge"
 	add_child(sim)
+	_sync_sim_localization()
+
+
+func _sync_sim_localization() -> void:
+	if sim == null:
+		return
+	var fa := FileAccess.open("res://localization/strings.csv", FileAccess.READ)
+	if fa == null:
+		return
+	var lines := PackedStringArray()
+	while not fa.eof_reached():
+		var row := fa.get_line()
+		if row.begins_with("SIM_"):
+			var comma := row.find(",")
+			if comma > 0:
+				var key := row.substr(0, comma)
+				lines.append(key + "\t" + TranslationServer.translate(key))
+	fa.close()
+	if lines.size() > 0:
+		sim.apply_localization_utf8(("\n".join(lines) + "\n").to_utf8_buffer())
 
 
 func _setup_multimeshes() -> void:
@@ -184,8 +232,48 @@ func _process(delta: float) -> void:
 			_update_overlay_texture()
 
 	_update_lighting_and_atmosphere(delta)
+	_update_audio_and_fire_lights(delta)
 	_update_ghost_preview()
 	_refresh_hud()
+
+
+func _setup_audio_and_fire_lights() -> void:
+	var audio_script := load("res://scripts/audio_controller.gd") as Script
+	if audio_script != null:
+		_audio = audio_script.new()
+		_audio.name = "AudioController"
+		add_child(_audio)
+	for i in range(2):
+		var fl := OmniLight3D.new()
+		fl.name = "FireLight%d" % i
+		fl.light_color = Color(1.0, 0.48, 0.14, 1.0)
+		fl.omni_range = 18.0
+		fl.omni_attenuation = 1.3
+		fl.light_energy = 0.0
+		fl.visible = false
+		add_child(fl)
+		_fire_lights.append(fl)
+
+
+func _update_audio_and_fire_lights(delta: float) -> void:
+	_flicker_time += delta
+	if _audio != null:
+		_audio.set_state(sim.get_speed() == 0, sim.get_climate_tier())
+		var evs: PackedFloat32Array = sim.drain_audio_events()
+		var n := evs.size() / 4
+		for i in range(n):
+			_audio.trigger_cue(int(evs[i * 4]))
+	var fpos: PackedFloat32Array = sim.get_active_fire_positions()
+	var fn := fpos.size() / 3
+	for i in range(_fire_lights.size()):
+		var fl := _fire_lights[i]
+		if i < fn:
+			var flicker := 0.85 + 0.25 * sin(_flicker_time * 13.0 + float(i) * 2.1)
+			fl.position = Vector3(fpos[i * 3], 3.4, fpos[i * 3 + 1])
+			fl.light_energy = 4.5 * fpos[i * 3 + 2] * flicker
+			fl.visible = true
+		else:
+			fl.visible = false
 
 
 func _setup_snow_particles() -> void:
@@ -227,12 +315,12 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		_boiler_light.light_energy = lerpf(3.9, 2.7, _day_blend) + blizzard_factor * 0.8
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_energy = lerpf(0.24, 0.50, _day_blend)
-		var bg_base := Color(0.055, 0.082, 0.125).lerp(Color(0.106, 0.149, 0.192), _day_blend)
-		env.background_color = bg_base.lerp(Color(0.56, 0.65, 0.73), blizzard_factor * (0.45 + 0.35 * _day_blend))
-		var fog_base := Color(0.12, 0.17, 0.24).lerp(Color(0.32, 0.41, 0.49), _day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.68, 0.76, 0.84), blizzard_factor * 0.8)
-		env.fog_density = 0.0040 + (blizzard_factor * blizzard_factor * 0.0155)
+		env.ambient_light_energy = lerpf(0.20, 0.42, _day_blend)
+		var bg_base := Color(0.048, 0.068, 0.102).lerp(Color(0.095, 0.132, 0.172), _day_blend)
+		env.background_color = bg_base.lerp(Color(0.31, 0.39, 0.47), blizzard_factor * (0.45 + 0.30 * _day_blend))
+		var fog_base := Color(0.09, 0.13, 0.19).lerp(Color(0.22, 0.29, 0.36), _day_blend)
+		env.fog_light_color = fog_base.lerp(Color(0.36, 0.44, 0.52), blizzard_factor * 0.75)
+		env.fog_density = 0.0038 + (blizzard_factor * blizzard_factor * 0.0125)
 	if _snow_particles != null:
 		_snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		_snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
@@ -342,6 +430,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F1: _toggle_overlay(1)
 			KEY_F2: _toggle_overlay(2)
 			KEY_F3: _toggle_overlay(3)
+			KEY_F4: _toggle_overlay(4)
+			KEY_F5: _toggle_overlay(5)
+			KEY_F9:
+				sim.spawn_nomad_raid()
+				_overlay_dirty = true
+			KEY_TAB:
+				_hud_milestones_open = not _hud_milestones_open
+			KEY_G:
+				_local_alarm_on = not _local_alarm_on
+				sim.toggle_district_alarm(0, _local_alarm_on)
+				_overlay_dirty = true
+			KEY_M:
+				sim.toggle_militia_mobilization()
+				_overlay_dirty = true
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				var g_idx := int(k.keycode - KEY_1) + 1
+				if k.ctrl_pressed or k.meta_pressed:
+					sim.save_control_group(g_idx)
+				else:
+					var cnt: int = sim.recall_control_group(g_idx)
+					if cnt > 0:
+						_clear_selection()
 			KEY_B:
 				if not _build_mode:
 					_build_mode = true
@@ -368,8 +478,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.trigger_engineer_purge(_selected_entity_raw)
 				_overlay_dirty = true
 	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _box_selecting and not _build_mode:
+			_update_box_select_ui(mm.position)
+			return
 		if _is_drag_painting and _build_mode:
-			var mm := event as InputEventMouseMotion
 			var tile: Vector2i = _camera_rig.screen_to_ground_tile(mm.position)
 			if tile != _last_drag_tile:
 				_last_drag_tile = tile
@@ -387,6 +500,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_is_drag_painting = false
+			if _box_selecting:
+				_finish_box_select(mb.position)
 			return
 		if not mb.pressed:
 			return
@@ -394,6 +509,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_is_drag_painting = false
 			if _build_mode:
 				_build_mode = false
+			elif sim.get_selected_combat_count() > 0:
+				var order_pos: Vector3 = _camera_rig.screen_to_ground_pos(mb.position)
+				sim.issue_rts_order(order_pos.x, order_pos.z)
 			else:
 				_clear_selection()
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
@@ -413,23 +531,58 @@ func _unhandled_input(event: InputEvent) -> void:
 				_overlay_dirty = true
 				_refresh_visuals()
 			else:
-				var hit: Vector3 = _camera_rig.screen_to_ground_pos(mb.position)
-				var ent: int = sim.get_selectable_entity_at_world(hit.x, hit.z)
-				if ent != 0:
-					_selected_entity_raw = ent
-					_follow_entity_raw = 0
-					var epos: PackedFloat32Array = sim.get_entity_world_pos(ent)
-					if epos.size() == 2:
-						_selection_ring.position = Vector3(epos[0], 0.2, epos[1])
-					_selection_ring.visible = true
-				else:
-					_clear_selection()
+				_box_selecting = true
+				_box_civil_mode = mb.alt_pressed
+				_box_start = mb.position
+				_update_box_select_ui(mb.position)
 
 
 func _clear_selection() -> void:
 	_selected_entity_raw = 0
 	_follow_entity_raw = 0
 	_selection_ring.visible = false
+
+
+func _update_box_select_ui(cur: Vector2) -> void:
+	if _box_rect_ui == null:
+		return
+	var dist := cur.distance_to(_box_start)
+	if dist < 10.0:
+		_box_rect_ui.visible = false
+		return
+	var tl := Vector2(minf(_box_start.x, cur.x), minf(_box_start.y, cur.y))
+	var sz := Vector2(absf(cur.x - _box_start.x), absf(cur.y - _box_start.y))
+	_box_rect_ui.position = tl
+	_box_rect_ui.size = sz
+	var c := AMBER if _box_civil_mode else CYAN
+	if _box_style != null:
+		_box_style.border_color = c
+		_box_style.bg_color = Color(c.r, c.g, c.b, 0.12)
+	_box_rect_ui.visible = true
+
+
+func _finish_box_select(end_pos: Vector2) -> void:
+	_box_selecting = false
+	if _box_rect_ui != null:
+		_box_rect_ui.visible = false
+	if end_pos.distance_to(_box_start) >= 10.0:
+		var p0: Vector3 = _camera_rig.screen_to_ground_pos(_box_start)
+		var p1: Vector3 = _camera_rig.screen_to_ground_pos(end_pos)
+		var count: int = sim.box_select_units(p0.x, p0.z, p1.x, p1.z, _box_civil_mode)
+		if count > 0:
+			_clear_selection()
+		return
+	var hit: Vector3 = _camera_rig.screen_to_ground_pos(end_pos)
+	var ent: int = sim.get_selectable_entity_at_world(hit.x, hit.z)
+	if ent != 0:
+		_selected_entity_raw = ent
+		_follow_entity_raw = 0
+		var epos: PackedFloat32Array = sim.get_entity_world_pos(ent)
+		if epos.size() == 2:
+			_selection_ring.position = Vector3(epos[0], 0.2, epos[1])
+		_selection_ring.visible = true
+	else:
+		_clear_selection()
 
 
 func _toggle_pause() -> void:
@@ -482,6 +635,16 @@ func _build_hud() -> void:
 	layer.name = "HudLayer"
 	add_child(layer)
 
+	_box_style = StyleBoxFlat.new()
+	_box_style.bg_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.12)
+	_box_style.border_color = CYAN
+	_box_style.set_border_width_all(2)
+	_box_rect_ui = Panel.new()
+	_box_rect_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_box_rect_ui.add_theme_stylebox_override("panel", _box_style)
+	_box_rect_ui.visible = false
+	layer.add_child(_box_rect_ui)
+
 	_hud_top_style = StyleBoxFlat.new()
 	_hud_top_style.bg_color = Color(0.102, 0.122, 0.141, 0.92) # #1A1F24
 	_hud_top_style.border_color = Color(0.29, 0.314, 0.337, 1.0)
@@ -507,31 +670,41 @@ func _build_hud() -> void:
 	layer.add_child(_hud_top_panel)
 
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 10)
+	top_row.add_theme_constant_override("separation", 6)
 	_hud_top_panel.add_child(top_row)
 
 	_hud_resources = Label.new()
 	_hud_resources.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_resources.add_theme_font_size_override("font_size", 13)
 	_hud_resources.add_theme_color_override("font_color", SNOW_TEXT)
 	top_row.add_child(_hud_resources)
 
 	_hud_pause_badge = Label.new()
-	_hud_pause_badge.text = "[PAUSA TÁTICA]"
+	_hud_pause_badge.text = tr("UI_PAUSED")
+	_hud_pause_badge.add_theme_font_size_override("font_size", 13)
 	_hud_pause_badge.add_theme_color_override("font_color", AMBER)
 	_hud_pause_badge.visible = false
 	top_row.add_child(_hud_pause_badge)
 
 	_hud_clock = Label.new()
+	_hud_clock.add_theme_font_size_override("font_size", 13)
 	_hud_clock.add_theme_color_override("font_color", AMBER)
 	top_row.add_child(_hud_clock)
 
 	_hud_policy_btn = Button.new()
-	_hud_policy_btn.text = "Manual"
+	_hud_policy_btn.text = tr("UI_POLICY_MANUAL")
 	_hud_policy_btn.pressed.connect(func():
 		sim.toggle_district_blizzard_policy(0)
 		_overlay_dirty = true
 	)
 	top_row.add_child(_hud_policy_btn)
+
+	_hud_milestones_btn = Button.new()
+	_hud_milestones_btn.text = tr("UI_MILESTONES_BTN")
+	_hud_milestones_btn.pressed.connect(func():
+		_hud_milestones_open = not _hud_milestones_open
+	)
+	top_row.add_child(_hud_milestones_btn)
 
 	var pause_btn := Button.new()
 	pause_btn.text = "||"
@@ -546,7 +719,7 @@ func _build_hud() -> void:
 		top_row.add_child(btn)
 		_hud_speed_btns[spd] = btn
 
-	# Compact left-edge Weather Forecast + RCT "Vozes da Cidade" strip
+	# Compact left-edge Weather Forecast + RCT "Voices" strip
 	var left_strip := VBoxContainer.new()
 	left_strip.anchor_left = 0.0
 	left_strip.anchor_right = 0.0
@@ -607,7 +780,7 @@ func _build_hud() -> void:
 	cit_vbox.add_child(cit_btns)
 
 	_hud_follow_btn = Button.new()
-	_hud_follow_btn.text = "Seguir Câmera"
+	_hud_follow_btn.text = tr("UI_FOLLOW_CAM")
 	_hud_follow_btn.pressed.connect(func():
 		if _follow_entity_raw == _selected_entity_raw:
 			_follow_entity_raw = 0
@@ -617,7 +790,7 @@ func _build_hud() -> void:
 	cit_btns.add_child(_hud_follow_btn)
 
 	var close_cit_btn := Button.new()
-	close_cit_btn.text = "Fechar"
+	close_cit_btn.text = tr("UI_CLOSE")
 	close_cit_btn.pressed.connect(_clear_selection)
 	cit_btns.add_child(close_cit_btn)
 
@@ -640,6 +813,26 @@ func _build_hud() -> void:
 	_hud_alerts_btn.pressed.connect(_jump_to_first_alert)
 	_hud_alerts_panel.add_child(_hud_alerts_btn)
 
+	# Milestones card (toggle via Tab or Milestones button)
+	var ms_style := _hud_top_style.duplicate() as StyleBoxFlat
+	ms_style.border_color = AMBER
+	_hud_milestones_panel = PanelContainer.new()
+	_hud_milestones_panel.add_theme_stylebox_override("panel", ms_style)
+	_hud_milestones_panel.anchor_left = 1.0
+	_hud_milestones_panel.anchor_right = 1.0
+	_hud_milestones_panel.offset_left = -360
+	_hud_milestones_panel.offset_top = 185
+	_hud_milestones_panel.offset_right = -8
+	_hud_milestones_panel.offset_bottom = 335
+	_hud_milestones_panel.visible = false
+	layer.add_child(_hud_milestones_panel)
+
+	_hud_milestones_text = Label.new()
+	_hud_milestones_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_milestones_text.add_theme_font_size_override("font_size", 13)
+	_hud_milestones_text.add_theme_color_override("font_color", SNOW_TEXT)
+	_hud_milestones_panel.add_child(_hud_milestones_text)
+
 	# Bottom dock (<6% height)
 	var bot_bar := PanelContainer.new()
 	bot_bar.add_theme_stylebox_override("panel", bot_bg)
@@ -658,19 +851,29 @@ func _build_hud() -> void:
 	bot_bar.add_child(bot_root)
 
 	_hud_f1_btn = Button.new()
-	_hud_f1_btn.text = "F1 Calor"
+	_hud_f1_btn.text = tr("UI_OVERLAY_HEAT")
 	_hud_f1_btn.pressed.connect(func(): _toggle_overlay(1))
 	bot_root.add_child(_hud_f1_btn)
 
 	_hud_f2_btn = Button.new()
-	_hud_f2_btn.text = "F2 Diesel"
+	_hud_f2_btn.text = tr("UI_OVERLAY_DIESEL")
 	_hud_f2_btn.pressed.connect(func(): _toggle_overlay(2))
 	bot_root.add_child(_hud_f2_btn)
 
 	_hud_f3_btn = Button.new()
-	_hud_f3_btn.text = "F3 Neve"
+	_hud_f3_btn.text = tr("UI_OVERLAY_SNOW")
 	_hud_f3_btn.pressed.connect(func(): _toggle_overlay(3))
 	bot_root.add_child(_hud_f3_btn)
+
+	_hud_f4_btn = Button.new()
+	_hud_f4_btn.text = tr("UI_OVERLAY_RADAR")
+	_hud_f4_btn.pressed.connect(func(): _toggle_overlay(4))
+	bot_root.add_child(_hud_f4_btn)
+
+	_hud_f5_btn = Button.new()
+	_hud_f5_btn.text = tr("UI_OVERLAY_DIST")
+	_hud_f5_btn.pressed.connect(func(): _toggle_overlay(5))
+	bot_root.add_child(_hud_f5_btn)
 
 	bot_root.add_child(VSeparator.new())
 
@@ -682,7 +885,7 @@ func _build_hud() -> void:
 	_hud_cat_btns.clear()
 	for c_idx in range(BUILD_CATEGORIES.size()):
 		var cat_btn := Button.new()
-		cat_btn.text = BUILD_CATEGORIES[c_idx]["name"]
+		cat_btn.text = tr(BUILD_CATEGORIES[c_idx]["name"])
 		var captured_cat := c_idx
 		cat_btn.pressed.connect(func():
 			_build_cat_index = captured_cat
@@ -710,47 +913,81 @@ func _build_hud() -> void:
 	_hud_inspector.add_theme_color_override("font_color", SNOW_TEXT)
 	_hud_inspect_row.add_child(_hud_inspector)
 
+	_hud_valve_btns.clear()
 	var valve_btn := Button.new()
-	valve_btn.text = "Abrir/Fechar"
+	valve_btn.text = tr("UI_BTN_OPEN_CLOSE")
 	valve_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.toggle_valve_open(_selected_entity_raw)
 			_overlay_dirty = true
 	)
 	_hud_inspect_row.add_child(valve_btn)
+	_hud_valve_btns.append(valve_btn)
 
 	var prio_btn := Button.new()
-	prio_btn.text = "Prioridade"
+	prio_btn.text = tr("UI_BTN_PRIORITY")
 	prio_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_valve_priority(_selected_entity_raw)
 	)
 	_hud_inspect_row.add_child(prio_btn)
+	_hud_valve_btns.append(prio_btn)
 
 	var fluid_btn := Button.new()
-	fluid_btn.text = "Fluido"
+	fluid_btn.text = tr("UI_BTN_FLUID")
 	fluid_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_valve_fluid(_selected_entity_raw)
 			_overlay_dirty = true
 	)
 	_hud_inspect_row.add_child(fluid_btn)
+	_hud_valve_btns.append(fluid_btn)
 
 	var shift_btn := Button.new()
-	shift_btn.text = "Turno"
+	shift_btn.text = tr("UI_BTN_SHIFT")
 	shift_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_building_shift_mode(_selected_entity_raw)
 	)
 	_hud_inspect_row.add_child(shift_btn)
+	_hud_valve_btns.append(shift_btn)
 
 	var purge_btn := Button.new()
-	purge_btn.text = "Purgar (Eng)"
+	purge_btn.text = tr("UI_BTN_PURGE")
 	purge_btn.pressed.connect(func():
 		sim.trigger_engineer_purge(_selected_entity_raw)
 		_overlay_dirty = true
 	)
 	_hud_inspect_row.add_child(purge_btn)
+	_hud_valve_btns.append(purge_btn)
+
+	# Contextual M3 Ruin destiny buttons (shown ONLY when inspecting a Ruin)
+	_hud_ruin_btns.clear()
+	var r_specs := [[tr("UI_BTN_RECONSTRUCT"), 0, CYAN], [tr("UI_BTN_CANNIBALIZE"), 1, AMBER], [tr("UI_BTN_FORTIFY"), 2, Color(0.45, 0.72, 0.38)]]
+	for rs in r_specs:
+		var rb := Button.new()
+		rb.text = rs[0]
+		rb.modulate = rs[2]
+		var rd_code: int = rs[1]
+		rb.pressed.connect(func():
+			if _selected_entity_raw != 0:
+				sim.set_ruin_destiny(_selected_entity_raw, rd_code)
+				_overlay_dirty = true
+		)
+		rb.visible = false
+		_hud_inspect_row.add_child(rb)
+		_hud_ruin_btns.append(rb)
+
+	# Contextual M3 Dual Factory Retool button (shown ONLY when inspecting a DualFactory)
+	_hud_retool_btn = Button.new()
+	_hud_retool_btn.text = tr("UI_BTN_RETOOL")
+	_hud_retool_btn.modulate = AMBER
+	_hud_retool_btn.visible = false
+	_hud_retool_btn.pressed.connect(func():
+		if _selected_entity_raw != 0:
+			sim.toggle_dual_factory_retool(_selected_entity_raw)
+	)
+	_hud_inspect_row.add_child(_hud_retool_btn)
 
 
 func _populate_build_category_buttons() -> void:
@@ -763,7 +1000,7 @@ func _populate_build_category_buttons() -> void:
 	var items: Array = BUILD_CATEGORIES[_build_cat_index]["items"]
 	for item in items:
 		var btn := Button.new()
-		btn.text = item["label"]
+		btn.text = tr(item["label"])
 		var target_kind: int = item["kind"]
 		btn.pressed.connect(func():
 			_clear_selection()
@@ -780,28 +1017,43 @@ func _refresh_hud() -> void:
 	if _hud_resources == null or sim == null:
 		return
 	var eco: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco.size() >= 25:
-		_hud_resources.text = "Aço %.0f%s | Petr %.0f | Quím %.0f%s | Dies %.0f/%.0f%s | Com %.0f | Op%d Eng%d Mot%d Sol%d | Mor %.0f%%" % [
-			eco[0], _trend_arrow(eco[16]),
-			eco[1],
-			eco[19], _trend_arrow(eco[20]),
-			eco[2], eco[3] + eco[24], _trend_arrow(eco[17]),
-			eco[5],
-			int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]),
-			eco[6]
+	if eco.size() >= 31:
+		var badges := ""
+		if int(eco[27]) > 0: badges += " %s:%d" % [tr("UI_HUD_FIRE"), int(eco[27])]
+		if int(eco[29]) > 0: badges += " %s:%d" % [tr("UI_HUD_RAID"), int(eco[29])]
+		if int(eco[30]) > 0: badges += " %s:%d" % [tr("UI_HUD_MIL"), int(eco[30])]
+		_hud_resources.text = "%s %.0f%s %s%.0f%s %s%.0f/%.0f%s %s%.0f %s%.0f%s | %s%d %s%d %s%d %s%d | %s%.0f%%%s" % [
+			tr("UI_HUD_STL"), eco[0], _trend_arrow(eco[16]),
+			tr("UI_HUD_CHM"), eco[19], _trend_arrow(eco[20]),
+			tr("UI_HUD_DSL"), eco[2], eco[3] + eco[24], _trend_arrow(eco[17]),
+			tr("UI_HUD_FD"), eco[5],
+			tr("UI_HUD_AM"), eco[25], _trend_arrow(eco[26]),
+			tr("UI_HUD_W"), int(eco[7]), tr("UI_HUD_E"), int(eco[8]), tr("UI_HUD_D"), int(eco[9]), tr("UI_HUD_S"), int(eco[10]),
+			tr("UI_HUD_MOR"), eco[6],
+			badges
+		]
+	elif eco.size() >= 25:
+		_hud_resources.text = "%s %.0f%s | %s %.0f | %s %.0f%s | %s %.0f/%.0f%s | %s %.0f | %s%d %s%d %s%d %s%d | %s %.0f%%" % [
+			tr("UI_HUD_STL"), eco[0], _trend_arrow(eco[16]),
+			tr("UI_HUD_OIL"), eco[1],
+			tr("UI_HUD_CHM"), eco[19], _trend_arrow(eco[20]),
+			tr("UI_HUD_DSL"), eco[2], eco[3] + eco[24], _trend_arrow(eco[17]),
+			tr("UI_HUD_FD"), eco[5],
+			tr("UI_HUD_W"), int(eco[7]), tr("UI_HUD_E"), int(eco[8]), tr("UI_HUD_D"), int(eco[9]), tr("UI_HUD_S"), int(eco[10]),
+			tr("UI_HUD_MOR"), eco[6]
 		]
 	elif eco.size() >= 19:
-		_hud_resources.text = "Aço %.0f%s | Petr %.0f | Dies %.0f/%.0f%s | Com %.0f/%.0f%s | Op%d Eng%d Mot%d Sol%d | Mor %.0f%%" % [
-			eco[0], _trend_arrow(eco[16]),
-			eco[1],
-			eco[2], eco[3], _trend_arrow(eco[17]),
-			eco[4], eco[5], _trend_arrow(eco[18]),
-			int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]),
-			eco[6]
+		_hud_resources.text = "%s %.0f%s | %s %.0f | %s %.0f/%.0f%s | %s %.0f/%.0f%s | %s%d %s%d %s%d %s%d | %s %.0f%%" % [
+			tr("UI_HUD_STL"), eco[0], _trend_arrow(eco[16]),
+			tr("UI_HUD_OIL"), eco[1],
+			tr("UI_HUD_DSL"), eco[2], eco[3], _trend_arrow(eco[17]),
+			tr("UI_HUD_FD"), eco[4], eco[5], _trend_arrow(eco[18]),
+			tr("UI_HUD_W"), int(eco[7]), tr("UI_HUD_E"), int(eco[8]), tr("UI_HUD_D"), int(eco[9]), tr("UI_HUD_S"), int(eco[10]),
+			tr("UI_HUD_MOR"), eco[6]
 		]
 	if _hud_policy_btn != null:
 		var auto_pol: bool = sim.get_district_blizzard_policy(0) == 1
-		_hud_policy_btn.text = "Auto-Adit." if auto_pol else "Manual"
+		_hud_policy_btn.text = tr("UI_POLICY_AUTO") if auto_pol else tr("UI_POLICY_MANUAL")
 		_hud_policy_btn.modulate = CYAN if auto_pol else Color.WHITE
 	if _hud_forecast != null:
 		_hud_forecast.text = sim.get_forecast_string()
@@ -827,10 +1079,15 @@ func _refresh_hud() -> void:
 	_hud_alerts_btn.text = alert_txt
 
 	var inspecting := _selected_entity_raw != 0
+	var ekind := 0
 	var insp_txt := ""
 	if inspecting:
+		ekind = sim.get_entity_kind(_selected_entity_raw)
 		insp_txt = sim.get_selected_inspector_text(_selected_entity_raw)
-	var is_citizen := inspecting and insp_txt.contains("Pensamentos:")
+	var is_citizen := inspecting and ekind == 1
+	var is_ruin := inspecting and ekind == 3
+	var is_dual := inspecting and ekind == 4
+	var is_valve := inspecting and ekind == 5
 
 	_hud_build_row.visible = not inspecting or is_citizen
 	_hud_inspect_row.visible = inspecting and not is_citizen
@@ -838,10 +1095,26 @@ func _refresh_hud() -> void:
 	if is_citizen:
 		_hud_citizen_text.text = insp_txt
 		if _hud_follow_btn != null:
-			_hud_follow_btn.text = "Seguindo ✓" if _follow_entity_raw == _selected_entity_raw else "Seguir Câmera"
+			_hud_follow_btn.text = tr("UI_FOLLOWING") if _follow_entity_raw == _selected_entity_raw else tr("UI_FOLLOW_CAM")
 			_hud_follow_btn.modulate = CYAN if _follow_entity_raw == _selected_entity_raw else Color.WHITE
 	elif inspecting:
 		_hud_inspector.text = insp_txt
+		for vi in range(_hud_valve_btns.size()):
+			if vi < 3:
+				_hud_valve_btns[vi].visible = is_valve
+			else:
+				_hud_valve_btns[vi].visible = not is_ruin
+		for rb in _hud_ruin_btns:
+			rb.visible = is_ruin
+		if _hud_retool_btn != null:
+			_hud_retool_btn.visible = is_dual
+
+	if _hud_milestones_panel != null:
+		_hud_milestones_panel.visible = _hud_milestones_open
+		if _hud_milestones_open:
+			_hud_milestones_text.text = sim.get_milestones_summary()
+	if _hud_milestones_btn != null:
+		_hud_milestones_btn.modulate = AMBER if _hud_milestones_open else Color.WHITE
 
 	if _hud_f1_btn != null:
 		_hud_f1_btn.modulate = AMBER if _overlay_mode == 1 else Color.WHITE
@@ -849,3 +1122,7 @@ func _refresh_hud() -> void:
 		_hud_f2_btn.modulate = CYAN if _overlay_mode == 2 else Color.WHITE
 	if _hud_f3_btn != null:
 		_hud_f3_btn.modulate = Color(0.45, 0.85, 0.55) if _overlay_mode == 3 else Color.WHITE
+	if _hud_f4_btn != null:
+		_hud_f4_btn.modulate = CYAN if _overlay_mode == 4 else Color.WHITE
+	if _hud_f5_btn != null:
+		_hud_f5_btn.modulate = RED if _overlay_mode == 5 else Color.WHITE

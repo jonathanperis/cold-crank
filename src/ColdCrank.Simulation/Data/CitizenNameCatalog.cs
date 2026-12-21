@@ -32,59 +32,60 @@ public static class CitizenNameCatalog
 
     public static string GetTraitShortList(CitizenTraitFlags flags)
     {
-        if (flags == CitizenTraitFlags.None) return "Comum";
+        if (flags == CitizenTraitFlags.None) return LocalizationTable.Get("SIM_TRAIT_COMMON");
         string result = string.Empty;
-        void Add(CitizenTraitFlags bit, string label)
+        void Add(CitizenTraitFlags bit, string key)
         {
             if ((flags & bit) == 0) return;
+            string label = LocalizationTable.Get(key);
             result = result.Length == 0 ? label : result + ", " + label;
         }
-        Add(CitizenTraitFlags.ColdHardened, "Sangue Frio");
-        Add(CitizenTraitFlags.ColdSensitive, "Friorento");
-        Add(CitizenTraitFlags.IronStamina, "Fôlego de Ferro");
-        Add(CitizenTraitFlags.FastMetabolism, "Apetite Forte");
-        Add(CitizenTraitFlags.Methodical, "Metódico");
-        Add(CitizenTraitFlags.Stoic, "Estoico");
-        Add(CitizenTraitFlags.VocalCritic, "Crítico Vocal");
-        Add(CitizenTraitFlags.Veteran, "Veterano");
+        Add(CitizenTraitFlags.ColdHardened, "SIM_TRAIT_COLD_HARDENED");
+        Add(CitizenTraitFlags.ColdSensitive, "SIM_TRAIT_COLD_SENSITIVE");
+        Add(CitizenTraitFlags.IronStamina, "SIM_TRAIT_IRON_STAMINA");
+        Add(CitizenTraitFlags.FastMetabolism, "SIM_TRAIT_FAST_METABOLISM");
+        Add(CitizenTraitFlags.Methodical, "SIM_TRAIT_METHODICAL");
+        Add(CitizenTraitFlags.Stoic, "SIM_TRAIT_STOIC");
+        Add(CitizenTraitFlags.VocalCritic, "SIM_TRAIT_VOCAL_CRITIC");
+        Add(CitizenTraitFlags.Veteran, "SIM_TRAIT_VETERAN");
         return result;
     }
 
-    public static string GetThoughtText(CitizenThoughtKind kind) => kind switch
+    public static string GetThoughtText(CitizenThoughtKind kind) => LocalizationTable.Get(kind switch
     {
-        CitizenThoughtKind.WarmAndContent => "Distrito aquecido. Dá para trabalhar bem.",
-        CitizenThoughtKind.SnowDelayedCommute => "Neve grossa na avenida... vou atrasar no turno!",
-        CitizenThoughtKind.HotMealGrateful => "Sopa quente no refeitório salvou meu dia.",
-        CitizenThoughtKind.HungryNoMeal => "Estou com fome e o refeitório está vazio.",
-        CitizenThoughtKind.FreezingOutdoors => "Minhas mãos estão congelando lá fora!",
-        CitizenThoughtKind.WorkplaceColdOrStarved => "Meu posto está sem diesel e gelando rápido.",
-        CitizenThoughtKind.DoubleShiftExhausted => "Turno dobrado está acabando com minhas forças.",
-        CitizenThoughtKind.RefusedDoubleShift => "Recusei o turno dobrado. Preciso descansar!",
-        CitizenThoughtKind.HospitalizedRecovery => "O Hospital e os Engenheiros me salvaram.",
-        CitizenThoughtKind.PurgingGelifiedPipe => "Purgando diesel gelificado na linha!",
-        CitizenThoughtKind.BlizzardDread => "O rádio avisou nevasca severa chegando...",
-        CitizenThoughtKind.PromotedSpecialist => "Concluí a instrução e fui promovido!",
-        CitizenThoughtKind.PlowClearedRoad => "O limpa-neve abriu a via bem na hora.",
-        CitizenThoughtKind.HousingTooCold => "Minha habitação está fria demais esta noite.",
-        _ => "Sem observações recentes.",
-    };
+        CitizenThoughtKind.WarmAndContent => "SIM_THOUGHT_WARM",
+        CitizenThoughtKind.SnowDelayedCommute => "SIM_THOUGHT_SNOW_DELAY",
+        CitizenThoughtKind.HotMealGrateful => "SIM_THOUGHT_HOT_MEAL",
+        CitizenThoughtKind.HungryNoMeal => "SIM_THOUGHT_HUNGRY",
+        CitizenThoughtKind.FreezingOutdoors => "SIM_THOUGHT_FREEZING",
+        CitizenThoughtKind.WorkplaceColdOrStarved => "SIM_THOUGHT_WORKPLACE_COLD",
+        CitizenThoughtKind.DoubleShiftExhausted => "SIM_THOUGHT_DOUBLE_EXHAUSTED",
+        CitizenThoughtKind.RefusedDoubleShift => "SIM_THOUGHT_REFUSED_DOUBLE",
+        CitizenThoughtKind.HospitalizedRecovery => "SIM_THOUGHT_HOSPITAL",
+        CitizenThoughtKind.PurgingGelifiedPipe => "SIM_THOUGHT_PURGING",
+        CitizenThoughtKind.BlizzardDread => "SIM_THOUGHT_BLIZZARD",
+        CitizenThoughtKind.PromotedSpecialist => "SIM_THOUGHT_PROMOTED",
+        CitizenThoughtKind.PlowClearedRoad => "SIM_THOUGHT_PLOW_CLEARED",
+        CitizenThoughtKind.HousingTooCold => "SIM_THOUGHT_HOUSING_COLD",
+        _ => "SIM_THOUGHT_DEFAULT",
+    });
 
-    public static string GetVoiceShortLabel(CitizenThoughtKind kind) => kind switch
+    public static string GetVoiceShortLabel(CitizenThoughtKind kind) => LocalizationTable.Get(kind switch
     {
-        CitizenThoughtKind.WarmAndContent => "Aquecido",
-        CitizenThoughtKind.SnowDelayedCommute => "Atraso neve",
-        CitizenThoughtKind.HotMealGrateful => "Sopa quente",
-        CitizenThoughtKind.HungryNoMeal => "Sem comida",
-        CitizenThoughtKind.FreezingOutdoors => "Congelando",
-        CitizenThoughtKind.WorkplaceColdOrStarved => "Posto s/ diesel",
-        CitizenThoughtKind.DoubleShiftExhausted => "Exausto turno",
-        CitizenThoughtKind.RefusedDoubleShift => "Recusou dobra",
-        CitizenThoughtKind.HospitalizedRecovery => "No hospital",
-        CitizenThoughtKind.PurgingGelifiedPipe => "Purgando duto",
-        CitizenThoughtKind.BlizzardDread => "Medo nevasca",
-        CitizenThoughtKind.PromotedSpecialist => "Promovido",
-        CitizenThoughtKind.PlowClearedRoad => "Via limpa",
-        CitizenThoughtKind.HousingTooCold => "Casa fria",
-        _ => "Estável",
-    };
+        CitizenThoughtKind.WarmAndContent => "SIM_VOICE_WARM",
+        CitizenThoughtKind.SnowDelayedCommute => "SIM_VOICE_SNOW_DELAY",
+        CitizenThoughtKind.HotMealGrateful => "SIM_VOICE_HOT_MEAL",
+        CitizenThoughtKind.HungryNoMeal => "SIM_VOICE_HUNGRY",
+        CitizenThoughtKind.FreezingOutdoors => "SIM_VOICE_FREEZING",
+        CitizenThoughtKind.WorkplaceColdOrStarved => "SIM_VOICE_WORKPLACE_COLD",
+        CitizenThoughtKind.DoubleShiftExhausted => "SIM_VOICE_DOUBLE_EXHAUSTED",
+        CitizenThoughtKind.RefusedDoubleShift => "SIM_VOICE_REFUSED_DOUBLE",
+        CitizenThoughtKind.HospitalizedRecovery => "SIM_VOICE_HOSPITAL",
+        CitizenThoughtKind.PurgingGelifiedPipe => "SIM_VOICE_PURGING",
+        CitizenThoughtKind.BlizzardDread => "SIM_VOICE_BLIZZARD",
+        CitizenThoughtKind.PromotedSpecialist => "SIM_VOICE_PROMOTED",
+        CitizenThoughtKind.PlowClearedRoad => "SIM_VOICE_PLOW_CLEARED",
+        CitizenThoughtKind.HousingTooCold => "SIM_VOICE_HOUSING_COLD",
+        _ => "SIM_VOICE_DEFAULT",
+    });
 }

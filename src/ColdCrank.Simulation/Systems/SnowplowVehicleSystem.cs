@@ -19,6 +19,10 @@ public static class SnowplowVehicleSystem
         for (int i = 0; i < vEntities.Length; i++)
         {
             EntityId id = vEntities[i];
+            if (world.IsM3Enabled && world.CombatUnits.Has(id))
+            {
+                continue; // Combat/support vehicles (Half-Track, Tractor, Nomad Raider) are handled by M3 systems.
+            }
             ref VehicleComponent v = ref vehicles[i];
             ref SimTransform2D tr = ref world.Transforms.GetRef(id);
             tr.PrevX = tr.CurrX;

@@ -7,7 +7,7 @@ on:
 
 jobs:
   m0a-parity:
-    name: M0–M2 verify (${{ matrix.os }})
+    name: M0–M3 verify (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false

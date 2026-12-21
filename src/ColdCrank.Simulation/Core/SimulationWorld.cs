@@ -41,6 +41,13 @@ public sealed class SimulationWorld
     public readonly ComponentPool<TrainingCenterComponent> TrainingCenters = new(32, 8);
     public readonly ComponentPool<CitizenProfileComponent> CitizenProfiles = new(1024, 128);
 
+    // M3 RTS combat, ruins, chemical fire, dual factories & milestones
+    public readonly ComponentPool<RubbleComponent> Rubbles = new(256, 32);
+    public readonly ComponentPool<ChemicalFireComponent> ChemicalFires = new(64, 16);
+    public readonly ComponentPool<CombatUnitComponent> CombatUnits = new(512, 64);
+    public readonly ComponentPool<DualFactoryComponent> DualFactories = new(32, 8);
+    public StrategicMilestonesState Milestones;
+
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly ClimateState Climate = new();
@@ -51,6 +58,7 @@ public sealed class SimulationWorld
     public readonly ulong Seed;
     public readonly bool IsM1Enabled;
     public readonly bool IsM2Enabled;
+    public readonly bool IsM3Enabled;
 
     private FixedRng _simRng;
     internal FixedRng SimRng
@@ -60,12 +68,13 @@ public sealed class SimulationWorld
     }
     public float AmbientTempC { get; private set; } = -15f;
 
-    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false)
+    public SimulationWorld(ulong seed, bool enableM1 = false, bool enableM2 = false, bool enableM3 = false)
     {
         Seed = seed;
         Chunks = new ChunkManager(seed);
-        IsM2Enabled = enableM2;
-        IsM1Enabled = enableM1 || enableM2;
+        IsM3Enabled = enableM3;
+        IsM2Enabled = enableM2 || enableM3;
+        IsM1Enabled = enableM1 || IsM2Enabled;
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
         for (int i = 0; i < DistrictPolicies.Length; i++)
         {
@@ -139,6 +148,12 @@ public sealed class SimulationWorld
                 HospitalAndTrainingSystem.Step(this, dt);
             }
             SnowplowVehicleSystem.Step(this, dt);
+            if (IsM3Enabled)
+            {
+                VisibilityAndRadarSystem.Step(this, dt);
+                RivalNomadAISystem.Step(this, dt);
+                CombatAndDestructionSystem.Step(this, dt);
+            }
             if ((Clock.Tick % 20) == 0)
             {
                 Economy.UpdateTrends();
@@ -315,7 +330,41 @@ public sealed class SimulationWorld
                     break;
                 }
                 case SimCommandKind.SetRuinDestiny:
-                    // Reserved for M3 ruin destiny system.
+                {
+                    EntityId re = new((uint)cmd.Arg0);
+                    if (Rubbles.Has(re) && cmd.Flag0 <= 2)
+                    {
+                        Rubbles.GetRef(re).Destiny = (RuinDestiny)cmd.Flag0;
+                    }
+                    break;
+                }
+                case SimCommandKind.SetDistrictRuinPolicy:
+                {
+                    int d = cmd.Arg0;
+                    if (d >= 0 && d < DistrictPolicies.Length && cmd.Flag0 <= 2)
+                    {
+                        DistrictPolicies[d].RuinPolicy = (RuinPolicy)cmd.Flag0;
+                    }
+                    break;
+                }
+                case SimCommandKind.OrderUnitMoveAttack:
+                    IssueOrderToSelectedUnits(BitConverter.Int32BitsToSingle(cmd.Arg0), BitConverter.Int32BitsToSingle(cmd.Arg1));
+                    break;
+                case SimCommandKind.ToggleMilitia:
+                    ToggleEmergencyMilitia();
+                    break;
+                case SimCommandKind.ToggleDualFactoryRetool:
+                {
+                    EntityId df = new((uint)cmd.Arg0);
+                    if (DualFactories.Has(df))
+                    {
+                        DualFactories.GetRef(df).IsRetooling = 1;
+                        DualFactories.GetRef(df).RetoolProgress = 0f;
+                    }
+                    break;
+                }
+                case SimCommandKind.SpawnNomadRaid:
+                    if (IsM3Enabled) RivalNomadAISystem.SpawnRaidWave(this, -32f, -6f);
                     break;
             }
         }
@@ -547,7 +596,268 @@ public sealed class SimulationWorld
                     TraineeEntity = EntityId.None,
                 });
                 break;
+            case VisualKind.BuildingBarracks:
+                TrainingCenters.Add(id, new TrainingCenterComponent
+                {
+                    TargetClass = CitizenClass.Soldier,
+                    TrainDurationSeconds = 32f,
+                    TraineeEntity = EntityId.None,
+                });
+                break;
+            case VisualKind.BuildingDualFactory:
+                DualFactories.Add(id, new DualFactoryComponent { MilitaryMode = 1, IsRetooling = 0 });
+                break;
+            case VisualKind.BuildingBunker:
+                if (IsM3Enabled)
+                {
+                    CombatUnits.Add(id, new CombatUnitComponent
+                    {
+                        FactionId = 0, IsMilitarySelectable = 1, MaxHp = 100f, CurrentHp = 100f,
+                        AttackDamage = 16f, AttackRange = 16f, AttackCooldown = 0.7f, Ammo = 36f, MaxAmmo = 48f, InCover = 1,
+                    });
+                }
+                break;
         }
+    }
+
+    public EntityId SpawnHalfTrack(float x, float y, byte factionId = 0)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = x, PrevY = y, CurrX = x, CurrY = y });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 60f, MaxFuel = 60f, FuelType = FluidType.AdditiveDiesel, Active = 1, Speed = 5.2f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = factionId, IsMilitarySelectable = 1, MaxHp = 140f, CurrentHp = 140f,
+            AttackDamage = 14f, AttackRange = 15f, AttackCooldown = 0.65f, Ammo = 32f, MaxAmmo = 48f,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public EntityId SpawnRubbleTractor(float x, float y)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = x, PrevY = y, CurrX = x, CurrY = y });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 50f, MaxFuel = 50f, FuelType = FluidType.AdditiveDiesel, Active = 1, Speed = 4.5f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = 0, IsMilitarySelectable = 0, MaxHp = 110f, CurrentHp = 110f,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public EntityId SpawnNomadRaider(float x, float y, FluidType fuelType)
+    {
+        EntityId id = Entities.Create();
+        Transforms.Add(id, new SimTransform2D { PrevX = x, PrevY = y, CurrX = x, CurrY = y });
+        Vehicles.Add(id, new VehicleComponent
+        {
+            Fuel = 45f, MaxFuel = 45f, FuelType = fuelType, Active = 1, Speed = 5.0f, EngineState = ColdCrankState.Running,
+        });
+        CombatUnits.Add(id, new CombatUnitComponent
+        {
+            FactionId = 1, IsMilitarySelectable = 0, MaxHp = 75f, CurrentHp = 75f,
+            AttackDamage = 10f, AttackRange = 12f, AttackCooldown = 0.9f, Ammo = 24f, MaxAmmo = 24f,
+        });
+        (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+        Chunks.GetOrCreateChunk(cc);
+        return id;
+    }
+
+    public int BoxSelectUnits(float x0, float z0, float x1, float z1, bool civilMode)
+    {
+        float minX = MathF.Min(x0, x1);
+        float maxX = MathF.Max(x0, x1);
+        float minZ = MathF.Min(z0, z1);
+        float maxZ = MathF.Max(z0, z1);
+        int selected = 0;
+
+        ReadOnlySpan<EntityId> entities = CombatUnits.Entities;
+        Span<CombatUnitComponent> units = CombatUnits.Data;
+        for (int i = 0; i < entities.Length; i++)
+        {
+            units[i].IsSelected = 0;
+            if (units[i].FactionId != 0) continue;
+            bool matchClass = civilMode ? units[i].IsMilitarySelectable == 0 : units[i].IsMilitarySelectable != 0;
+            if (!matchClass) continue;
+
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
+            if (tr.CurrX >= minX && tr.CurrX <= maxX && tr.CurrY >= minZ && tr.CurrY <= maxZ)
+            {
+                units[i].IsSelected = 1;
+                selected++;
+            }
+        }
+        return selected;
+    }
+
+    public void SaveControlGroup(int groupIndex)
+    {
+        if (groupIndex is < 1 or > 9) return;
+        ushort bit = (ushort)(1 << groupIndex);
+        Span<CombatUnitComponent> units = CombatUnits.Data;
+        for (int i = 0; i < units.Length; i++)
+        {
+            if (units[i].IsSelected != 0) units[i].ControlGroupMask |= bit;
+            else units[i].ControlGroupMask &= (ushort)~bit;
+        }
+    }
+
+    public int RecallControlGroup(int groupIndex)
+    {
+        if (groupIndex is < 1 or > 9) return 0;
+        ushort bit = (ushort)(1 << groupIndex);
+        int count = 0;
+        Span<CombatUnitComponent> units = CombatUnits.Data;
+        for (int i = 0; i < units.Length; i++)
+        {
+            if ((units[i].ControlGroupMask & bit) != 0 && units[i].FactionId == 0)
+            {
+                units[i].IsSelected = 1;
+                count++;
+            }
+            else
+            {
+                units[i].IsSelected = 0;
+            }
+        }
+        return count;
+    }
+
+    public void IssueOrderToSelectedUnits(float wx, float wz)
+    {
+        Span<CombatUnitComponent> units = CombatUnits.Data;
+        ReadOnlySpan<EntityId> entities = CombatUnits.Entities;
+        int offset = 0;
+        for (int i = 0; i < entities.Length; i++)
+        {
+            if (units[i].FactionId != 0 || units[i].IsSelected == 0 || Buildings.Has(entities[i])) continue;
+            units[i].MoveOrderX = wx + ((offset % 3) - 1) * 1.4f;
+            units[i].MoveOrderY = wz + ((offset / 3) - 0.5f) * 1.4f;
+            units[i].HasMoveOrder = 1;
+            offset++;
+        }
+    }
+
+    public void ToggleEmergencyMilitia()
+    {
+        if (Economy.MilitiaCount > 0)
+        {
+            // Demobilize back to civilian Worker pool.
+            ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
+            for (int i = 0; i < cEntities.Length; i++)
+            {
+                ref CitizenComponent cit = ref Citizens.GetRef(cEntities[i]);
+                if (cit.IsMilitia == 0) continue;
+                cit.IsMilitia = 0;
+                CombatUnits.Remove(cEntities[i]);
+            }
+            Economy.MilitiaCount = 0;
+            return;
+        }
+
+        // Mobilize up to 4 Workers as emergency Militia!
+        int mobilized = 0;
+        ReadOnlySpan<EntityId> entities = Citizens.Entities;
+        for (int i = 0; i < entities.Length && mobilized < 4; i++)
+        {
+            EntityId cid = entities[i];
+            ref CitizenComponent cit = ref Citizens.GetRef(cid);
+            if (cit.Class != CitizenClass.Worker || cit.IsMilitia != 0) continue;
+            cit.IsMilitia = 1;
+            CombatUnits.Add(cid, new CombatUnitComponent
+            {
+                FactionId = 0, IsMilitarySelectable = 1, MaxHp = 60f, CurrentHp = 60f,
+                AttackDamage = 6f, AttackRange = 10f, AttackCooldown = 1.0f, Ammo = 16f, MaxAmmo = 20f,
+            });
+            mobilized++;
+        }
+        Economy.MilitiaCount = mobilized;
+    }
+
+    public void PopulateM3FullSliceScenario()
+    {
+        PopulateM2BlizzardScenario();
+        Economy.Ammo = 90f;
+        Economy.Steel = 210f;
+
+        // Add Tier 2/3 military & dual-production buildings guarding western flank!
+        SpawnBuilding(-20, -12, (ushort)VisualKind.BuildingBarracks, districtId: 0);
+        SpawnBuilding(-19, 0, (ushort)VisualKind.BuildingMilitiaArmory, districtId: 0);
+        EntityId ammoFac = SpawnBuilding(-4, 6, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
+        EntityId dualFac = SpawnBuilding(1, 6, (ushort)VisualKind.BuildingDualFactory, districtId: 0);
+        SpawnBuilding(-24, -1, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        SpawnBuilding(-24, -11, (ushort)VisualKind.BuildingBunker, districtId: 0);
+
+        // Armed Half-Track patrolling west + Rubble Tractor standing by.
+        SpawnHalfTrack(-16f, -3f, factionId: 0);
+        SpawnRubbleTractor(-6f, 2f);
+
+        // Upgrade existing Soldiers into selectable infantry squads + add 4 extra Soldiers & 2 extra Drivers!
+        EntityId home = FindBuildingAtTile(8, 2, 2);
+        // Assign dedicated crews to AmmoFactory & DualFactory so the Chemicals dilemma (Invariant #5) runs from Tick 0!
+        void StaffUnit(EntityId wp, float x, float y, CitizenClass cls, ShiftPhase shift, RoutinePhase phase)
+        {
+            EntityId cid = SpawnCitizen(x, y, cls);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = wp, AssignedShift = shift, Phase = phase });
+        }
+        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, -4f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(ammoFac, 8f, 2f, CitizenClass.Engineer, ShiftPhase.Night, RoutinePhase.AtHome);
+        StaffUnit(dualFac, 1f, 6f, CitizenClass.Worker, ShiftPhase.Day, RoutinePhase.Working);
+        StaffUnit(dualFac, 1f, 6f, CitizenClass.Engineer, ShiftPhase.Day, RoutinePhase.Working);
+        ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            if (Citizens.GetRef(cEntities[i]).Class == CitizenClass.Soldier && !CombatUnits.Has(cEntities[i]))
+            {
+                CombatUnits.Add(cEntities[i], new CombatUnitComponent
+                {
+                    FactionId = 0, IsMilitarySelectable = 1, MaxHp = 80f, CurrentHp = 80f,
+                    AttackDamage = 9f, AttackRange = 13f, AttackCooldown = 0.85f, Ammo = 24f, MaxAmmo = 30f,
+                });
+                Transforms.GetRef(cEntities[i]).CurrX = -18f + (i % 4) * 1.4f;
+                Transforms.GetRef(cEntities[i]).CurrY = -4f + ((i % 2) * 2.0f);
+            }
+        }
+        for (int s = 0; s < 4; s++)
+        {
+            EntityId sid = SpawnCitizen(-21f + (s * 1.2f), -6f, CitizenClass.Soldier);
+            CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+            CombatUnits.Add(sid, new CombatUnitComponent
+            {
+                FactionId = 0, IsMilitarySelectable = 1, MaxHp = 80f, CurrentHp = 80f,
+                AttackDamage = 9f, AttackRange = 13f, AttackCooldown = 0.85f, Ammo = 24f, MaxAmmo = 30f,
+            });
+        }
+        for (int d = 0; d < 2; d++)
+        {
+            EntityId did = SpawnCitizen(-6f + (d * 2f), -3f, CitizenClass.Driver);
+            CitizenRoutines.Add(did, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        // Add 2 extra Workers for AmmoFactory & DualFactory.
+        for (int w = 0; w < 2; w++)
+        {
+            EntityId wid = SpawnCitizen(-2f + w, 5f, CitizenClass.Worker);
+            CitizenRoutines.Add(wid, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        }
+
+        PipelineGraph.RefreshTopology(this);
+        UpdateThermalGrids();
+        VisibilityAndRadarSystem.Step(this, 0f);
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
     }
 
     public EntityId SpawnSnowplow(EntityId garageEntity, float x, float y)
@@ -1487,7 +1797,17 @@ public sealed class SimulationWorld
         {
             EntityId id = vEntities[i];
             ref readonly SimTransform2D tr = ref Transforms.GetRef(id);
-            ref readonly VehicleComponent v = ref vehicles[i];
+            ref readonly VehicleComponent v = ref Vehicles.GetRef(id);
+            byte vKind = (byte)VisualKind.VehicleSnowplow;
+            byte faction = 0;
+            if (IsM3Enabled && CombatUnits.Has(id))
+            {
+                ref readonly CombatUnitComponent cu = ref CombatUnits.GetRef(id);
+                faction = cu.FactionId;
+                vKind = cu.FactionId != 0
+                    ? (byte)VisualKind.VehicleNomadRaider
+                    : (cu.IsMilitarySelectable != 0 ? (byte)VisualKind.VehicleHalfTrack : (byte)VisualKind.VehicleRubbleTractor);
+            }
             Snapshot.Write(new RenderInstance
             {
                 EntityRawId = id.Raw,
@@ -1496,9 +1816,9 @@ public sealed class SimulationWorld
                 CurrX = tr.CurrX,
                 CurrY = tr.CurrY,
                 RotationStep45 = tr.RotationStep45,
-                VisualKind = (byte)VisualKind.VehicleSnowplow,
-                StateColorCode = v.Active == 0 ? (byte)3 : v.FuelType == FluidType.AdditiveDiesel ? (byte)2 : (byte)1,
-                FactionId = 0,
+                VisualKind = vKind,
+                StateColorCode = (v.Active == 0 || v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified) ? (byte)3 : v.FuelType == FluidType.AdditiveDiesel ? (byte)2 : (byte)1,
+                FactionId = faction,
             });
         }
     }
@@ -1701,6 +2021,45 @@ public sealed class SimulationWorld
                 h.MixInt32(cp.HypothermiaEpisodes);
                 h.MixInt32(cp.PurgesCompleted);
                 h.MixByte((byte)cp.GetThoughtFromNewest(0));
+            }
+        }
+
+        if (IsM3Enabled)
+        {
+            Economy.MixM3IntoHash(ref h);
+            Milestones.MixIntoHash(ref h);
+            h.MixInt32(Rubbles.Count);
+            for (int i = 0; i < Rubbles.Count; i++)
+            {
+                h.MixUInt32(Rubbles.Entities[i].Raw);
+                ref readonly RubbleComponent rb = ref Rubbles.Data[i];
+                h.MixUInt16(rb.OriginalDefId);
+                h.MixByte((byte)rb.Destiny);
+                h.MixFloat(rb.ClearProgress);
+                h.MixFloat(rb.RebuildProgress);
+            }
+            h.MixInt32(ChemicalFires.Count);
+            for (int i = 0; i < ChemicalFires.Count; i++)
+            {
+                h.MixUInt32(ChemicalFires.Entities[i].Raw);
+                h.MixFloat(ChemicalFires.Data[i].RemainingSeconds);
+            }
+            h.MixInt32(CombatUnits.Count);
+            for (int i = 0; i < CombatUnits.Count; i++)
+            {
+                h.MixUInt32(CombatUnits.Entities[i].Raw);
+                ref readonly CombatUnitComponent cu = ref CombatUnits.Data[i];
+                h.MixByte(cu.FactionId);
+                h.MixFloat(cu.CurrentHp);
+                h.MixFloat(cu.Ammo);
+                h.MixByte(cu.IsSelected);
+                h.MixUInt16(cu.ControlGroupMask);
+            }
+            h.MixInt32(DualFactories.Count);
+            for (int i = 0; i < DualFactories.Count; i++)
+            {
+                h.MixByte(DualFactories.Data[i].MilitaryMode);
+                h.MixFloat(DualFactories.Data[i].RetoolProgress);
             }
         }
 

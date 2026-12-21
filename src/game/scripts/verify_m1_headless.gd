@@ -74,20 +74,20 @@ func _process(_delta: float) -> bool:
 		_fail("Main isolation valve at (-9, -6) not found.")
 		return true
 	var info_open: String = sim.get_selected_inspector_text(valve_raw)
-	if not info_open.contains("ABERTA"):
-		_fail("Expected valve inspector to report ABERTA, got: " + info_open)
+	if not info_open.contains("OPEN"):
+		_fail("Expected valve inspector to report OPEN, got: " + info_open)
 		return true
 	sim.toggle_valve_open(valve_raw)
 	var info_closed: String = sim.get_selected_inspector_text(valve_raw)
-	if not info_closed.contains("FECHADA"):
-		_fail("Expected valve inspector to report FECHADA after toggle, got: " + info_closed)
+	if not info_closed.contains("CLOSED"):
+		_fail("Expected valve inspector to report CLOSED after toggle, got: " + info_closed)
 		return true
 	sim.toggle_valve_open(valve_raw)
 	sim.cycle_valve_priority(valve_raw)
 	sim.cycle_valve_fluid(valve_raw)
 	var info_prio: String = sim.get_selected_inspector_text(valve_raw)
-	if not info_prio.contains("Crítico") or not info_prio.contains("Aditivado"):
-		_fail("Expected valve priority=Crítico and fluid=Aditivado, got: " + info_prio)
+	if not info_prio.contains("Critical") or not info_prio.contains("Additive"):
+		_fail("Expected valve priority=Critical and fluid=Additive, got: " + info_prio)
 		return true
 	sim.cycle_valve_fluid(valve_raw)
 	var foundry_raw: int = sim.get_entity_at_tile(-4, 0)

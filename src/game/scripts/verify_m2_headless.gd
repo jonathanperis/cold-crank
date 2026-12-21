@@ -21,7 +21,7 @@ func _init() -> void:
 		_fail("Could not load res://scenes/main.tscn.")
 		return
 	_scene = packed.instantiate()
-	_scene.skip_auto_init = false
+	_scene.skip_auto_init = true
 	root.add_child(_scene)
 
 
@@ -30,6 +30,12 @@ func _process(_delta: float) -> bool:
 		return true
 	if _frame_step == 0:
 		_frame_step = 1
+		_scene._create_sim_bridge()
+		_scene.sim.init_m2_blizzard_city(0x1337C01DC2A4)
+		_scene._camera_rig.position = Vector3(-1.0, 0.0, -3.0)
+		_scene._refresh_visuals()
+		_scene._update_surface_texture()
+		_scene._refresh_hud()
 		return false
 
 	var sim: Node = _scene.sim
@@ -37,10 +43,10 @@ func _process(_delta: float) -> bool:
 		_fail("Main scene did not initialize sim bridge.")
 		return true
 
-	# 1. Verify M2 Tier 2 city & expanded economy snapshot (25 floats)
+	# 1. Verify M2 Tier 2 city & expanded economy snapshot (at least 25 floats)
 	var eco0: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco0.size() != 25:
-		_fail("Expected 25 economy snapshot floats (M2+RCT), got %d" % eco0.size())
+	if eco0.size() < 25:
+		_fail("Expected at least 25 economy snapshot floats (M2+RCT), got %d" % eco0.size())
 		return true
 	if int(eco0[7]) != 40 or int(eco0[8]) != 10 or int(eco0[9]) != 6 or int(eco0[10]) != 4:
 		_fail("Unexpected M2 starter population: op=%.0f eng=%.0f mot=%.0f sol=%.0f" % [eco0[7], eco0[8], eco0[9], eco0[10]])
@@ -66,7 +72,7 @@ func _process(_delta: float) -> bool:
 		_fail("Expected find_citizen_with_top_thought(0) to return a live citizen entity.")
 		return true
 	var cit_info: String = sim.get_selected_inspector_text(cit_raw)
-	if not cit_info.contains("Traços:") or not cit_info.contains("Pensamentos:"):
+	if not cit_info.contains("Traits:") or not cit_info.contains("Thoughts:"):
 		_fail("Expected RCT citizen inspector with traits & thoughts, got: " + cit_info)
 		return true
 	var cit_pos: PackedFloat32Array = sim.get_entity_world_pos(cit_raw)
@@ -101,10 +107,10 @@ func _process(_delta: float) -> bool:
 	var hosp_info: String = sim.get_selected_inspector_text(hosp_raw)
 	var school_raw: int = sim.get_entity_at_tile(-14, -12)
 	var school_info: String = sim.get_selected_inspector_text(school_raw)
-	if not hosp_info.contains("Hospital") or not hosp_info.contains("Leitos"):
+	if not hosp_info.contains("Hospital") or not hosp_info.contains("Beds"):
 		_fail("Unexpected Hospital inspector: " + hosp_info)
 		return true
-	if not school_info.contains("Escola Técnica") or not school_info.contains("Instrutor"):
+	if not school_info.contains("Tech School") or not school_info.contains("Instructor"):
 		_fail("Unexpected TechSchool inspector: " + school_info)
 		return true
 	print("PASS m2_tier2_inspectors hosp=[%s] school=[%s]" % [hosp_info, school_info])

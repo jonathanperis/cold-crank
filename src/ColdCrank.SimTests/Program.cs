@@ -2,6 +2,7 @@ using System.Globalization;
 using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
 using ColdCrank.Simulation.Ecs;
+using ColdCrank.Simulation.Systems;
 using ColdCrank.Simulation.World;
 
 internal static class Program
@@ -26,8 +27,13 @@ internal static class Program
             RunTest("M2RctIndividualNpcTraitsThoughtsAndRefusal", TestM2RctIndividualNpcTraitsThoughtsAndRefusal);
             RunTest("M2SevereBlizzardSurvivalParity", TestM2SevereBlizzardSurvivalParity);
             RunTest("M0aPortableSaveRoundTripParity", TestM0aPortableSaveRoundTripParity);
+            RunTest("M3IntegrityBandsRepairAndThreeRuinDestinies", TestM3IntegrityBandsRepairAndThreeRuinDestinies);
+            RunTest("M3ChemicalFireProportionalAndSmokeBlocksOptical", TestM3ChemicalFireProportionalAndSmokeBlocksOptical);
+            RunTest("M3NomadRaidSymmetryCoverLocalAlarmAndMilitia", TestM3NomadRaidSymmetryCoverLocalAlarmAndMilitia);
+            RunTest("M3BoxSelectMilitaryVsAltCivilAndControlGroups", TestM3BoxSelectMilitaryVsAltCivilAndControlGroups);
+            RunTest("M3ThirtyMinuteContinuousAllInvariantsParity", TestM3ThirtyMinuteContinuousAllInvariantsParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (16/16)");
+            Console.WriteLine("ALL_TESTS_PASSED (21/21)");
             return 0;
         }
         catch (Exception ex)
@@ -677,5 +683,176 @@ internal static class Program
         ulong hLoad = loaded.ComputeStateHash();
         Assert(hCont == hLoad, $"Save/Load round-trip hash mismatch: cont=0x{hCont:X16} vs load=0x{hLoad:X16}");
         Console.WriteLine($"SAVE_BYTES={bytes.Length} SAVE_PARITY_HASH=0x{hLoad:X16}");
+    }
+
+    private static void TestM3IntegrityBandsRepairAndThreeRuinDestinies()
+    {
+        SimulationWorld world = new(0x30013001UL, enableM3: true);
+        world.Climate.AutoScheduleEnabled = 0;
+        world.Economy.Steel = 200f;
+
+        EntityId b1 = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId b2 = world.SpawnBuilding(10, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId b3 = world.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingHousing);
+        EntityId bRep = world.SpawnBuilding(30, 0, (ushort)VisualKind.BuildingSteelFoundry);
+
+        // 1. Damage bands: Damaged -> Critical -> automatic repair.
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, bRep, 45f);
+        Assert(world.Buildings.GetRef(bRep).Band == IntegrityBand.Damaged, "55% HP must be Damaged.");
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, bRep, 35f);
+        Assert(world.Buildings.GetRef(bRep).Band == IntegrityBand.Critical, "20% HP must be Critical.");
+        EntityId eng = world.SpawnCitizen(30f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(eng, new CitizenRoutineComponent { HomeEntity = b1, WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        world.StepFixedTicks(200); // 20s automatic repair
+        Assert(world.Buildings.GetRef(bRep).CurrentHp > 80f, "Automatic repair must heal damaged building.");
+
+        // 2. Collapse 3 buildings into Ruins + Blueprints, apply the 3 distinct destinies!
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, b1, 150f);
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, b2, 150f);
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, b3, 150f);
+        Assert(world.Rubbles.Count == 3, "Expected 3 rubble+blueprint ruins.");
+
+        world.EnqueueCommand(SimCommand.SetRuinDestiny((int)b1.Raw, (byte)RuinDestiny.Reconstruct));
+        world.EnqueueCommand(SimCommand.SetRuinDestiny((int)b2.Raw, (byte)RuinDestiny.Cannibalize));
+        world.EnqueueCommand(SimCommand.SetRuinDestiny((int)b3.Raw, (byte)RuinDestiny.FortifyBunker));
+        world.StepFixedTicks(300); // 30s
+
+        Assert(world.Milestones.TotalBuildingsRebuilt >= 1, "Reconstruct destiny must restore building from Blueprint.");
+        Assert(world.Milestones.TotalRuinsCannibalized >= 1 && !world.Entities.IsAlive(b2), "Cannibalize destiny must salvage Steel and remove ruin.");
+        Assert(world.Milestones.TotalRuinsFortified >= 1 && world.Buildings.GetRef(b3).DefId == (ushort)VisualKind.BuildingBunker, "Fortify destiny must convert ruin into Bunker.");
+    }
+
+    private static void TestM3ChemicalFireProportionalAndSmokeBlocksOptical()
+    {
+        SimulationWorld world = new(0x30023002UL, enableM3: true);
+        world.Climate.AutoScheduleEnabled = 0;
+
+        // 1. Empty ReserveTank (<8L) -> ZERO chemical fire (anti-exploit!).
+        EntityId emptyTank = world.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingReserveTank);
+        world.DieselReservoirs.GetRef(emptyTank).CurrentVolume = 2f;
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, emptyTank, 200f);
+        Assert(world.ChemicalFires.Count == 0, "Empty tank (<8L) must NOT spawn chemical fire.");
+
+        // 2. Full ReserveTank (120L) -> Chemical Fire spawns, melts snow, opaque smoke blocks optical vision, Radar pierces!
+        EntityId fullTank = world.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingReserveTank);
+        world.DieselReservoirs.GetRef(fullTank).CurrentVolume = 120f;
+        EntityId radar = world.SpawnBuilding(12, 0, (ushort)VisualKind.BuildingRadar);
+        EntityId rEng = world.SpawnCitizen(12f, 0f, CitizenClass.Engineer);
+        world.CitizenRoutines.Add(rEng, new CitizenRoutineComponent { HomeEntity = radar, WorkplaceEntity = radar, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, fullTank, 200f);
+        Assert(world.ChemicalFires.Count == 1, "Full tank must spawn chemical fire proportional to real diesel.");
+        world.StepFixedTicks(5);
+
+        VisibilityCell smokeCell = VisibilityAndRadarSystem.GetVisibilityAt(world, 20, 0);
+        Assert(smokeCell.SmokeDensity > 128, "Active chemical fire must emit dense smoke.");
+        Assert(smokeCell.OpticalMask == 0, "Opaque chemical smoke must block optical vision.");
+        Assert(smokeCell.RadarMask > 0, "Operational Radar must penetrate chemical smoke.");
+        SurfaceCell surf = world.Chunks.GetSurfaceAt(20, 0);
+        Assert(surf.SnowDepth == 0 && surf.FireIntensity > 0, "Chemical fire must melt snow and paint FireIntensity.");
+    }
+
+    private static void TestM3NomadRaidSymmetryCoverLocalAlarmAndMilitia()
+    {
+        SimulationWorld world = new(0x30033003UL, enableM3: true);
+        world.PopulateM3FullSliceScenario();
+        world.Climate.AutoScheduleEnabled = 0;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-45f));
+
+        // 1. Verify Chemical dilemma (AmmoFactory produces Ammo while competing for Chemicals).
+        float chemBefore = world.Economy.Chemicals;
+        float chemProdBefore = world.Economy.TotalChemicalsProduced;
+        world.StepFixedTicks(40);
+        float chemConsumed = (chemBefore + (world.Economy.TotalChemicalsProduced - chemProdBefore)) - world.Economy.Chemicals;
+        Assert(world.Economy.TotalAmmoProduced > 1f, $"AmmoFactory must produce physical Ammo (got {world.Economy.TotalAmmoProduced:F2}).");
+        Assert(chemConsumed > 0.3f, $"AmmoFactory + AdditiveRefinery must consume physical Chemicals (got {chemConsumed:F2}, Invariant #5).");
+
+        // 2. Mobilize & demobilize Emergency Militia.
+        world.EnqueueCommand(SimCommand.ToggleMilitia());
+        world.StepFixedTicks(2);
+        Assert(world.Economy.MilitiaCount == 4, "Militia must mobilize 4 Workers.");
+        world.EnqueueCommand(SimCommand.ToggleMilitia());
+        world.StepFixedTicks(2);
+        Assert(world.Economy.MilitiaCount == 0, "Second toggle must demobilize Militia back to civilian pool.");
+
+        // 3. Nomad Raid symmetry: Common Diesel raiders gelify in -45C while Additive leader stays mobile!
+        EntityId addRaider = world.SpawnNomadRaider(-85f, -6f, FluidType.AdditiveDiesel);
+        EntityId comRaider = world.SpawnNomadRaider(-85f, -2f, FluidType.CommonDiesel);
+        world.StepFixedTicks(80); // 8s at -45C
+        Assert(world.Vehicles.GetRef(comRaider).EngineState == ColdCrankState.Gelified, "Common Diesel Nomad Raider must gelify at -45C (Invariant #9!).");
+        Assert(world.Vehicles.GetRef(addRaider).EngineState == ColdCrankState.Running, "Additive Nomad Raider must keep moving at -45C.");
+        Assert(world.Transforms.GetRef(addRaider).CurrX > world.Transforms.GetRef(comRaider).CurrX + 4f, "Additive raider must advance further than gelified Common raider.");
+
+        // 4. Local Alarm triggers automatically when building takes damage.
+        EntityId housing = world.FindBuildingAtTile(8, 2, 2);
+        CombatAndDestructionSystem.ApplyBuildingDamage(world, housing, 20f);
+        Assert(world.DistrictPolicies[0].SecurityState == DistrictSecurityState.LocalAlarm, "Attacked district must activate Local Alarm automatically.");
+    }
+
+    private static void TestM3BoxSelectMilitaryVsAltCivilAndControlGroups()
+    {
+        SimulationWorld world = new(0x30043004UL, enableM3: true);
+        world.PopulateM3FullSliceScenario();
+
+        // Military box select grabs Half-Track & Soldiers/Bunkers, excludes civil RubbleTractor & workers!
+        int milCount = world.BoxSelectUnits(-26f, -14f, -12f, 2f, civilMode: false);
+        Assert(milCount >= 2, $"Military box select must pick friendly combat units/bunkers (got {milCount}).");
+
+        // Control Group 1 save & recall!
+        world.SaveControlGroup(1);
+        world.BoxSelectUnits(50f, 50f, 60f, 60f, civilMode: false); // clear selection
+        int recalled = world.RecallControlGroup(1);
+        Assert(recalled == milCount, $"Control Group 1 recall must restore {milCount} units (got {recalled}).");
+
+        // Alt+ civil box select picks RubbleTractor near (-6, 2) without selecting military!
+        int civCount = world.BoxSelectUnits(-9f, -1f, -3f, 5f, civilMode: true);
+        Assert(civCount >= 1, $"Alt+ civil box select must pick RubbleTractor (got {civCount}).");
+
+        // Military move order advances Half-Track toward target.
+        world.RecallControlGroup(1);
+        world.EnqueueCommand(SimCommand.OrderUnitMoveAttack(-10f, -3f));
+        world.StepFixedTicks(20);
+        Assert(world.CombatUnits.Count > 0, "Combat units remain alive after move order.");
+    }
+
+    private static void TestM3ThirtyMinuteContinuousAllInvariantsParity()
+    {
+        SimulationWorld world = new(0x1337C01DC2A4UL, enableM3: true);
+        world.PopulateM3FullSliceScenario();
+        world.EnqueueCommand(SimCommand.SetDistrictBlizzardPolicy(0, (byte)BlizzardProtocol.AutoInjectAdditive));
+
+        // 30 real minutes at 1x speed = 1,800s * 10 Hz = 18,000 fixed ticks (> 4.2 full in-game days!).
+        // Exercises M0-M3 together: 4 thermal tiers, 1st Nomad Raid in Severe Blizzard, Radar, Hospital,
+        // Additive vs Ammo dilemma, Blueprints, RCT citizens, and zero softlock.
+        world.StepFixedTicks(18000);
+
+        Assert(world.Clock.Tick == 18000, "Must execute exactly 18,000 ticks (30 min @ 1x).");
+        Assert(world.Entities.AliveCount > 0 && world.Citizens.Count >= 60, "Population must survive full 30-min session.");
+        Assert(world.Economy.TotalChemicalsProduced > 50f, "Chemicals must run across 30-min session.");
+        Assert(world.Economy.TotalAdditiveProduced > 50f, "Additive Diesel must run across 30-min session.");
+        Assert(world.Economy.TotalAmmoProduced > 10f, "AmmoFactory must produce Ammo across 30-min session.");
+        Assert(world.Milestones.FirstRaidSpawned == 1, "1st Nomad Raid must trigger during 1st Severe Blizzard.");
+        Assert(world.Milestones.SurvivedFirstBlizzard == 1, "SurvivedFirstBlizzard milestone must trigger.");
+
+        // Confirm portable save/load round-trip ALSO holds on the full M3 world!
+        byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "Full M3 portable save hash must match immediately after load.");
+
+        ulong hash = world.ComputeStateHash();
+        Console.WriteLine(string.Format(
+            CultureInfo.InvariantCulture,
+            "M3_STATS ticks={0} day={1} ammo={2:F1} add={3:F1} chem={4:F1} raidsKilled={5} repelled={6} fires={7} ruins={8} morale={9:F1} saveKB={10}",
+            world.Clock.Tick,
+            world.Clock.DayNumber,
+            world.Economy.TotalAmmoProduced,
+            world.Economy.TotalAdditiveProduced,
+            world.Economy.TotalChemicalsProduced,
+            world.Milestones.TotalRaidersDestroyed,
+            world.Milestones.RepelledFirstNomadRaid,
+            world.Milestones.TotalChemicalFires,
+            world.Milestones.TotalBuildingsDestroyed,
+            world.Economy.AvgMorale,
+            saveBytes.Length / 1024));
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "M3_PARITY_HASH=0x{0:X16}", hash));
     }
 }

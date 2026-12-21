@@ -22,6 +22,12 @@ public enum AlertKind : byte
     HospitalFull = 11,
     AdditiveDepleted = 12,
     DoubleShiftRefusals = 13,
+    RadarContact = 14,
+    BuildingUnderAttack = 15,
+    BuildingCritical = 16,
+    ChemicalFireActive = 17,
+    AmmoLow = 18,
+    NomadRaidIncoming = 19,
 }
 
 public struct AlertEntry
@@ -44,12 +50,14 @@ public sealed class CityEconomyState
     public float HotMeals;
     public float Chemicals;
     public float AdditiveReservePool;
+    public float Ammo;
 
     public float TotalDieselProduced;
     public float TotalDieselConsumed;
     public float TotalSteelProduced;
     public float TotalChemicalsProduced;
     public float TotalAdditiveProduced;
+    public float TotalAmmoProduced;
     public int TotalMealsServed;
     public int TotalTilesPlowed;
     public int TotalDelayedShiftEvents;
@@ -66,6 +74,11 @@ public sealed class CityEconomyState
     public int GelifiedVehiclesCount;
     public int HospitalizedCount;
     public int DoubleShiftRefusalsCount;
+    public int ActiveFiresCount;
+    public int ActiveRuinsCount;
+    public int ActiveRaidersCount;
+    public int MilitiaCount;
+    public int LocalAlarmActiveCount;
 
     public int WorkerCount;
     public int EngineerCount;
@@ -76,11 +89,13 @@ public sealed class CityEconomyState
     public sbyte TrendDiesel;
     public sbyte TrendFood;
     public sbyte TrendChemicals;
+    public sbyte TrendAmmo;
 
     private float _prevSteel;
     private float _prevDiesel;
     private float _prevFood;
     private float _prevChemicals;
+    private float _prevAmmo;
 
     public readonly int[] ThoughtHistogram = new int[16];
     public readonly AlertEntry[] Alerts = new AlertEntry[MaxAlerts];
@@ -92,10 +107,12 @@ public sealed class CityEconomyState
         _prevDiesel = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
         _prevFood = RawFood + HotMeals;
         _prevChemicals = Chemicals;
+        _prevAmmo = Ammo;
         TrendSteel = 0;
         TrendDiesel = 0;
         TrendFood = 0;
         TrendChemicals = 0;
+        TrendAmmo = 0;
     }
 
     public void UpdateTrends()
@@ -107,11 +124,13 @@ public sealed class CityEconomyState
         TrendDiesel = ComputeTrend(dieselNow, _prevDiesel, 0.1f);
         TrendFood = ComputeTrend(foodNow, _prevFood, 0.05f);
         TrendChemicals = ComputeTrend(Chemicals, _prevChemicals, 0.05f);
+        TrendAmmo = ComputeTrend(Ammo, _prevAmmo, 0.05f);
 
         _prevSteel = Steel;
         _prevDiesel = dieselNow;
         _prevFood = foodNow;
         _prevChemicals = Chemicals;
+        _prevAmmo = Ammo;
     }
 
     private static sbyte ComputeTrend(float now, float prev, float eps)
@@ -193,5 +212,17 @@ public sealed class CityEconomyState
         {
             h.MixInt32(ThoughtHistogram[i]);
         }
+    }
+
+    public void MixM3IntoHash(ref StateHasher h)
+    {
+        h.MixFloat(Ammo);
+        h.MixFloat(TotalAmmoProduced);
+        h.MixByte((byte)TrendAmmo);
+        h.MixInt32(ActiveFiresCount);
+        h.MixInt32(ActiveRuinsCount);
+        h.MixInt32(ActiveRaidersCount);
+        h.MixInt32(MilitiaCount);
+        h.MixInt32(LocalAlarmActiveCount);
     }
 }

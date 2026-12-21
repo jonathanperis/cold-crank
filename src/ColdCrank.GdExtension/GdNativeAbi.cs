@@ -35,6 +35,7 @@ internal static class GdConstants
 
     // Godot 4.3–4.7 builtin method hashes verified against Godot 4.7.2 extension_api.json.
     public const long PackedArrayResizeHash = 848867239L;
+    public const long PackedArraySizeHash = 3173160232L;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -171,6 +172,7 @@ internal static unsafe class GdApi
     public static delegate* unmanaged[Cdecl]<void*, GdVariant*, void> BoolFromVariant;
     public static delegate* unmanaged[Cdecl]<void*, GdVariant*, void> IntFromVariant;
     public static delegate* unmanaged[Cdecl]<void*, GdVariant*, void> FloatFromVariant;
+    public static delegate* unmanaged[Cdecl]<void*, GdVariant*, void> PackedByteArrayFromVariant;
 
     public static delegate* unmanaged[Cdecl]<void*, void**, void> PackedByteArrayCtor;
     public static delegate* unmanaged[Cdecl]<void*, void**, void> PackedFloat32ArrayCtor;
@@ -181,9 +183,11 @@ internal static unsafe class GdApi
     public static delegate* unmanaged[Cdecl]<void*, void> PackedFloat32ArrayDtor;
 
     public static delegate* unmanaged[Cdecl]<void*, void**, void*, int, void> PackedByteArrayResize;
+    public static delegate* unmanaged[Cdecl]<void*, void**, void*, int, void> PackedByteArraySize;
     public static delegate* unmanaged[Cdecl]<void*, void**, void*, int, void> PackedFloat32ArrayResize;
 
     public static delegate* unmanaged[Cdecl]<void*, long, byte*> PackedByteArrayIndex;
+    public static delegate* unmanaged[Cdecl]<void*, long, byte*> PackedByteArrayIndexConst;
     public static delegate* unmanaged[Cdecl]<void*, long, float*> PackedFloat32ArrayIndex;
 
     public static bool Load(nint getProcAddressPtr, nint libraryPtr)
@@ -224,6 +228,7 @@ internal static unsafe class GdApi
         BoolFromVariant = getVarTo(GdConstants.VariantBool);
         IntFromVariant = getVarTo(GdConstants.VariantInt);
         FloatFromVariant = getVarTo(GdConstants.VariantFloat);
+        PackedByteArrayFromVariant = getVarTo(GdConstants.VariantPackedByteArray);
 
         PackedByteArrayCtor = getPtrCtor(GdConstants.VariantPackedByteArray, 0);
         PackedFloat32ArrayCtor = getPtrCtor(GdConstants.VariantPackedFloat32Array, 0);
@@ -239,16 +244,25 @@ internal static unsafe class GdApi
         PackedFloat32ArrayResize = getBuiltin(GdConstants.VariantPackedFloat32Array, &resizeName, GdConstants.PackedArrayResizeHash);
         DestroyStringName(&resizeName);
 
+        GdStringName sizeName = default;
+        NewStringName(&sizeName, "size\0"u8);
+        PackedByteArraySize = getBuiltin(GdConstants.VariantPackedByteArray, &sizeName, GdConstants.PackedArraySizeHash);
+        DestroyStringName(&sizeName);
+
         PackedByteArrayIndex = (delegate* unmanaged[Cdecl]<void*, long, byte*>)Proc(getProc, "packed_byte_array_operator_index\0"u8);
+        PackedByteArrayIndexConst = (delegate* unmanaged[Cdecl]<void*, long, byte*>)Proc(getProc, "packed_byte_array_operator_index_const\0"u8);
         PackedFloat32ArrayIndex = (delegate* unmanaged[Cdecl]<void*, long, float*>)Proc(getProc, "packed_float32_array_operator_index\0"u8);
 
         return ClassdbRegisterExtensionClass3 != null
             && ClassdbRegisterExtensionClassMethod != null
             && ClassdbConstructObject != null
             && ObjectSetInstance != null
+            && PackedByteArrayFromVariant != null
             && PackedByteArrayResize != null
+            && PackedByteArraySize != null
             && PackedFloat32ArrayResize != null
             && PackedByteArrayIndex != null
+            && PackedByteArrayIndexConst != null
             && PackedFloat32ArrayIndex != null;
     }
 
@@ -392,5 +406,42 @@ internal static unsafe class GdApi
         byte v = 0;
         BoolFromVariant(&v, (GdVariant*)argPtr);
         return v != 0;
+    }
+
+    public static long GetPackedByteArraySize(GdPackedByteArray* arr)
+    {
+        long ret = 0;
+        PackedByteArraySize(arr, null, &ret, 0);
+        return ret;
+    }
+
+    public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr)
+    {
+        long len = GetPackedByteArraySize(arr);
+        if (len <= 0 || len > int.MaxValue)
+        {
+            return [];
+        }
+
+        byte[] copy = new byte[(int)len];
+        byte* src = PackedByteArrayIndexConst(arr, 0);
+        if (src != null)
+        {
+            fixed (byte* dst = copy)
+            {
+                Buffer.MemoryCopy(src, dst, len, len);
+            }
+        }
+        return copy;
+    }
+
+    public static byte[] ReadVariantPackedByteArray(void* argPtr)
+    {
+        GdPackedByteArray temp = default;
+        PackedByteArrayCtor(&temp, null);
+        PackedByteArrayFromVariant(&temp, (GdVariant*)argPtr);
+        byte[] bytes = ReadManagedBytesFromPacked(&temp);
+        PackedByteArrayDtor(&temp);
+        return bytes;
     }
 }

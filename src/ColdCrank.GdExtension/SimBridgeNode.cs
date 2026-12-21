@@ -7,6 +7,7 @@ using ColdCrank.Simulation.Core;
 using ColdCrank.Simulation.Data;
 using ColdCrank.Simulation.Ecs;
 using ColdCrank.Simulation.Snapshots;
+using ColdCrank.Simulation.Systems;
 using ColdCrank.Simulation.World;
 
 namespace ColdCrank.GdExtension;
@@ -79,7 +80,27 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetCityVoicesSummary = 50;
     private const int MethodFindCitizenWithTopThought = 51;
 
-    private static float[] s_detailScratch = new float[16 * 128];
+    // M3 RTS combat, ruins, chemical fires, dual factories, audio & portable save/load
+    private const int MethodInitM3SliceCity = 52;
+    private const int MethodBoxSelectUnits = 53;
+    private const int MethodIssueRtsOrder = 54;
+    private const int MethodSetRuinDestiny = 55;
+    private const int MethodToggleMilitiaMobilization = 56;
+    private const int MethodToggleDualFactoryRetool = 57;
+    private const int MethodSpawnNomadRaid = 58;
+    private const int MethodCycleDistrictRuinPolicy = 59;
+    private const int MethodGetMilestonesSummary = 60;
+    private const int MethodDrainAudioEvents = 61;
+    private const int MethodSavePortableBytes = 62;
+    private const int MethodLoadPortableBytes = 63;
+    private const int MethodSaveControlGroup = 64;
+    private const int MethodRecallControlGroup = 65;
+    private const int MethodGetSelectedCombatCount = 66;
+    private const int MethodGetActiveFirePositions = 67;
+    private const int MethodApplyLocalizationUtf8 = 68;
+    private const int MethodGetEntityKind = 69;
+
+    private static float[] s_detailScratch = new float[16 * 256];
 
     public static void RegisterClass()
     {
@@ -115,6 +136,50 @@ internal static unsafe class SimBridgeNode
 
         RegisterMethod(&className, "init_m2_blizzard_city\0"u8, MethodInitM2BlizzardCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+
+        RegisterMethod(&className, "init_m3_slice_city\0"u8, MethodInitM3SliceCity, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+
+        RegisterMethod(&className, "box_select_units\0"u8, MethodBoxSelectUnits, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "x0\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "z0\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "x1\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "z1\0"u8,
+            GdConstants.VariantBool, GdConstants.ArgMetaNone, "civil_mode\0"u8);
+
+        RegisterMethod(&className, "issue_rts_order\0"u8, MethodIssueRtsOrder, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wx\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wz\0"u8);
+
+        RegisterMethod(&className, "set_ruin_destiny\0"u8, MethodSetRuinDestiny, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "destiny\0"u8);
+
+        RegisterMethod(&className, "toggle_militia_mobilization\0"u8, MethodToggleMilitiaMobilization, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
+
+        RegisterMethod(&className, "toggle_dual_factory_retool\0"u8, MethodToggleDualFactoryRetool, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+
+        RegisterMethod(&className, "spawn_nomad_raid\0"u8, MethodSpawnNomadRaid, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
+
+        RegisterMethod(&className, "cycle_district_ruin_policy\0"u8, MethodCycleDistrictRuinPolicy, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+
+        RegisterMethod(&className, "get_milestones_summary\0"u8, MethodGetMilestonesSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "drain_audio_events\0"u8, MethodDrainAudioEvents, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "save_portable_bytes\0"u8, MethodSavePortableBytes, true, GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "load_portable_bytes\0"u8, MethodLoadPortableBytes, true, GdConstants.VariantBool, GdConstants.ArgMetaNone,
+            GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone, "data\0"u8);
+        RegisterMethod(&className, "save_control_group\0"u8, MethodSaveControlGroup, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "group_idx\0"u8);
+        RegisterMethod(&className, "recall_control_group\0"u8, MethodRecallControlGroup, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "group_idx\0"u8);
+        RegisterMethod(&className, "get_selected_combat_count\0"u8, MethodGetSelectedCombatCount, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
+        RegisterMethod(&className, "get_active_fire_positions\0"u8, MethodGetActiveFirePositions, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "apply_localization_utf8\0"u8, MethodApplyLocalizationUtf8, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone, "utf8_tsv\0"u8);
+        RegisterMethod(&className, "get_entity_kind\0"u8, MethodGetEntityKind, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -577,6 +642,138 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
 
+            case MethodInitM3SliceCity:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                InitM3SliceCity(state, (ulong)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodBoxSelectUnits:
+                if (argCount < 5) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 5; return; }
+                GdApi.SetReturnInt(rReturn, state.World.BoxSelectUnits(
+                    (float)GdApi.ReadVariantFloat(args[0]),
+                    (float)GdApi.ReadVariantFloat(args[1]),
+                    (float)GdApi.ReadVariantFloat(args[2]),
+                    (float)GdApi.ReadVariantFloat(args[3]),
+                    GdApi.ReadVariantBool(args[4])));
+                break;
+
+            case MethodIssueRtsOrder:
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack(
+                    (float)GdApi.ReadVariantFloat(args[0]),
+                    (float)GdApi.ReadVariantFloat(args[1])));
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodSetRuinDestiny:
+                if (argCount < 2) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 2; return; }
+                state.World.EnqueueCommand(SimCommand.SetRuinDestiny(
+                    (int)GdApi.ReadVariantInt(args[0]),
+                    (byte)GdApi.ReadVariantInt(args[1])));
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodToggleMilitiaMobilization:
+                state.World.EnqueueCommand(SimCommand.ToggleMilitia());
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodToggleDualFactoryRetool:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)GdApi.ReadVariantInt(args[0])));
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodSpawnNomadRaid:
+                state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
+                state.World.StepRealTime(0.0);
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodCycleDistrictRuinPolicy:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                CycleDistrictRuinPolicy(state, (int)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodGetMilestonesSummary:
+                GdApi.SetReturnManagedString(rReturn, BuildMilestonesSummary(state.World));
+                break;
+
+            case MethodDrainAudioEvents:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillAndDrainAudioEvents(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodSavePortableBytes:
+            {
+                GdPackedByteArray arr = default;
+                GdApi.PackedByteArrayCtor(&arr, null);
+                FillPortableSaveBytes(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedByteArray(rReturn, &arr);
+                GdApi.PackedByteArrayDtor(&arr);
+                break;
+            }
+
+            case MethodLoadPortableBytes:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                byte[] bytes = GdApi.ReadVariantPackedByteArray(args[0]);
+                GdApi.SetReturnBool(rReturn, TryLoadPortableBytes(state, bytes));
+                break;
+            }
+
+            case MethodSaveControlGroup:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                state.World.SaveControlGroup((int)GdApi.ReadVariantInt(args[0]));
+                GdApi.SetReturnNil(rReturn);
+                break;
+
+            case MethodRecallControlGroup:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdApi.SetReturnInt(rReturn, state.World.RecallControlGroup((int)GdApi.ReadVariantInt(args[0])));
+                break;
+
+            case MethodGetSelectedCombatCount:
+                GdApi.SetReturnInt(rReturn, CountSelectedCombatUnits(state.World));
+                break;
+
+            case MethodGetActiveFirePositions:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                FillActiveFirePositions(state, &arr);
+                GdApi.VariantDestroy(rReturn);
+                GdApi.VariantFromPackedFloat32Array(rReturn, &arr);
+                GdApi.PackedFloat32ArrayDtor(&arr);
+                break;
+            }
+
+            case MethodApplyLocalizationUtf8:
+            {
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                byte[] bytes = GdApi.ReadVariantPackedByteArray(args[0]);
+                GdApi.SetReturnInt(rReturn, LocalizationTable.ApplyUtf8TabSeparated(bytes));
+                break;
+            }
+
+            case MethodGetEntityKind:
+                if (argCount < 1) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 1; return; }
+                GdApi.SetReturnInt(rReturn, GetEntityKind(state.World, (uint)GdApi.ReadVariantInt(args[0])));
+                break;
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -887,6 +1084,76 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodInitM2BlizzardCity:
                 InitM2BlizzardCity(state, (ulong)(*(long*)args[0]));
+                break;
+            case MethodInitM3SliceCity:
+                InitM3SliceCity(state, (ulong)(*(long*)args[0]));
+                break;
+            case MethodBoxSelectUnits:
+                *(long*)rRet = state.World.BoxSelectUnits(
+                    (float)(*(double*)args[0]),
+                    (float)(*(double*)args[1]),
+                    (float)(*(double*)args[2]),
+                    (float)(*(double*)args[3]),
+                    (*(byte*)args[4]) != 0);
+                break;
+            case MethodIssueRtsOrder:
+                state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack((float)(*(double*)args[0]), (float)(*(double*)args[1])));
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodSetRuinDestiny:
+                state.World.EnqueueCommand(SimCommand.SetRuinDestiny((int)(*(long*)args[0]), (byte)(*(long*)args[1])));
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodToggleMilitiaMobilization:
+                state.World.EnqueueCommand(SimCommand.ToggleMilitia());
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodToggleDualFactoryRetool:
+                state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)(*(long*)args[0])));
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodSpawnNomadRaid:
+                state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
+                state.World.StepRealTime(0.0);
+                break;
+            case MethodCycleDistrictRuinPolicy:
+                CycleDistrictRuinPolicy(state, (int)(*(long*)args[0]));
+                break;
+            case MethodGetMilestonesSummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildMilestonesSummary(state.World));
+                break;
+            case MethodDrainAudioEvents:
+                FillAndDrainAudioEvents(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodSavePortableBytes:
+                FillPortableSaveBytes(state, (GdPackedByteArray*)rRet);
+                break;
+            case MethodLoadPortableBytes:
+            {
+                byte[] bytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0]);
+                *(byte*)rRet = TryLoadPortableBytes(state, bytes) ? (byte)1 : (byte)0;
+                break;
+            }
+            case MethodSaveControlGroup:
+                state.World.SaveControlGroup((int)(*(long*)args[0]));
+                break;
+            case MethodRecallControlGroup:
+                *(long*)rRet = state.World.RecallControlGroup((int)(*(long*)args[0]));
+                break;
+            case MethodGetSelectedCombatCount:
+                *(long*)rRet = CountSelectedCombatUnits(state.World);
+                break;
+            case MethodGetActiveFirePositions:
+                FillActiveFirePositions(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodApplyLocalizationUtf8:
+            {
+                byte[] bytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0]);
+                *(long*)rRet = LocalizationTable.ApplyUtf8TabSeparated(bytes);
+                break;
+            }
+            case MethodGetEntityKind:
+                *(long*)rRet = GetEntityKind(state.World, (uint)(*(long*)args[0]));
                 break;
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
@@ -1202,6 +1469,136 @@ internal static unsafe class SimBridgeNode
         state.World = world;
     }
 
+    private static void InitM3SliceCity(SimBridgeState state, ulong seed)
+    {
+        SimulationWorld world = new(seed, enableM3: true);
+        world.PopulateM3FullSliceScenario();
+        state.World = world;
+    }
+
+    private static void CycleDistrictRuinPolicy(SimBridgeState state, int districtId)
+    {
+        if (districtId < 0 || districtId >= state.World.DistrictPolicies.Length) return;
+        byte next = (byte)(((int)state.World.DistrictPolicies[districtId].RuinPolicy + 1) % 3);
+        state.World.EnqueueCommand(SimCommand.SetDistrictRuinPolicy(districtId, next));
+        state.World.StepRealTime(0.0);
+    }
+
+    private static long GetEntityKind(SimulationWorld world, uint entityRaw)
+    {
+        EntityId id = new(entityRaw);
+        if (entityRaw == 0 || !world.Entities.IsAlive(id)) return 0;
+        if (world.Citizens.Has(id)) return 1;
+        if (world.Vehicles.Has(id)) return 2;
+        if (world.Rubbles.Has(id)) return 3;
+        if (world.DualFactories.Has(id)) return 4;
+        if (world.Valves.Has(id)) return 5;
+        if (world.Buildings.Has(id)) return 6;
+        return 0;
+    }
+
+    private static string BuildMilestonesSummary(SimulationWorld world)
+    {
+        StrategicMilestonesState m = world.Milestones;
+        string s1 = m.SurvivedFirstBlizzard != 0 ? "✓" : "○";
+        string s2 = m.RepelledFirstNomadRaid != 0 ? "✓" : "○";
+        string s3 = m.RebuiltFromBlueprint != 0 ? "✓" : "○";
+        string s4 = m.FirstRaidSpawned != 0 ? "✓" : "○";
+        string rp = LocalizationTable.Get(world.DistrictPolicies[0].RuinPolicy switch
+        {
+            RuinPolicy.AutoRebuild => "SIM_POLICY_AUTO_REBUILD",
+            RuinPolicy.AutoFortify => "SIM_POLICY_AUTO_FORTIFY",
+            _ => "SIM_POLICY_MANUAL",
+        });
+        return $"{LocalizationTable.Get("SIM_MS_TITLE")}\n"
+             + $"{s1} {LocalizationTable.Get("SIM_MS_BLIZZARD")}\n"
+             + $"{s4} {LocalizationTable.Get("SIM_MS_RAID_SEEN")}\n"
+             + $"{s2} {LocalizationTable.Get("SIM_MS_RAID_REPELLED")} ({m.TotalRaidersDestroyed} {LocalizationTable.Get("SIM_MS_KILLS")})\n"
+             + $"{s3} {LocalizationTable.Get("SIM_MS_BLUEPRINT")} ({m.TotalBuildingsRebuilt} {LocalizationTable.Get("SIM_MS_REB_SHORT")} · {m.TotalRuinsCannibalized} {LocalizationTable.Get("SIM_MS_CAN_SHORT")} · {m.TotalRuinsFortified} {LocalizationTable.Get("SIM_MS_FRT_SHORT")})\n"
+             + $"{LocalizationTable.Get("SIM_MS_FIRES")}: {m.TotalChemicalFires} | {LocalizationTable.Get("SIM_MS_RUINS")}: {m.TotalBuildingsDestroyed}\n"
+             + $"{LocalizationTable.Get("SIM_MS_RUIN_POLICY")}: {rp}";
+    }
+
+    private static void FillAndDrainAudioEvents(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        ReadOnlySpan<AudioEvent> evs = state.World.AudioEvents.AsSpan();
+        int count = evs.Length;
+        GdApi.ResizePackedFloat32(arr, count * 4);
+        if (count > 0)
+        {
+            float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+            for (int i = 0; i < count; i++)
+            {
+                int o = i * 4;
+                dst[o] = (float)evs[i].Kind;
+                dst[o + 1] = evs[i].WorldX;
+                dst[o + 2] = evs[i].WorldY;
+                dst[o + 3] = evs[i].Intensity;
+            }
+            state.World.AudioEvents.Clear();
+        }
+    }
+
+    private static void FillPortableSaveBytes(SimBridgeState state, GdPackedByteArray* arr)
+    {
+        byte[] bytes = SimSaveSerializer.SaveToBytes(state.World);
+        GdApi.ResizePackedByte(arr, bytes.Length);
+        if (bytes.Length == 0) return;
+        byte* dst = GdApi.PackedByteArrayIndex(arr, 0);
+        fixed (byte* src = bytes)
+        {
+            Buffer.MemoryCopy(src, dst, bytes.Length, bytes.Length);
+        }
+    }
+
+    private static bool TryLoadPortableBytes(SimBridgeState state, byte[] bytes)
+    {
+        if (bytes.Length < 16) return false;
+        try
+        {
+            SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(bytes);
+            loaded.ExportSnapshot();
+            state.World = loaded;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static long CountSelectedCombatUnits(SimulationWorld world)
+    {
+        int count = 0;
+        Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        for (int i = 0; i < units.Length; i++)
+        {
+            if (units[i].FactionId == 0 && units[i].IsSelected != 0) count++;
+        }
+        return count;
+    }
+
+    private static void FillActiveFirePositions(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        SimulationWorld world = state.World;
+        int n = world.ChemicalFires.Count;
+        if (n > 2) n = 2;
+        GdApi.ResizePackedFloat32(arr, n * 3);
+        if (n == 0) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        ReadOnlySpan<EntityId> entities = world.ChemicalFires.Entities;
+        for (int i = 0; i < n; i++)
+        {
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(entities[i]);
+            ref readonly ChemicalFireComponent fc = ref world.ChemicalFires.GetRef(entities[i]);
+            float intensity = fc.InitialSeconds > 0.01f ? Math.Clamp(fc.RemainingSeconds / fc.InitialSeconds, 0.25f, 1.0f) : 0.7f;
+            int o = i * 3;
+            dst[o] = tr.CurrX + 0.5f;
+            dst[o + 1] = tr.CurrY + 0.5f;
+            dst[o + 2] = intensity;
+        }
+    }
+
     private static void ToggleDistrictBlizzardPolicy(SimBridgeState state, int districtId)
     {
         if (districtId < 0 || districtId >= state.World.DistrictPolicies.Length) return;
@@ -1241,7 +1638,7 @@ internal static unsafe class SimBridgeNode
         int curShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
         int horizonHours = cl.RevealedForecastShifts * 12;
         StringBuilder sb = new(96);
-        sb.Append($"Prev({horizonHours}h):");
+        sb.Append($"{LocalizationTable.Get("SIM_FORECAST_PREFIX")} ({horizonHours}h):");
         for (int offset = 1; offset <= cl.RevealedForecastShifts; offset++)
         {
             int slot = (curShift + offset) % ClimateState.SlotCount;
@@ -1284,7 +1681,7 @@ internal static unsafe class SimBridgeNode
         if (!world.IsM2Enabled) return string.Empty;
         GetTopThoughts(world, out var t0, out int c0, out var t1, out int c1, out _, out _);
         if (c0 == 0) return string.Empty;
-        string s = $"Vozes: \"{CitizenNameCatalog.GetVoiceShortLabel(t0)}\" ({c0})";
+        string s = $"{LocalizationTable.Get("SIM_VOICES_PREFIX")}: \"{CitizenNameCatalog.GetVoiceShortLabel(t0)}\" ({c0})";
         if (c1 > 0) s += $" · \"{CitizenNameCatalog.GetVoiceShortLabel(t1)}\" ({c1})";
         return s;
     }
@@ -1308,12 +1705,12 @@ internal static unsafe class SimBridgeNode
 
     private static string BuildClockString(SimulationWorld world)
     {
-        string shift = world.Clock.CurrentShift == ShiftPhase.Day ? "DIA" : "NOITE";
+        string shift = LocalizationTable.Get(world.Clock.CurrentShift == ShiftPhase.Day ? "SIM_SHIFT_DAY" : "SIM_SHIFT_NIGHT");
         int hh = world.Clock.HourOfDay;
         int mm = world.Clock.MinuteOfHour;
         string hStr = hh < 10 ? "0" + hh : hh.ToString();
         string mStr = mm < 10 ? "0" + mm : mm.ToString();
-        return $"D{world.Clock.DayNumber} {hStr}:{mStr} {shift}";
+        return $"{LocalizationTable.Get("SIM_DAY_PREFIX")}{world.Clock.DayNumber} {hStr}:{mStr} {shift}";
     }
 
     private static string BuildAlertSummary(SimulationWorld world)
@@ -1325,28 +1722,43 @@ internal static unsafe class SimBridgeNode
         }
 
         StringBuilder sb = new(256);
-        int shown = eco.AlertCount < 5 ? eco.AlertCount : 5;
-        for (int i = 0; i < shown; i++)
+        int shown = 0;
+        uint seenKinds = 0;
+        for (int i = 0; i < eco.AlertCount && shown < 5; i++)
         {
-            if (i > 0) sb.Append('\n');
             ref readonly AlertEntry a = ref eco.Alerts[i];
+            int kBit = (int)a.Kind;
+            if (kBit > 0 && kBit < 32)
+            {
+                uint mask = 1u << kBit;
+                if ((seenKinds & mask) != 0) continue;
+                seenKinds |= mask;
+            }
+            if (shown > 0) sb.Append('\n');
+            shown++;
             sb.Append(a.Severity == AlertSeverity.Critical ? "[CRIT] " : "[WARN] ");
             sb.Append(a.Kind switch
             {
-                AlertKind.BoilerLowReserve => $"Caldeira reserva {a.Value:F0}s",
-                AlertKind.GreenhouseCooling => $"Estufa esfriando {a.Value:F0}s",
-                AlertKind.CitizenHypothermia => $"Hipotermia ({a.Value:F0})",
-                AlertKind.RoadsSnowBlocked => $"Vias cobertas ({a.Value:F0})",
-                AlertKind.ShiftDelayed => $"Atraso de turno ({a.Value:F0})",
-                AlertKind.OilWellExhausting => $"Poço residual ({a.Value:F0}%)",
-                AlertKind.BuildingStarved => "Prédio sem diesel",
-                AlertKind.BlizzardForecast36h => a.Value <= 0f ? "NEVASCA SEVERA ATIVA" : $"Nevasca em {a.Value:F0}h",
-                AlertKind.PipeGelified => $"Duto gelificado ({a.Value:F0})",
-                AlertKind.VehicleColdCrank => $"Cold Crank veículo ({a.Value:F0})",
-                AlertKind.HospitalFull => $"Hospital lotado ({a.Value:F0})",
-                AlertKind.AdditiveDepleted => "Aditivado esgotado!",
-                AlertKind.DoubleShiftRefusals => $"Recusa dobra ({a.Value:F0})",
-                _ => "Alerta",
+                AlertKind.BoilerLowReserve => $"{LocalizationTable.Get("SIM_ALERT_BOILER_LOW")} {a.Value:F0}s",
+                AlertKind.GreenhouseCooling => $"{LocalizationTable.Get("SIM_ALERT_GREENHOUSE_COOL")} {a.Value:F0}s",
+                AlertKind.CitizenHypothermia => $"{LocalizationTable.Get("SIM_ALERT_HYPOTHERMIA")} ({a.Value:F0})",
+                AlertKind.RoadsSnowBlocked => $"{LocalizationTable.Get("SIM_ALERT_ROADS_SNOW")} ({a.Value:F0})",
+                AlertKind.ShiftDelayed => $"{LocalizationTable.Get("SIM_ALERT_SHIFT_DELAY")} ({a.Value:F0})",
+                AlertKind.OilWellExhausting => $"{LocalizationTable.Get("SIM_ALERT_OIL_LOW")} ({a.Value:F0}%)",
+                AlertKind.BuildingStarved => LocalizationTable.Get("SIM_ALERT_STARVED"),
+                AlertKind.BlizzardForecast36h => a.Value <= 0f ? LocalizationTable.Get("SIM_ALERT_BLIZZARD_ACTIVE") : $"{LocalizationTable.Get("SIM_ALERT_BLIZZARD_ETA")} {a.Value:F0}h",
+                AlertKind.PipeGelified => $"{LocalizationTable.Get("SIM_ALERT_PIPE_GEL")} ({a.Value:F0})",
+                AlertKind.VehicleColdCrank => $"{LocalizationTable.Get("SIM_ALERT_VEH_COLDCRANK")} ({a.Value:F0})",
+                AlertKind.HospitalFull => $"{LocalizationTable.Get("SIM_ALERT_HOSP_FULL")} ({a.Value:F0})",
+                AlertKind.AdditiveDepleted => LocalizationTable.Get("SIM_ALERT_ADD_EMPTY"),
+                AlertKind.DoubleShiftRefusals => $"{LocalizationTable.Get("SIM_ALERT_DOUBLE_REFUSE")} ({a.Value:F0})",
+                AlertKind.RadarContact => $"{LocalizationTable.Get("SIM_ALERT_RADAR_CONTACT")} ({a.Value:F0})",
+                AlertKind.BuildingUnderAttack => $"{LocalizationTable.Get("SIM_ALERT_UNDER_ATTACK")} ({a.Value:F0}%)",
+                AlertKind.BuildingCritical => $"{LocalizationTable.Get("SIM_ALERT_CRITICAL_BLD")} ({a.Value:F0}%)",
+                AlertKind.ChemicalFireActive => $"{LocalizationTable.Get("SIM_ALERT_CHEM_FIRE")} ({a.Value:F0}s)",
+                AlertKind.AmmoLow => $"{LocalizationTable.Get("SIM_ALERT_AMMO_LOW")} ({a.Value:F0})",
+                AlertKind.NomadRaidIncoming => $"{LocalizationTable.Get("SIM_ALERT_NOMAD_RAID")} ({a.Value:F0})",
+                _ => LocalizationTable.Get("SIM_ALERT_GENERIC"),
             });
         }
         return sb.ToString();
@@ -1364,52 +1776,52 @@ internal static unsafe class SimBridgeNode
         if (world.Citizens.Has(id))
         {
             ref readonly CitizenComponent cit = ref world.Citizens.GetRef(id);
-            string clsTxt = cit.Class switch
+            string clsTxt = LocalizationTable.Get(cit.Class switch
             {
-                CitizenClass.Engineer => "Engenheiro",
-                CitizenClass.Driver => "Motorista",
-                CitizenClass.Soldier => "Soldado",
-                _ => "Operário",
-            };
+                CitizenClass.Engineer => "SIM_CLASS_ENGINEER",
+                CitizenClass.Driver => "SIM_CLASS_DRIVER",
+                CitizenClass.Soldier => "SIM_CLASS_SOLDIER",
+                _ => "SIM_CLASS_WORKER",
+            });
             StringBuilder csb = new(320);
             if (world.CitizenProfiles.Has(id))
             {
                 ref readonly CitizenProfileComponent p = ref world.CitizenProfiles.GetRef(id);
-                csb.Append($"{CitizenNameCatalog.GetFullName(p.NameSeed)} ({p.AgeYears}a) · {clsTxt}\n");
-                csb.Append($"Traços: {CitizenNameCatalog.GetTraitShortList(p.Traits)}");
-                if (p.RecoveringFromHospital != 0) csb.Append(" [Recuperando]");
-                if (p.RefusingDoubleShift != 0) csb.Append(" [RECUSA DOBRA]");
+                csb.Append($"{CitizenNameCatalog.GetFullName(p.NameSeed)} ({p.AgeYears}{LocalizationTable.Get("SIM_LBL_YRS_UNIT")}) · {clsTxt}\n");
+                csb.Append($"{LocalizationTable.Get("SIM_LBL_TRAITS")}: {CitizenNameCatalog.GetTraitShortList(p.Traits)}");
+                if (p.RecoveringFromHospital != 0) csb.Append($" {LocalizationTable.Get("SIM_LBL_RECOVERING")}");
+                if (p.RefusingDoubleShift != 0) csb.Append($" {LocalizationTable.Get("SIM_LBL_REFUSING_DOUBLE")}");
                 csb.Append('\n');
             }
             else
             {
-                csb.Append($"Cidadão #{id.Index} · {clsTxt}\n");
+                csb.Append($"{LocalizationTable.Get("SIM_CITIZEN_GENERIC")} #{id.Index} · {clsTxt}\n");
             }
 
             if (world.CitizenRoutines.Has(id))
             {
                 ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(id);
-                string phaseTxt = rt.Phase switch
+                string phaseTxt = LocalizationTable.Get(rt.Phase switch
                 {
-                    RoutinePhase.Working => "Trabalhando",
-                    RoutinePhase.CommutingToWork => "Indo ao trabalho",
-                    RoutinePhase.CommutingToCanteen => "Indo ao refeitório",
-                    RoutinePhase.Eating => "Comendo",
-                    RoutinePhase.CommutingHome => "Voltando p/ casa",
-                    RoutinePhase.SeekingShelter => "Buscando abrigo",
-                    RoutinePhase.Hospitalized => "Internado",
-                    RoutinePhase.PurgingColdCrank => "Purgando gelo",
-                    RoutinePhase.Training => "Em instrução",
-                    _ => "Em casa",
-                };
-                csb.Append($"Estado: {phaseTxt} | Temp {cit.BodyTemp:F1}°C · Fome {cit.Hunger:F0}% · Saúde {cit.Health:F0}% · Moral {cit.Morale:F0}% · Fad {rt.ShiftFatigue:F0}%\n");
+                    RoutinePhase.Working => "SIM_PHASE_WORKING",
+                    RoutinePhase.CommutingToWork => "SIM_PHASE_COMMUTE_WORK",
+                    RoutinePhase.CommutingToCanteen => "SIM_PHASE_COMMUTE_CANTEEN",
+                    RoutinePhase.Eating => "SIM_PHASE_EATING",
+                    RoutinePhase.CommutingHome => "SIM_PHASE_COMMUTE_HOME",
+                    RoutinePhase.SeekingShelter => "SIM_PHASE_SHELTER",
+                    RoutinePhase.Hospitalized => "SIM_PHASE_HOSPITAL",
+                    RoutinePhase.PurgingColdCrank => "SIM_PHASE_PURGING",
+                    RoutinePhase.Training => "SIM_PHASE_TRAINING",
+                    _ => "SIM_PHASE_HOME",
+                });
+                csb.Append($"{LocalizationTable.Get("SIM_LBL_STATUS")}: {phaseTxt} | {LocalizationTable.Get("SIM_LBL_TEMP")} {cit.BodyTemp:F1}°C · {LocalizationTable.Get("SIM_LBL_HUNGER")} {cit.Hunger:F0}% · {LocalizationTable.Get("SIM_LBL_HEALTH")} {cit.Health:F0}% · {LocalizationTable.Get("SIM_LBL_MORALE")} {cit.Morale:F0}% · {LocalizationTable.Get("SIM_LBL_FATIGUE")} {rt.ShiftFatigue:F0}%\n");
             }
 
             if (world.CitizenProfiles.Has(id))
             {
                 ref readonly CitizenProfileComponent p = ref world.CitizenProfiles.GetRef(id);
-                csb.Append($"Histórico: {p.ShiftsCompleted} turnos · {p.MealsEaten} sopas · {p.HypothermiaEpisodes} hipo · {p.PurgesCompleted} purgas\n");
-                csb.Append("Pensamentos:\n");
+                csb.Append($"{LocalizationTable.Get("SIM_LBL_HISTORY")}: {p.ShiftsCompleted} {LocalizationTable.Get("SIM_LBL_SHIFTS_UNIT")} · {p.MealsEaten} {LocalizationTable.Get("SIM_LBL_SOUPS_UNIT")} · {p.HypothermiaEpisodes} {LocalizationTable.Get("SIM_LBL_HYPO_UNIT")} · {p.PurgesCompleted} {LocalizationTable.Get("SIM_LBL_PURGES_UNIT")}\n");
+                csb.Append($"{LocalizationTable.Get("SIM_LBL_THOUGHTS")}:\n");
                 for (int i = 0; i < 4; i++)
                 {
                     CitizenThoughtKind tk = p.GetThoughtFromNewest(i);
@@ -1418,26 +1830,35 @@ internal static unsafe class SimBridgeNode
                     int day = (int)(tick / SimConstants.TicksPerDay) + 1;
                     int mins = (int)(((tick % SimConstants.TicksPerDay) * 1440L) / SimConstants.TicksPerDay);
                     int shifted = (mins + 360) % 1440;
-                    csb.Append($"• [D{day} {shifted / 60:D2}:{shifted % 60:D2}] \"{CitizenNameCatalog.GetThoughtText(tk)}\"");
+                    csb.Append($"• [{LocalizationTable.Get("SIM_DAY_PREFIX")}{day} {shifted / 60:D2}:{shifted % 60:D2}] \"{CitizenNameCatalog.GetThoughtText(tk)}\"");
                     if (i < 3) csb.Append('\n');
                 }
             }
             return csb.ToString().TrimEnd('\n');
         }
 
-        // 2. Vehicle (Snowplow) Inspector
+        // 2. Vehicle (Snowplow / Half-Track / Rubble Tractor / Nomad Raider) Inspector
         if (world.Vehicles.Has(id))
         {
             ref readonly VehicleComponent v = ref world.Vehicles.GetRef(id);
-            string engTxt = v.EngineState switch
+            string engTxt = LocalizationTable.Get(v.EngineState switch
             {
-                ColdCrankState.IdlingWarm => "Marcha Lenta Quente",
-                ColdCrankState.ColdCrankStalled => "COLD CRANK TRAVADO",
-                ColdCrankState.Gelified => "GELIFICADO",
-                _ => "Operando",
-            };
-            string fl = v.FuelType == FluidType.AdditiveDiesel ? "Aditivado" : "Comum";
-            return $"Limpa-Neve | {engTxt} | {fl} {v.Fuel:F0}/{v.MaxFuel:F0}L | Vias limpas: {v.TilesCleared:F0}";
+                ColdCrankState.IdlingWarm => "SIM_ENG_IDLING",
+                ColdCrankState.ColdCrankStalled => "SIM_ENG_STALLED",
+                ColdCrankState.Gelified => "SIM_ENG_GELIFIED",
+                _ => "SIM_ENG_RUNNING",
+            });
+            string fl = LocalizationTable.Get(v.FuelType == FluidType.AdditiveDiesel ? "SIM_FLUID_ADDITIVE" : "SIM_FLUID_COMMON");
+            if (world.CombatUnits.Has(id))
+            {
+                ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(id);
+                string vName = LocalizationTable.Get(cu.FactionId != 0 ? "SIM_VEH_RAIDER" : (cu.IsMilitarySelectable != 0 ? "SIM_VEH_HALFTRACK" : "SIM_VEH_TRACTOR"));
+                string extra = cu.FactionId != 0
+                    ? $" | {LocalizationTable.Get("SIM_LBL_LOOT")}: {cu.LootedDiesel:F0}L"
+                    : (cu.IsMilitarySelectable != 0 ? $" | {LocalizationTable.Get("SIM_LBL_AMMO")} {cu.Ammo:F0}/{cu.MaxAmmo:F0}" : $" | {LocalizationTable.Get("SIM_LBL_CIVIL_MODE")}");
+                return $"{vName} | HP {cu.CurrentHp:F0}/{cu.MaxHp:F0} | {engTxt} | {fl} {v.Fuel:F0}/{v.MaxFuel:F0}L{extra}";
+            }
+            return $"{LocalizationTable.Get("SIM_VEH_SNOWPLOW")} | {engTxt} | {fl} {v.Fuel:F0}/{v.MaxFuel:F0}L | {LocalizationTable.Get("SIM_LBL_TILES_CLEARED")}: {v.TilesCleared:F0}";
         }
 
         if (!world.Buildings.Has(id))
@@ -1446,53 +1867,45 @@ internal static unsafe class SimBridgeNode
         }
 
         ref readonly BuildingComponent b = ref world.Buildings.GetRef(id);
-        string name = (VisualKind)b.DefId switch
-        {
-            VisualKind.BuildingExpeditionCore => "Núcleo Expedição",
-            VisualKind.BuildingOilWell => "Poço de Petróleo",
-            VisualKind.BuildingRefinery => "Refinaria Básica",
-            VisualKind.BuildingPipe => "Oleoduto",
-            VisualKind.BuildingHeatedPipe => "Oleoduto Aquecido",
-            VisualKind.BuildingValve => "Válvula de Isolamento",
-            VisualKind.BuildingReserveTank => "Tanque de Reserva",
-            VisualKind.BuildingBoiler => "Caldeira de Distrito",
-            VisualKind.BuildingHousing => "Bloco Habitacional",
-            VisualKind.BuildingGreenhouse => "Estufa Aquecida",
-            VisualKind.BuildingCanteen => "Refeitório",
-            VisualKind.BuildingSteelFoundry => "Fundição de Aço",
-            VisualKind.BuildingSnowplowGarage => "Garagem Limpa-Neve",
-            VisualKind.BuildingChemicalPlant => "Planta Química",
-            VisualKind.BuildingAdditiveRefinery => "Refinaria Aditivação",
-            VisualKind.BuildingHospital => "Hospital",
-            VisualKind.BuildingRadar => "Torre Rádio/Radar",
-            VisualKind.BuildingTechSchool => "Escola Técnica",
-            VisualKind.BuildingDrivingCenter => "Centro de Condução",
-            VisualKind.BuildingBunker => "Bunker",
-            _ => "Estrutura",
-        };
+        string name = GetBuildingName((VisualKind)b.DefId);
 
-        StringBuilder sb = new(192);
+        StringBuilder sb = new(240);
         sb.Append(name);
-        if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0) sb.Append(" [SEM DIESEL]");
-        else if ((b.Flags & BuildingFlags.Understaffed) != 0) sb.Append(" [SEM EQUIPE]");
+        if (world.Rubbles.Has(id))
+        {
+            ref readonly RubbleComponent rb = ref world.Rubbles.GetRef(id);
+            string origName = GetBuildingName((VisualKind)rb.OriginalDefId);
+            string destTxt = LocalizationTable.Get(rb.Destiny switch
+            {
+                RuinDestiny.Cannibalize => "SIM_RUIN_CANNIBALIZE",
+                RuinDestiny.FortifyBunker => "SIM_RUIN_FORTIFY",
+                _ => "SIM_RUIN_RECONSTRUCT",
+            });
+            sb.Append($" ({origName}) | {LocalizationTable.Get("SIM_LBL_DESTINY")}: {destTxt} | {LocalizationTable.Get("SIM_LBL_CLEAR")} {rb.ClearProgress:F0}% · {LocalizationTable.Get("SIM_LBL_BUILD")} {rb.RebuildProgress:F0}% | {LocalizationTable.Get("SIM_LBL_SCRAP")} {rb.SalvageSteel:F0} {LocalizationTable.Get("SIM_LBL_STEEL_UNIT")}");
+            return sb.ToString();
+        }
+        if (b.Band == IntegrityBand.Critical) sb.Append($" [{LocalizationTable.Get("SIM_LBL_CRITICAL")} {b.CurrentHp:F0}/{b.MaxHp:F0}]");
+        else if (b.Band == IntegrityBand.Damaged) sb.Append($" [{LocalizationTable.Get("SIM_LBL_DAMAGED")} {b.CurrentHp:F0}/{b.MaxHp:F0}]");
+        if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0) sb.Append($" {LocalizationTable.Get("SIM_LBL_NO_DIESEL")}");
+        else if ((b.Flags & BuildingFlags.Understaffed) != 0) sb.Append($" {LocalizationTable.Get("SIM_LBL_UNDERSTAFFED")}");
 
         if (world.PipeNodes.Has(id) && world.PipeNodes.GetRef(id).IsGelified != 0)
         {
-            sb.Append($" [GELIFICADO {world.PipeNodes.GetRef(id).ThawProgress:F0}%]");
+            sb.Append($" [{LocalizationTable.Get("SIM_LBL_GELIFIED")} {world.PipeNodes.GetRef(id).ThawProgress:F0}%]");
         }
 
         if (world.Valves.Has(id))
         {
             ref readonly ValveComponent v = ref world.Valves.GetRef(id);
-            string openTxt = v.IsOpen != 0 ? "ABERTA" : "FECHADA";
-            string prioTxt = v.Priority switch
+            string openTxt = LocalizationTable.Get(v.IsOpen != 0 ? "SIM_VALVE_OPEN" : "SIM_VALVE_CLOSED");
+            string prioTxt = LocalizationTable.Get(v.Priority switch
             {
-                LogisticsPriority.Critical => "Crítico",
-                LogisticsPriority.Low => "Baixo",
-                _ => "Normal",
-            };
-            string fl = v.InjectedFluid == FluidType.AdditiveDiesel ? "Aditivado" : "Comum";
-            sb.Append($" | {openTxt} | Prio: {prioTxt} | Fluido: {fl} | Seg #{v.SegmentId}");
+                LogisticsPriority.Critical => "SIM_PRIO_CRITICAL",
+                LogisticsPriority.Low => "SIM_PRIO_LOW",
+                _ => "SIM_PRIO_NORMAL",
+            });
+            string fl = LocalizationTable.Get(v.InjectedFluid == FluidType.AdditiveDiesel ? "SIM_FLUID_ADDITIVE" : "SIM_FLUID_COMMON");
+            sb.Append($" | {openTxt} | {LocalizationTable.Get("SIM_LBL_PRIO")}: {prioTxt} | {LocalizationTable.Get("SIM_LBL_FLUID")}: {fl} | {LocalizationTable.Get("SIM_LBL_SEG")} #{v.SegmentId}");
         }
 
         if (world.DieselReservoirs.Has(id))
@@ -1505,69 +1918,114 @@ internal static unsafe class SimBridgeNode
         if (world.ShiftSchedules.Has(id))
         {
             ref readonly ShiftSchedule s = ref world.ShiftSchedules.GetRef(id);
-            string modeTxt = s.Mode switch
+            string modeTxt = LocalizationTable.Get(s.Mode switch
             {
-                ShiftMode.OneShift12h => "1x12h",
-                ShiftMode.DoubleShiftEmergency => "Dobrado!",
-                _ => "2x12h",
-            };
-            sb.Append($" | Turno {modeTxt} (");
-            if (s.RequiredWorkers > 0) sb.Append($"Op {s.PresentWorkers}/{s.RequiredWorkers}");
-            if (s.RequiredDrivers > 0) sb.Append($"{(s.RequiredWorkers > 0 ? " · " : "")}Mot {s.PresentDrivers}/{s.RequiredDrivers}");
-            if (s.RequiredEngineers > 0) sb.Append($"{((s.RequiredWorkers > 0 || s.RequiredDrivers > 0) ? " · " : "")}Eng {s.PresentEngineers}/{s.RequiredEngineers}");
+                ShiftMode.OneShift12h => "SIM_SHIFT_1X12",
+                ShiftMode.DoubleShiftEmergency => "SIM_SHIFT_DOUBLE",
+                _ => "SIM_SHIFT_2X12",
+            });
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_SHIFT")} {modeTxt} (");
+            if (s.RequiredWorkers > 0) sb.Append($"{LocalizationTable.Get("SIM_LBL_CLS_W")} {s.PresentWorkers}/{s.RequiredWorkers}");
+            if (s.RequiredDrivers > 0) sb.Append($"{(s.RequiredWorkers > 0 ? " · " : "")}{LocalizationTable.Get("SIM_LBL_CLS_D")} {s.PresentDrivers}/{s.RequiredDrivers}");
+            if (s.RequiredEngineers > 0) sb.Append($"{((s.RequiredWorkers > 0 || s.RequiredDrivers > 0) ? " · " : "")}{LocalizationTable.Get("SIM_LBL_CLS_E")} {s.PresentEngineers}/{s.RequiredEngineers}");
             sb.Append(')');
         }
 
         if (world.GreenhouseThermals.Has(id))
         {
             ref readonly GreenhouseThermal g = ref world.GreenhouseThermals.GetRef(id);
-            sb.Append(g.IsFrozen != 0 ? " | CONGELADA" : $" | Inércia {g.InertiaSeconds:F0}s");
+            sb.Append(g.IsFrozen != 0 ? $" | {LocalizationTable.Get("SIM_LBL_FROZEN")}" : $" | {LocalizationTable.Get("SIM_LBL_INERTIA")} {g.InertiaSeconds:F0}s");
         }
 
         if (world.OilWells.Has(id))
         {
             ref readonly OilWellComponent w = ref world.OilWells.GetRef(id);
             float pct = w.InitialRichness > 0.01f ? (w.RemainingRichness / w.InitialRichness) * 100f : 20f;
-            sb.Append($" | Jazida {pct:F0}%");
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_DEPOSIT")} {pct:F0}%");
         }
 
         if (world.ChemicalPlants.Has(id))
         {
             ref readonly ChemicalPlantComponent cp = ref world.ChemicalPlants.GetRef(id);
             float pct = cp.InitialRichness > 0.01f ? (cp.RemainingRichness / cp.InitialRichness) * 100f : 20f;
-            sb.Append($" | Jazida {pct:F0}%");
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_DEPOSIT")} {pct:F0}%");
         }
 
         if (world.Hospitals.Has(id))
         {
             ref readonly HospitalComponent h = ref world.Hospitals.GetRef(id);
-            sb.Append($" | Leitos {h.OccupiedBeds}/{h.BedCapacity} · Curas: {h.TreatedCount}");
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_BEDS")} {h.OccupiedBeds}/{h.BedCapacity} · {LocalizationTable.Get("SIM_LBL_CURES")}: {h.TreatedCount}");
         }
 
         if (world.TrainingCenters.Has(id))
         {
             ref readonly TrainingCenterComponent tc = ref world.TrainingCenters.GetRef(id);
-            string inst = tc.HasInstructor != 0 ? "Instrutor 100%" : "Instrutor 0 (25% Autodidata)";
-            sb.Append($" | {inst} · {tc.Progress:F0}% · Formados: {tc.TrainedCount}");
+            string inst = LocalizationTable.Get(tc.HasInstructor != 0 ? "SIM_LBL_INSTRUCTOR_OK" : "SIM_LBL_INSTRUCTOR_NONE");
+            sb.Append($" | {inst} · {tc.Progress:F0}% · {LocalizationTable.Get("SIM_LBL_TRAINED")}: {tc.TrainedCount}");
         }
 
         if ((VisualKind)b.DefId == VisualKind.BuildingRadar)
         {
-            sb.Append($" | Alcance {world.Climate.RevealedForecastShifts * 12}h");
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_RANGE")} {world.Climate.RevealedForecastShifts * 12}h");
         }
 
         if (world.Canteens.Has(id))
         {
             ref readonly CanteenComponent c = ref world.Canteens.GetRef(id);
-            sb.Append($" | Refeições {c.HotMealsBuffer:F0}/{c.MaxBuffer:F0}");
+            sb.Append($" | {LocalizationTable.Get("SIM_LBL_MEALS")} {c.HotMealsBuffer:F0}/{c.MaxBuffer:F0}");
+        }
+
+        if (world.DualFactories.Has(id))
+        {
+            ref readonly DualFactoryComponent df = ref world.DualFactories.GetRef(id);
+            string modeTxt = LocalizationTable.Get(df.MilitaryMode != 0 ? "SIM_LBL_MODE_MIL" : "SIM_LBL_MODE_CIV");
+            if (df.IsRetooling != 0) sb.Append($" | {LocalizationTable.Get("SIM_LBL_RETOOLING")} {df.RetoolProgress:F0}%");
+            else sb.Append($" | {LocalizationTable.Get("SIM_LBL_MODE")}: {modeTxt} · {df.ProductionProgress:F0}%");
+        }
+
+        if (world.CombatUnits.Has(id))
+        {
+            ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(id);
+            sb.Append($" | HP {cu.CurrentHp:F0}/{cu.MaxHp:F0} · {LocalizationTable.Get("SIM_LBL_AMMO")} {cu.Ammo:F0}/{cu.MaxAmmo:F0}");
+            if (cu.InCover != 0) sb.Append($" {LocalizationTable.Get("SIM_LBL_COVER")}");
         }
 
         return sb.ToString();
     }
 
+    private static string GetBuildingName(VisualKind kind) => LocalizationTable.Get(kind switch
+    {
+        VisualKind.BuildingExpeditionCore => "SIM_BLD_EXPEDITION_CORE",
+        VisualKind.BuildingOilWell => "SIM_BLD_OIL_WELL",
+        VisualKind.BuildingRefinery => "SIM_BLD_REFINERY",
+        VisualKind.BuildingPipe => "SIM_BLD_PIPE",
+        VisualKind.BuildingHeatedPipe => "SIM_BLD_HEATED_PIPE",
+        VisualKind.BuildingValve => "SIM_BLD_VALVE",
+        VisualKind.BuildingReserveTank => "SIM_BLD_RESERVE_TANK",
+        VisualKind.BuildingBoiler => "SIM_BLD_BOILER",
+        VisualKind.BuildingHousing => "SIM_BLD_HOUSING",
+        VisualKind.BuildingGreenhouse => "SIM_BLD_GREENHOUSE",
+        VisualKind.BuildingCanteen => "SIM_BLD_CANTEEN",
+        VisualKind.BuildingSteelFoundry => "SIM_BLD_STEEL_FOUNDRY",
+        VisualKind.BuildingSnowplowGarage => "SIM_BLD_SNOWPLOW_GARAGE",
+        VisualKind.BuildingChemicalPlant => "SIM_BLD_CHEMICAL_PLANT",
+        VisualKind.BuildingAdditiveRefinery => "SIM_BLD_ADDITIVE_REFINERY",
+        VisualKind.BuildingHospital => "SIM_BLD_HOSPITAL",
+        VisualKind.BuildingRadar => "SIM_BLD_RADAR",
+        VisualKind.BuildingTechSchool => "SIM_BLD_TECH_SCHOOL",
+        VisualKind.BuildingDrivingCenter => "SIM_BLD_DRIVING_CENTER",
+        VisualKind.BuildingBunker => "SIM_BLD_BUNKER",
+        VisualKind.BuildingBarracks => "SIM_BLD_BARRACKS",
+        VisualKind.BuildingMilitiaArmory => "SIM_BLD_MILITIA_ARMORY",
+        VisualKind.BuildingAmmoFactory => "SIM_BLD_AMMO_FACTORY",
+        VisualKind.BuildingDualFactory => "SIM_BLD_DUAL_FACTORY",
+        VisualKind.BuildingRuined => "SIM_BLD_RUIN",
+        _ => "SIM_BLD_GENERIC",
+    });
+
     private static void FillEconomySnapshot(SimBridgeState state, GdPackedFloat32Array* arr)
     {
-        GdApi.ResizePackedFloat32(arr, 25);
+        GdApi.ResizePackedFloat32(arr, 31);
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
         CityEconomyState e = state.World.Economy;
         dst[0] = e.Steel;
@@ -1595,6 +2053,12 @@ internal static unsafe class SimBridgeNode
         dst[22] = e.GelifiedVehiclesCount;
         dst[23] = e.HospitalizedCount;
         dst[24] = e.AdditiveReservePool;
+        dst[25] = e.Ammo;
+        dst[26] = e.TrendAmmo;
+        dst[27] = e.ActiveFiresCount;
+        dst[28] = e.ActiveRuinsCount;
+        dst[29] = e.ActiveRaidersCount;
+        dst[30] = e.MilitiaCount;
     }
 
     private static void FillAlertTargetTile(SimBridgeState state, int alertIndex, GdPackedFloat32Array* arr)
@@ -1838,27 +2302,164 @@ internal static unsafe class SimBridgeNode
                 case VisualKind.BuildingRadar:
                     EmitLocalDetail(ref count, ox, oz, rot, 0f, 7.6f, 0f, 5.2f, 0.55f, 0.42f, 0.247f, 0.820f, 0.910f, 0.80f);
                     break;
+
+                case VisualKind.BuildingBunker:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.05f, 0f, 3.1f, 0.42f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, -1.42f, 2.1f, 0.28f, 0.24f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.7f, 0.45f, 0f, 0.55f, 0.72f, 2.9f, 0.36f, 0.33f, 0.27f, 1f);
+                    break;
+
+                case VisualKind.BuildingBarracks:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 3.9f, 0f, 1.1f, 1.4f, 2.4f, 0.16f, 0.19f, 0.17f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.6f, 5.4f, 1.0f, 0.22f, 3.8f, 0.22f, 0.28f, 0.31f, 0.34f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingMilitiaArmory:
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.25f, 0f, 3.6f, 0.45f, 2.8f, 0.15f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.55f, 1.45f, 3.0f, 0.32f, 0.18f, 0.851f, 0.220f, 0.161f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingAmmoFactory:
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.2f, 4.3f, 0f, 1.5f, 2.2f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.2f, 6.2f, -0.9f, 0.85f, 3.6f, 0.85f, 0.12f, 0.13f, 0.15f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0.3f, 1.8f, 1.72f, 2.2f, 0.85f, 0.20f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    break;
+
+                case VisualKind.BuildingDualFactory:
+                {
+                    bool mil = !world.DualFactories.Has(id) || world.DualFactories.GetRef(id).MilitaryMode != 0;
+                    float dr = mil ? 0.851f : 0.949f, dg = mil ? 0.29f : 0.624f, db = mil ? 0.20f : 0.239f;
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.65f, 1.85f, 3.6f, 0.38f, 0.20f, dr, dg, db, 0.80f);
+                    break;
+                }
+
+                case VisualKind.BuildingRuined:
+                {
+                    // Jagged dark rubble chunks + glowing Blueprint hologram outline matching RuinDestiny.
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.0f, 0.95f, -0.6f, 1.5f, 1.8f, 1.4f, 0.20f, 0.19f, 0.18f, 1f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 0.65f, 0.8f, 1.4f, 1.2f, 1.2f, 0.26f, 0.24f, 0.22f, 1f);
+                    float br = 0.247f, bg = 0.820f, bb = 0.910f; // Reconstruct = Cyan
+                    if (world.Rubbles.Has(id))
+                    {
+                        RuinDestiny ruinDest = world.Rubbles.GetRef(id).Destiny;
+                        if (ruinDest == RuinDestiny.Cannibalize) { br = 0.949f; bg = 0.624f; bb = 0.239f; }
+                        else if (ruinDest == RuinDestiny.FortifyBunker) { br = 0.45f; bg = 0.72f; bb = 0.38f; }
+                    }
+                    // Hologram corner posts + top perimeter ring
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, -1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.0f, -1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.0f, 1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
+                    break;
+                }
+            }
+
+            // Damage/Critical structural scorch + rising dark damage plume
+            if (buildings[i].DefId != (ushort)VisualKind.BuildingRuined && buildings[i].Band is IntegrityBand.Damaged or IntegrityBand.Critical)
+            {
+                EmitLocalDetail(ref count, ox, oz, rot, 0.4f, 4.9f, 0.2f, 1.1f, 1.1f, 1.1f, 0.10f, 0.10f, 0.11f, 1f);
+                if (buildings[i].Band == IntegrityBand.Critical)
+                {
+                    EmitLocalDetail(ref count, ox, oz, rot, 0.55f, 6.4f, 0.1f, 1.4f, 1.5f, 1.4f, 0.949f, 0.40f, 0.10f, 0.80f);
+                }
             }
         }
 
-        // 3. Snowplow V-blade & warm amber headlights
+        // 3. Vehicle attachments (Snowplow, Half-Track, Rubble Tractor, Nomad Raider)
         ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
         Span<VehicleComponent> vehicles = world.Vehicles.Data;
         float alpha = world.Clock.InterpolationAlpha;
         for (int i = 0; i < vEntities.Length; i++)
         {
-            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vEntities[i]);
+            EntityId vid = vEntities[i];
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
             float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
             float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
             float rot = tr.RotationStep45 * (MathF.PI / 4f);
             bool active = vehicles[i].Active != 0;
 
-            EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.62f, 0f, 0.65f, 1.05f, 2.35f, 0.18f, 0.20f, 0.22f, 1f);
-            if (active)
+            if (world.IsM3Enabled && world.CombatUnits.Has(vid))
             {
-                EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, -0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
-                EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, 0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
+                if (cu.FactionId != 0)
+                {
+                    // Nomad Raider: spiked steel bumper + bright yellow twin headlights!
+                    EmitLocalDetail(ref count, px, pz, rot, 1.42f, 0.55f, 0f, 0.55f, 0.65f, 1.95f, 0.18f, 0.14f, 0.12f, 1f);
+                    EmitLocalDetail(ref count, px, pz, rot, -0.35f, 1.75f, 0f, 0.95f, 0.55f, 1.1f, 0.30f, 0.18f, 0.13f, 1f);
+                    if (active)
+                    {
+                        EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.95f, -0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
+                        EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.95f, 0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
+                    }
+                }
+                else if (cu.IsMilitarySelectable != 0)
+                {
+                    // Half-Track: armored turret, main barrel & cyan beacon
+                    EmitLocalDetail(ref count, px, pz, rot, -0.1f, 1.85f, 0f, 1.35f, 0.72f, 1.25f, 0.16f, 0.19f, 0.22f, 1f);
+                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.92f, 0f, 1.8f, 0.22f, 0.22f, 0.12f, 0.14f, 0.16f, 1f);
+                    EmitLocalDetail(ref count, px, pz, rot, -0.2f, 2.35f, 0f, 0.55f, 0.22f, 0.55f, 0.247f, 0.820f, 0.910f, 0.80f);
+                }
+                else
+                {
+                    // Rubble Tractor: wide industrial dozer blade & warm amber cabin beacon
+                    EmitLocalDetail(ref count, px, pz, rot, 1.45f, 0.65f, 0f, 0.55f, 1.1f, 2.65f, 0.22f, 0.20f, 0.16f, 1f);
+                    EmitLocalDetail(ref count, px, pz, rot, 0f, 2.0f, 0f, 0.65f, 0.28f, 0.65f, 0.949f, 0.624f, 0.239f, 0.80f);
+                }
             }
+            else
+            {
+                EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.62f, 0f, 0.65f, 1.05f, 2.35f, 0.18f, 0.20f, 0.22f, 1f);
+                if (active)
+                {
+                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, -0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, 0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                }
+            }
+        }
+
+        // 4. Chemical Fires: incandescent orange flame core + tall dark charcoal smoke plume!
+        ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
+        Span<ChemicalFireComponent> fires = world.ChemicalFires.Data;
+        for (int i = 0; i < fireEntities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
+            float fx = tr.CurrX + 0.5f;
+            float fz = tr.CurrY + 0.5f;
+            float pulse = 0.85f + 0.25f * MathF.Sin((world.Clock.Tick * 0.6f) + i);
+            float rad = Math.Clamp(fires[i].RadiusTiles * 0.62f, 1.2f, 3.2f) * pulse;
+            EmitDetail(ref count, fx, 1.25f, fz, rad, 2.5f * pulse, rad, 0.35f, 0.98f, 0.45f, 0.10f, 0.80f);
+            EmitDetail(ref count, fx + 0.25f, 2.6f, fz - 0.15f, rad * 0.65f, 2.2f, rad * 0.65f, 0.9f, 1.0f, 0.78f, 0.22f, 0.80f);
+            // Rising charcoal smoke column
+            EmitDetail(ref count, fx + 0.4f, 4.4f, fz - 0.2f, rad * 1.1f, 2.1f, rad * 1.1f, 0.2f, 0.12f, 0.12f, 0.13f, 1f);
+            EmitDetail(ref count, fx + 1.0f, 6.8f, fz - 0.5f, rad * 1.45f, 2.4f, rad * 1.45f, 0.6f, 0.15f, 0.15f, 0.17f, 1f);
+            EmitDetail(ref count, fx + 1.9f, 9.4f, fz - 0.9f, rad * 1.85f, 2.6f, rad * 1.85f, 1.1f, 0.20f, 0.21f, 0.23f, 1f);
+        }
+
+        // 5. Hollow RTS selection frame brackets under selected friendly CombatUnits (Cyan=military, Amber=civil)
+        ReadOnlySpan<EntityId> cuEntities = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> cuData = world.CombatUnits.Data;
+        for (int i = 0; i < cuEntities.Length; i++)
+        {
+            if (cuData[i].FactionId != 0 || cuData[i].IsSelected == 0) continue;
+            EntityId uid = cuEntities[i];
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
+            float ux = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha) + (world.Buildings.Has(uid) ? 0.5f : 0f);
+            float uz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha) + (world.Buildings.Has(uid) ? 0.5f : 0f);
+            float sr = cuData[i].IsMilitarySelectable != 0 ? 0.247f : 0.949f;
+            float sg = cuData[i].IsMilitarySelectable != 0 ? 0.820f : 0.624f;
+            float sb = cuData[i].IsMilitarySelectable != 0 ? 0.910f : 0.239f;
+            float half = world.Buildings.Has(uid) ? 1.95f : world.Vehicles.Has(uid) ? 1.65f : 1.05f;
+            float thick = 0.16f;
+            float span = half * 2f;
+            EmitDetail(ref count, ux, 0.16f, uz - half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(ref count, ux, 0.16f, uz + half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(ref count, ux - half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(ref count, ux + half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
         }
 
         int totalFloats = count * 16;
@@ -1894,17 +2495,14 @@ internal static unsafe class SimBridgeNode
         for (int i = 0; i < instances.Length && written < count; i++)
         {
             ref readonly RenderInstance ri = ref instances[i];
-            if (ri.VisualKind >= (byte)VisualKind.CitizenWorker && ri.VisualKind <= (byte)VisualKind.CitizenSoldier)
-            {
-                continue;
-            }
-            if (ri.VisualKind == (byte)VisualKind.VehicleSnowplow)
+            EntityId entityId = new(ri.EntityRawId);
+            if (!world.Buildings.Has(entityId))
             {
                 continue;
             }
 
-            EntityId entityId = new(ri.EntityRawId);
-            BuildingFlags bFlags = world.Buildings.Has(entityId) ? world.Buildings.GetRef(entityId).Flags : BuildingFlags.None;
+            BuildingComponent bc = world.Buildings.GetRef(entityId);
+            BuildingFlags bFlags = bc.Flags;
             bool alarm = (bFlags & BuildingFlags.UnderLocalAlarm) != 0 || (bFlags & BuildingFlags.StarvedOfFuel) != 0;
             bool additive = (bFlags & BuildingFlags.UsesAdditiveDiesel) != 0;
 
@@ -1936,8 +2534,22 @@ internal static unsafe class SimBridgeNode
                 VisualKind.BuildingHospital => (3.8f, 3.2f, 3.2f, 0.44f, 0.49f, 0.53f),
                 VisualKind.BuildingRadar => (2.0f, 7.2f, 2.0f, 0.20f, 0.24f, 0.27f),
                 VisualKind.BuildingBunker => (2.8f, 1.8f, 2.8f, 0.169f, 0.188f, 0.212f),
+                VisualKind.BuildingBarracks => (4.0f, 3.1f, 3.0f, 0.22f, 0.25f, 0.21f),
+                VisualKind.BuildingMilitiaArmory => (3.4f, 2.8f, 2.6f, 0.23f, 0.21f, 0.22f),
+                VisualKind.BuildingAmmoFactory => (4.2f, 3.4f, 3.2f, 0.25f, 0.22f, 0.19f),
+                VisualKind.BuildingDualFactory => (4.6f, 3.5f, 3.6f, 0.23f, 0.26f, 0.28f),
+                VisualKind.BuildingRuined => (3.6f, 1.05f, 3.0f, 0.16f, 0.15f, 0.14f),
                 _ => (3.0f, 3.0f, 3.0f, 0.290f, 0.314f, 0.337f),
             };
+
+            if (bc.DefId != (ushort)VisualKind.BuildingRuined && bc.Band == IntegrityBand.Damaged)
+            {
+                r *= 0.78f; g *= 0.74f; b *= 0.70f;
+            }
+            else if (bc.DefId != (ushort)VisualKind.BuildingRuined && bc.Band == IntegrityBand.Critical)
+            {
+                r *= 0.55f; g *= 0.42f; b *= 0.38f;
+            }
 
             if ((VisualKind)ri.VisualKind == VisualKind.BuildingValve && world.Valves.Has(entityId))
             {
@@ -2000,7 +2612,12 @@ internal static unsafe class SimBridgeNode
                 _ => (0.75f, 0.75f, 0.75f),
             };
 
-            if (ri.StateColorCode == 3)
+            EntityId cid = new(ri.EntityRawId);
+            if (world.Citizens.Has(cid) && world.Citizens.GetRef(cid).IsMilitia != 0)
+            {
+                r = 0.78f; g = 0.28f; b = 0.22f;
+            }
+            else if (ri.StateColorCode == 3)
             {
                 r = 0.851f; g = 0.220f; b = 0.161f;
             }
@@ -2029,7 +2646,8 @@ internal static unsafe class SimBridgeNode
         for (int i = 0; i < instances.Length && written < count; i++)
         {
             ref readonly RenderInstance ri = ref instances[i];
-            if (ri.VisualKind != (byte)VisualKind.VehicleSnowplow)
+            EntityId entityId = new(ri.EntityRawId);
+            if (!world.Vehicles.Has(entityId))
             {
                 continue;
             }
@@ -2037,15 +2655,29 @@ internal static unsafe class SimBridgeNode
             float px = ri.PrevX + ((ri.CurrX - ri.PrevX) * alpha);
             float pz = ri.PrevY + ((ri.CurrY - ri.PrevY) * alpha);
             float rotRad = ri.RotationStep45 * (MathF.PI / 4f);
+            bool gelified = world.Vehicles.GetRef(entityId).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
 
-            (float r, float g, float b) = ri.StateColorCode switch
+            (float sx, float sy, float sz, float r, float g, float b) = (VisualKind)ri.VisualKind switch
             {
-                2 => (0.247f, 0.820f, 0.910f), // Additive cyan
-                3 => (0.851f, 0.220f, 0.161f), // Stopped / no driver
-                _ => (1.0f, 0.824f, 0.490f),   // #FFD27D warm headlight amber snowplow
+                VisualKind.VehicleHalfTrack => (2.6f, 1.55f, 1.85f, 0.28f, 0.34f, 0.39f),
+                VisualKind.VehicleRubbleTractor => (2.5f, 1.65f, 2.0f, 0.76f, 0.56f, 0.22f),
+                VisualKind.VehicleNomadRaider => gelified
+                    ? (2.4f, 1.4f, 1.65f, 0.722f, 0.902f, 1.0f)
+                    : (2.4f, 1.4f, 1.65f, 0.478f, 0.251f, 0.161f), // #7A4029 rust brown
+                _ => ri.StateColorCode switch
+                {
+                    2 => (2.3f, 1.5f, 1.6f, 0.247f, 0.820f, 0.910f), // Additive cyan
+                    3 => (2.3f, 1.5f, 1.6f, 0.851f, 0.220f, 0.161f), // Stopped / Cold Crank
+                    _ => (2.3f, 1.5f, 1.6f, 1.0f, 0.824f, 0.490f),   // #FFD27D warm headlight amber snowplow
+                },
             };
 
-            WriteTransformAndColor(dst + (written * 16), px, 0.85f, pz, 2.3f, 1.5f, 1.6f, rotRad, r, g, b, 1f);
+            if ((VisualKind)ri.VisualKind == VisualKind.VehicleHalfTrack && gelified)
+            {
+                r = 0.722f; g = 0.902f; b = 1.0f;
+            }
+
+            WriteTransformAndColor(dst + (written * 16), px, sy * 0.55f, pz, sx, sy, sz, rotRad, r, g, b, 1f);
             written++;
         }
     }
@@ -2294,9 +2926,151 @@ internal static unsafe class SimBridgeNode
             return;
         }
 
+        if (overlayMode == 4)
+        {
+            // F4: Optical Vision, Radar Coverage & Chemical Smoke
+            for (int y = 0; y < height; y++)
+            {
+                int ty = minTileY + y;
+                int row = y * width * 4;
+                for (int x = 0; x < width; x++)
+                {
+                    int tx = minTileX + x;
+                    VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, tx, ty);
+                    int idx = row + (x * 4);
+                    if (vc.SmokeDensity > 128)
+                    {
+                        bool radarDot = vc.RadarMask > 0 && ((tx + ty) & 1) == 0;
+                        dst[idx] = radarDot ? (byte)63 : (byte)28;
+                        dst[idx + 1] = radarDot ? (byte)209 : (byte)24;
+                        dst[idx + 2] = radarDot ? (byte)232 : (byte)20;
+                        dst[idx + 3] = 235;
+                    }
+                    else if (vc.RadarMask > 0 && vc.OpticalMask > 0)
+                    {
+                        dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 170;
+                    }
+                    else if (vc.RadarMask > 0)
+                    {
+                        dst[idx] = 32; dst[idx + 1] = 132; dst[idx + 2] = 186; dst[idx + 3] = 185;
+                    }
+                    else if (vc.OpticalMask > 0)
+                    {
+                        dst[idx] = 110; dst[idx + 1] = 196; dst[idx + 2] = 148; dst[idx + 3] = 130;
+                    }
+                    else
+                    {
+                        dst[idx] = 12; dst[idx + 1] = 16; dst[idx + 2] = 24; dst[idx + 3] = 205;
+                    }
+                }
+            }
+
+            // Stamp crimson blips for active Nomad Raiders
+            ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
+            Span<CombatUnitComponent> uData = world.CombatUnits.Data;
+            for (int i = 0; i < uEntities.Length; i++)
+            {
+                if (uData[i].FactionId == 0 || uData[i].CurrentHp <= 0f) continue;
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uEntities[i]);
+                StampOverlayRect(dst, width, height, (int)MathF.Floor(tr.CurrX) - minTileX, (int)MathF.Floor(tr.CurrY) - minTileY, 1, 217, 56, 41, 255);
+            }
+            return;
+        }
+
+        if (overlayMode == 5)
+        {
+            // F5: Districts, Local Alarm, Ruins, Bunkers & Chemical Fires
+            bool alarmActive = world.DistrictPolicies[0].SecurityState == DistrictSecurityState.LocalAlarm || world.Economy.LocalAlarmActiveCount > 0;
+            if (!alarmActive)
+            {
+                ReadOnlySpan<EntityId> bCheck = world.Buildings.Entities;
+                for (int i = 0; i < bCheck.Length; i++)
+                {
+                    if ((world.Buildings.GetRef(bCheck[i]).Flags & BuildingFlags.UnderLocalAlarm) != 0)
+                    {
+                        alarmActive = true;
+                        break;
+                    }
+                }
+            }
+
+            for (int y = 0; y < height; y++)
+            {
+                int ty = minTileY + y;
+                int row = y * width * 4;
+                for (int x = 0; x < width; x++)
+                {
+                    int tx = minTileX + x;
+                    int idx = row + (x * 4);
+                    bool border = (Math.Abs(tx) % 16 == 0) || (Math.Abs(ty) % 16 == 0);
+                    if (alarmActive)
+                    {
+                        dst[idx] = border ? (byte)242 : (byte)185;
+                        dst[idx + 1] = border ? (byte)95 : (byte)42;
+                        dst[idx + 2] = border ? (byte)70 : (byte)36;
+                        dst[idx + 3] = border ? (byte)240 : (byte)135;
+                    }
+                    else
+                    {
+                        dst[idx] = border ? (byte)102 : (byte)36;
+                        dst[idx + 1] = border ? (byte)138 : (byte)54;
+                        dst[idx + 2] = border ? (byte)162 : (byte)72;
+                        dst[idx + 3] = border ? (byte)220 : (byte)115;
+                    }
+                }
+            }
+
+            // Stamp Bunkers (steel-blue cover), Ruins (5x5 by destiny), and Active Fires (5x5 orange-red)
+            ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+            for (int i = 0; i < bEntities.Length; i++)
+            {
+                EntityId bid = bEntities[i];
+                ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bid);
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bid);
+                int cx = (int)tr.CurrX - minTileX;
+                int cy = (int)tr.CurrY - minTileY;
+                if (bc.DefId == (ushort)VisualKind.BuildingBunker)
+                {
+                    StampOverlayRect(dst, width, height, cx, cy, 1, 108, 168, 224, 240);
+                }
+                else if (world.Rubbles.Has(bid))
+                {
+                    RuinDestiny rd = world.Rubbles.GetRef(bid).Destiny;
+                    byte rr = rd == RuinDestiny.Cannibalize ? (byte)242 : rd == RuinDestiny.FortifyBunker ? (byte)116 : (byte)63;
+                    byte gg = rd == RuinDestiny.Cannibalize ? (byte)159 : rd == RuinDestiny.FortifyBunker ? (byte)184 : (byte)209;
+                    byte bb = rd == RuinDestiny.Cannibalize ? (byte)61 : rd == RuinDestiny.FortifyBunker ? (byte)96 : (byte)232;
+                    StampOverlayRect(dst, width, height, cx, cy, 2, rr, gg, bb, 245);
+                }
+            }
+
+            ReadOnlySpan<EntityId> fEntities = world.ChemicalFires.Entities;
+            for (int i = 0; i < fEntities.Length; i++)
+            {
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fEntities[i]);
+                StampOverlayRect(dst, width, height, (int)tr.CurrX - minTileX, (int)tr.CurrY - minTileY, 2, 250, 115, 26, 250);
+            }
+            return;
+        }
+
         for (long i = 0; i < totalBytes; i++)
         {
             dst[i] = 0;
+        }
+    }
+
+    private static void StampOverlayRect(byte* dst, int width, int height, int cx, int cy, int half, byte r, byte g, byte b, byte a)
+    {
+        for (int oy = -half; oy <= half; oy++)
+        {
+            int py = cy + oy;
+            if (py < 0 || py >= height) continue;
+            for (int ox = -half; ox <= half; ox++)
+            {
+                int px = cx + ox;
+                if (px < 0 || px >= width) continue;
+                int idx = ((py * width) + px) * 4;
+                dst[idx] = r; dst[idx + 1] = g; dst[idx + 2] = b; dst[idx + 3] = a;
+            }
         }
     }
 

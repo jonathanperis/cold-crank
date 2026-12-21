@@ -164,6 +164,25 @@ public static class BuildingCatalog
             dieselConsumePerSec: 0.14f, tankCapacity: 20f,
             defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
 
+        VisualKind.BuildingBarracks => new(
+            kind, steelCost: 35f, requiredWorkers: 1, defaultShiftMode: ShiftMode.OneShift12h,
+            dieselConsumePerSec: 0.10f, tankCapacity: 20f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+
+        VisualKind.BuildingMilitiaArmory => new(
+            kind, steelCost: 20f, defaultShiftMode: ShiftMode.TwoShifts24h,
+            defaultPriority: LogisticsPriority.Normal),
+
+        VisualKind.BuildingAmmoFactory => new(
+            kind, steelCost: 45f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.22f, tankCapacity: 25f,
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+
+        VisualKind.BuildingDualFactory => new(
+            kind, steelCost: 50f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
+            dieselConsumePerSec: 0.28f, tankCapacity: 35f,
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+
         _ => new(kind, steelCost: 15f),
     };
 

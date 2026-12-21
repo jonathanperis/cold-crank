@@ -78,6 +78,15 @@ public enum VisualKind : byte
     BuildingHeatedPipe = 31,
     BuildingTechSchool = 32,
     BuildingDrivingCenter = 33,
+    BuildingBarracks = 34,
+    BuildingMilitiaArmory = 35,
+    BuildingAmmoFactory = 36,
+    BuildingDualFactory = 37,
+    BuildingRuined = 38,
+    VehicleHalfTrack = 39,
+    VehicleNomadRaider = 40,
+    VehicleRubbleTractor = 41,
+    EffectChemicalFire = 42,
 }
 
 public struct SimTransform2D

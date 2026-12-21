@@ -16,6 +16,11 @@ public enum SimCommandKind : byte
     SetDistrictBlizzardPolicy = 12,
     TriggerEngineerPurge = 13,
     SetClimateAutoSchedule = 14,
+    OrderUnitMoveAttack = 15,
+    ToggleMilitia = 16,
+    ToggleDualFactoryRetool = 17,
+    SpawnNomadRaid = 18,
+    SetDistrictRuinPolicy = 19,
 }
 
 /// <summary>
@@ -81,4 +86,19 @@ public readonly struct SimCommand
 
     public static SimCommand SetClimateAutoSchedule(bool autoEnabled) =>
         new(SimCommandKind.SetClimateAutoSchedule, flag0: autoEnabled ? (byte)1 : (byte)0);
+
+    public static SimCommand OrderUnitMoveAttack(float wx, float wz) =>
+        new(SimCommandKind.OrderUnitMoveAttack, arg0: BitConverter.SingleToInt32Bits(wx), arg1: BitConverter.SingleToInt32Bits(wz));
+
+    public static SimCommand ToggleMilitia() =>
+        new(SimCommandKind.ToggleMilitia);
+
+    public static SimCommand ToggleDualFactoryRetool(int factoryEntityRaw) =>
+        new(SimCommandKind.ToggleDualFactoryRetool, arg0: factoryEntityRaw);
+
+    public static SimCommand SpawnNomadRaid() =>
+        new(SimCommandKind.SpawnNomadRaid);
+
+    public static SimCommand SetDistrictRuinPolicy(int districtId, byte ruinPolicy) =>
+        new(SimCommandKind.SetDistrictRuinPolicy, arg0: districtId, flag0: ruinPolicy);
 }

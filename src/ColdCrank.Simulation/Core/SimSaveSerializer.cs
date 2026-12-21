@@ -23,7 +23,7 @@ public static class SimSaveSerializer
         w.Write(world.Seed);
         w.Write(world.IsM1Enabled ? (byte)1 : (byte)0);
         w.Write(world.IsM2Enabled ? (byte)1 : (byte)0);
-        w.Write((byte)0); // Reserved for M3 flag (populated in Cycle 3)
+        w.Write(world.IsM3Enabled ? (byte)1 : (byte)0);
 
         // Clock, climate scalar, RNG state
         w.Write(world.Clock.Tick);
@@ -216,6 +216,45 @@ public static class SimSaveSerializer
             w.Write(e.ThoughtHistogram[i]);
         }
 
+        // M3 pools & milestones
+        WritePool(w, world.Rubbles, static (BinaryWriter bw, ref readonly RubbleComponent x) =>
+        {
+            bw.Write(x.OriginalDefId); bw.Write((byte)x.Destiny); bw.Write(x.ClearProgress);
+            bw.Write(x.RebuildProgress); bw.Write(x.SalvageSteel); bw.Write((byte)x.Priority);
+        });
+        WritePool(w, world.ChemicalFires, static (BinaryWriter bw, ref readonly ChemicalFireComponent x) =>
+        {
+            bw.Write(x.RemainingSeconds); bw.Write(x.InitialSeconds); bw.Write(x.RadiusTiles);
+            bw.Write(x.SmokeRadiusTiles); bw.Write(x.HeatOutput); bw.Write(x.SourceDieselVolume);
+        });
+        WritePool(w, world.CombatUnits, static (BinaryWriter bw, ref readonly CombatUnitComponent x) =>
+        {
+            bw.Write(x.FactionId); bw.Write(x.IsMilitarySelectable); bw.Write(x.ControlGroupMask);
+            bw.Write(x.MaxHp); bw.Write(x.CurrentHp); bw.Write(x.AttackDamage); bw.Write(x.AttackRange);
+            bw.Write(x.AttackCooldown); bw.Write(x.CooldownTimer); bw.Write(x.Ammo); bw.Write(x.MaxAmmo);
+            bw.Write(x.FrontFatigue); bw.Write(x.MoveOrderX); bw.Write(x.MoveOrderY); bw.Write(x.HasMoveOrder);
+            bw.Write(x.TargetEntity.Raw); bw.Write(x.InCover); bw.Write(x.IsSelected);
+            bw.Write(x.IsRaiderLooting); bw.Write(x.LootedDiesel); bw.Write(x.LootedSteel);
+        });
+        WritePool(w, world.DualFactories, static (BinaryWriter bw, ref readonly DualFactoryComponent x) =>
+        {
+            bw.Write(x.MilitaryMode); bw.Write(x.IsRetooling); bw.Write(x.RetoolProgress); bw.Write(x.ProductionProgress);
+        });
+        w.Write(e.Ammo); w.Write(e.TotalAmmoProduced); w.Write((sbyte)e.TrendAmmo);
+        w.Write(e.ActiveFiresCount); w.Write(e.ActiveRuinsCount); w.Write(e.ActiveRaidersCount);
+        w.Write(e.MilitiaCount); w.Write(e.LocalAlarmActiveCount);
+        w.Write(world.Milestones.SurvivedFirstBlizzard);
+        w.Write(world.Milestones.RepelledFirstNomadRaid);
+        w.Write(world.Milestones.RebuiltFromBlueprint);
+        w.Write(world.Milestones.ZeroSoftlockVerified);
+        w.Write(world.Milestones.FirstRaidSpawned);
+        w.Write(world.Milestones.TotalRaidersDestroyed);
+        w.Write(world.Milestones.TotalBuildingsDestroyed);
+        w.Write(world.Milestones.TotalBuildingsRebuilt);
+        w.Write(world.Milestones.TotalRuinsCannibalized);
+        w.Write(world.Milestones.TotalRuinsFortified);
+        w.Write(world.Milestones.TotalChemicalFires);
+
         return ms.ToArray();
     }
 
@@ -232,9 +271,9 @@ public static class SimSaveSerializer
         ulong seed = r.ReadUInt64();
         bool m1 = r.ReadByte() != 0;
         bool m2 = r.ReadByte() != 0;
-        _ = r.ReadByte(); // Reserved M3 flag
+        bool m3 = r.ReadByte() != 0;
 
-        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2);
+        SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3);
         long tick = r.ReadInt64();
         SimSpeed speed = (SimSpeed)r.ReadByte();
         double acc = r.ReadDouble();
@@ -425,6 +464,47 @@ public static class SimSaveSerializer
         {
             e.ThoughtHistogram[i] = r.ReadInt32();
         }
+
+        ReadPool(r, world.Rubbles, static br => new RubbleComponent
+        {
+            OriginalDefId = br.ReadUInt16(), Destiny = (RuinDestiny)br.ReadByte(), ClearProgress = br.ReadSingle(),
+            RebuildProgress = br.ReadSingle(), SalvageSteel = br.ReadSingle(), Priority = (LogisticsPriority)br.ReadByte(),
+        });
+        ReadPool(r, world.ChemicalFires, static br => new ChemicalFireComponent
+        {
+            RemainingSeconds = br.ReadSingle(), InitialSeconds = br.ReadSingle(), RadiusTiles = br.ReadInt32(),
+            SmokeRadiusTiles = br.ReadInt32(), HeatOutput = br.ReadSingle(), SourceDieselVolume = br.ReadSingle(),
+        });
+        ReadPool(r, world.CombatUnits, static br => new CombatUnitComponent
+        {
+            FactionId = br.ReadByte(), IsMilitarySelectable = br.ReadByte(), ControlGroupMask = br.ReadUInt16(),
+            MaxHp = br.ReadSingle(), CurrentHp = br.ReadSingle(), AttackDamage = br.ReadSingle(), AttackRange = br.ReadSingle(),
+            AttackCooldown = br.ReadSingle(), CooldownTimer = br.ReadSingle(), Ammo = br.ReadSingle(), MaxAmmo = br.ReadSingle(),
+            FrontFatigue = br.ReadSingle(), MoveOrderX = br.ReadSingle(), MoveOrderY = br.ReadSingle(), HasMoveOrder = br.ReadByte(),
+            TargetEntity = new EntityId(br.ReadUInt32()), InCover = br.ReadByte(), IsSelected = br.ReadByte(),
+            IsRaiderLooting = br.ReadByte(), LootedDiesel = br.ReadSingle(), LootedSteel = br.ReadSingle(),
+        });
+        ReadPool(r, world.DualFactories, static br => new DualFactoryComponent
+        {
+            MilitaryMode = br.ReadByte(), IsRetooling = br.ReadByte(), RetoolProgress = br.ReadSingle(), ProductionProgress = br.ReadSingle(),
+        });
+        e.Ammo = r.ReadSingle(); e.TotalAmmoProduced = r.ReadSingle(); e.TrendAmmo = r.ReadSByte();
+        e.ActiveFiresCount = r.ReadInt32(); e.ActiveRuinsCount = r.ReadInt32(); e.ActiveRaidersCount = r.ReadInt32();
+        e.MilitiaCount = r.ReadInt32(); e.LocalAlarmActiveCount = r.ReadInt32();
+        world.Milestones = new StrategicMilestonesState
+        {
+            SurvivedFirstBlizzard = r.ReadByte(),
+            RepelledFirstNomadRaid = r.ReadByte(),
+            RebuiltFromBlueprint = r.ReadByte(),
+            ZeroSoftlockVerified = r.ReadByte(),
+            FirstRaidSpawned = r.ReadByte(),
+            TotalRaidersDestroyed = r.ReadInt32(),
+            TotalBuildingsDestroyed = r.ReadInt32(),
+            TotalBuildingsRebuilt = r.ReadInt32(),
+            TotalRuinsCannibalized = r.ReadInt32(),
+            TotalRuinsFortified = r.ReadInt32(),
+            TotalChemicalFires = r.ReadInt32(),
+        };
 
         world.ExportSnapshot();
         return world;
