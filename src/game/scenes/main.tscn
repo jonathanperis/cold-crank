@@ -15,6 +15,7 @@ sun_curve = 0.25
 
 [sub_resource type="Sky" id="Sky_arctic"]
 sky_material = SubResource("SkyMat_arctic")
+process_mode = 2
 
 [sub_resource type="Environment" id="Env_cold"]
 background_mode = 2
@@ -49,7 +50,7 @@ fog_depth_end = 118.0
 fog_depth_curve = 1.25
 fog_aerial_perspective = 0.86
 fog_sky_affect = 0.62
-volumetric_fog_enabled = true
+volumetric_fog_enabled = false
 volumetric_fog_density = 0.0028
 volumetric_fog_albedo = Color(0.70, 0.79, 0.86, 1)
 volumetric_fog_emission = Color(0.08, 0.12, 0.17, 1)
@@ -67,8 +68,8 @@ shader = ExtResource("3_snow")
 
 [sub_resource type="PlaneMesh" id="Mesh_ground"]
 size = Vector2(256, 256)
-subdivide_width = 128
-subdivide_depth = 128
+subdivide_width = 96
+subdivide_depth = 96
 
 [sub_resource type="ShaderMaterial" id="Mat_overlay"]
 shader = ExtResource("4_overlay")
@@ -108,11 +109,9 @@ shadow_opacity = 0.66
 shadow_blur = 3.8
 shadow_bias = 0.03
 shadow_normal_bias = 0.75
-directional_shadow_mode = 2
-directional_shadow_max_distance = 96.0
-directional_shadow_split_1 = 0.14
-directional_shadow_split_2 = 0.34
-directional_shadow_split_3 = 0.62
+directional_shadow_mode = 1
+directional_shadow_max_distance = 76.0
+directional_shadow_split_1 = 0.28
 directional_shadow_blend_splits = true
 
 [node name="ArcticRimLight" type="DirectionalLight3D" parent="."]

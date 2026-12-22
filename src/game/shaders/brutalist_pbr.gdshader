@@ -125,19 +125,8 @@ void fragment() {
 		float baked_snow_mask = smoothstep(0.62, 0.78, srgb_lum) * (1.0 - smoothstep(0.14, 0.24, sat)) * smoothstep(0.42, 0.68, v_world_normal.y);
 
 		// Rich cool gunmetal slate concrete matching 01-metropolis-blizzard.jpg & 07-hud-mockup.jpg (crisp moody contrast!)
+		// Baked 2K PBR assets already embed micro-sharpened albedo & Sobel-fused normal relief (zero redundant triplanar fetches!).
 		vec3 lifted_wall = pow(max(tex_col, vec3(0.0)), vec3(1.12)) * 0.62 * vec3(0.86, 0.92, 0.99);
-		vec3 micro_n_sample = vec3(0.5, 0.5, 1.0);
-		if (has_pbr_maps > 0.5) {
-			bool is_metal_px = orm_m >= 0.35;
-			vec4 micro_d = is_metal_px
-				? sample_triplanar(steel_detail_tex, v_world_pos, n_abs, 0.38)
-				: sample_triplanar(concrete_detail_tex, v_world_pos, n_abs, 0.38);
-			micro_n_sample = is_metal_px
-				? sample_triplanar(steel_normal_tex, v_world_pos, n_abs, 0.38).rgb
-				: sample_triplanar(concrete_normal_tex, v_world_pos, n_abs, 0.38).rgb;
-			lifted_wall *= mix(vec3(1.0), micro_d.rgb * 1.08, 0.28);
-			orm_r = mix(orm_r, clamp(micro_d.a, 0.16, 0.96), 0.30);
-		}
 		// Hospital roof patch fix: mute flat bright/tan roof cross pad into understated dark slate + subtle amber mark
 		bool is_hosp_roof_patch = hospital_roof_fix > 0.5 && v_world_normal.y > 0.84 && (srgb_lum > 0.62 || (srgb_tex.r > 0.45 && srgb_tex.g > 0.38 && (srgb_tex.r - srgb_tex.b) > 0.12));
 		if (is_hosp_roof_patch) {
@@ -151,8 +140,8 @@ void fragment() {
 		vec3 emissive_keep = mix(lifted_wall, warm_keep, is_hosp_roof_patch ? 0.0 : max(total_warm, cyan_mask));
 
 		vec3 roof_snow = vec3(0.80, 0.85, 0.90);
-		if (has_snow_detail > 0.5) {
-			vec4 sd = sample_triplanar(snow_detail_tex, v_world_pos, n_abs, 0.26);
+		if (has_snow_detail > 0.5 && (baked_snow_mask > 0.01 || v_world_normal.y > 0.58)) {
+			vec4 sd = texture(snow_detail_tex, v_world_pos.xz * 0.26);
 			roof_snow = mix(roof_snow, roof_snow * mix(vec3(0.86), vec3(1.10), sd.rgb), 0.42);
 		}
 		vec3 base_ground = mix(emissive_keep, roof_snow, baked_snow_mask);
@@ -187,14 +176,8 @@ void fragment() {
 			EMISSION = em;
 		}
 		if (has_baked_normal > 0.5 && use_real_uv) {
-			vec3 bn = texture(baked_normal_tex, v_uv).rgb * 2.0 - 1.0;
-			vec3 mn = micro_n_sample * 2.0 - 1.0;
-			vec3 blended_n = normalize(mix(bn, vec3(bn.xy + mn.xy, bn.z * mn.z), has_pbr_maps * 0.32));
-			NORMAL_MAP = blended_n * 0.5 + 0.5;
+			NORMAL_MAP = texture(baked_normal_tex, v_uv).rgb;
 			NORMAL_MAP_DEPTH = mix(1.25, 0.22, snow_mask);
-		} else if (has_pbr_maps > 0.5) {
-			NORMAL_MAP = micro_n_sample;
-			NORMAL_MAP_DEPTH = mix(0.85, 0.18, snow_mask);
 		}
 	} else if (mat_cls <= 0.22) {
 		// MAT_BEACON: Furnace core, headlights, Geneva-safe amber hospital emblem, militia armbands.

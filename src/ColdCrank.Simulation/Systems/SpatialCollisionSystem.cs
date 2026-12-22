@@ -96,7 +96,7 @@ public static class SpatialCollisionSystem
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(entities[i]);
             ushort otherDef = bData[i].DefId;
             bool bLin = IsLinearInfra(otherDef);
-            int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 4;
+            int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 5;
             int dx = Math.Abs((int)tr.CurrX - tileX);
             int dy = Math.Abs((int)tr.CurrY - tileY);
             if (Math.Max(dx, dy) <= minClearance)
@@ -384,7 +384,7 @@ public static class SpatialCollisionSystem
                 }
             }
 
-            // 3b. Vehicles displace outdoor citizens cleanly out of tread path
+            // 3b. Vehicles displace outdoor citizens cleanly out of tread path (tangential fallback if blocked by a building wall!)
             for (int vi = 0; vi < vEntities.Length; vi++)
             {
                 EntityId vid = vEntities[vi];
@@ -395,16 +395,27 @@ public static class SpatialCollisionSystem
                 float dz = ct.CurrY - vt.CurrY;
                 float distSq = (dx * dx) + (dz * dz);
                 if (distSq >= minDist * minDist) continue;
+                float nx = 1f, nz = 0f;
                 if (distSq > 0.0001f)
                 {
                     float dist = MathF.Sqrt(distSq);
-                    ct.CurrX = vt.CurrX + (dx / dist) * minDist;
-                    ct.CurrY = vt.CurrY + (dz / dist) * minDist;
+                    nx = dx / dist;
+                    nz = dz / dist;
                 }
-                else
+                float candX = vt.CurrX + nx * minDist;
+                float candZ = vt.CurrY + nz * minDist;
+                if (IsPointBlockedByBuilding(world, candX, candZ, CitizenRadius))
                 {
-                    ct.CurrX = vt.CurrX + minDist;
+                    float tx = -nz, tz = nx;
+                    float sideAX = vt.CurrX + tx * minDist;
+                    float sideAZ = vt.CurrY + tz * minDist;
+                    float sideBX = vt.CurrX - tx * minDist;
+                    float sideBZ = vt.CurrY - tz * minDist;
+                    if (!IsPointBlockedByBuilding(world, sideAX, sideAZ, CitizenRadius)) { candX = sideAX; candZ = sideAZ; }
+                    else if (!IsPointBlockedByBuilding(world, sideBX, sideBZ, CitizenRadius)) { candX = sideBX; candZ = sideBZ; }
                 }
+                ct.CurrX = candX;
+                ct.CurrY = candZ;
             }
         }
 

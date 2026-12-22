@@ -54,7 +54,7 @@ func _process(_delta: float) -> bool:
 	if not ms.contains("MILESTONES"):
 		_fail("Expected populated Milestones summary, got: " + ms)
 		return true
-	var bunker_raw: int = sim.get_entity_at_tile(-29, -1)
+	var bunker_raw: int = sim.get_entity_at_tile(-38, 0)
 	var bunker_txt: String = sim.get_selected_inspector_text(bunker_raw)
 	if not bunker_txt.contains("Bunker") or not bunker_txt.contains("HP") or not bunker_txt.contains("COVER"):
 		_fail("Expected Bunker combat inspector, got: " + bunker_txt)
@@ -76,7 +76,7 @@ func _process(_delta: float) -> bool:
 	])
 
 	# 2. Verify Box Select (military vs Alt civil), Control Group 1 & RTS Order
-	var mil_sel: int = sim.box_select_units(-26.0, -14.0, -12.0, 2.0, false)
+	var mil_sel: int = sim.box_select_units(-34.0, -18.0, -16.0, 2.0, false)
 	if mil_sel < 2 or sim.get_selected_combat_count() != mil_sel:
 		_fail("Expected military box select >= 2, got %d" % mil_sel)
 		return true
@@ -87,7 +87,7 @@ func _process(_delta: float) -> bool:
 		_fail("Control group 1 recall mismatch: expected %d got %d" % [mil_sel, rec])
 		return true
 	sim.issue_rts_order(-12.0, -3.0)
-	var civ_sel: int = sim.box_select_units(-9.0, -1.0, 0.0, 5.0, true)
+	var civ_sel: int = sim.box_select_units(-10.0, 0.0, 1.0, 8.0, true)
 	if civ_sel < 1:
 		_fail("Expected civil box select to pick RubbleTractor, got %d" % civ_sel)
 		return true

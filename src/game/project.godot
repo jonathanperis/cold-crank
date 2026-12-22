@@ -29,3 +29,9 @@ locale/fallback="en"
 
 renderer/rendering_method="forward_plus"
 environment/defaults/default_clear_color=Color(0.105882, 0.14902, 0.192157, 1)
+environment/ssao/half_size=true
+environment/ssao/quality=0
+environment/ssil/half_size=true
+environment/ssil/quality=0
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2

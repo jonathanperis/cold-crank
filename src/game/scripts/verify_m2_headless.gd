@@ -103,9 +103,9 @@ func _process(_delta: float) -> bool:
 	])
 
 	# 4. Verify Hospital & TechSchool inspector texts
-	var hosp_raw: int = sim.get_entity_at_tile(11, -1)
+	var hosp_raw: int = sim.get_entity_at_tile(16, 0)
 	var hosp_info: String = sim.get_selected_inspector_text(hosp_raw)
-	var school_raw: int = sim.get_entity_at_tile(-14, -12)
+	var school_raw: int = sim.get_entity_at_tile(-16, -16)
 	var school_info: String = sim.get_selected_inspector_text(school_raw)
 	if not hosp_info.contains("Hospital") or not hosp_info.contains("Beds"):
 		_fail("Unexpected Hospital inspector: " + hosp_info)

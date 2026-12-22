@@ -10,7 +10,7 @@ namespace ColdCrank.Simulation.Networks;
 /// </summary>
 public sealed class PipelineNetworkGraph
 {
-    private const int ConnectManhattanMax = 6;
+    private const int ConnectManhattanMax = 8;
 
     private int[] _parent = new int[64];
     private int[] _segIdByNode = new int[64];

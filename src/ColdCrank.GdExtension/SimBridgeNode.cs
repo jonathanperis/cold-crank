@@ -2361,7 +2361,7 @@ internal static unsafe class SimBridgeNode
         SimulationWorld world = state.World;
         int count = 0;
 
-        // 1. Elevated pipeline runs connecting nearby PipeNodes (Manhattan <= 6)
+        // 1. Elevated pipeline runs connecting nearby PipeNodes (Manhattan <= 8)
         ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
         Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
         for (int i = 0; i < pEntities.Length; i++)
@@ -2375,7 +2375,7 @@ internal static unsafe class SimBridgeNode
             {
                 ref readonly SimTransform2D tj = ref world.Transforms.GetRef(pEntities[j]);
                 int distM = Math.Abs(ix - (int)tj.CurrX) + Math.Abs(iy - (int)tj.CurrY);
-                if (distM > 6 || distM == 0)
+                if (distM > 8 || distM == 0)
                 {
                     continue;
                 }
@@ -3742,7 +3742,7 @@ internal static unsafe class SimBridgeNode
                         if (s_pipeVisited[v] != 0) continue;
                         ref readonly SimTransform2D tv = ref world.Transforms.GetRef(pEntities[v]);
                         int distM = Math.Abs(ux - (int)tv.CurrX) + Math.Abs(uy - (int)tv.CurrY);
-                        if (distM > 0 && distM <= 6 && distM < s_pipeBestDist[v])
+                        if (distM > 0 && distM <= 8 && distM < s_pipeBestDist[v])
                         {
                             s_pipeBestDist[v] = distM;
                             s_pipeParent[v] = u;

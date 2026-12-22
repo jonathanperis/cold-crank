@@ -9,7 +9,7 @@ const CYAN := Color(0.247, 0.820, 0.910, 1.0)  # #3FD1E8
 const RED := Color(0.851, 0.220, 0.161, 1.0)   # #D93829
 const SNOW_TEXT := Color(0.863, 0.902, 0.933, 1.0)
 
-const SQUARE_PLOT_SIZE := 6
+const SQUARE_PLOT_SIZE := 8
 const BUILD_CATEGORIES: Array[Dictionary] = [
 	{"name": "UI_CAT_THERMAL", "items": [
 		{"kind": 21, "label": "UI_BLD_WELL", "cost": 15.0},
@@ -68,6 +68,10 @@ var _selected_entity_raw: int = 0
 var _is_drag_painting: bool = false
 var _last_drag_tile: Vector2i = Vector2i(99999, 99999)
 var _day_blend: float = 1.0
+var _last_sky_day: float = -1.0
+var _last_sky_blizz: float = -1.0
+var _last_mat_day: float = -1.0
+var _last_mat_blizz: float = -1.0
 var _follow_entity_raw: int = 0
 var _climate_cycle_idx: int = 0
 
@@ -93,6 +97,8 @@ var _hud_follow_btn: Button = null
 var _overlay_dirty: bool = true
 var _overlay_timer: float = 0.0
 var _surface_timer: float = 0.0
+var _hud_timer: float = 0.0
+var _wx_icon_cache: Dictionary = {}
 var _overlay_image: Image = null
 var _overlay_texture: ImageTexture = null
 var _surface_image: Image = null
@@ -175,6 +181,7 @@ var _pipe_stanchion_mmi: MultiMeshInstance3D = null
 var _pipe_riser_mmi: MultiMeshInstance3D = null
 var _pipe_elbow_mmi: MultiMeshInstance3D = null
 var _viaduct_pier_mmi: MultiMeshInstance3D = null
+var _viaduct_abutment_mmi: MultiMeshInstance3D = null
 var _last_dressing_sig: String = ""
 var _last_pipe_sig: int = -1
 var _last_surface_bytes: PackedByteArray = PackedByteArray()
@@ -400,6 +407,8 @@ func _setup_archetype_glb_rig() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Arch_%d_%s" % [kind, stem]
 		mmi.multimesh = mm
+		if kind == 44:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # Flush ground rails don't need shadow passes
 		_archetype_rig.add_child(mmi)
 		_archetype_mmis[kind] = mmi
 
@@ -691,7 +700,10 @@ func _process(delta: float) -> void:
 		if _hud_toast_timer <= 0.0 and _hud_toast_label != null:
 			_hud_toast_label.visible = false
 	_update_ghost_preview()
-	_refresh_hud()
+	_hud_timer += delta
+	if _hud_timer >= 0.10:
+		_hud_timer = 0.0
+		_refresh_hud()
 
 
 func _setup_audio_and_fire_lights() -> void:
@@ -711,11 +723,11 @@ func _setup_audio_and_fire_lights() -> void:
 		fl.visible = false
 		add_child(fl)
 		_fire_lights.append(fl)
-	for i in range(12):
+	for i in range(8):
 		var hl := OmniLight3D.new()
 		hl.name = "HearthLight%d" % i
 		hl.light_color = Color(1.0, 0.56, 0.18, 1.0)
-		hl.omni_range = 13.5
+		hl.omni_range = 11.0
 		hl.omni_attenuation = 1.35
 		hl.light_energy = 0.0
 		hl.light_volumetric_fog_energy = 0.06
@@ -723,11 +735,11 @@ func _setup_audio_and_fire_lights() -> void:
 		hl.visible = false
 		add_child(hl)
 		_hearth_lights.append(hl)
-	for i in range(12):
+	for i in range(8):
 		var sl := OmniLight3D.new()
 		sl.name = "StreetlampLight%d" % i
 		sl.light_color = Color(1.0, 0.72, 0.34, 1.0)
-		sl.omni_range = 10.5
+		sl.omni_range = 9.0
 		sl.omni_attenuation = 1.45
 		sl.light_energy = 0.0
 		sl.light_volumetric_fog_energy = 0.05
@@ -1100,8 +1112,17 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 	var halo_xfs: Array[Transform3D] = []
 	_streetlamp_bulb_positions.clear()
 	var max_lamps := 32
-	for py in range(1, OVERLAY_SIZE - 1):
-		for px in range(1, OVERLAY_SIZE - 1):
+	# Avoid placing lampposts right next to active non-rail vehicles (Snowplow, Half-Track, Tractor, Tanks)
+	var veh_positions: Array[Vector2] = []
+	if sim != null:
+		for vk in [30, 39, 40, 46, 47]:
+			var vbuf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(vk)
+			var vcnt := vbuf.size() / 16
+			for vi in range(vcnt):
+				var vo := vi * 16
+				veh_positions.append(Vector2(vbuf[vo + 3], vbuf[vo + 11]))
+	for py in range(2, OVERLAY_SIZE - 2):
+		for px in range(2, OVERLAY_SIZE - 2):
 			if lamp_xfs.size() >= max_lamps:
 				break
 			var wx := _win_origin_x + px
@@ -1111,7 +1132,7 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 			var r_here := bytes[(py * OVERLAY_SIZE + px) * 4 + 1]
 			if r_here < 115:
 				continue
-			# Place lamp strictly on the outer shoulder edge facing an open snow neighbor, >= 8.5m apart!
+			# Place lamp on outer shoulder edge facing snow, clear of corners/intersections & vehicles, >= 9.5m apart!
 			var dirs := [[0, -1], [0, 1], [-1, 0], [1, 0]]
 			var placed := false
 			for d in dirs:
@@ -1119,19 +1140,37 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 				var ny: int = py + d[1]
 				var r_n := bytes[(ny * OVERLAY_SIZE + nx) * 4 + 1]
 				if r_n < 30:
+					var tx: int = -d[1]
+					var ty: int = d[0]
+					# Require continuous straight curb on both along-road neighbors (reject intersection corners)
+					var r_t1 := bytes[((py + ty) * OVERLAY_SIZE + (px + tx)) * 4 + 1]
+					var r_t2 := bytes[((py - ty) * OVERLAY_SIZE + (px - tx)) * 4 + 1]
+					if r_t1 < 30 or r_t2 < 30:
+						continue
+					var r_nt1 := bytes[((ny + ty) * OVERLAY_SIZE + (nx + tx)) * 4 + 1]
+					var r_nt2 := bytes[((ny - ty) * OVERLAY_SIZE + (nx - tx)) * 4 + 1]
+					if r_nt1 >= 30 or r_nt2 >= 30:
+						continue
 					var side_x := float(d[0])
 					var side_z := float(d[1])
-					var lx := float(wx) + 0.5 + side_x * 0.44
-					var lz := float(wz) + 0.5 + side_z * 0.44
+					var lx := float(wx) + 0.5 + side_x * 0.54
+					var lz := float(wz) + 0.5 + side_z * 0.54
+					var near_veh := false
+					for vp in veh_positions:
+						if vp.distance_squared_to(Vector2(lx, lz)) < 5.76:
+							near_veh = true
+							break
+					if near_veh:
+						continue
 					var too_close := false
 					for prev_xf in lamp_xfs:
-						if prev_xf.origin.distance_squared_to(Vector3(lx, 0.0, lz)) < 72.0:
+						if prev_xf.origin.distance_squared_to(Vector3(lx, 0.0, lz)) < 90.0:
 							too_close = true
 							break
 					if too_close:
 						continue
 					var yaw := atan2(side_z, side_x) + PI # Curved swan-neck arm reaches inward over road!
-					var bulb_pos := Vector3(lx - side_x * 0.42, 1.88, lz - side_z * 0.42)
+					var bulb_pos := Vector3(lx - side_x * 0.44, 1.88, lz - side_z * 0.44)
 					lamp_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(lx, 0.0, lz)))
 					pool_xfs.append(Transform3D(Basis.IDENTITY, Vector3(float(wx) + 0.5, 0.085, float(wz) + 0.5)))
 					halo_xfs.append(Transform3D(Basis.IDENTITY, bulb_pos))
@@ -1428,6 +1467,30 @@ func _setup_urban_dressing() -> void:
 	vp_mesh.surface_set_material(0, _brutalist_mat)
 	_viaduct_pier_mmi = _make_dressing_mmi("ViaductPierMmi", vp_mesh)
 
+	# 10. Grounded concrete viaduct end abutment & rusted steel buffer-stop (caps open rail termini!)
+	var st_va := SurfaceTool.new()
+	st_va.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ab_col := Color(0.055, 0.068, 0.084, 1.00)
+	var ab_dark := Color(0.038, 0.048, 0.060, 1.00)
+	var ab_rust := Color(0.11, 0.055, 0.035, 0.80)
+	# Heavy main concrete headwall anchored into snow
+	_append_st_box(st_va, Vector3(0.0, 0.52, 0.0), Vector3(0.70, 1.12, 2.38), ab_col, 0.78)
+	_append_st_box(st_va, Vector3(-0.08, 1.12, 0.0), Vector3(0.84, 0.14, 2.52), ab_dark, 0.88)
+	# Twin stepped sloped embankment ramp buttresses descending away from the track (-X)
+	_append_st_box(st_va, Vector3(-0.62, 0.36, 0.0), Vector3(0.68, 0.76, 2.22), ab_col, 0.74)
+	_append_st_box(st_va, Vector3(-1.24, 0.18, 0.0), Vector3(0.72, 0.42, 2.02), ab_dark, 0.70)
+	# Wing walls framing the rail bed toward track (+X)
+	_append_st_box(st_va, Vector3(0.45, 0.36, -1.04), Vector3(0.62, 0.72, 0.30), ab_col, 0.80)
+	_append_st_box(st_va, Vector3(0.45, 0.36, 1.04), Vector3(0.62, 0.72, 0.30), ab_col, 0.80)
+	# Rusted steel bumper beam + twin spring-buffers facing track (+X)
+	_append_st_box(st_va, Vector3(0.44, 0.86, 0.0), Vector3(0.22, 0.28, 1.88), ab_rust, 0.86)
+	_append_st_box(st_va, Vector3(0.62, 0.86, -0.58), Vector3(0.22, 0.22, 0.22), ab_rust, 0.90)
+	_append_st_box(st_va, Vector3(0.62, 0.86, 0.58), Vector3(0.22, 0.22, 0.22), ab_rust, 0.90)
+	st_va.generate_normals()
+	var va_mesh := st_va.commit()
+	va_mesh.surface_set_material(0, _brutalist_mat)
+	_viaduct_abutment_mmi = _make_dressing_mmi("ViaductAbutmentMmi", va_mesh)
+
 
 func _road_at_world(wx: float, wz: float, bytes: PackedByteArray) -> int:
 	if bytes.size() != OVERLAY_SIZE * OVERLAY_SIZE * 4:
@@ -1545,22 +1608,40 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		for i in range(arr.size()):
 			mmi.multimesh.set_instance_transform(i, arr[i])
 
-	# Concrete viaduct embankment piers flanking every 4th rail track tile
+	# Concrete viaduct embankment piers flanking every 4th rail track tile + end abutments on termini
 	if _viaduct_pier_mmi != null:
 		var rbuf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(44)
 		var rcnt := rbuf.size() / 16
 		var pier_xfs: Array[Transform3D] = []
-		for ri in range(0, rcnt, 4):
+		var rail_tiles: Dictionary = {}
+		for ri in range(rcnt):
 			var ro := ri * 16
 			var rx := rbuf[ro + 3]
 			var rz := rbuf[ro + 11]
 			var ryaw := atan2(-rbuf[ro + 8], rbuf[ro])
-			pier_xfs.append(Transform3D(Basis(Vector3.UP, ryaw), Vector3(rx, 0.0, rz)))
+			rail_tiles[Vector2i(int(roundf(rx - 0.5)), int(roundf(rz - 0.5)))] = true
+			if (ri % 4) == 0:
+				pier_xfs.append(Transform3D(Basis(Vector3.UP, ryaw), Vector3(rx, 0.0, rz)))
 		var vmm := _viaduct_pier_mmi.multimesh
 		if vmm.instance_count != pier_xfs.size():
 			vmm.instance_count = pier_xfs.size()
 		for pi in range(pier_xfs.size()):
 			vmm.set_instance_transform(pi, pier_xfs[pi])
+		if _viaduct_abutment_mmi != null:
+			var abut_xfs: Array[Transform3D] = []
+			for rk in rail_tiles.keys():
+				var gpos: Vector2i = rk
+				var wx := float(gpos.x) + 0.5
+				var wz := float(gpos.y) + 0.5
+				if not rail_tiles.has(gpos + Vector2i(-1, 0)):
+					abut_xfs.append(Transform3D(Basis(Vector3.UP, 0.0), Vector3(wx - 0.65, 0.0, wz)))
+				if not rail_tiles.has(gpos + Vector2i(1, 0)):
+					abut_xfs.append(Transform3D(Basis(Vector3.UP, PI), Vector3(wx + 0.65, 0.0, wz)))
+			var amm := _viaduct_abutment_mmi.multimesh
+			if amm.instance_count != abut_xfs.size():
+				amm.instance_count = abut_xfs.size()
+			for ai in range(abut_xfs.size()):
+				amm.set_instance_transform(ai, abut_xfs[ai])
 
 
 func _rebuild_pipe_valve_wheels() -> void:
@@ -1688,7 +1769,9 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
 		env.ambient_light_energy = lerpf(0.20, 0.42, _day_blend)
-		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial and (absf(_day_blend - _last_sky_day) > 0.015 or absf(blizzard_factor - _last_sky_blizz) > 0.015):
+			_last_sky_day = _day_blend
+			_last_sky_blizz = blizzard_factor
 			var sm := env.sky.sky_material as ProceduralSkyMaterial
 			var top_base := Color(0.06, 0.10, 0.17).lerp(Color(0.26, 0.36, 0.46), _day_blend)
 			var hor_base := Color(0.16, 0.24, 0.34).lerp(Color(0.62, 0.72, 0.80), _day_blend)
@@ -1703,7 +1786,6 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		env.fog_light_color = fog_base.lerp(Color(0.34, 0.43, 0.52), blizzard_factor * 0.70)
 		env.fog_depth_begin = lerpf(24.0, 15.0, blizzard_factor)
 		env.fog_depth_end = lerpf(118.0, 76.0, blizzard_factor)
-		env.volumetric_fog_density = lerpf(0.0022, 0.0042, blizzard_factor)
 		env.ssil_intensity = lerpf(1.30, 0.88, _day_blend) + blizzard_factor * 0.26
 	if _headlight_mat != null:
 		_headlight_mat.set_shader_parameter("day_blend", _day_blend)
@@ -1715,12 +1797,15 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		_snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
-	if _brutalist_mat != null:
-		_brutalist_mat.set_shader_parameter("day_blend", _day_blend)
-		_brutalist_mat.set_shader_parameter("snow_intensity", snow_int)
-	for m in _baked_brutalist_mats:
-		m.set_shader_parameter("day_blend", _day_blend)
-		m.set_shader_parameter("snow_intensity", snow_int)
+	if absf(_day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
+		_last_mat_day = _day_blend
+		_last_mat_blizz = blizzard_factor
+		if _brutalist_mat != null:
+			_brutalist_mat.set_shader_parameter("day_blend", _day_blend)
+			_brutalist_mat.set_shader_parameter("snow_intensity", snow_int)
+		for m in _baked_brutalist_mats:
+			m.set_shader_parameter("day_blend", _day_blend)
+			m.set_shader_parameter("snow_intensity", snow_int)
 	if _citizen_mat != null:
 		var spd: int = sim.get_speed()
 		if spd > 0:
@@ -1840,9 +1925,9 @@ func _snap_build_tile(raw_tile: Vector2i, kind: int) -> Vector2i:
 	if Input.is_key_pressed(KEY_SHIFT) or kind >= 100:
 		return raw_tile
 	if kind in [22, 23, 31, 44]:
-		# Linear infrastructure snaps to 3-tile half-grid (aligned to lot centers & street centerlines)
-		return Vector2i(int(roundf(float(raw_tile.x) / 3.0)) * 3, int(roundf(float(raw_tile.y) / 3.0)) * 3)
-	# Full buildings snap symmetrically to 6x6 modular square city lots
+		# Linear infrastructure snaps to 4-tile half-grid (aligned to 8x8 lot centers & street centerlines)
+		return Vector2i(int(roundf(float(raw_tile.x) / 4.0)) * 4, int(roundf(float(raw_tile.y) / 4.0)) * 4)
+	# Full buildings snap symmetrically to 8x8 modular square city lots
 	return Vector2i(int(roundf(float(raw_tile.x) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE, int(roundf(float(raw_tile.y) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE)
 
 
@@ -3257,7 +3342,9 @@ func _refresh_hud() -> void:
 			if tval <= -45.0: wx_icon = "ico_wx_whiteout.png"
 			elif tval <= -35.0: wx_icon = "ico_wx_blizzard.png"
 			elif tval <= -25.0: wx_icon = "ico_wx_wind.png"
-			_hud_forecast_icons[fi].texture = load("res://assets/ui/" + wx_icon) as Texture2D
+			if not _wx_icon_cache.has(wx_icon):
+				_wx_icon_cache[wx_icon] = load("res://assets/ui/" + wx_icon) as Texture2D
+			_hud_forecast_icons[fi].texture = _wx_icon_cache[wx_icon]
 
 	if _hud_gauge_cluster != null:
 		var clk: String = sim.get_clock_string()
@@ -3479,7 +3566,6 @@ func apply_graphics_preset(preset: String) -> void:
 		_world_env.environment.ssao_enabled = not is_deck
 		_world_env.environment.ssil_enabled = not is_deck
 		_world_env.environment.glow_enabled = not is_deck
-		_world_env.environment.volumetric_fog_enabled = not is_deck
 	if _snow_particles != null:
 		_snow_particles.amount = 140 if is_deck else 380
 	_show_toast("Preset: %s" % preset)

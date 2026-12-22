@@ -428,25 +428,25 @@ internal static class Program
         SimulationWorld world = new(0x77778888UL, enableM1: true);
         world.PopulateM1StarterCity();
 
-        // Overlap & minimum 5-tile building spacing rejection against Boiler tile (6, -6).
-        Assert(!world.CanPlaceBuildingAt(6, -6, (ushort)VisualKind.BuildingHousing), "Must reject overlapping placement.");
-        Assert(!world.CanPlaceBuildingAt(2, -6, (ushort)VisualKind.BuildingHousing), "Must reject full building within 4 tiles of Boiler.");
-        Assert(world.CanPlaceBuildingAt(-6, 6, (ushort)VisualKind.BuildingSteelFoundry), "Open 6x6 square lot with enough Steel must be placeable.");
+        // Overlap & minimum 6-tile building spacing rejection against Boiler tile (8, -8).
+        Assert(!world.CanPlaceBuildingAt(8, -8, (ushort)VisualKind.BuildingHousing), "Must reject overlapping placement.");
+        Assert(!world.CanPlaceBuildingAt(4, -8, (ushort)VisualKind.BuildingHousing), "Must reject full building within 5 tiles of Boiler.");
+        Assert(world.CanPlaceBuildingAt(-8, 8, (ushort)VisualKind.BuildingSteelFoundry), "Open 8x8 square lot with enough Steel must be placeable.");
 
         // Insufficient Steel rejection.
         float savedSteel = world.Economy.Steel;
         world.Economy.Steel = 5f;
-        Assert(!world.CanPlaceBuildingAt(-6, 6, (ushort)VisualKind.BuildingSteelFoundry), "Must reject placement when Steel is insufficient.");
+        Assert(!world.CanPlaceBuildingAt(-8, 8, (ushort)VisualKind.BuildingSteelFoundry), "Must reject placement when Steel is insufficient.");
         world.Economy.Steel = savedSteel;
 
-        // Place new SteelFoundry connected to pipe network near (-4, 0); idle reserve Workers should auto-assign!
+        // Place new SteelFoundry connected to pipe network on open 8x8 lot (-8, 8); idle reserve Workers should auto-assign!
         float steelBefore = world.Economy.Steel;
-        world.EnqueueCommand(SimCommand.PlaceBuilding(-4, 5, (ushort)VisualKind.BuildingSteelFoundry));
+        world.EnqueueCommand(SimCommand.PlaceBuilding(-8, 8, (ushort)VisualKind.BuildingSteelFoundry));
         world.StepFixedTicks(120); // 12s: auto-assign + commute + smelt!
 
         Assert(world.Economy.Steel < steelBefore || world.Economy.TotalSteelProduced > 0.5f, "New foundry must deduct Steel and begin smelting.");
-        EntityId newFoundry = world.FindBuildingAtTile(-4, 5, 1);
-        Assert(newFoundry.IsValid, "Placed SteelFoundry must exist at (-4, 5).");
+        EntityId newFoundry = world.FindBuildingAtTile(-8, 8, 1);
+        Assert(newFoundry.IsValid, "Placed SteelFoundry must exist at (-8, 8).");
         Assert(world.ShiftSchedules.GetRef(newFoundry).PresentWorkers >= 1, "Idle reserve Workers must automatically assign to newly placed SteelFoundry.");
     }
 
@@ -793,7 +793,7 @@ internal static class Program
         Assert(world.Transforms.GetRef(addRaider).CurrX > world.Transforms.GetRef(comRaider).CurrX + 4f, "Additive raider must advance further than gelified Common raider.");
 
         // 4. Local Alarm triggers automatically when building takes damage.
-        EntityId housing = world.FindBuildingAtTile(12, 6, 2);
+        EntityId housing = world.FindBuildingAtTile(16, 8, 2);
         CombatAndDestructionSystem.ApplyBuildingDamage(world, housing, 20f);
         Assert(world.DistrictPolicies[0].SecurityState == DistrictSecurityState.LocalAlarm, "Attacked district must activate Local Alarm automatically.");
     }
@@ -804,7 +804,7 @@ internal static class Program
         world.PopulateM3FullSliceScenario();
 
         // Military box select grabs Half-Track & Soldiers/Bunkers, excludes civil RubbleTractor & workers!
-        int milCount = world.BoxSelectUnits(-26f, -14f, -12f, 2f, civilMode: false);
+        int milCount = world.BoxSelectUnits(-34f, -18f, -16f, 2f, civilMode: false);
         Assert(milCount >= 2, $"Military box select must pick friendly combat units/bunkers (got {milCount}).");
 
         // Control Group 1 save & recall!
@@ -813,8 +813,8 @@ internal static class Program
         int recalled = world.RecallControlGroup(1);
         Assert(recalled == milCount, $"Control Group 1 recall must restore {milCount} units (got {recalled}).");
 
-        // Alt+ civil box select picks RubbleTractor on Grand N-S Boulevard near (-1.8, 3.0) without selecting military!
-        int civCount = world.BoxSelectUnits(-9f, -1f, 0f, 5f, civilMode: true);
+        // Alt+ civil box select picks RubbleTractor on Grand N-S Boulevard near (-1.8, 4.5) without selecting military!
+        int civCount = world.BoxSelectUnits(-10f, 0f, 1f, 8f, civilMode: true);
         Assert(civCount >= 1, $"Alt+ civil box select must pick RubbleTractor (got {civCount}).");
 
         // Military move order advances Half-Track toward target.
@@ -869,17 +869,17 @@ internal static class Program
     private static void TestM5ArmoredTrainAndRailSabotageSymmetry()
     {
         SimulationWorld world = new(0x50015001UL, enableM5: true);
-        world.LayRailLine(-10, 10, -18, factionId: 0);
-        EntityId train = world.SpawnArmoredTrain(-6, -18, -10, 10, factionId: 0, FluidType.AdditiveDiesel);
+        world.LayRailLine(-10, 10, -24, factionId: 0);
+        EntityId train = world.SpawnArmoredTrain(-6, -24, -10, 10, factionId: 0, FluidType.AdditiveDiesel);
         world.StepFixedTicks(20); // 2s eastward
         Assert(world.Transforms.GetRef(train).CurrX > -5f, "Player Armored Train must move along intact rail.");
         Assert(world.M5Milestones.ArmoredTrainOperational == 1, "ArmoredTrainOperational milestone must trigger.");
 
         // Rival Consortium train halted symmetrically by sabotaging a rail tile ahead!
-        world.LayRailLine(-10, 10, -28, factionId: 3);
-        EntityId rTrain = world.SpawnArmoredTrain(-4, -28, -10, 10, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
-        EntityId railTile = world.FindBuildingAtTile(0, -28, 0);
-        Assert(railTile.IsValid, "Rail tile at (0,-28) must exist.");
+        world.LayRailLine(-10, 10, -34, factionId: 3);
+        EntityId rTrain = world.SpawnArmoredTrain(-4, -34, -10, 10, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
+        EntityId railTile = world.FindBuildingAtTile(0, -34, 0);
+        Assert(railTile.IsValid, "Rail tile at (0,-34) must exist.");
         CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, railTile);
         world.StepFixedTicks(40);
         Assert(world.ArmoredTrains.GetRef(rTrain).HaltedByBrokenRail == 1, "Consortium train must halt when rail tile collapses into Rubble/Ruined.");
@@ -889,8 +889,8 @@ internal static class Program
         // Common-diesel armored train also obeys Cold Crank in Severe Blizzard (-45C)!
         world.Climate.AutoScheduleEnabled = 0;
         world.EnqueueCommand(SimCommand.SetAmbientTemp(-45f));
-        world.LayRailLine(-10, 10, -34, factionId: 3);
-        EntityId cTrain = world.SpawnArmoredTrain(-6, -34, -10, 10, factionId: 3, FluidType.CommonDiesel);
+        world.LayRailLine(-10, 10, -40, factionId: 3);
+        EntityId cTrain = world.SpawnArmoredTrain(-6, -40, -10, 10, factionId: 3, FluidType.CommonDiesel);
         world.StepFixedTicks(60);
         Assert(world.Vehicles.GetRef(cTrain).EngineState == ColdCrankState.Gelified, "Common-diesel Armored Train must gelify in Severe Blizzard.");
     }
@@ -1099,43 +1099,43 @@ internal static class Program
         world.PopulateM5FrontierWarScenario();
         world.Economy.Steel = 500f;
 
-        // 1. Road tile rejection (Grand Boulevards y=-4..-2 and x=-1..1)
-        Assert(!world.CanPlaceBuildingAt(0, -3, (ushort)VisualKind.BuildingHousing), "Must reject full building on Grand Boulevard intersection.");
-        Assert(!world.CanPlaceBuildingAt(-1, 6, (ushort)VisualKind.BuildingHousing), "Must reject full building encroaching on N-S Grand Boulevard.");
+        // 1. Road tile rejection (Grand Boulevards y=-5..-3 and x=-1..1)
+        Assert(!world.CanPlaceBuildingAt(0, -4, (ushort)VisualKind.BuildingHousing), "Must reject full building on Grand Boulevard intersection.");
+        Assert(!world.CanPlaceBuildingAt(-1, 8, (ushort)VisualKind.BuildingHousing), "Must reject full building encroaching on N-S Grand Boulevard.");
 
         // 2. Building AABB overlap rejection
-        Assert(!world.CanPlaceBuildingAt(6, -6, (ushort)VisualKind.BuildingHousing), "Must reject overlapping Boiler footprint.");
-        Assert(!world.CanPlaceBuildingAt(2, -6, (ushort)VisualKind.BuildingHousing), "Must reject building within minimum clearance of Boiler.");
+        Assert(!world.CanPlaceBuildingAt(8, -8, (ushort)VisualKind.BuildingHousing), "Must reject overlapping Boiler footprint.");
+        Assert(!world.CanPlaceBuildingAt(4, -8, (ushort)VisualKind.BuildingHousing), "Must reject building within minimum clearance of Boiler.");
 
-        // 3. Vehicle footprint overlap rejection (move Snowplow onto genuinely open lot (18, 12), verify rejection, then restore)
+        // 3. Vehicle footprint overlap rejection (move Snowplow onto genuinely open lot (24, 16), verify rejection, then restore)
         EntityId plow = world.Vehicles.Entities[0];
         ref SimTransform2D pt = ref world.Transforms.GetRef(plow);
-        pt.CurrX = 18.5f;
-        pt.CurrY = 12.5f;
+        pt.CurrX = 24.5f;
+        pt.CurrY = 16.5f;
         pt.PrevX = pt.CurrX;
         pt.PrevY = pt.CurrY;
-        Assert(!world.CanPlaceBuildingAt(18, 12, (ushort)VisualKind.BuildingHousing), "Must reject placing building directly on top of active vehicle.");
+        Assert(!world.CanPlaceBuildingAt(24, 16, (ushort)VisualKind.BuildingHousing), "Must reject placing building directly on top of active vehicle.");
         pt.CurrX = 0.5f;
-        pt.CurrY = -2.5f;
+        pt.CurrY = -3.5f;
         pt.PrevX = pt.CurrX;
         pt.PrevY = pt.CurrY;
 
-        // 4. Open 6x6 square lots allowed
-        Assert(world.CanPlaceBuildingAt(18, 12, (ushort)VisualKind.BuildingHousing), "Open 6x6 square lot (18, 12) must be placeable.");
-        Assert(world.CanPlaceBuildingAt(0, 18, (ushort)VisualKind.BuildingHousing), "Open 6x6 square lot (0, 18) must be placeable.");
+        // 4. Open 8x8 square lots allowed
+        Assert(world.CanPlaceBuildingAt(24, 16, (ushort)VisualKind.BuildingHousing), "Open 8x8 square lot (24, 16) must be placeable.");
+        Assert(world.CanPlaceBuildingAt(0, 24, (ushort)VisualKind.BuildingHousing), "Open 8x8 square lot (0, 24) must be placeable.");
 
-        // 5. Vehicle-vs-Building push-out resolution (shove tank straight inside Boiler (6,-6) AABB!)
-        EntityId tank = world.SpawnMediumTank(6.5f, -5.5f, factionId: 0);
+        // 5. Vehicle-vs-Building push-out resolution (shove tank straight inside Boiler (8,-8) AABB!)
+        EntityId tank = world.SpawnMediumTank(8.5f, -7.5f, factionId: 0);
         SpatialCollisionSystem.ResolveAll(world);
         ref readonly SimTransform2D tt = ref world.Transforms.GetRef(tank);
         SpatialCollisionSystem.GetBuildingHalfExtents((ushort)VisualKind.BuildingBoiler, out float bhw, out float bhd);
         float vr = SpatialCollisionSystem.GetVehicleRadius(world, tank);
-        Assert(!SpatialCollisionSystem.CircleIntersectsAabb(tt.CurrX, tt.CurrY, vr, 6.5f, -5.5f, bhw, bhd),
+        Assert(!SpatialCollisionSystem.CircleIntersectsAabb(tt.CurrX, tt.CurrY, vr, 8.5f, -7.5f, bhw, bhd),
             $"Vehicle-vs-Building collision must push tank cleanly outside Boiler AABB (tank=({tt.CurrX:F3},{tt.CurrY:F3}) r={vr:F3}).");
 
         // 6. Vehicle-vs-Vehicle separation
-        EntityId tank2 = world.SpawnMediumTank(20.0f, 15.0f, factionId: 0);
-        EntityId tank3 = world.SpawnMediumTank(20.2f, 15.0f, factionId: 0);
+        EntityId tank2 = world.SpawnMediumTank(28.0f, 20.0f, factionId: 0);
+        EntityId tank3 = world.SpawnMediumTank(28.2f, 20.0f, factionId: 0);
         SpatialCollisionSystem.ResolveAll(world);
         ref readonly SimTransform2D t2 = ref world.Transforms.GetRef(tank2);
         ref readonly SimTransform2D t3 = ref world.Transforms.GetRef(tank3);
@@ -1144,10 +1144,10 @@ internal static class Program
         Assert(vDist >= minPair - 0.02f, $"Vehicle-vs-Vehicle separation failed: dist={vDist:F3} < min={minPair:F3}");
 
         // 7. Outdoor citizen-vs-building & citizen-vs-vehicle separation
-        EntityId cit = world.SpawnCitizen(6.5f, -5.5f, CitizenClass.Worker);
+        EntityId cit = world.SpawnCitizen(8.5f, -7.5f, CitizenClass.Worker);
         SpatialCollisionSystem.ResolveAll(world);
         ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cit);
-        Assert(!SpatialCollisionSystem.CircleIntersectsAabb(ct.CurrX, ct.CurrY, SpatialCollisionSystem.CitizenRadius, 6.5f, -5.5f, bhw, bhd),
-            "Outdoor citizen must be pushed cleanly outside solid Boiler AABB.");
+        Assert(!SpatialCollisionSystem.CircleIntersectsAabb(ct.CurrX, ct.CurrY, SpatialCollisionSystem.CitizenRadius, 8.5f, -7.5f, bhw, bhd),
+            $"Outdoor citizen must be pushed cleanly outside solid Boiler AABB (cit=({ct.CurrX:F3},{ct.CurrY:F3}) tank=({tt.CurrX:F3},{tt.CurrY:F3})).");
     }
 }

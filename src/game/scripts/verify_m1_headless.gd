@@ -58,23 +58,23 @@ func _process(_delta: float) -> bool:
 	if detail_buf.size() < 16 * 15:
 		_fail("Expected architectural detail/pipeline instances in detail MultiMesh buffer, got %d floats." % detail_buf.size())
 		return true
-	if sim.can_place_building(6, -6, 2):
-		_fail("can_place_building must reject overlapping Boiler tile (6, -6).")
+	if sim.can_place_building(8, -8, 2):
+		_fail("can_place_building must reject overlapping Boiler tile (8, -8).")
 		return true
-	if sim.can_place_building(0, -3, 2):
-		_fail("can_place_building must reject Grand Boulevard road tile (0, -3).")
+	if sim.can_place_building(0, -4, 2):
+		_fail("can_place_building must reject Grand Boulevard road tile (0, -4).")
 		return true
-	if not sim.can_place_building(-6, 6, 2):
-		_fail("can_place_building must allow open 6x6 square lot (-6, 6).")
+	if not sim.can_place_building(-8, 8, 2):
+		_fail("can_place_building must allow open 8x8 square lot (-8, 8).")
 		return true
 	print("PASS m1_starter_city b=%d d=%d c=%d v=%d steel=%.1f clock=%s" % [
 		sim.get_building_count(), detail_buf.size() / 16, sim.get_citizen_count(), sim.get_vehicle_count(), eco0[0], sim.get_clock_string()
 	])
 
 	# 2. Valve inspection, open/close toggle, priority cycle & shift mode cycle
-	var valve_raw: int = sim.get_entity_at_tile(-9, -6)
+	var valve_raw: int = sim.get_entity_at_tile(-12, -8)
 	if valve_raw == 0:
-		_fail("Main isolation valve at (-9, -6) not found.")
+		_fail("Main isolation valve at (-12, -8) not found.")
 		return true
 	var info_open: String = sim.get_selected_inspector_text(valve_raw)
 	if not info_open.contains("OPEN"):
@@ -93,7 +93,7 @@ func _process(_delta: float) -> bool:
 		_fail("Expected valve priority=Critical and fluid=Additive, got: " + info_prio)
 		return true
 	sim.cycle_valve_fluid(valve_raw)
-	var foundry_raw: int = sim.get_entity_at_tile(-4, 0)
+	var foundry_raw: int = sim.get_entity_at_tile(-8, 0)
 	sim.cycle_building_shift_mode(foundry_raw)
 	var info_shift: String = sim.get_selected_inspector_text(foundry_raw)
 	if not info_shift.contains("2x12h"):
