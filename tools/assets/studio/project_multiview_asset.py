@@ -80,6 +80,12 @@ def _build_region_mask(pos: np.ndarray, nrm_u: np.ndarray, cfg: dict, key: str) 
             if "min_nz" in bx:
                 m &= nrm_u[:, :, 2] >= float(bx["min_nz"])
             mask |= m
+        for cy in cfg.get("protected_cylinders_x", []):
+            x0, x1 = float(cy["x_min"]), float(cy["x_max"])
+            cy_y, cy_z = float(cy["cy"]), float(cy["cz"])
+            r_max = float(cy["r_max"])
+            rad = np.sqrt((pos[:, :, 1] - cy_y) ** 2 + (pos[:, :, 2] - cy_z) ** 2)
+            mask |= (pos[:, :, 0] >= x0) & (pos[:, :, 0] <= x1) & (rad <= r_max)
     return mask
 
 
