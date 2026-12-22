@@ -27,7 +27,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | `bld_boiler` | District Diesel Boiler | **Approved** | [`README.md`](./bld_boiler/README.md) · [`01`](./bld_boiler/01_concept_alone.jpg) · [`02`](./bld_boiler/02_concept_integrated.jpg) · [`03`](./bld_boiler/03_turnaround_angles.jpg) · [`04`](./bld_boiler/04_real_render_3d.png) | [`bld_boiler_turnaround.jpg`](../concepts/assets/bld_boiler_turnaround.jpg) |
-| 2 | `bld_expedition_core` | Expedition Core | Queued | — | [`bld_expedition_core_turnaround.jpg`](../concepts/assets/bld_expedition_core_turnaround.jpg) |
+| 2 | `bld_expedition_core` | Expedition Core | **Approved** | [`README.md`](./bld_expedition_core/README.md) · [`01`](./bld_expedition_core/01_concept_alone.jpg) · [`02`](./bld_expedition_core/02_concept_integrated.jpg) · [`03`](./bld_expedition_core/03_turnaround_angles.jpg) · [`04`](./bld_expedition_core/04_real_render_3d.png) | [`bld_expedition_core_turnaround.jpg`](../concepts/assets/bld_expedition_core_turnaround.jpg) |
 | 3 | `bld_oil_well` | Oil Well | Queued | — | [`bld_oil_well_turnaround.jpg`](../concepts/assets/bld_oil_well_turnaround.jpg) |
 | 4 | `bld_refinery` | Diesel Refinery | Queued | — | [`bld_refinery_turnaround.jpg`](../concepts/assets/bld_refinery_turnaround.jpg) |
 | 5 | `bld_pipe` | Unheated Diesel Pipe | Queued | — | [`bld_pipe_turnaround.jpg`](../concepts/assets/bld_pipe_turnaround.jpg) |
@@ -106,6 +106,6 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 ## Summary Counts
 
 - **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
-- **Approved:** `1` (`bld_boiler`)
+- **Approved:** `2` (`bld_boiler`, `bld_expedition_core`)
 - **In Review:** `0`
-- **Queued:** `48`
+- **Queued:** `47`

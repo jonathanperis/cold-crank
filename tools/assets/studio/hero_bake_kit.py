@@ -777,6 +777,91 @@ def create_boiler_materials(tmp_dir: str):
     return mats
 
 
+def make_visor_glow_png(out_path: str, width: int = 512, height: int = 128):
+    """Generates dark reflective bunker glass with subtle asymmetric burnt-tungsten glow."""
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    u = xx / float(max(1, width - 1))
+    v = 1.0 - yy / float(max(1, height - 1))  # 1 = top overhang, 0 = lower console sill
+
+    # Deep cold reflective slate bunker glass (darker upper overhang -> slightly lighter sill)
+    base = np.zeros((height, width, 3), dtype=np.float32)
+    base[:, :, 0] = 0.045 - 0.010 * v
+    base[:, :, 1] = 0.060 - 0.010 * v
+    base[:, :, 2] = 0.078 - 0.010 * v
+
+    # Asymmetric subtler burnt-tungsten glow pools; keep upper ~38% dark cold glass
+    pocket_main = np.exp(-np.power((u - 0.62) / 0.14, 2.0)) * np.exp(-np.power((v - 0.24) / 0.26, 2.0))
+    pocket_sec = 0.38 * np.exp(-np.power((u - 0.28) / 0.11, 2.0)) * np.exp(-np.power((v - 0.22) / 0.24, 2.0))
+    brow_mask = np.clip((0.62 - v) / 0.26, 0.0, 1.0)
+    side_mask = np.power(np.clip(np.sin(u * math.pi), 0.0, 1.0), 0.40)
+    glow = np.clip((pocket_main + pocket_sec) * 0.64 * brow_mask * side_mask, 0.0, 0.64)
+
+    amber = np.array([0.86, 0.48, 0.14], dtype=np.float32)
+    warm_hi = np.array([0.96, 0.68, 0.26], dtype=np.float32)
+    t_hi = np.clip(glow / 0.64, 0.0, 1.0)
+    tint = amber[None, None, :] * (1.0 - t_hi[..., None]) + warm_hi[None, None, :] * t_hi[..., None]
+    rgb = np.clip(base * (1.0 - glow[..., None] * 0.72) + tint * glow[..., None], 0.0, 1.0)
+
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[:, :, :3] = rgb
+    bimg = bpy.data.images.new("visor_glow_tmp", width=width, height=height, alpha=False)
+    bimg.colorspace_settings.name = "sRGB"
+    bimg.pixels.foreach_set(rgba[::-1].ravel())
+    bimg.filepath_raw = out_path
+    bimg.file_format = "PNG"
+    bimg.save()
+    return bimg
+
+
+def create_bunker_materials(tmp_dir: str):
+    """Extends create_boiler_materials() with bunker visor glass & warm lintel lamp materials."""
+    mats = create_boiler_materials(tmp_dir)
+
+    visor_png = os.path.join(tmp_dir, "visor_glow.png")
+    visor_img = make_visor_glow_png(visor_png, width=512, height=128)
+    mat_vl, nt_vl, bsdf_vl, _ = _new_mat("Mat_Bunker_Visor_Lit")
+    uv_vl = nt_vl.nodes.new("ShaderNodeUVMap")
+    uv_vl.uv_map = "VisorUV"
+    t_vl = nt_vl.nodes.new("ShaderNodeTexImage")
+    t_vl.image = visor_img
+    nt_vl.links.new(uv_vl.outputs["UV"], t_vl.inputs["Vector"])
+    nt_vl.links.new(t_vl.outputs["Color"], bsdf_vl.inputs["Base Color"])
+    nt_vl.links.new(t_vl.outputs["Color"], bsdf_vl.inputs["Emission Color"])
+    bsdf_vl.inputs["Emission Strength"].default_value = 0.92
+    bsdf_vl.inputs["Roughness"].default_value = 0.18
+    bsdf_vl.inputs["Metallic"].default_value = 0.38
+    mats["visor_lit"] = mat_vl
+
+    mat_vm, nt_vm, bsdf_vm, _ = _new_mat("Mat_Bunker_Visor_Dim")
+    uv_vm = nt_vm.nodes.new("ShaderNodeUVMap")
+    uv_vm.uv_map = "VisorUV"
+    t_vm = nt_vm.nodes.new("ShaderNodeTexImage")
+    t_vm.image = visor_img
+    nt_vm.links.new(uv_vm.outputs["UV"], t_vm.inputs["Vector"])
+    nt_vm.links.new(t_vm.outputs["Color"], bsdf_vm.inputs["Base Color"])
+    nt_vm.links.new(t_vm.outputs["Color"], bsdf_vm.inputs["Emission Color"])
+    bsdf_vm.inputs["Emission Strength"].default_value = 0.24
+    bsdf_vm.inputs["Roughness"].default_value = 0.18
+    bsdf_vm.inputs["Metallic"].default_value = 0.40
+    mats["visor_dim"] = mat_vm
+
+    mat_vd, _, bsdf_vd, _ = _new_mat("Mat_Bunker_Visor_Dark")
+    bsdf_vd.inputs["Base Color"].default_value = (0.045, 0.058, 0.075, 1.0)
+    bsdf_vd.inputs["Roughness"].default_value = 0.20
+    bsdf_vd.inputs["Metallic"].default_value = 0.42
+    mats["visor_dark"] = mat_vd
+
+    mat_ll, _, bsdf_ll, _ = _new_mat("Mat_Lintel_Amber_Light")
+    bsdf_ll.inputs["Base Color"].default_value = (0.95, 0.62, 0.24, 1.0)
+    bsdf_ll.inputs["Emission Color"].default_value = (0.95, 0.62, 0.24, 1.0)
+    bsdf_ll.inputs["Emission Strength"].default_value = 2.4
+    bsdf_ll.inputs["Roughness"].default_value = 0.25
+    bsdf_ll.inputs["Metallic"].default_value = 0.05
+    mats["lintel_light"] = mat_ll
+
+    return mats
+
+
 # ---------------------------------------------------------------------------
 # Hard-Surface Geometry Builder (Unwrap BEFORE EDGE_SPLIT -> Zero Atlas Waste!)
 # ---------------------------------------------------------------------------
@@ -1384,6 +1469,141 @@ class HeroSceneBuilder:
         bmesh.ops.transform(bm, matrix=self._xform_mat(center, (0.0, 0.0, rot_z)), verts=bm.verts)
         return self._finish_bm(name, bm, mat, smooth_angle_deg=72.0, uv_weight=uv_weight)
 
+    def add_octagonal_frustum(self, name: str, center_xy, z_bot: float, z_top: float,
+                              apothem_bot: float, apothem_top: float, mat,
+                              bevel: float = 0.018, uv_weight: float = 1.3):
+        """Flat-sided regular octagonal frustum with flat faces aligned strictly to +-X and +-Y."""
+        cx, cy = center_xy
+        rb = apothem_bot / math.cos(math.pi / 8.0)
+        rt = apothem_top / math.cos(math.pi / 8.0)
+        bm = bmesh.new()
+        v_bot, v_top = [], []
+        for k in range(8):
+            a = math.radians(22.5 + k * 45.0)
+            ca, sa = math.cos(a), math.sin(a)
+            v_bot.append(bm.verts.new((cx + ca * rb, cy + sa * rb, z_bot)))
+            v_top.append(bm.verts.new((cx + ca * rt, cy + sa * rt, z_top)))
+        for k in range(8):
+            nk = (k + 1) % 8
+            bm.faces.new((v_bot[k], v_bot[nk], v_top[nk], v_top[k]))
+        bm.faces.new(list(reversed(v_bot)))
+        bm.faces.new(v_top)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if bevel > 0.0:
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
+        return self._finish_bm(name, bm, mat, smooth_angle_deg=35.0, uv_weight=uv_weight)
+
+    def add_octagonal_railing(self, name: str, center_xy, z_base: float, apothem: float,
+                              height: float, mat, skip_back_half_x: float = 0.0, uv_weight: float = 0.32):
+        """Slender tubular posts + dual rails around an octagonal deck, skipping rear stack opening."""
+        cx, cy = center_xy
+        r = apothem / math.cos(math.pi / 8.0)
+        verts = []
+        for k in range(8):
+            a = math.radians(22.5 + k * 45.0)
+            verts.append(Vector((cx + math.cos(a) * r, cy + math.sin(a) * r, z_base)))
+
+        def _skipped(pt: Vector) -> bool:
+            return skip_back_half_x > 0.0 and pt.y > cy + apothem * 0.5 and abs(pt.x - cx) < skip_back_half_x
+
+        bm = bmesh.new()
+        for k in range(8):
+            p0 = verts[k]
+            p1 = verts[(k + 1) % 8]
+            # Split each side into 2 rail segments with mid-post for clean industrial spacing
+            pm = (p0 + p1) * 0.5
+            pts = (p0, pm, p1)
+            for p in (p0, pm):
+                if not _skipped(p):
+                    mid = p + Vector((0.0, 0.0, height * 0.5))
+                    bmesh.ops.create_cone(
+                        bm, cap_ends=True, segments=6, radius1=0.013, radius2=0.013,
+                        depth=height, matrix=Matrix.Translation(mid),
+                    )
+            for j in range(2):
+                a_pt, b_pt = pts[j], pts[j + 1]
+                if _skipped(a_pt) and _skipped(b_pt):
+                    continue
+                if _skipped((a_pt + b_pt) * 0.5):
+                    continue
+                for hz in (height * 0.52, height * 0.96):
+                    q0 = a_pt + Vector((0.0, 0.0, hz))
+                    q1 = b_pt + Vector((0.0, 0.0, hz))
+                    d = q1 - q0
+                    if d.length < 1e-4:
+                        continue
+                    rot_q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+                    bmesh.ops.create_cone(
+                        bm, cap_ends=True, segments=6, radius1=0.012, radius2=0.012,
+                        depth=d.length, matrix=Matrix.Translation((q0 + q1) * 0.5) @ rot_q.to_matrix().to_4x4(),
+                    )
+        return self._finish_bm(name, bm, mat, smooth_angle_deg=45.0, uv_weight=uv_weight)
+
+    def add_cage_ladder(self, name: str, base_pos, height: float, width: float, face_normal,
+                        mat, rung_step: float = 0.22, cage_start_h: float = 0.52, uv_weight: float = 0.36):
+        """Industrial ladder with semicircular safety cage hoops and vertical rear spine bars."""
+        bp = Vector(base_pos)
+        fn = Vector(face_normal).normalized()
+        right = Vector((0, 0, 1)).cross(fn).normalized()
+        hw = width * 0.5
+        bm = bmesh.new()
+
+        # Side rails & rungs
+        for sx in (-1.0, 1.0):
+            mid = bp + right * (sx * hw) + Vector((0, 0, height * 0.5))
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.015, radius2=0.015, depth=height, matrix=Matrix.Translation(mid))
+        rungs = max(2, int(height / rung_step))
+        for i in range(1, rungs + 1):
+            z = height * (i / float(rungs + 0.3))
+            p0 = bp - right * hw + Vector((0, 0, z))
+            p1 = bp + right * hw + Vector((0, 0, z))
+            q = Vector((0, 0, 1)).rotation_difference((p1 - p0).normalized())
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.010, radius2=0.010, depth=width,
+                                  matrix=Matrix.Translation((p0 + p1) * 0.5) @ q.to_matrix().to_4x4())
+        # Wall stand-off brackets
+        for frac in (0.14, 0.45, 0.78):
+            z = height * frac
+            for sx in (-1.0, 1.0):
+                p0 = bp + right * (sx * hw) + Vector((0, 0, z))
+                p1 = p0 - fn * 0.14
+                q = Vector((0, 0, 1)).rotation_difference((p1 - p0).normalized())
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.011, radius2=0.011, depth=0.15,
+                                      matrix=Matrix.Translation((p0 + p1) * 0.5) @ q.to_matrix().to_4x4())
+
+        # Safety cage hoops & rear spine bars
+        cage_r = width * 0.88
+        cage_c_off = fn * (cage_r * 0.58)
+        hoop_h_list = []
+        hz = cage_start_h
+        while hz <= height - 0.04:
+            hoop_h_list.append(hz)
+            hz += 0.44
+        if hoop_h_list and hoop_h_list[-1] < height - 0.12:
+            hoop_h_list.append(height - 0.05)
+
+        hoop_segs = 6
+        for zz in hoop_h_list:
+            pts = []
+            for j in range(hoop_segs + 1):
+                ang = math.radians(-85.0 + 170.0 * (j / float(hoop_segs)))
+                pts.append(bp + cage_c_off + (fn * math.cos(ang) + right * math.sin(ang)) * cage_r + Vector((0, 0, zz)))
+            for j in range(hoop_segs):
+                p0, p1 = pts[j], pts[j + 1]
+                d = p1 - p0
+                q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=0.009, radius2=0.009, depth=d.length * 1.05,
+                                      matrix=Matrix.Translation((p0 + p1) * 0.5) @ q.to_matrix().to_4x4())
+        if len(hoop_h_list) >= 2:
+            z0, z1 = hoop_h_list[0], hoop_h_list[-1]
+            span = z1 - z0
+            zm = 0.5 * (z0 + z1)
+            for ang_deg in (-52.0, 0.0, 52.0):
+                ang = math.radians(ang_deg)
+                sp_xy = bp + cage_c_off + (fn * math.cos(ang) + right * math.sin(ang)) * cage_r
+                bmesh.ops.create_cone(bm, cap_ends=True, segments=5, radius1=0.009, radius2=0.009, depth=span,
+                                      matrix=Matrix.Translation(sp_xy + Vector((0, 0, zm))))
+        return self._finish_bm(name, bm, mat, smooth_angle_deg=45.0, uv_weight=uv_weight)
+
     def _poly_uv_area(self, poly, uv_layer):
         uvs = [uv_layer[li].uv for li in poly.loop_indices]
         if len(uvs) < 3:
@@ -1809,7 +2029,7 @@ class HeroSceneBuilder:
         bm.free()
 
         # Remove temporary bake UV layers so only UVMap (TEXCOORD_0) + UVMap2 (TEXCOORD_1) remain
-        for tmp_uv in ("DialUV", "FireUV"):
+        for tmp_uv in ("DialUV", "FireUV", "VisorUV"):
             if tmp_uv in obj.data.uv_layers:
                 obj.data.uv_layers.remove(obj.data.uv_layers[tmp_uv])
 

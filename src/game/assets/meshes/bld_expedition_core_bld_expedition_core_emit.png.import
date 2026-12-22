@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqr30hlb1sj77"
-path="res://.godot/imported/bld_expedition_core_orm.png-ee4b6b85890b6bccff59343e7fd0f401.ctex"
+uid="uid://wxgpic2ue0pv"
+path="res://.godot/imported/bld_expedition_core_bld_expedition_core_emit.png-0400fc5e9ad5a86bff5669437fbbbcf3.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "6058d00f53fdde438896197ea1ea2885"
+"md5": "1c887a386274c2f29130516a8d7d38fd"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_expedition_core_orm.png"
-dest_files=["res://.godot/imported/bld_expedition_core_orm.png-ee4b6b85890b6bccff59343e7fd0f401.ctex"]
+source_file="res://assets/meshes/bld_expedition_core_bld_expedition_core_emit.png"
+dest_files=["res://.godot/imported/bld_expedition_core_bld_expedition_core_emit.png-0400fc5e9ad5a86bff5669437fbbbcf3.ctex"]
 
 [params]
 
