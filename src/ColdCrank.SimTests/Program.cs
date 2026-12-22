@@ -792,7 +792,7 @@ internal static class Program
         Assert(world.Transforms.GetRef(addRaider).CurrX > world.Transforms.GetRef(comRaider).CurrX + 4f, "Additive raider must advance further than gelified Common raider.");
 
         // 4. Local Alarm triggers automatically when building takes damage.
-        EntityId housing = world.FindBuildingAtTile(9, 4, 2);
+        EntityId housing = world.FindBuildingAtTile(12, 6, 2);
         CombatAndDestructionSystem.ApplyBuildingDamage(world, housing, 20f);
         Assert(world.DistrictPolicies[0].SecurityState == DistrictSecurityState.LocalAlarm, "Attacked district must activate Local Alarm automatically.");
     }

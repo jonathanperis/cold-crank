@@ -70,7 +70,7 @@ public static class BuildingCatalog
     {
         VisualKind.BuildingBoiler => new(
             kind, steelCost: 30f, requiredWorkers: 2, defaultShiftMode: ShiftMode.TwoShifts24h,
-            dieselConsumePerSec: 0.45f, heatOutput: 52f, heatRadius: 15,
+            dieselConsumePerSec: 0.45f, heatOutput: 52f, heatRadius: 17,
             tankCapacity: 45f, defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
 
         VisualKind.BuildingHousing => new(

@@ -9,6 +9,7 @@ const CYAN := Color(0.247, 0.820, 0.910, 1.0)  # #3FD1E8
 const RED := Color(0.851, 0.220, 0.161, 1.0)   # #D93829
 const SNOW_TEXT := Color(0.863, 0.902, 0.933, 1.0)
 
+const SQUARE_PLOT_SIZE := 6
 const BUILD_CATEGORIES: Array[Dictionary] = [
 	{"name": "UI_CAT_THERMAL", "items": [
 		{"kind": 21, "label": "UI_BLD_WELL", "cost": 15.0},
@@ -154,13 +155,21 @@ var _hud_valve_btns: Array[Button] = []
 var _audio: Node = null
 var _fire_lights: Array[OmniLight3D] = []
 var _hearth_lights: Array[OmniLight3D] = []
+var _streetlamp_lights: Array[OmniLight3D] = []
+var _streetlamp_bulb_positions: Array[Vector3] = []
+var _gate_lantern_positions: Array[Vector3] = []
 var _streetlamp_mmi: MultiMeshInstance3D = null
 var _streetlamp_pool_mmi: MultiMeshInstance3D = null
+var _streetlamp_halo_mmi: MultiMeshInstance3D = null
+var _spindrift_mmi: MultiMeshInstance3D = null
 var _yard_walls_mmi: MultiMeshInstance3D = null
+var _yard_gate_mmi: MultiMeshInstance3D = null
+var _yard_fence_mmi: MultiMeshInstance3D = null
 var _fort_barricade_mmi: MultiMeshInstance3D = null
 var _yard_props_mmi: MultiMeshInstance3D = null
 var _drift_skirt_mmi: MultiMeshInstance3D = null
 var _pipe_wheel_mmi: MultiMeshInstance3D = null
+var _pipe_stanchion_mmi: MultiMeshInstance3D = null
 var _last_dressing_sig: String = ""
 var _last_pipe_sig: int = -1
 var _last_surface_bytes: PackedByteArray = PackedByteArray()
@@ -214,6 +223,8 @@ var _active_tracers: Array[Dictionary] = []
 var _pbr_textures_loaded: int = 0
 var _citizen_sim_time: float = 0.0
 var _ghost_default_mesh: Mesh = null
+var _ghost_square_frame: MeshInstance3D = null
+var _ghost_frame_mat: StandardMaterial3D = null
 var _last_ghost_kind: int = -1
 
 var _box_rect_ui: Panel = null
@@ -247,7 +258,7 @@ func _ready() -> void:
 	if not skip_auto_init:
 		_create_sim_bridge()
 		sim.init_m8_infinite_frontier(_current_seed)
-		_camera_rig.position = Vector3(-4.0, 0.0, -8.0)
+		_camera_rig.position = Vector3(3.5, 0.0, -1.5)
 		_refresh_sliding_window()
 		_refresh_visuals()
 		_update_surface_texture()
@@ -302,6 +313,28 @@ func _setup_multimeshes() -> void:
 	_ghost_preview.material_override = _ghost_mat
 	_ghost_default_mesh = _ghost_preview.mesh
 
+	# Glowing 4.2x4.2m square lot boundary frame beneath ghost preview for symmetric square placement!
+	_ghost_frame_mat = StandardMaterial3D.new()
+	_ghost_frame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost_frame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_frame_mat.albedo_color = Color(CYAN.r, CYAN.g, CYAN.b, 0.85)
+	var st_gf := SurfaceTool.new()
+	st_gf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gf_h := 2.10
+	var gf_t := 0.14
+	_append_st_box(st_gf, Vector3(0.0, 0.08, -gf_h), Vector3(gf_h * 2.0 + gf_t, 0.08, gf_t), Color.WHITE)
+	_append_st_box(st_gf, Vector3(0.0, 0.08, gf_h), Vector3(gf_h * 2.0 + gf_t, 0.08, gf_t), Color.WHITE)
+	_append_st_box(st_gf, Vector3(-gf_h, 0.08, 0.0), Vector3(gf_t, 0.08, gf_h * 2.0), Color.WHITE)
+	_append_st_box(st_gf, Vector3(gf_h, 0.08, 0.0), Vector3(gf_t, 0.08, gf_h * 2.0), Color.WHITE)
+	st_gf.generate_normals()
+	_ghost_square_frame = MeshInstance3D.new()
+	_ghost_square_frame.name = "GhostSquareFrame"
+	_ghost_square_frame.mesh = st_gf.commit()
+	_ghost_square_frame.material_override = _ghost_frame_mat
+	_ghost_square_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost_square_frame.visible = false
+	add_child(_ghost_square_frame)
+
 	_box_emissive_mat = b_mat
 	_setup_archetype_glb_rig()
 
@@ -347,7 +380,7 @@ func _setup_archetype_glb_rig() -> void:
 			continue
 		var is_cit: bool = kind >= 10 and kind <= 14
 		var base_mat: ShaderMaterial = _citizen_mat if is_cit else _brutalist_mat
-		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit)
+		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit, kind)
 		if mat != base_mat:
 			_baked_archetype_kinds[kind] = true
 		for s in range(am.get_surface_count()):
@@ -406,7 +439,7 @@ func _setup_archetype_glb_rig() -> void:
 	_vehicles_mmi.visible = false
 
 
-func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool) -> ShaderMaterial:
+func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind: int = -1) -> ShaderMaterial:
 	if am.get_surface_count() > 0:
 		var sm := am.surface_get_material(0) as StandardMaterial3D
 		if sm != null and sm.albedo_texture != null:
@@ -419,6 +452,10 @@ func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool) -> Sh
 			if not is_cit and sm.roughness_texture != null:
 				dup.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
 				dup.set_shader_parameter("has_baked_orm", 1.0)
+			if not is_cit and kind == 4:
+				dup.set_shader_parameter("greenhouse_glow", 1.0)
+			if not is_cit and kind == 5:
+				dup.set_shader_parameter("hospital_roof_fix", 1.0)
 			if is_cit:
 				_baked_citizen_mats.append(dup)
 			else:
@@ -665,20 +702,34 @@ func _setup_audio_and_fire_lights() -> void:
 		fl.omni_range = 24.0
 		fl.omni_attenuation = 1.15
 		fl.light_energy = 0.0
+		fl.light_volumetric_fog_energy = 0.15
 		fl.visible = false
 		add_child(fl)
 		_fire_lights.append(fl)
 	for i in range(12):
 		var hl := OmniLight3D.new()
 		hl.name = "HearthLight%d" % i
-		hl.light_color = Color(1.0, 0.52, 0.16, 1.0)
-		hl.omni_range = 10.5
-		hl.omni_attenuation = 1.65
+		hl.light_color = Color(1.0, 0.56, 0.18, 1.0)
+		hl.omni_range = 13.5
+		hl.omni_attenuation = 1.35
 		hl.light_energy = 0.0
+		hl.light_volumetric_fog_energy = 0.06
 		hl.shadow_enabled = false
 		hl.visible = false
 		add_child(hl)
 		_hearth_lights.append(hl)
+	for i in range(12):
+		var sl := OmniLight3D.new()
+		sl.name = "StreetlampLight%d" % i
+		sl.light_color = Color(1.0, 0.72, 0.34, 1.0)
+		sl.omni_range = 8.5
+		sl.omni_attenuation = 1.55
+		sl.light_energy = 0.0
+		sl.light_volumetric_fog_energy = 0.04
+		sl.shadow_enabled = false
+		sl.visible = false
+		add_child(sl)
+		_streetlamp_lights.append(sl)
 
 
 func _update_audio_and_fire_lights(delta: float) -> void:
@@ -701,7 +752,7 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 		else:
 			fl.visible = false
 
-	var hearth_kinds := [20, 1, 2, 26, 3, 4, 5, 25, 37]
+	var hearth_kinds := [1, 26, 20, 2, 3, 4, 5, 25, 37]
 	var hi := 0
 	for hk in hearth_kinds:
 		if hi >= _hearth_lights.size():
@@ -716,15 +767,37 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			if state_code > 0.40 and state_code < 0.85:
 				continue
 			var hl := _hearth_lights[hi]
-			hl.position = Vector3(buf[o + 3], 1.25, buf[o + 11])
-			hl.light_color = Color(0.92, 0.88, 0.56, 1.0) if hk == 4 else Color(1.0, 0.58, 0.22, 1.0)
+			# Forward-offset molten hearth lights (+1.55m toward road-facing furnace mouth!)
+			var bx: float = buf[o + 3]
+			var bz: float = buf[o + 11]
+			hl.position = Vector3(bx, 1.40, bz + 1.55)
+			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if hk == 4 else Color(1.0, 0.56, 0.18, 1.0)
 			var hflick := 0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7)
-			hl.light_energy = lerpf(1.75, 0.85, _day_blend) * hflick
+			hl.light_energy = lerpf(1.35, 0.65, _day_blend) * hflick
 			hl.visible = true
 			hi += 1
 	while hi < _hearth_lights.size():
 		_hearth_lights[hi].visible = false
 		hi += 1
+
+	# 12 camera-nearest dynamic warm streetlamp & arched-gate lantern OmniLight3Ds
+	if _camera_rig != null and _streetlamp_lights.size() > 0:
+		var cpos := _camera_rig.position
+		var candidates: Array = []
+		for bp in _streetlamp_bulb_positions:
+			candidates.append([cpos.distance_squared_to(bp), bp])
+		for gp in _gate_lantern_positions:
+			candidates.append([cpos.distance_squared_to(gp) * 0.65, gp]) # Favor hero compound gate lanterns!
+		candidates.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+		for si in range(_streetlamp_lights.size()):
+			var sl := _streetlamp_lights[si]
+			if si < candidates.size():
+				var pos: Vector3 = candidates[si][1]
+				sl.position = pos + Vector3(0.0, -0.15, 0.0)
+				sl.light_energy = lerpf(1.05, 0.45, _day_blend)
+				sl.visible = true
+			else:
+				sl.visible = false
 
 
 func _setup_snow_particles() -> void:
@@ -741,31 +814,37 @@ func _setup_snow_particles() -> void:
 	_snow_particles.gravity = Vector3(0.75, -2.2, 0.30)
 	_snow_particles.initial_velocity_min = 3.2
 	_snow_particles.initial_velocity_max = 6.8
-	# Multi-flake 64x64 sprite (4 crisp flakes per particle -> ~1,500 swirling flakes at amount=380/140!)
+	# 6 crisp diagonal wind-driven snow streaks per particle (~2,280 streaks at amount=380/140!)
 	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 	var flake_specs := [
-		[14.0, 16.0, 5.2, 0.72],
-		[46.0, 12.0, 4.0, 0.56],
-		[28.0, 42.0, 6.0, 0.80],
-		[52.0, 48.0, 4.4, 0.62],
+		[10.0, 12.0, 3.8, 0.85],
+		[34.0, 10.0, 3.2, 0.72],
+		[52.0, 22.0, 3.6, 0.78],
+		[18.0, 38.0, 4.2, 0.90],
+		[40.0, 44.0, 3.4, 0.74],
+		[54.0, 52.0, 3.0, 0.68],
 	]
+	var c_ang := cos(deg_to_rad(32.0))
+	var s_ang := sin(deg_to_rad(32.0))
 	for y in range(64):
 		for x in range(64):
 			var a := 0.0
 			for fs in flake_specs:
-				var dx: float = (float(x) - float(fs[0])) * 1.15
-				var dy: float = (float(y) - float(fs[1])) * 0.75 # Gentle diagonal wind streak
-				var d: float = sqrt(dx * dx + dy * dy)
+				var rx: float = float(x) - float(fs[0])
+				var ry: float = float(y) - float(fs[1])
+				var lx: float = (rx * c_ang - ry * s_ang) * 0.42 # Long diagonal wind streak
+				var ly: float = (rx * s_ang + ry * c_ang) * 1.45
+				var d: float = sqrt(lx * lx + ly * ly)
 				var rad: float = float(fs[2])
 				if d < rad:
 					var f: float = 1.0 - d / rad
 					a = maxf(a, f * f * float(fs[3]))
 			if a > 0.004:
-				img.set_pixel(x, y, Color(0.92, 0.95, 0.98, minf(1.0, a)))
+				img.set_pixel(x, y, Color(0.95, 0.98, 1.0, minf(1.0, a)))
 	var gtex := ImageTexture.create_from_image(img)
 	var pmesh := QuadMesh.new()
-	pmesh.size = Vector2(0.72, 0.72)
+	pmesh.size = Vector2(0.95, 0.95)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.albedo_texture = gtex
@@ -775,6 +854,33 @@ func _setup_snow_particles() -> void:
 	pmesh.material = pmat
 	_snow_particles.mesh = pmesh
 	_camera_rig.add_child(_snow_particles)
+
+	# Low-altitude wind-drifting ground spindrift snow-mist sheets anchored around camera rig
+	if ResourceLoader.exists("res://shaders/vfx_spindrift.gdshader"):
+		var sd_sh := load("res://shaders/vfx_spindrift.gdshader") as Shader
+		var sd_mat := ShaderMaterial.new()
+		sd_mat.shader = sd_sh
+		var sd_mesh := QuadMesh.new()
+		sd_mesh.size = Vector2(14.0, 2.2)
+		sd_mesh.material = sd_mat
+		var sd_mm := MultiMesh.new()
+		sd_mm.transform_format = MultiMesh.TRANSFORM_3D
+		sd_mm.use_colors = false
+		sd_mm.use_custom_data = true
+		sd_mm.instance_count = 24
+		sd_mm.mesh = sd_mesh
+		for i in range(24):
+			var gx := -26.0 + float(i % 6) * 10.4 + sin(float(i) * 2.1) * 3.0
+			var gz := -22.0 + float(i / 6) * 13.5 + cos(float(i) * 1.7) * 2.8
+			var gy := 0.55 + float(i % 3) * 0.25
+			var sc := 0.85 + float(i % 4) * 0.22
+			sd_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -0.35).scaled(Vector3(sc, 1.0, 1.0)), Vector3(gx, gy, gz)))
+			sd_mm.set_instance_custom_data(i, Color(0.0, 0.0, float(i) / 24.0, 0.72 if (i % 2 == 0) else 0.52))
+		_spindrift_mmi = MultiMeshInstance3D.new()
+		_spindrift_mmi.name = "GroundSpindriftMmi"
+		_spindrift_mmi.multimesh = sd_mm
+		_spindrift_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_camera_rig.add_child(_spindrift_mmi)
 
 
 func _setup_streetlamps() -> void:
@@ -834,9 +940,9 @@ func _setup_streetlamps() -> void:
 	_streetlamp_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(_streetlamp_mmi)
 
-	# Delicate radial golden amber snow pool beneath each streetlamp (zero lava washout!)
+	# Warm radial golden amber snow pool beneath each streetlamp
 	var grad := Gradient.new()
-	grad.colors = PackedColorArray([Color(1.0, 0.72, 0.36, 0.15), Color(1.0, 0.60, 0.24, 0.05), Color(0.95, 0.48, 0.16, 0.0)])
+	grad.colors = PackedColorArray([Color(1.0, 0.76, 0.40, 0.26), Color(1.0, 0.62, 0.24, 0.10), Color(0.95, 0.48, 0.16, 0.0)])
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
 	var ptex := GradientTexture2D.new()
 	ptex.gradient = grad
@@ -846,7 +952,7 @@ func _setup_streetlamps() -> void:
 	ptex.width = 64
 	ptex.height = 64
 	var qm := QuadMesh.new()
-	qm.size = Vector2(2.6, 2.6)
+	qm.size = Vector2(3.4, 3.4)
 	qm.orientation = PlaneMesh.FACE_Y
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -864,12 +970,44 @@ func _setup_streetlamps() -> void:
 	_streetlamp_pool_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_streetlamp_pool_mmi)
 
+	# Additive volumetric fog halo billboards centered on every streetlamp bulb (y=1.86m)
+	var h_grad := Gradient.new()
+	h_grad.colors = PackedColorArray([Color(1.0, 0.80, 0.46, 0.36), Color(1.0, 0.62, 0.24, 0.12), Color(1.0, 0.50, 0.16, 0.0)])
+	h_grad.offsets = PackedFloat32Array([0.0, 0.40, 1.0])
+	var htex := GradientTexture2D.new()
+	htex.gradient = h_grad
+	htex.fill = GradientTexture2D.FILL_RADIAL
+	htex.fill_from = Vector2(0.5, 0.5)
+	htex.fill_to = Vector2(0.5, 0.0)
+	htex.width = 64
+	htex.height = 64
+	var hqm := QuadMesh.new()
+	hqm.size = Vector2(0.88, 0.88)
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.albedo_texture = htex
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	hmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	hqm.material = hmat
+	var halo_mm := MultiMesh.new()
+	halo_mm.transform_format = MultiMesh.TRANSFORM_3D
+	halo_mm.mesh = hqm
+	_streetlamp_halo_mmi = MultiMeshInstance3D.new()
+	_streetlamp_halo_mmi.name = "UrbanStreetlampHalos"
+	_streetlamp_halo_mmi.multimesh = halo_mm
+	_streetlamp_halo_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_streetlamp_halo_mmi)
+
 
 func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 	if _streetlamp_mmi == null or _streetlamp_pool_mmi == null:
 		return
 	var lamp_xfs: Array[Transform3D] = []
 	var pool_xfs: Array[Transform3D] = []
+	var halo_xfs: Array[Transform3D] = []
+	_streetlamp_bulb_positions.clear()
 	var max_lamps := 96
 	for py in range(1, OVERLAY_SIZE - 1):
 		for px in range(1, OVERLAY_SIZE - 1):
@@ -895,8 +1033,11 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 					var lx := float(wx) + 0.5 + side_x * 0.44
 					var lz := float(wz) + 0.5 + side_z * 0.44
 					var yaw := atan2(side_z, side_x) + PI # Gooseneck arm reaches inward over road!
+					var bulb_pos := Vector3(lx - side_x * 0.35, 1.86, lz - side_z * 0.35)
 					lamp_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(lx, 0.0, lz)))
 					pool_xfs.append(Transform3D(Basis.IDENTITY, Vector3(float(wx) + 0.5, 0.085, float(wz) + 0.5)))
+					halo_xfs.append(Transform3D(Basis.IDENTITY, bulb_pos))
+					_streetlamp_bulb_positions.append(bulb_pos)
 					placed = true
 					break
 			if placed and lamp_xfs.size() >= max_lamps:
@@ -910,6 +1051,12 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 	for i in range(lamp_xfs.size()):
 		lmm.set_instance_transform(i, lamp_xfs[i])
 		pmm.set_instance_transform(i, pool_xfs[i])
+	if _streetlamp_halo_mmi != null:
+		var hmm := _streetlamp_halo_mmi.multimesh
+		if hmm.instance_count != halo_xfs.size():
+			hmm.instance_count = halo_xfs.size()
+		for i in range(halo_xfs.size()):
+			hmm.set_instance_transform(i, halo_xfs[i])
 
 
 func _append_st_box(st: SurfaceTool, center: Vector3, sz: Vector3, col: Color, ao: float = 0.88, rot_z: float = 0.0) -> void:
@@ -957,31 +1104,73 @@ func _make_dressing_mmi(node_name: String, mesh: Mesh, use_custom: bool = false,
 func _setup_urban_dressing() -> void:
 	if _archetype_rig == null or _brutalist_mat == null:
 		return
-	# 1. Brutalist buttressed concrete compound wall (2.1m x 1.12m x 0.36m, snow coping + amber sconce)
+	# 1. Continuous 3.6m x 1.18m dark brutalist buttressed concrete compound wall (snow coping, iron panels & sconces)
 	var st_w := SurfaceTool.new()
 	st_w.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_w, Vector3(0.0, 0.50, 0.0), Vector3(1.92, 1.00, 0.28), Color(0.24, 0.27, 0.31, 1.00), 0.80)
-	_append_st_box(st_w, Vector3(-0.96, 0.56, 0.0), Vector3(0.32, 1.12, 0.42), Color(0.20, 0.23, 0.27, 1.00), 0.72)
-	_append_st_box(st_w, Vector3(0.96, 0.56, 0.0), Vector3(0.32, 1.12, 0.42), Color(0.20, 0.23, 0.27, 1.00), 0.72)
-	_append_st_box(st_w, Vector3(0.0, 1.04, 0.0), Vector3(2.12, 0.08, 0.36), Color(0.84, 0.89, 0.92, 0.90), 0.96)
-	_append_st_box(st_w, Vector3(-0.96, 0.86, 0.23), Vector3(0.11, 0.14, 0.08), Color(1.0, 0.64, 0.22, 0.15), 1.00)
+	_append_st_box(st_w, Vector3(0.0, 0.54, 0.0), Vector3(3.40, 1.08, 0.34), Color(0.22, 0.25, 0.29, 1.00), 0.80)
+	for px in [-1.68, -0.56, 0.56, 1.68]:
+		_append_st_box(st_w, Vector3(px, 0.59, 0.0), Vector3(0.36, 1.18, 0.48), Color(0.18, 0.21, 0.25, 1.00), 0.72)
+	_append_st_box(st_w, Vector3(0.0, 0.20, 0.20), Vector3(3.52, 0.14, 0.12), Color(0.13, 0.15, 0.18, 0.80), 0.72)
+	_append_st_box(st_w, Vector3(0.0, 1.14, 0.0), Vector3(3.72, 0.09, 0.42), Color(0.88, 0.92, 0.96, 0.90), 0.96)
+	_append_st_box(st_w, Vector3(-1.68, 0.90, 0.27), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
+	_append_st_box(st_w, Vector3(1.68, 0.90, 0.27), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
 	st_w.generate_normals()
 	var w_mesh := st_w.commit()
 	w_mesh.surface_set_material(0, _brutalist_mat)
 	_yard_walls_mmi = _make_dressing_mmi("YardWallsMmi", w_mesh)
 
-	# 2. Fortified sandbag parapet + steel X-posts + coiled wire rail (1.9m x 0.78m x 0.44m)
+	# 1b. Hero 3.4m wide x 1.85m tall dark brutalist arched compound gateway w/ vertical barred iron gate grilles & twin lanterns
+	var st_g := SurfaceTool.new()
+	st_g.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_g, Vector3(-1.35, 0.88, 0.0), Vector3(0.72, 1.76, 0.56), Color(0.22, 0.25, 0.29, 1.00), 0.78)
+	_append_st_box(st_g, Vector3(1.35, 0.88, 0.0), Vector3(0.72, 1.76, 0.56), Color(0.22, 0.25, 0.29, 1.00), 0.78)
+	_append_st_box(st_g, Vector3(0.0, 1.62, 0.0), Vector3(3.48, 0.36, 0.50), Color(0.19, 0.22, 0.26, 1.00), 0.82)
+	_append_st_box(st_g, Vector3(0.0, 1.38, 0.0), Vector3(2.26, 0.14, 0.34), Color(0.12, 0.14, 0.18, 0.80), 0.74)
+	# Recessed barred iron gate grilles framing the archway
+	for gx in [-0.90, -0.70, 0.70, 0.90]:
+		_append_st_box(st_g, Vector3(gx, 0.68, 0.08), Vector3(0.05, 1.32, 0.05), Color(0.12, 0.14, 0.18, 0.80), 0.72)
+	_append_st_box(st_g, Vector3(-0.80, 0.36, 0.08), Vector3(0.32, 0.05, 0.06), Color(0.14, 0.16, 0.20, 0.80), 0.74)
+	_append_st_box(st_g, Vector3(0.80, 0.36, 0.08), Vector3(0.32, 0.05, 0.06), Color(0.14, 0.16, 0.20, 0.80), 0.74)
+	_append_st_box(st_g, Vector3(0.0, 1.83, 0.0), Vector3(3.56, 0.09, 0.56), Color(0.88, 0.92, 0.96, 0.90), 0.96)
+	# Twin glowing amber gate lanterns
+	_append_st_box(st_g, Vector3(-1.12, 1.24, 0.33), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
+	_append_st_box(st_g, Vector3(1.12, 1.24, 0.33), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
+	st_g.generate_normals()
+	var g_mesh := st_g.commit()
+	g_mesh.surface_set_material(0, _brutalist_mat)
+	_yard_gate_mmi = _make_dressing_mmi("YardGateMmi", g_mesh)
+
+	# 1c. Industrial 2.6m x 1.05m iron picket yard fence (07-hud-mockup.jpg around Boilers & Refineries)
+	var st_fn := SurfaceTool.new()
+	st_fn.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_fn, Vector3(0.0, 0.14, 0.0), Vector3(2.60, 0.28, 0.22), Color(0.32, 0.36, 0.41, 1.00), 0.80)
+	_append_st_box(st_fn, Vector3(0.0, 0.98, 0.0), Vector3(2.60, 0.06, 0.07), Color(0.18, 0.21, 0.25, 0.80), 0.82)
+	_append_st_box(st_fn, Vector3(0.0, 0.42, 0.0), Vector3(2.60, 0.05, 0.06), Color(0.18, 0.21, 0.25, 0.80), 0.78)
+	for px in [-1.25, 0.0, 1.25]:
+		_append_st_box(st_fn, Vector3(px, 0.56, 0.0), Vector3(0.12, 1.12, 0.12), Color(0.15, 0.17, 0.21, 0.80), 0.76)
+	for bi in range(11):
+		var bx := -1.10 + float(bi) * 0.22
+		_append_st_box(st_fn, Vector3(bx, 0.68, 0.0), Vector3(0.04, 0.72, 0.04), Color(0.17, 0.20, 0.24, 0.80), 0.80)
+	_append_st_box(st_fn, Vector3(0.0, 0.30, 0.0), Vector3(2.58, 0.05, 0.20), Color(0.90, 0.94, 0.98, 0.90), 0.96)
+	st_fn.generate_normals()
+	var fn_mesh := st_fn.commit()
+	fn_mesh.surface_set_material(0, _brutalist_mat)
+	_yard_fence_mmi = _make_dressing_mmi("YardFenceMmi", fn_mesh)
+
+	# 2. Fortified 3.0m sandbag parapet + timber trench stakes + steel X-posts & wire rail (07-hud-mockup.jpg)
 	var st_f := SurfaceTool.new()
 	st_f.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row in range(2):
-		for bi in range(4):
-			var bx := -0.66 + float(bi) * 0.44 + (0.14 if row == 1 else 0.0)
-			_append_st_box(st_f, Vector3(bx, 0.14 + float(row) * 0.22, 0.0), Vector3(0.39, 0.20, 0.34), Color(0.34, 0.32, 0.28, 1.00), 0.78)
-	for px in [-0.72, 0.0, 0.72]:
-		_append_st_box(st_f, Vector3(px, 0.56, 0.0), Vector3(0.05, 0.54, 0.05), Color(0.16, 0.18, 0.21, 0.80), 0.74, 0.38)
-		_append_st_box(st_f, Vector3(px, 0.56, 0.0), Vector3(0.05, 0.54, 0.05), Color(0.16, 0.18, 0.21, 0.80), 0.74, -0.38)
-	_append_st_box(st_f, Vector3(0.0, 0.68, 0.0), Vector3(1.82, 0.04, 0.10), Color(0.24, 0.27, 0.31, 0.80), 0.90)
-	_append_st_box(st_f, Vector3(0.0, 0.46, 0.0), Vector3(1.68, 0.05, 0.26), Color(0.84, 0.89, 0.92, 0.90), 0.95)
+	for row in range(3):
+		for bi in range(6):
+			var bx := -1.18 + float(bi) * 0.47 + (0.14 if row == 1 else 0.0)
+			_append_st_box(st_f, Vector3(bx, 0.14 + float(row) * 0.20, 0.0), Vector3(0.42, 0.19, 0.38), Color(0.40, 0.38, 0.33, 1.00), 0.82)
+	for px in [-1.25, -0.42, 0.42, 1.25]:
+		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.18, 0.20, 0.23, 0.80), 0.76, 0.38)
+		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.18, 0.20, 0.23, 0.80), 0.76, -0.38)
+		_append_st_box(st_f, Vector3(px, 0.32, 0.24), Vector3(0.09, 0.64, 0.09), Color(0.28, 0.22, 0.16, 1.00), 0.76)
+	_append_st_box(st_f, Vector3(0.0, 0.86, 0.0), Vector3(2.96, 0.045, 0.11), Color(0.26, 0.29, 0.34, 0.80), 0.90)
+	_append_st_box(st_f, Vector3(0.0, 0.68, 0.0), Vector3(2.90, 0.04, 0.09), Color(0.26, 0.29, 0.34, 0.80), 0.86)
+	_append_st_box(st_f, Vector3(0.0, 0.62, 0.0), Vector3(2.86, 0.055, 0.32), Color(0.90, 0.94, 0.98, 0.90), 0.96)
 	st_f.generate_normals()
 	var f_mesh := st_f.commit()
 	f_mesh.surface_set_material(0, _brutalist_mat)
@@ -990,20 +1179,20 @@ func _setup_urban_dressing() -> void:
 	# 3. Industrial yard crates & diesel oil drums cluster
 	var st_p := SurfaceTool.new()
 	st_p.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_p, Vector3(-0.22, 0.22, 0.0), Vector3(0.46, 0.44, 0.42), Color(0.30, 0.26, 0.20, 1.00), 0.76)
-	_append_st_box(st_p, Vector3(-0.18, 0.56, 0.02), Vector3(0.34, 0.28, 0.32), Color(0.28, 0.28, 0.22, 1.00), 0.86)
-	_append_st_box(st_p, Vector3(0.26, 0.28, 0.05), Vector3(0.32, 0.56, 0.32), Color(0.34, 0.20, 0.14, 0.80), 0.76)
-	_append_st_box(st_p, Vector3(0.56, 0.28, -0.06), Vector3(0.32, 0.56, 0.32), Color(0.18, 0.22, 0.26, 0.80), 0.78)
-	_append_st_box(st_p, Vector3(-0.20, 0.72, 0.02), Vector3(0.30, 0.04, 0.28), Color(0.84, 0.89, 0.92, 0.90), 0.98)
+	_append_st_box(st_p, Vector3(-0.22, 0.22, 0.0), Vector3(0.46, 0.44, 0.42), Color(0.36, 0.31, 0.24, 1.00), 0.80)
+	_append_st_box(st_p, Vector3(-0.18, 0.56, 0.02), Vector3(0.34, 0.28, 0.32), Color(0.34, 0.32, 0.26, 1.00), 0.88)
+	_append_st_box(st_p, Vector3(0.26, 0.28, 0.05), Vector3(0.32, 0.56, 0.32), Color(0.42, 0.24, 0.16, 0.80), 0.80)
+	_append_st_box(st_p, Vector3(0.56, 0.28, -0.06), Vector3(0.32, 0.56, 0.32), Color(0.22, 0.27, 0.32, 0.80), 0.82)
+	_append_st_box(st_p, Vector3(-0.20, 0.72, 0.02), Vector3(0.30, 0.04, 0.28), Color(0.92, 0.96, 0.99, 0.90), 0.98)
 	st_p.generate_normals()
 	var p_mesh := st_p.commit()
 	p_mesh.surface_set_material(0, _brutalist_mat)
 	_yard_props_mmi = _make_dressing_mmi("YardPropsMmi", p_mesh)
 
-	# 4. Gently sloped triangular snowdrift banks (taper smoothly to ground — ZERO sharp rectangular brick edges!)
+	# 4. Gently sloped triangular snowdrift banks
 	var st_d := SurfaceTool.new()
 	st_d.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st_d.set_color(Color(0.86, 0.90, 0.93, 0.90))
+	st_d.set_color(Color(0.92, 0.95, 0.98, 0.90))
 	st_d.set_uv2(Vector2(0.96, 0.05))
 	var hw := 1.25
 	var back_z := 0.28
@@ -1022,7 +1211,6 @@ func _setup_urban_dressing() -> void:
 	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_bl)
 	st_d.set_uv(Vector2(1, 1)); st_d.add_vertex(v_tr)
 	st_d.set_uv(Vector2(0, 1)); st_d.add_vertex(v_tl)
-	# Tapered side triangles closing cleanly to ground
 	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_bkl)
 	st_d.set_uv(Vector2(1, 0)); st_d.add_vertex(v_bl)
 	st_d.set_uv(Vector2(0.5, 1)); st_d.add_vertex(v_tl)
@@ -1034,23 +1222,37 @@ func _setup_urban_dressing() -> void:
 	d_mesh.surface_set_material(0, _brutalist_mat)
 	_drift_skirt_mmi = _make_dressing_mmi("DriftSkirtMmi", d_mesh, false, false)
 
-	# 5. Compact machined spoked pipe valve handwheel (MAT_FLUID = 0.50 -> subtle cyan/amber accent, NOT neon crosshair!)
+	# 5. Compact machined spoked cyan/amber pipe valve handwheel (r_wh=0.15m — restrained industrial detail!)
 	var st_v := SurfaceTool.new()
 	st_v.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 10
-	var r_wh := 0.145
+	var segs := 12
+	var r_wh := 0.15
 	for si in range(segs):
 		var a := (float(si) / float(segs)) * TAU
 		var px := cos(a) * r_wh
 		var py := sin(a) * r_wh
-		_append_st_box(st_v, Vector3(px, py, 0.0), Vector3(0.042, 0.088, 0.042), Color(0.62, 0.72, 0.78, 0.50), 0.80, a)
-	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(r_wh * 1.9, 0.026, 0.026), Color(0.55, 0.65, 0.72, 0.50), 0.78)
-	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(0.026, r_wh * 1.9, 0.026), Color(0.55, 0.65, 0.72, 0.50), 0.78)
-	_append_st_box(st_v, Vector3(0.0, 0.0, -0.075), Vector3(0.055, 0.055, 0.14), Color(0.18, 0.21, 0.24, 0.80), 0.88)
+		_append_st_box(st_v, Vector3(px, py, 0.0), Vector3(0.042, 0.085, 0.042), Color(0.28, 0.76, 0.86, 0.50), 0.84, a)
+	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(r_wh * 1.9, 0.026, 0.026), Color(0.28, 0.76, 0.86, 0.50), 0.82)
+	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(0.026, r_wh * 1.9, 0.026), Color(0.28, 0.76, 0.86, 0.50), 0.82)
+	_append_st_box(st_v, Vector3(0.0, 0.0, -0.075), Vector3(0.052, 0.052, 0.14), Color(0.18, 0.21, 0.24, 0.80), 0.88)
 	st_v.generate_normals()
 	var v_mesh := st_v.commit()
 	v_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_wheel_mmi = _make_dressing_mmi("PipeValveWheelMmi", v_mesh, true, false)
+
+	# 6. Grounded 2.30m tall dark cast-iron A-frame pipe gantry stanchion (placed ONLY on non-road tiles!)
+	var st_ps := SurfaceTool.new()
+	st_ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_ps, Vector3(0.0, 0.12, -0.34), Vector3(0.32, 0.24, 0.26), Color(0.34, 0.38, 0.43, 1.00), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 0.12, 0.34), Vector3(0.32, 0.24, 0.26), Color(0.34, 0.38, 0.43, 1.00), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.18, -0.27), Vector3(0.10, 2.08, 0.10), Color(0.16, 0.19, 0.23, 0.80), 0.78, 0.0)
+	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.27), Vector3(0.10, 2.08, 0.10), Color(0.16, 0.19, 0.23, 0.80), 0.78, 0.0)
+	_append_st_box(st_ps, Vector3(0.0, 1.16, 0.0), Vector3(0.08, 0.08, 0.56), Color(0.20, 0.23, 0.27, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 2.12, 0.0), Vector3(0.22, 0.12, 0.64), Color(0.18, 0.21, 0.26, 0.80), 0.86)
+	st_ps.generate_normals()
+	var ps_mesh := st_ps.commit()
+	ps_mesh.surface_set_material(0, _brutalist_mat)
+	_pipe_stanchion_mmi = _make_dressing_mmi("PipeStanchionMmi", ps_mesh)
 
 
 func _road_at_world(wx: float, wz: float, bytes: PackedByteArray) -> int:
@@ -1088,9 +1290,12 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 	_last_dressing_sig = sig
 
 	var wall_xfs: Array[Transform3D] = []
+	var gate_xfs: Array[Transform3D] = []
+	var fence_xfs: Array[Transform3D] = []
 	var fort_xfs: Array[Transform3D] = []
 	var prop_xfs: Array[Transform3D] = []
 	var drift_xfs: Array[Transform3D] = []
+	_gate_lantern_positions.clear()
 	var sides := [
 		[Vector2(0.0, -1.0), 0.0],
 		[Vector2(0.0, 1.0), PI],
@@ -1104,46 +1309,60 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		if absf(cx - (_win_origin_x + 64.0)) > 58.0 or absf(cz - (_win_origin_y + 64.0)) > 58.0:
 			continue
 		var placed_w := 0
+		var placed_g := 0
+		var placed_f := 0
 		var placed_p := 0
-		var placed_d := 0
 		var is_ind := ind_kinds.has(k)
 		var is_mil := mil_kinds.has(k)
 		for s in sides:
 			var nrm: Vector2 = s[0]
 			var yaw: float = s[1]
-			var wx := cx + nrm.x * 2.22
-			var wz := cz + nrm.y * 2.22
+			var wx := cx + nrm.x * 2.25
+			var wz := cz + nrm.y * 2.25
 			if _road_at_world(wx, wz, bytes) >= 35:
 				continue
+			var faces_road := _road_at_world(cx + nrm.x * 3.15, cz + nrm.y * 3.15, bytes) >= 35 or _road_at_world(cx + nrm.x * 4.0, cz + nrm.y * 4.0, bytes) >= 35
 			var clear := true
 			for op in b_positions:
 				if absf(op.x - cx) < 0.1 and absf(op.y - cz) < 0.1:
 					continue
-				if op.distance_to(Vector2(wx, wz)) < 3.55:
+				if op.distance_to(Vector2(wx, wz)) < 3.45:
 					clear = false
 					break
 			if not clear:
 				continue
-			if is_ind and placed_w < 2 and wall_xfs.size() < 96:
-				wall_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
-				placed_w += 1
-			elif is_mil and placed_w < 2 and fort_xfs.size() < 48:
+			if is_ind:
+				if faces_road and placed_g == 0 and gate_xfs.size() < 24:
+					gate_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
+					_gate_lantern_positions.append(Vector3(wx, 1.48, wz) + Vector3(nrm.x * 0.35, 0.0, nrm.y * 0.35))
+					placed_g += 1
+				elif faces_road and placed_w < 2 and wall_xfs.size() < 96:
+					wall_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
+					placed_w += 1
+				elif placed_f < 2 and fence_xfs.size() < 64:
+					fence_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
+					placed_f += 1
+			elif is_mil and placed_w < 3 and fort_xfs.size() < 48:
 				fort_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 				placed_w += 1
 			elif placed_p < 1 and prop_xfs.size() < 80:
-				var px := cx + nrm.x * 1.95 + nrm.y * 0.55
-				var pz := cz + nrm.y * 1.95 - nrm.x * 0.55
+				var px := cx + nrm.x * 1.98 + nrm.y * 0.55
+				var pz := cz + nrm.y * 1.98 - nrm.x * 0.55
 				if _road_at_world(px, pz, bytes) < 35:
 					prop_xfs.append(Transform3D(Basis(Vector3.UP, yaw + 0.25), Vector3(px, 0.0, pz)))
 					placed_p += 1
 
 	for pair in [
 		[_yard_walls_mmi, wall_xfs],
+		[_yard_gate_mmi, gate_xfs],
+		[_yard_fence_mmi, fence_xfs],
 		[_fort_barricade_mmi, fort_xfs],
 		[_yard_props_mmi, prop_xfs],
 		[_drift_skirt_mmi, drift_xfs],
 	]:
 		var mmi: MultiMeshInstance3D = pair[0]
+		if mmi == null:
+			continue
 		var arr: Array[Transform3D] = pair[1]
 		if mmi.multimesh.instance_count != arr.size():
 			mmi.multimesh.instance_count = arr.size()
@@ -1164,6 +1383,7 @@ func _rebuild_pipe_valve_wheels() -> void:
 	_last_pipe_sig = sig
 	var wheel_xfs: Array[Transform3D] = []
 	var wheel_cs: Array[Color] = []
+	var stanch_xfs: Array[Transform3D] = []
 	for i in range(cnt):
 		var o := i * 16
 		var is_elbow := false
@@ -1172,24 +1392,37 @@ func _rebuild_pipe_valve_wheels() -> void:
 			var cur_xx := absf(pbuf[o])
 			if absf(prev_xx - cur_xx) > 0.5:
 				is_elbow = true
-		if not is_elbow and (i % 14) != 5:
-			continue
-		if wheel_xfs.size() >= 18:
-			break
 		var wx: float = pbuf[o + 3]
-		var wy: float = pbuf[o + 7] + 0.03
+		var wy: float = pbuf[o + 7] + 0.01
 		var wz: float = pbuf[o + 11]
 		var along_x := absf(pbuf[o]) > 0.5
-		var off := Vector3(0.0, 0.0, 0.21) if along_x else Vector3(0.21, 0.0, 0.0)
 		var yaw := 0.0 if along_x else PI * 0.5
-		wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + off))
-		wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 1.0))
+		if (is_elbow or (i % 12) == 5) and wheel_xfs.size() < 22:
+			var off := Vector3(0.0, 0.0, 0.25) if along_x else Vector3(0.25, 0.0, 0.0)
+			wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + off))
+			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 1.0))
+
+		# Grounded A-frame stanchion ONLY on non-road tiles (elbows, every 3rd span, or flanking curbs of roads!)
+		if _pipe_stanchion_mmi != null and stanch_xfs.size() < 160:
+			var on_road := _road_at_world(wx, wz, _last_surface_bytes) >= 35
+			if not on_road:
+				var prev_r := _road_at_world(wx - (1.0 if along_x else 0.0), wz - (0.0 if along_x else 1.0), _last_surface_bytes) >= 35
+				var next_r := _road_at_world(wx + (1.0 if along_x else 0.0), wz + (0.0 if along_x else 1.0), _last_surface_bytes) >= 35
+				if is_elbow or prev_r or next_r or (i % 3) == 0:
+					stanch_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
+
 	var mm := _pipe_wheel_mmi.multimesh
 	if mm.instance_count != wheel_xfs.size():
 		mm.instance_count = wheel_xfs.size()
 	for i in range(wheel_xfs.size()):
 		mm.set_instance_transform(i, wheel_xfs[i])
 		mm.set_instance_custom_data(i, wheel_cs[i])
+	if _pipe_stanchion_mmi != null:
+		var smm := _pipe_stanchion_mmi.multimesh
+		if smm.instance_count != stanch_xfs.size():
+			smm.instance_count = stanch_xfs.size()
+		for i in range(stanch_xfs.size()):
+			smm.set_instance_transform(i, stanch_xfs[i])
 
 
 func _update_lighting_and_atmosphere(delta: float) -> void:
@@ -1198,29 +1431,30 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	var tier: int = sim.get_climate_tier()
 	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 	if _sun_light != null:
-		var base_energy := lerpf(0.34, 0.94, _day_blend)
-		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.65, blizzard_factor)
-		var base_col := Color(0.40, 0.52, 0.60).lerp(Color(0.84, 0.90, 0.94), _day_blend)
-		_sun_light.light_color = base_col.lerp(Color(0.62, 0.70, 0.76), blizzard_factor * 0.6)
+		var base_energy := lerpf(0.38, 0.82, _day_blend)
+		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.72, blizzard_factor)
+		var base_col := Color(0.50, 0.60, 0.68).lerp(Color(0.86, 0.92, 0.97), _day_blend)
+		_sun_light.light_color = base_col.lerp(Color(0.66, 0.74, 0.80), blizzard_factor * 0.55)
 	if _boiler_light != null:
-		_boiler_light.light_energy = lerpf(3.8, 1.85, _day_blend) + blizzard_factor * 0.45
+		_boiler_light.light_energy = lerpf(2.2, 1.15, _day_blend) + blizzard_factor * 0.35
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_energy = lerpf(0.32, 0.64, _day_blend)
+		env.ambient_light_energy = lerpf(0.38, 0.58, _day_blend)
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
 			var sm := env.sky.sky_material as ProceduralSkyMaterial
-			var top_base := Color(0.036, 0.056, 0.078).lerp(Color(0.14, 0.21, 0.27), _day_blend)
-			var hor_base := Color(0.10, 0.14, 0.18).lerp(Color(0.49, 0.56, 0.61), _day_blend)
-			var gbot_base := Color(0.030, 0.044, 0.060).lerp(Color(0.12, 0.16, 0.20), _day_blend)
-			var ghor_base := Color(0.08, 0.11, 0.14).lerp(Color(0.39, 0.46, 0.51), _day_blend)
-			var storm_haze := Color(0.36, 0.42, 0.47)
-			sm.sky_top_color = top_base.lerp(storm_haze * 0.72, blizzard_factor * 0.68)
+			var top_base := Color(0.11, 0.16, 0.22).lerp(Color(0.24, 0.34, 0.42), _day_blend)
+			var hor_base := Color(0.26, 0.34, 0.40).lerp(Color(0.56, 0.65, 0.71), _day_blend)
+			var gbot_base := Color(0.10, 0.14, 0.18).lerp(Color(0.22, 0.28, 0.34), _day_blend)
+			var ghor_base := Color(0.22, 0.29, 0.35).lerp(Color(0.48, 0.56, 0.62), _day_blend)
+			var storm_haze := Color(0.42, 0.50, 0.56)
+			sm.sky_top_color = top_base.lerp(storm_haze * 0.75, blizzard_factor * 0.65)
 			sm.sky_horizon_color = hor_base.lerp(storm_haze, blizzard_factor * 0.72)
-			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.55, blizzard_factor * 0.55)
-			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.92, blizzard_factor * 0.68)
-		var fog_base := Color(0.06, 0.10, 0.13).lerp(Color(0.42, 0.49, 0.54), _day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.48, 0.54, 0.59), blizzard_factor * 0.75)
-		env.fog_density = 0.0055 + (blizzard_factor * blizzard_factor * 0.0120)
+			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.60, blizzard_factor * 0.55)
+			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.90, blizzard_factor * 0.68)
+		var fog_base := Color(0.36, 0.44, 0.50).lerp(Color(0.56, 0.65, 0.71), _day_blend)
+		env.fog_light_color = fog_base.lerp(Color(0.48, 0.56, 0.62), blizzard_factor * 0.68)
+		env.fog_density = 0.0080 + (blizzard_factor * 0.0090)
+		env.volumetric_fog_density = 0.0025 + (blizzard_factor * 0.0028)
 	if _headlight_mat != null:
 		_headlight_mat.set_shader_parameter("day_blend", _day_blend)
 	if _snow_particles != null:
@@ -1352,14 +1586,26 @@ func _update_overlay_texture() -> void:
 	_overlay_mesh.visible = true
 
 
+func _snap_build_tile(raw_tile: Vector2i, kind: int) -> Vector2i:
+	if Input.is_key_pressed(KEY_SHIFT) or kind >= 100:
+		return raw_tile
+	if kind in [22, 23, 31, 44]:
+		# Linear infrastructure snaps to 3-tile half-grid (aligned to lot centers & street centerlines)
+		return Vector2i(int(roundf(float(raw_tile.x) / 3.0)) * 3, int(roundf(float(raw_tile.y) / 3.0)) * 3)
+	# Full buildings snap symmetrically to 6x6 modular square city lots
+	return Vector2i(int(roundf(float(raw_tile.x) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE, int(roundf(float(raw_tile.y) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE)
+
+
 func _update_ghost_preview() -> void:
 	_ghost_preview.visible = _build_mode
+	if _ghost_square_frame != null:
+		_ghost_square_frame.visible = false
 	if not _build_mode:
 		return
 	var mouse_pos := get_viewport().get_mouse_position()
-	var tile: Vector2i = _camera_rig.screen_to_ground_tile(mouse_pos)
 	var item: Dictionary = _build_items_flat[_build_index]
 	var kind: int = item["kind"]
+	var tile: Vector2i = _snap_build_tile(_camera_rig.screen_to_ground_tile(mouse_pos), kind)
 	if kind != _last_ghost_kind:
 		_last_ghost_kind = kind
 		if kind < 100 and _archetype_meshes.has(kind):
@@ -1368,15 +1614,22 @@ func _update_ghost_preview() -> void:
 			_ghost_preview.mesh = _ghost_default_mesh
 	_ghost_preview.position = Vector3(float(tile.x) + 0.5, 0.0 if (kind < 100 and _archetype_meshes.has(kind)) else 1.5, float(tile.y) + 0.5)
 	_ghost_preview.rotation = Vector3(0.0, -float(_rotation_step_45) * (PI / 4.0), 0.0)
+	var is_full_bld: bool = kind < 100 and not (kind in [22, 23, 31, 44])
 	var valid := false
 	if kind >= 100:
 		var eco: PackedFloat32Array = sim.get_economy_snapshot()
 		valid = eco.size() >= 1 and eco[0] >= float(item["cost"])
 	else:
-		valid = sim.can_place_building(tile.x, tile.y, kind)
+		var on_road := is_full_bld and _road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, _last_surface_bytes) >= 35
+		valid = (not on_road) and sim.can_place_building(tile.x, tile.y, kind)
+	var c := CYAN if valid else RED
 	if _ghost_mat != null:
-		var c := CYAN if valid else RED
 		_ghost_mat.albedo_color = Color(c.r, c.g, c.b, 0.48)
+	if _ghost_square_frame != null and is_full_bld:
+		_ghost_square_frame.visible = true
+		_ghost_square_frame.position = Vector3(float(tile.x) + 0.5, 0.05, float(tile.y) + 0.5)
+		if _ghost_frame_mat != null:
+			_ghost_frame_mat.albedo_color = Color(c.r, c.g, c.b, 0.88)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1436,7 +1689,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_build_index = (_build_index + 1) % _build_items_flat.size()
 			KEY_R:
 				if _build_mode:
-					_rotation_step_45 = (_rotation_step_45 + 1) % 8
+					_rotation_step_45 = (_rotation_step_45 + 2) % 8 # Strict 90-degree orthogonal symmetry!
 			KEY_ESCAPE:
 				if _hud_system_open:
 					_toggle_system_menu()
@@ -1466,10 +1719,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_box_select_ui(mm.position)
 			return
 		if _is_drag_painting and _build_mode:
-			var tile: Vector2i = _camera_rig.screen_to_ground_tile(mm.position)
+			var kind: int = _build_items_flat[_build_index]["kind"]
+			var tile: Vector2i = _snap_build_tile(_camera_rig.screen_to_ground_tile(mm.position), kind)
 			if tile != _last_drag_tile:
 				_last_drag_tile = tile
-				var kind: int = _build_items_flat[_build_index]["kind"]
 				if kind >= 100:
 					sim.place_road(tile.x, tile.y, kind - 100)
 					_update_surface_texture()
@@ -1498,16 +1751,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				_clear_selection()
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			var tile: Vector2i = _camera_rig.screen_to_ground_tile(mb.position)
 			if _build_mode:
 				var kind: int = _build_items_flat[_build_index]["kind"]
+				var tile: Vector2i = _snap_build_tile(_camera_rig.screen_to_ground_tile(mb.position), kind)
 				if kind >= 100:
 					sim.place_road(tile.x, tile.y, kind - 100)
 					_update_surface_texture()
 					_is_drag_painting = true
 					_last_drag_tile = tile
 				else:
-					sim.place_building(tile.x, tile.y, kind, _rotation_step_45)
+					var is_full_bld: bool = not (kind in [22, 23, 31, 44])
+					var on_road := is_full_bld and _road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, _last_surface_bytes) >= 35
+					if not on_road:
+						sim.place_building(tile.x, tile.y, kind, _rotation_step_45)
 					if kind == 22 or kind == 31:
 						_is_drag_painting = true
 						_last_drag_tile = tile
@@ -1645,6 +1901,13 @@ func _apply_metal_btn(btn: Button) -> void:
 	btn.add_theme_color_override("font_color", SNOW_TEXT)
 
 
+func _apply_socket_btn(btn: Button, pad: int = 7) -> void:
+	btn.add_theme_stylebox_override("normal", _make_metal_stylebox("res://assets/ui/btn_socket_normal.png", 8, pad, pad))
+	btn.add_theme_stylebox_override("hover", _make_metal_stylebox("res://assets/ui/btn_socket_hover.png", 8, pad, pad))
+	btn.add_theme_stylebox_override("pressed", _make_metal_stylebox("res://assets/ui/btn_socket_active.png", 8, pad, pad))
+	btn.add_theme_color_override("font_color", SNOW_TEXT)
+
+
 func _build_hud() -> void:
 	# Subtle cold dark-slate cinematic vignette layer BEHIND gameplay HUD
 	var vig_layer := CanvasLayer.new()
@@ -1702,42 +1965,41 @@ func _build_hud() -> void:
 	var metal_amber_sb := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 18, 12, 8)
 	var inset_sb := _make_metal_stylebox("res://assets/ui/panel_inset_9slice.png", 10, 8, 4)
 
-	# ── TOP-LEFT: Compact Riveted COLD CRANK Nameplate + Resources & Workforce Panel (1:1 07-hud-mockup.jpg) ──
-	_hud_top_panel = PanelContainer.new()
-	_hud_top_panel.add_theme_stylebox_override("panel", metal_panel_sb)
-	_hud_top_panel.offset_left = 8
-	_hud_top_panel.offset_top = 6
-	_hud_top_panel.offset_right = 402
-	_hud_top_panel.offset_bottom = 92
-	_hud_gameplay_root.add_child(_hud_top_panel)
+	# ── TOP-LEFT: Sculpted Chamfered COLD CRANK Tab + 2-Row Stepped Battleship Resource Box (1:1 07-hud-mockup.jpg) ──
+	var title_tab := TextureRect.new()
+	title_tab.texture = load("res://assets/ui/panel_title_tab.png") as Texture2D
+	title_tab.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title_tab.stretch_mode = TextureRect.STRETCH_SCALE
+	title_tab.offset_left = 18
+	title_tab.offset_top = 4
+	title_tab.offset_right = 182
+	title_tab.offset_bottom = 28
+	_hud_gameplay_root.add_child(title_tab)
 
-	var tl_vbox := VBoxContainer.new()
-	tl_vbox.add_theme_constant_override("separation", 2)
-	_hud_top_panel.add_child(tl_vbox)
-
-	var brand_hdr := HBoxContainer.new()
-	brand_hdr.add_theme_constant_override("separation", 8)
-	tl_vbox.add_child(brand_hdr)
 	var brand_lbl := Label.new()
 	brand_lbl.text = "COLD CRANK"
+	brand_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	brand_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	brand_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if font_bold != null:
 		brand_lbl.add_theme_font_override("font", font_bold)
 	brand_lbl.add_theme_font_size_override("font_size", 14)
 	brand_lbl.add_theme_color_override("font_color", AMBER)
-	brand_hdr.add_child(brand_lbl)
-	var zone_inline := Label.new()
-	zone_inline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	zone_inline.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	zone_inline.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	zone_inline.add_theme_font_size_override("font_size", 11)
-	zone_inline.add_theme_color_override("font_color", Color(0.68, 0.77, 0.84))
-	zone_inline.clip_text = true
-	brand_hdr.add_child(zone_inline)
-	_hud_zone_label = zone_inline
+	title_tab.add_child(brand_lbl)
+
+	# Upper wide resource strip (392px)
+	_hud_top_panel = PanelContainer.new()
+	_hud_top_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 18, 12, 6))
+	_hud_top_panel.offset_left = 8
+	_hud_top_panel.offset_top = 24
+	_hud_top_panel.offset_right = 400
+	_hud_top_panel.offset_bottom = 62
+	_hud_gameplay_root.add_child(_hud_top_panel)
 
 	var res_row := HBoxContainer.new()
-	res_row.add_theme_constant_override("separation", 9)
-	tl_vbox.add_child(res_row)
+	res_row.add_theme_constant_override("separation", 12)
+	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hud_top_panel.add_child(res_row)
 	_hud_res_labels.clear()
 	for spec in [
 		["dsl", "ico_diesel_common.png", "Common Diesel"],
@@ -1748,11 +2010,11 @@ func _build_hud() -> void:
 		["am", "ico_ammo.png", "Ammo"],
 	]:
 		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 3)
+		cell.add_theme_constant_override("separation", 4)
 		cell.tooltip_text = spec[2]
 		var ic := TextureRect.new()
 		ic.texture = load("res://assets/ui/" + spec[1]) as Texture2D
-		ic.custom_minimum_size = Vector2(18, 18)
+		ic.custom_minimum_size = Vector2(20, 20)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		cell.add_child(ic)
@@ -1760,15 +2022,25 @@ func _build_hud() -> void:
 		lb.text = "0"
 		if font_bold != null:
 			lb.add_theme_font_override("font", font_bold)
-		lb.add_theme_font_size_override("font_size", 15)
+		lb.add_theme_font_size_override("font_size", 17)
 		lb.add_theme_color_override("font_color", SNOW_TEXT)
 		cell.add_child(lb)
 		res_row.add_child(cell)
 		_hud_res_labels[spec[0]] = lb
 
+	# Narrower stepped lower workforce plate (248px, left-aligned directly underneath!)
+	var wrk_panel := PanelContainer.new()
+	wrk_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 16, 12, 5))
+	wrk_panel.offset_left = 8
+	wrk_panel.offset_top = 58
+	wrk_panel.offset_right = 256
+	wrk_panel.offset_bottom = 92
+	_hud_gameplay_root.add_child(wrk_panel)
+
 	var wrk_row := HBoxContainer.new()
-	wrk_row.add_theme_constant_override("separation", 10)
-	tl_vbox.add_child(wrk_row)
+	wrk_row.add_theme_constant_override("separation", 12)
+	wrk_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	wrk_panel.add_child(wrk_row)
 	for spec in [
 		["w", "ico_worker.png", "Workers"],
 		["e", "ico_engineer.png", "Engineers"],
@@ -1776,11 +2048,11 @@ func _build_hud() -> void:
 		["s", "ico_soldier.png", "Soldiers"],
 	]:
 		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 3)
+		cell.add_theme_constant_override("separation", 4)
 		cell.tooltip_text = spec[2]
 		var ic := TextureRect.new()
 		ic.texture = load("res://assets/ui/" + spec[1]) as Texture2D
-		ic.custom_minimum_size = Vector2(17, 17)
+		ic.custom_minimum_size = Vector2(19, 19)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		cell.add_child(ic)
@@ -1788,24 +2060,22 @@ func _build_hud() -> void:
 		lb.text = "0"
 		if font_bold != null:
 			lb.add_theme_font_override("font", font_bold)
-		lb.add_theme_font_size_override("font_size", 14)
+		lb.add_theme_font_size_override("font_size", 16)
 		lb.add_theme_color_override("font_color", SNOW_TEXT)
 		cell.add_child(lb)
 		wrk_row.add_child(cell)
 		_hud_res_labels[spec[0]] = lb
 
+	# Keep hidden legacy labels updated for scripts/tests & clean tooltip header chrome
 	var mor_lbl := Label.new()
-	mor_lbl.text = "MOR 80%"
-	if font_bold != null:
-		mor_lbl.add_theme_font_override("font", font_bold)
-	mor_lbl.add_theme_font_size_override("font_size", 13)
-	mor_lbl.add_theme_color_override("font_color", AMBER)
-	mor_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	wrk_row.add_child(mor_lbl)
+	mor_lbl.visible = false
+	_hud_gameplay_root.add_child(mor_lbl)
 	_hud_res_labels["mor"] = mor_lbl
 
-	# Keep hidden legacy summary label for any script/test inspecting _hud_resources.text
+	_hud_zone_label = Label.new()
+	_hud_zone_label.visible = false
+	_hud_gameplay_root.add_child(_hud_zone_label)
+
 	_hud_resources = Label.new()
 	_hud_resources.visible = false
 	_hud_gameplay_root.add_child(_hud_resources)
@@ -1833,41 +2103,52 @@ func _build_hud() -> void:
 	)
 	_hud_gameplay_root.add_child(_hud_voices_btn)
 
-	# ── TOP-CENTER: Horizontal Analog Climate Pod, Brass Sun/Moon Wheel, Speed Row & Monochrome Weather Tray ──
+	# ── TOP-CENTER: Unified Sculpted Pod + Protruding Brass Medallion + [▶][||][1x][2x][4x] + Chamfered Weather Tray ──
 	var center_vbox := VBoxContainer.new()
 	center_vbox.anchor_left = 0.5
 	center_vbox.anchor_right = 0.5
-	center_vbox.offset_left = -224
-	center_vbox.offset_right = 224
-	center_vbox.offset_top = 6
-	center_vbox.offset_bottom = 126
-	center_vbox.add_theme_constant_override("separation", 3)
+	center_vbox.offset_left = -246
+	center_vbox.offset_right = 246
+	center_vbox.offset_top = 2
+	center_vbox.offset_bottom = 128
+	center_vbox.add_theme_constant_override("separation", 2)
 	center_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_gameplay_root.add_child(center_vbox)
 
-	var gauge_panel := PanelContainer.new()
-	gauge_panel.add_theme_stylebox_override("panel", metal_panel_sb)
-	center_vbox.add_child(gauge_panel)
-
-	var gauge_row := HBoxContainer.new()
-	gauge_row.add_theme_constant_override("separation", 6)
-	gauge_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	gauge_panel.add_child(gauge_row)
+	var pod_row := HBoxContainer.new()
+	pod_row.add_theme_constant_override("separation", -8)
+	pod_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pod_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center_vbox.add_child(pod_row)
 
 	var gauge_script := load("res://scripts/ui/climate_gauge_cluster.gd") as Script
 	if gauge_script != null:
 		_hud_gauge_cluster = gauge_script.new()
-		gauge_row.add_child(_hud_gauge_cluster)
+		pod_row.add_child(_hud_gauge_cluster)
+
+	# Right riveted steel wing housing [▶] [||] [1x] [2x] [4x] switches cleanly aligned to medallion wing
+	var spd_wing := PanelContainer.new()
+	spd_wing.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 14, 10, 6))
+	spd_wing.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pod_row.add_child(spd_wing)
 
 	var spd_row := HBoxContainer.new()
 	spd_row.add_theme_constant_override("separation", 3)
 	spd_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	gauge_row.add_child(spd_row)
+	spd_wing.add_child(spd_row)
+
+	var play_btn := Button.new()
+	play_btn.text = "▶"
+	play_btn.custom_minimum_size = Vector2(28, 30)
+	play_btn.add_theme_font_size_override("font_size", 11)
+	_apply_metal_btn(play_btn)
+	play_btn.pressed.connect(func(): _set_speed(_last_active_speed))
+	spd_row.add_child(play_btn)
 
 	var pause_btn := Button.new()
 	pause_btn.text = "||"
-	pause_btn.custom_minimum_size = Vector2(32, 30)
-	pause_btn.add_theme_font_size_override("font_size", 12)
+	pause_btn.custom_minimum_size = Vector2(28, 30)
+	pause_btn.add_theme_font_size_override("font_size", 11)
 	_apply_metal_btn(pause_btn)
 	pause_btn.pressed.connect(_toggle_pause)
 	spd_row.add_child(pause_btn)
@@ -1876,7 +2157,7 @@ func _build_hud() -> void:
 	for spd in [1, 2, 4]:
 		var btn := Button.new()
 		btn.text = "%dx" % spd
-		btn.custom_minimum_size = Vector2(32, 30)
+		btn.custom_minimum_size = Vector2(30, 30)
 		btn.add_theme_font_size_override("font_size", 12)
 		_apply_metal_btn(btn)
 		btn.pressed.connect(func(): _set_speed(spd))
@@ -1892,22 +2173,29 @@ func _build_hud() -> void:
 	_hud_pause_badge.visible = false
 	_hud_gameplay_root.add_child(_hud_pause_badge)
 
-	# 4-slot visual weather forecast bar tucked directly below the gauge cluster
-	var fc_panel := PanelContainer.new()
-	fc_panel.add_theme_stylebox_override("panel", inset_sb)
-	fc_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	center_vbox.add_child(fc_panel)
+	# Chamfered dark riveted 4-icon weather forecast tray suspended beneath center pod
+	var fc_tray := TextureRect.new()
+	fc_tray.texture = load("res://assets/ui/panel_weather_tray.png") as Texture2D
+	fc_tray.custom_minimum_size = Vector2(268, 38)
+	fc_tray.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fc_tray.stretch_mode = TextureRect.STRETCH_SCALE
+	fc_tray.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	center_vbox.add_child(fc_tray)
 
 	var fc_row := HBoxContainer.new()
-	fc_row.add_theme_constant_override("separation", 12)
-	fc_panel.add_child(fc_row)
+	fc_row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fc_row.offset_left = 14
+	fc_row.offset_right = -14
+	fc_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	fc_row.add_theme_constant_override("separation", 14)
+	fc_tray.add_child(fc_row)
 	_hud_forecast_icons.clear()
 	_hud_forecast_labels.clear()
 	for fi in range(4):
 		var slot := HBoxContainer.new()
 		slot.add_theme_constant_override("separation", 3)
 		var wic := TextureRect.new()
-		wic.custom_minimum_size = Vector2(22, 22)
+		wic.custom_minimum_size = Vector2(23, 23)
 		wic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		wic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		wic.texture = load("res://assets/ui/ico_wx_snow.png") as Texture2D
@@ -1915,7 +2203,7 @@ func _build_hud() -> void:
 		var wlb := Label.new()
 		wlb.text = "--°"
 		wlb.add_theme_font_size_override("font_size", 11)
-		wlb.add_theme_color_override("font_color", CYAN)
+		wlb.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
 		slot.add_child(wlb)
 		fc_row.add_child(slot)
 		_hud_forecast_icons.append(wic)
@@ -1925,19 +2213,19 @@ func _build_hud() -> void:
 	_hud_forecast.visible = false
 	_hud_gameplay_root.add_child(_hud_forecast)
 
-	# ── TOP-RIGHT: Compact Riveted Utility Bar ──
+	# ── TOP-RIGHT: Slim Unobtrusive Dark Steel Utility Tabs ──
 	var tr_panel := PanelContainer.new()
-	tr_panel.add_theme_stylebox_override("panel", metal_panel_sb)
+	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_inset_9slice.png", 8, 6, 3))
 	tr_panel.anchor_left = 1.0
 	tr_panel.anchor_right = 1.0
-	tr_panel.offset_left = -260
+	tr_panel.offset_left = -246
 	tr_panel.offset_right = -8
 	tr_panel.offset_top = 6
-	tr_panel.offset_bottom = 48
+	tr_panel.offset_bottom = 36
 	_hud_gameplay_root.add_child(tr_panel)
 
 	var tr_row := HBoxContainer.new()
-	tr_row.add_theme_constant_override("separation", 4)
+	tr_row.add_theme_constant_override("separation", 3)
 	tr_panel.add_child(tr_row)
 
 	_hud_policy_btn = Button.new()
@@ -2016,15 +2304,15 @@ func _build_hud() -> void:
 	close_cit_btn.pressed.connect(_clear_selection)
 	cit_btns.add_child(close_cit_btn)
 
-	# ── RIGHT EDGE: Pulsing Octagonal Riveted Alert Icon Badges (matches 07-hud-mockup.jpg!) ──
+	# ── RIGHT EDGE: Luminous Backlit Octagonal Alert Icon Tiles (matches 07-hud-mockup.jpg!) ──
 	var alert_col := VBoxContainer.new()
 	alert_col.anchor_left = 1.0
 	alert_col.anchor_right = 1.0
-	alert_col.offset_left = -66
+	alert_col.offset_left = -68
 	alert_col.offset_right = -10
-	alert_col.offset_top = 60
+	alert_col.offset_top = 48
 	alert_col.offset_bottom = 264
-	alert_col.add_theme_constant_override("separation", 8)
+	alert_col.add_theme_constant_override("separation", 10)
 	_hud_gameplay_root.add_child(alert_col)
 
 	_hud_alert_badges.clear()
@@ -2034,7 +2322,7 @@ func _build_hud() -> void:
 		["alert_badge_amber.png", "ico_alert_fuel.png"],
 	]:
 		var ab := Button.new()
-		ab.custom_minimum_size = Vector2(54, 54)
+		ab.custom_minimum_size = Vector2(58, 58)
 		var bg_sb := StyleBoxTexture.new()
 		bg_sb.texture = load("res://assets/ui/" + aspec[0]) as Texture2D
 		ab.add_theme_stylebox_override("normal", bg_sb)
@@ -2114,19 +2402,20 @@ func _build_hud() -> void:
 		)
 		dip_vbox.add_child(db)
 
-	# ── BOTTOM-LEFT: Chunky Metallic F1–F5 Tabs Flush Above 172x172 Riveted CRT Radar Cabinet ──
+	# ── BOTTOM-LEFT: Stepped Metallic F1–F5 Tabs Fused Above 180x180 Chamfered CRT Radar Cabinet ──
 	var radar_stack := VBoxContainer.new()
 	radar_stack.anchor_top = 1.0
 	radar_stack.anchor_bottom = 1.0
 	radar_stack.offset_left = 8
-	radar_stack.offset_right = 180
-	radar_stack.offset_top = -212
+	radar_stack.offset_right = 188
+	radar_stack.offset_top = -216
 	radar_stack.offset_bottom = -8
-	radar_stack.add_theme_constant_override("separation", 2)
+	radar_stack.add_theme_constant_override("separation", 0)
 	_hud_gameplay_root.add_child(radar_stack)
 
 	var f_row := HBoxContainer.new()
 	f_row.add_theme_constant_override("separation", 2)
+	f_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	radar_stack.add_child(f_row)
 
 	var f_specs := [
@@ -2140,9 +2429,9 @@ func _build_hud() -> void:
 		var fb := Button.new()
 		fb.text = fs[1]
 		fb.tooltip_text = tr(fs[2])
-		fb.custom_minimum_size = Vector2(32, 26)
-		fb.add_theme_font_size_override("font_size", 10)
-		_apply_metal_btn(fb)
+		fb.custom_minimum_size = Vector2(34, 26)
+		fb.add_theme_font_size_override("font_size", 11)
+		_apply_socket_btn(fb, 2)
 		var fm: int = fs[0]
 		fb.pressed.connect(func(): _toggle_overlay(fm))
 		f_row.add_child(fb)
@@ -2433,30 +2722,40 @@ func _build_hud() -> void:
 	)
 	obtn_row.add_child(restart_btn)
 
-	# ── BOTTOM-CENTER: Sleek Auto-Centered Icon-Only Riveted Steel Build Dock (1:1 07-hud-mockup.jpg) ──
+	# ── BOTTOM-CENTER: Trapezoidal Battleship Steel Build Dock w/ Recessed Iron Sockets (1:1 07-hud-mockup.jpg) ──
 	var bot_anchor := HBoxContainer.new()
 	bot_anchor.anchor_left = 0.0
 	bot_anchor.anchor_right = 1.0
 	bot_anchor.anchor_top = 1.0
 	bot_anchor.anchor_bottom = 1.0
-	bot_anchor.offset_top = -68
-	bot_anchor.offset_bottom = -8
-	bot_anchor.offset_left = 190
-	bot_anchor.offset_right = -16
+	bot_anchor.offset_top = -76
+	bot_anchor.offset_bottom = -6
+	bot_anchor.offset_left = 204
+	bot_anchor.offset_right = -18
 	bot_anchor.alignment = BoxContainer.ALIGNMENT_CENTER
 	bot_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_gameplay_root.add_child(bot_anchor)
 
 	var bot_bar := PanelContainer.new()
-	bot_bar.add_theme_stylebox_override("panel", metal_panel_sb)
+	var trap_sb := StyleBoxTexture.new()
+	trap_sb.texture = load("res://assets/ui/panel_dock_trapezoid.png") as Texture2D
+	trap_sb.texture_margin_left = 34
+	trap_sb.texture_margin_right = 34
+	trap_sb.texture_margin_top = 14
+	trap_sb.texture_margin_bottom = 14
+	trap_sb.content_margin_left = 28
+	trap_sb.content_margin_right = 28
+	trap_sb.content_margin_top = 10
+	trap_sb.content_margin_bottom = 9
+	bot_bar.add_theme_stylebox_override("panel", trap_sb)
 	bot_anchor.add_child(bot_bar)
 
 	var bot_root := HBoxContainer.new()
-	bot_root.add_theme_constant_override("separation", 6)
+	bot_root.add_theme_constant_override("separation", 8)
 	bot_bar.add_child(bot_root)
 
 	_hud_build_row = HBoxContainer.new()
-	_hud_build_row.add_theme_constant_override("separation", 4)
+	_hud_build_row.add_theme_constant_override("separation", 5)
 	bot_root.add_child(_hud_build_row)
 
 	var cat_icons := [
@@ -2470,11 +2769,11 @@ func _build_hud() -> void:
 	for c_idx in range(BUILD_CATEGORIES.size()):
 		var cat_btn := Button.new()
 		cat_btn.tooltip_text = tr(BUILD_CATEGORIES[c_idx]["name"])
-		cat_btn.custom_minimum_size = Vector2(42, 42)
+		cat_btn.custom_minimum_size = Vector2(44, 44)
 		cat_btn.icon = load("res://assets/ui/" + cat_icons[c_idx]) as Texture2D
 		cat_btn.expand_icon = true
 		cat_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_apply_metal_btn(cat_btn)
+		_apply_socket_btn(cat_btn, 7)
 		var captured_cat := c_idx
 		cat_btn.pressed.connect(func():
 			_build_cat_index = captured_cat
@@ -2483,10 +2782,14 @@ func _build_hud() -> void:
 		_hud_build_row.add_child(cat_btn)
 		_hud_cat_btns.append(cat_btn)
 
-	_hud_build_row.add_child(VSeparator.new())
+	var dock_sep := ColorRect.new()
+	dock_sep.color = Color(0.32, 0.37, 0.43, 0.92)
+	dock_sep.custom_minimum_size = Vector2(3, 38)
+	dock_sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hud_build_row.add_child(dock_sep)
 
 	_hud_build_items_row = HBoxContainer.new()
-	_hud_build_items_row.add_theme_constant_override("separation", 4)
+	_hud_build_items_row.add_theme_constant_override("separation", 5)
 	_hud_build_row.add_child(_hud_build_items_row)
 	_populate_build_category_buttons()
 
@@ -2593,7 +2896,7 @@ func _populate_build_category_buttons() -> void:
 		var btn := Button.new()
 		var hk: String = hotkeys[i_idx] if i_idx < hotkeys.size() else ""
 		var nm: String = tr(item["label"])
-		btn.custom_minimum_size = Vector2(44, 44)
+		btn.custom_minimum_size = Vector2(46, 46)
 		btn.tooltip_text = "%s — %.0f Steel%s" % [nm, float(item["cost"]), ("  [%s]" % hk) if not hk.is_empty() else ""]
 		var ico_path := "res://assets/ui/ico_bld_%d.png" % target_kind
 		if ResourceLoader.exists(ico_path):
@@ -2602,9 +2905,7 @@ func _populate_build_category_buttons() -> void:
 			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		else:
 			btn.text = nm.substr(0, 3).to_upper()
-		btn.add_theme_stylebox_override("normal", _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 6, 7, 7))
-		btn.add_theme_stylebox_override("hover", _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 6, 7, 7))
-		btn.add_theme_stylebox_override("pressed", _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 6, 7, 7))
+		_apply_socket_btn(btn, 7)
 		if not hk.is_empty():
 			var keycap_bg := ColorRect.new()
 			keycap_bg.color = Color(0.05, 0.06, 0.08, 0.88)
@@ -2746,7 +3047,10 @@ func _refresh_hud() -> void:
 	if _hud_zone_label != null:
 		var tx := int(floor(_camera_rig.position.x))
 		var tz := int(floor(_camera_rig.position.z))
-		_hud_zone_label.text = sim.get_active_deposits_summary(tx, tz)
+		var z_txt: String = sim.get_active_deposits_summary(tx, tz)
+		_hud_zone_label.text = z_txt
+		if _hud_top_panel != null and eco.size() >= 19:
+			_hud_top_panel.tooltip_text = "%s  |  Morale: %.0f%%" % [z_txt, eco[6]]
 	if _hud_outcome_panel != null:
 		var ms_arr: PackedFloat32Array = sim.get_match_status()
 		if ms_arr.size() >= 5:
@@ -2922,6 +3226,7 @@ func apply_graphics_preset(preset: String) -> void:
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.ssao_enabled = not is_deck
 		_world_env.environment.glow_enabled = not is_deck
+		_world_env.environment.volumetric_fog_enabled = not is_deck
 	if _snow_particles != null:
 		_snow_particles.amount = 140 if is_deck else 380
 	_show_toast("Preset: %s" % preset)
@@ -2971,7 +3276,7 @@ func start_new_expedition(seed_val: int) -> void:
 	if sim != null:
 		sim.init_m8_infinite_frontier(seed_val)
 		sim.set_speed(1)
-	_camera_rig.position = Vector3(-4.0, 0.0, -8.0)
+	_camera_rig.position = Vector3(3.5, 0.0, -1.5)
 	_refresh_sliding_window()
 	_refresh_visuals()
 	_update_surface_texture()

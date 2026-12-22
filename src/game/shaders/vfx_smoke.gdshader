@@ -1,8 +1,9 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
 
 varying vec2 v_uv;
 varying vec4 v_custom;
+varying vec3 v_world_pos;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -22,9 +23,9 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	// Tight wispy coal smoke plume tilted gently along arctic wind vector.
-	float sx = length(MODEL_MATRIX[0].xyz) * 1.15;
-	float sy = length(MODEL_MATRIX[1].xyz) * 1.25;
+	// Dense billowing coal smoke / wispy steam billboard sheared along arctic wind vector.
+	float sx = length(MODEL_MATRIX[0].xyz) * 1.24;
+	float sy = length(MODEL_MATRIX[1].xyz) * 1.32;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
 		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
@@ -33,32 +34,53 @@ void vertex() {
 	);
 	v_uv = UV;
 	v_custom = INSTANCE_CUSTOM;
+	v_world_pos = MODEL_MATRIX[3].xyz;
 }
 
 void fragment() {
 	vec2 p = v_uv * 2.0 - 1.0;
 	// Strong diagonal wind shear matching arctic blizzard direction
-	p.x -= (p.y + 0.5) * 0.45;
-	float r = length(p * vec2(1.05, 0.88));
+	p.x -= (p.y + 0.5) * 0.42;
+	float r = length(p * vec2(0.98, 0.88));
 	float seed = v_custom.b * 17.3;
 	float life_fade = clamp(v_custom.a, 0.0, 1.0);
-	float tint_dark = clamp(v_custom.g, 0.25, 1.0);
+	float tint_dark = clamp(v_custom.g, 0.0, 1.0);
 	float ember_glow = clamp(v_custom.r, 0.0, 1.0);
 
-	float n1 = vnoise(p * 2.4 + vec2(TIME * 0.55 + seed, -TIME * 0.40));
-	float n2 = vnoise(p * 5.2 + vec2(-TIME * 0.85, TIME * 0.30 + seed));
-	float puff = (n1 * 0.60 + n2 * 0.40);
+	float n1 = vnoise(p * 2.2 + vec2(TIME * 0.55 + seed, -TIME * 0.42));
+	float n2 = vnoise(p * 4.8 + vec2(-TIME * 0.90, TIME * 0.34 + seed));
+	float n3 = vnoise(p * 9.5 + vec2(TIME * 0.65 - seed, -TIME * 1.10));
+	float puff = (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
 
-	float edge = smoothstep(0.92, 0.14, r + (puff - 0.5) * 0.48);
-	float alpha = edge * life_fade * 0.88;
-	if (alpha < 0.02) discard;
+	float edge = smoothstep(0.96, 0.10, r + (puff - 0.5) * 0.52);
+	float dist_fade = smoothstep(145.0, 42.0, length(v_world_pos - CAMERA_POSITION_WORLD));
 
-	vec3 soot = vec3(0.012, 0.015, 0.020);
-	vec3 ash = vec3(0.09, 0.11, 0.14);
-	vec3 out_col = mix(soot, ash, clamp(puff * (1.0 - tint_dark * 0.52) + (1.0 - v_uv.y) * 0.14, 0.0, 1.0));
-	if (ember_glow > 0.05) {
-		out_col += vec3(0.98, 0.44, 0.10) * smoothstep(0.58, 0.0, v_uv.y) * 0.90 * ember_glow;
+	if (tint_dark < 0.40) {
+		// Delicate white-blue exhaust steam wisp (Boiler manifolds, Canteen, Greenhouse, Refinery vents)
+		float alpha = edge * life_fade * dist_fade * 0.24;
+		if (alpha < 0.015) discard;
+		vec3 steam_col = mix(vec3(0.66, 0.75, 0.82), vec3(0.82, 0.88, 0.93), clamp(puff * 0.8 + (1.0 - v_uv.y) * 0.25, 0.0, 1.0));
+		ALBEDO = steam_col;
+		ALPHA = alpha;
+	} else {
+		// Dense jet-black billowing coal smoke plume + fiery chimney-mouth ember glow + rising sparks!
+		float alpha = edge * life_fade * dist_fade * 0.94;
+		if (alpha < 0.02) discard;
+		vec3 soot = vec3(0.022, 0.026, 0.034);
+		vec3 charcoal = vec3(0.14, 0.17, 0.21);
+		vec3 out_col = mix(soot, charcoal, clamp(puff * (1.0 - tint_dark * 0.42) + (1.0 - v_uv.y) * 0.10, 0.0, 1.0));
+		// Controlled manual far-distance atmospheric tint (~20%) without bleaching foreground soot
+		float far_mist = clamp((length(v_world_pos - CAMERA_POSITION_WORLD) - 36.0) / 95.0, 0.0, 0.22);
+		out_col = mix(out_col, vec3(0.32, 0.39, 0.45), far_mist);
+		if (ember_glow > 0.05) {
+			float mouth = smoothstep(0.36, 0.0, v_uv.y) * smoothstep(0.65, 0.10, abs(p.x + 0.12));
+			out_col += vec3(1.25, 0.50, 0.10) * mouth * ember_glow;
+			vec2 sp_uv = v_uv * 28.0 + vec2(seed * 3.1, -TIME * 5.2);
+			vec2 f_sp = fract(sp_uv) - 0.5;
+			float spark = smoothstep(0.24, 0.04, length(f_sp)) * step(0.95, hash21(floor(sp_uv))) * smoothstep(0.65, 0.02, v_uv.y);
+			out_col += vec3(1.9, 0.85, 0.22) * spark * ember_glow;
+		}
+		ALBEDO = out_col;
+		ALPHA = alpha;
 	}
-	ALBEDO = out_col;
-	ALPHA = alpha;
 }

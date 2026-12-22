@@ -3560,7 +3560,7 @@ internal static unsafe class SimBridgeNode
             for (int s = 0; s < steps; s++)
             {
                 float cx = x0 + 0.5f + dir * (s + 0.5f);
-                EmitDetail(ref count, cx, 1.45f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
+                EmitDetail(ref count, cx, 2.28f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
             }
         }
         else if (z0 != z1)
@@ -3570,7 +3570,7 @@ internal static unsafe class SimBridgeNode
             for (int s = 0; s < steps; s++)
             {
                 float cz = z0 + 0.5f + dir * (s + 0.5f);
-                EmitDetail(ref count, x0 + 0.5f, 1.45f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
+                EmitDetail(ref count, x0 + 0.5f, 2.28f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
             }
         }
     }
@@ -3789,20 +3789,20 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
-            case 8: // Soft Turbulent Coal Smoke Billboards (vfx_smoke.gdshader, smooth lifecycle fade!)
+            case 8: // Dense Jet-Black Coal Smoke, Blazing Chimney-Mouth Ember Glow & Delicate White-Blue Steam Wisps!
             {
                 float t = (world.Clock.Tick + alpha) * 0.09f;
                 ReadOnlySpan<EntityId> fireEntities = world.ChemicalFires.Entities;
                 for (int i = 0; i < fireEntities.Length; i++)
                 {
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
-                    for (int k = 0; k < 5; k++)
+                    for (int k = 0; k < 7; k++)
                     {
-                        float p = (t * 0.42f + k * 0.20f + i * 0.13f) % 1.0f;
-                        float s = 0.85f + p * 2.15f;
-                        float fade = MathF.Sin(p * MathF.PI);
+                        float p = (t * 0.42f + k * (1f / 7f) + i * 0.13f) % 1.0f;
+                        float s = 0.90f + p * 2.25f;
+                        float fade = MathF.Min(1f, p / 0.07f) * MathF.Min(1f, (1f - p) / 0.28f);
                         float seed = ((i * 31 + k * 67) & 255) / 255f;
-                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 4.4f, 1.6f + p * 7.8f, tr.CurrY + 0.5f - p * 1.4f, s, s, s, 0f, 0f, 0.95f, seed, fade);
+                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 5.2f, 1.55f + p * 6.8f, tr.CurrY + 0.5f - p * 1.8f, s, s, s, 0f, p < 0.22f ? 0.9f : 0f, 0.95f, seed, fade);
                     }
                 }
                 ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
@@ -3818,21 +3818,56 @@ internal static unsafe class SimBridgeNode
                     bool ammo = defId == (ushort)VisualKind.BuildingAmmoFactory && !starved;
                     bool addRef = defId == (ushort)VisualKind.BuildingAdditiveRefinery && !starved;
                     bool core = defId == (ushort)VisualKind.BuildingExpeditionCore && !starved;
+                    bool canteen = defId == (ushort)VisualKind.BuildingCanteen && !starved;
+                    bool greenhouse = defId == (ushort)VisualKind.BuildingGreenhouse && !starved;
                     bool crit = defId != (ushort)VisualKind.BuildingRuined && buildings[i].Band == IntegrityBand.Critical;
-                    if (!boiler && !refinery && !foundry && !dual && !ammo && !addRef && !core && !crit) continue;
+                    if (!boiler && !refinery && !foundry && !dual && !ammo && !addRef && !core && !canteen && !greenhouse && !crit) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
-                    float baseY = boiler ? 2.84f : refinery ? 4.55f : foundry ? 2.62f : dual ? 2.72f : ammo ? 3.05f : addRef ? 4.00f : core ? 2.84f : 2.35f;
-                    int puffs = (boiler || refinery || foundry) ? 6 : (core || crit) ? 3 : 4;
-                    bool hasEmber = boiler || foundry || dual;
-                    for (int k = 0; k < puffs; k++)
+                    float rotRad = -tr.RotationStep45 * (MathF.PI / 4f);
+                    float cRot = MathF.Cos(rotRad);
+                    float sRot = MathF.Sin(rotRad);
+
+                    if (boiler || refinery || foundry || dual || ammo || addRef || core || crit)
                     {
-                        float p = (t * 0.32f + k * (1f / puffs) + i * 0.17f) % 1.0f;
-                        float s = 0.36f + p * 1.15f;
-                        float fade = MathF.Sin(p * MathF.PI) * (crit ? 0.85f : 0.78f);
-                        float seed = ((i * 19 + k * 89) & 255) / 255f;
-                        float ember = (hasEmber && p < 0.22f) ? 1.0f : 0.0f;
-                        float darkTint = crit ? 0.94f : (boiler || foundry) ? 0.84f : 0.68f;
-                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 4.8f, baseY + p * 6.8f, tr.CurrY - 0.15f - p * 1.4f, s, s, s, 0f, ember, darkTint, seed, fade);
+                        float baseY = boiler ? 2.95f : refinery ? 4.60f : foundry ? 2.68f : dual ? 2.75f : ammo ? 3.05f : addRef ? 4.05f : core ? 2.90f : 2.35f;
+                        int puffs = 10;
+                        bool hasEmber = boiler || foundry || dual || refinery;
+                        int stacks = boiler ? 2 : 1;
+                        for (int st = 0; st < stacks; st++)
+                        {
+                            float lx = boiler ? (st == 0 ? -0.42f : 0.42f) : 0f;
+                            float lz = boiler ? -0.58f : -0.15f;
+                            float sx0 = tr.CurrX + 0.5f + (lx * cRot + lz * sRot);
+                            float sz0 = tr.CurrY + 0.5f + (-lx * sRot + lz * cRot);
+                            for (int k = 0; k < puffs; k++)
+                            {
+                                float p = (t * 0.30f + k * (1f / puffs) + i * 0.17f + st * 0.09f) % 1.0f;
+                                float s = 0.50f + p * 1.65f;
+                                float fade = MathF.Min(1f, p / 0.07f) * MathF.Min(1f, (1f - p) / 0.28f) * (crit ? 0.96f : 0.92f);
+                                float seed = ((i * 19 + k * 89 + st * 47) & 255) / 255f;
+                                float ember = (hasEmber && p < 0.14f) ? 1.0f : 0.0f;
+                                float darkTint = crit ? 0.96f : (boiler || foundry || dual) ? 0.90f : 0.78f;
+                                EmitDetail(ref count, sx0 + p * 5.6f, baseY + p * 4.5f, sz0 - p * 1.9f, s, s, s, 0f, ember, darkTint, seed, fade);
+                            }
+                        }
+                    }
+
+                    // Delicate white-blue exhaust steam wisps on Boiler manifolds, Canteens, Greenhouses, and Refineries!
+                    if (boiler || canteen || greenhouse || refinery)
+                    {
+                        float lx = boiler ? 0.95f : (refinery ? -0.82f : 0.22f);
+                        float lz = boiler ? 0.20f : 0.0f;
+                        float baseY = boiler ? 2.05f : canteen ? 2.15f : greenhouse ? 2.25f : 2.85f;
+                        float sx0 = tr.CurrX + 0.5f + (lx * cRot + lz * sRot);
+                        float sz0 = tr.CurrY + 0.5f + (-lx * sRot + lz * cRot);
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float p = (t * 0.36f + k * (1f / 3f) + i * 0.29f) % 1.0f;
+                            float s = 0.28f + p * 0.65f;
+                            float fade = MathF.Min(1f, p / 0.12f) * MathF.Min(1f, (1f - p) / 0.35f) * 0.45f;
+                            float seed = ((i * 53 + k * 37) & 255) / 255f;
+                            EmitDetail(ref count, sx0 + p * 2.1f, baseY + p * 2.2f, sz0 - p * 0.8f, s, s, s, 0f, 0f, 0.18f, seed, fade);
+                        }
                     }
                 }
                 ReadOnlySpan<EntityId> trEntities = world.ArmoredTrains.Entities;
@@ -3848,13 +3883,13 @@ internal static unsafe class SimBridgeNode
                     float aftX = -MathF.Cos(rot), aftZ = MathF.Sin(rot);
                     bool isCons = world.M5UnitKinds.Has(tid) && world.M5UnitKinds.GetRef(tid).Kind == VisualKind.VehicleConsortiumTrain;
                     float baseY = isCons ? 2.30f : 1.88f;
-                    for (int k = 0; k < 4; k++)
+                    for (int k = 0; k < 6; k++)
                     {
-                        float p = (t * 0.44f + k * 0.25f + i * 0.23f) % 1.0f;
-                        float s = 0.32f + p * 1.05f;
-                        float fade = MathF.Sin(p * MathF.PI) * 0.72f;
+                        float p = (t * 0.44f + k * (1f / 6f) + i * 0.23f) % 1.0f;
+                        float s = 0.42f + p * 1.25f;
+                        float fade = MathF.Min(1f, p / 0.08f) * MathF.Min(1f, (1f - p) / 0.30f) * 0.88f;
                         float seed = ((i * 41 + k * 53) & 255) / 255f;
-                        EmitDetail(ref count, px + aftX * (1.1f + p * 3.2f) + p * 1.9f, baseY + p * 4.4f, pz + aftZ * (1.1f + p * 3.2f) - p * 0.8f, s, s, s, 0f, p < 0.2f ? 0.6f : 0f, 0.82f, seed, fade);
+                        EmitDetail(ref count, px + aftX * (1.1f + p * 3.4f) + p * 2.2f, baseY + p * 4.2f, pz + aftZ * (1.1f + p * 3.4f) - p * 1.0f, s, s, s, 0f, p < 0.22f ? 0.75f : 0f, 0.88f, seed, fade);
                     }
                 }
                 break;
@@ -3898,9 +3933,9 @@ internal static unsafe class SimBridgeNode
                     float fz = -MathF.Sin(rot);
                     bool isRaider = world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId == 1;
                     bool isTrain = world.ArmoredTrains.Has(vid);
-                    float len = isTrain ? 7.0f : 4.2f;
-                    float wid = isTrain ? 3.2f : 2.3f;
-                    float off = isTrain ? 5.2f : 2.8f;
+                    float len = isTrain ? 8.0f : 5.4f;
+                    float wid = isTrain ? 3.6f : 2.9f;
+                    float off = isTrain ? 5.6f : 3.4f;
                     EmitDetail(ref count, px + fx * off, 0.08f, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 0.92f : 0.45f);
                 }
                 break;

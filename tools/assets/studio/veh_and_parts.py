@@ -379,36 +379,29 @@ def build_part_tank_turret():
 
 
 def build_part_pipe_segment():
-    """Unit-length X=[-0.5..+0.5] elevated twin-conduit industrial pipe trestle centered at Z=0 (mounts at Y=1.45m in Godot)."""
+    """Unit-length X=[-0.5..+0.5] overhead twin-conduit insulated steel pipe gallery span centered at Z=0 (mounts at Y=2.28m in Godot)."""
     b = StudioMeshBuilder("part_pipe_segment")
-    # Main insulated gunmetal steel steam/diesel conduit + parallel smaller return line
-    b.cyl((0.0, -0.08, 0.02), 0.13, 0.13, 1.00, 14, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, 0.17, -0.02), 0.075, 0.075, 1.00, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Subtle snow ridge dusting the top crest of the main conduit
-    b.box((0.0, -0.08, 0.155), (0.94, 0.14, 0.04), C_SNOW, MAT_SNOW, bevel=0.015)
-    # Bolted end-flanges & intermediate iron clamping collars
-    for fx in (-0.48, 0.48):
-        b.cyl((fx, -0.08, 0.02), 0.175, 0.175, 0.048, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-        b.cyl((fx, 0.17, -0.02), 0.105, 0.105, 0.045, 10, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    for fx in (-0.24, 0.24):
-        b.cyl((fx, -0.08, 0.02), 0.148, 0.148, 0.036, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Under-beam steel I-truss saddle cradle at z=-0.18
-    b.box((0.0, 0.03, -0.16), (0.20, 0.54, 0.09), C_IRON_DARK, MAT_STEEL, bevel=0.012)
-    b.box((0.0, 0.03, -0.22), (0.14, 0.46, 0.05), C_STEEL, MAT_STEEL)
-    # Grounded A-frame H-beam steel stanchion legs reaching z=-1.45 (flush with Y=0 ground when mounted at Y=1.45!)
-    b.cyl_between((0.0, -0.18, -0.18), (0.0, -0.34, -1.36), 0.042, 0.046, 6, C_IRON_DARK, MAT_STEEL)
-    b.cyl_between((0.0, 0.24, -0.18), (0.0, 0.36, -1.36), 0.042, 0.046, 6, C_IRON_DARK, MAT_STEEL)
-    # Horizontal cross-braces + X-strut stiffening on stanchion
-    b.cyl_between((0.0, -0.26, -0.78), (0.0, 0.30, -0.78), 0.026, 0.026, 5, C_STEEL, MAT_STEEL)
-    b.cyl_between((0.0, -0.20, -0.24), (0.0, 0.29, -0.76), 0.020, 0.020, 5, C_STEEL_MID, MAT_STEEL)
-    b.cyl_between((0.0, 0.25, -0.24), (0.0, -0.25, -0.76), 0.020, 0.020, 5, C_STEEL_MID, MAT_STEEL)
-    # Grounded poured-concrete footing pads at z=-1.45..=-1.31
-    b.box((0.0, -0.34, -1.38), (0.28, 0.22, 0.14), C_CONC_DARK, MAT_CONC, bevel=0.015)
-    b.box((0.0, 0.36, -1.38), (0.28, 0.22, 0.14), C_CONC_DARK, MAT_CONC, bevel=0.015)
-    b.box((0.0, 0.01, -1.40), (0.22, 0.54, 0.10), C_CONC_DARK, MAT_CONC)
-    # Small restrained brass fluid pressure gauge collar on side of main conduit (zero oversized neon tube!)
-    b.cyl((0.0, -0.225, 0.02), 0.056, 0.056, 0.032, 10, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
-    b.cyl((0.0, -0.244, 0.02), 0.040, 0.040, 0.016, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
+    # Twin parallel insulated gunmetal steel conduits (main + return) gliding cleanly across boulevards
+    b.cyl((0.0, -0.14, 0.02), 0.125, 0.125, 1.00, 14, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.14, 0.00), 0.105, 0.105, 1.00, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Sculpted snow insulation ridges dusting the top crest of both conduits
+    b.box((0.0, -0.14, 0.150), (0.94, 0.14, 0.042), C_SNOW, MAT_SNOW, bevel=0.014)
+    b.box((0.0, 0.14, 0.112), (0.92, 0.11, 0.036), C_SNOW, MAT_SNOW, bevel=0.012)
+    # Bolted steel flange collars at x=+-0.46 plus center stiffening ring
+    for fx in (-0.46, 0.46):
+        b.cyl((fx, -0.14, 0.02), 0.168, 0.168, 0.052, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+        b.cyl((fx, 0.14, 0.00), 0.142, 0.142, 0.048, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, -0.14, 0.02), 0.145, 0.145, 0.040, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.14, 0.00), 0.125, 0.125, 0.036, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Cross-braced steel tie-beam & longitudinal truss rail underneath (NO hanging vertical legs blocking avenues!)
+    b.box((0.0, 0.0, -0.155), (0.98, 0.46, 0.055), C_IRON_DARK, MAT_STEEL, bevel=0.010)
+    for cx in (-0.42, 0.0, 0.42):
+        b.box((cx, 0.0, -0.205), (0.09, 0.52, 0.065), C_STEEL, MAT_STEEL, bevel=0.008)
+    b.cyl_between((-0.44, -0.20, -0.18), (0.44, 0.20, -0.18), 0.022, 0.022, 6, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((-0.44, 0.20, -0.18), (0.44, -0.20, -0.18), 0.022, 0.022, 6, C_STEEL_MID, MAT_STEEL)
+    # Restrained brass fluid pressure gauge collar on side of main conduit
+    b.cyl((0.0, -0.280, 0.02), 0.054, 0.054, 0.030, 10, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
+    b.cyl((0.0, -0.298, 0.02), 0.038, 0.038, 0.015, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
 
     return b.finalize_and_export(ground_zero=False, ao_dist=0.8)
 

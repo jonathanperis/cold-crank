@@ -26,7 +26,7 @@ const SNOW := Color(0.91, 0.95, 0.98, 1.0)
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(268, 72)
+	custom_minimum_size = Vector2(280, 82)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
 		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
@@ -48,98 +48,97 @@ func update_state(p_temp: float, p_is_day: bool, p_progress: float, p_tier: int,
 func _draw() -> void:
 	var fnt: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
 
-	# 1. Left Circular Heavy Beveled Analog Thermometer Dial (r=28)
-	var tc := Vector2(36, 36)
-	var tr_r := 28.0
-	draw_circle(tc + Vector2(1, 2), tr_r + 5.0, Color(0.0, 0.0, 0.0, 0.55))
-	draw_circle(tc, tr_r + 4.5, BEZEL_DARK)
-	draw_arc(tc, tr_r + 3.0, 0.0, TAU, 36, BEZEL, 2.2)
-	draw_arc(tc, tr_r + 3.5, deg_to_rad(200.0), deg_to_rad(320.0), 16, BEZEL_HI, 1.4)
-	draw_circle(tc, tr_r + 0.5, FACE_DARK)
+	# Sculpted beveled steel wing plate spanning y=12..70 so oversized brass medallion BREAKS outside!
+	var wing_pts := PackedVector2Array([
+		Vector2(10, 12), Vector2(276, 12), Vector2(270, 70), Vector2(18, 70),
+	])
+	draw_colored_polygon(wing_pts, GUNMETAL)
+	draw_polyline(PackedVector2Array([wing_pts[0], wing_pts[1], wing_pts[2], wing_pts[3], wing_pts[0]]), Color(0.03, 0.04, 0.05, 1.0), 2.5)
+	draw_line(Vector2(12, 14), Vector2(274, 14), BEZEL_HI * Color(1, 1, 1, 0.65), 1.6)
+	draw_line(Vector2(20, 68), Vector2(268, 68), BEZEL_DARK, 2.0)
+
+	# 1. Left Circular Heavy Beveled Analog Thermometer Dial (r=25)
+	var tc := Vector2(36, 41)
+	var tr_r := 25.0
+	draw_circle(tc + Vector2(1, 2), tr_r + 4.5, Color(0.0, 0.0, 0.0, 0.58))
+	draw_circle(tc, tr_r + 4.0, BEZEL_DARK)
+	draw_arc(tc, tr_r + 2.8, 0.0, TAU, 36, BEZEL, 2.2)
+	draw_arc(tc, tr_r + 3.2, deg_to_rad(200.0), deg_to_rad(320.0), 16, BEZEL_HI, 1.5)
+	draw_circle(tc, tr_r + 0.4, FACE_DARK)
 	draw_circle(tc, tr_r - 1.0, GUNMETAL)
 	# Color danger arc (-5°C amber -> -35°C cyan -> -65°C red)
-	draw_arc(tc, tr_r - 6.5, deg_to_rad(135.0), deg_to_rad(245.0), 16, AMBER, 3.5)
-	draw_arc(tc, tr_r - 6.5, deg_to_rad(245.0), deg_to_rad(335.0), 12, CYAN, 3.5)
-	draw_arc(tc, tr_r - 6.5, deg_to_rad(335.0), deg_to_rad(405.0), 10, RED, 3.5)
-	# Major & minor graduation ticks
+	draw_arc(tc, tr_r - 5.5, deg_to_rad(135.0), deg_to_rad(245.0), 16, AMBER, 3.2)
+	draw_arc(tc, tr_r - 5.5, deg_to_rad(245.0), deg_to_rad(335.0), 12, CYAN, 3.2)
+	draw_arc(tc, tr_r - 5.5, deg_to_rad(335.0), deg_to_rad(405.0), 10, RED, 3.2)
 	for i in range(13):
 		var ang := deg_to_rad(135.0 + float(i) * 22.5)
-		var inner := tr_r - (10.5 if i % 2 == 0 else 8.0)
+		var inner := tr_r - (9.5 if i % 2 == 0 else 7.2)
 		var p0 := tc + Vector2(cos(ang), sin(ang)) * inner
-		var p1 := tc + Vector2(cos(ang), sin(ang)) * (tr_r - 3.0)
-		draw_line(p0, p1, SNOW if i % 2 == 0 else Color(0.62, 0.68, 0.75), 1.6 if i % 2 == 0 else 1.0)
-	# Needle maps temp (-5C -> left/135deg, -65C -> right/405deg)
+		var p1 := tc + Vector2(cos(ang), sin(ang)) * (tr_r - 2.6)
+		draw_line(p0, p1, SNOW if i % 2 == 0 else Color(0.62, 0.68, 0.75), 1.5 if i % 2 == 0 else 1.0)
 	var cold_norm := clampf((-temp_c - 5.0) / 60.0, 0.0, 1.0)
 	var nang := deg_to_rad(135.0 + cold_norm * 270.0)
 	var n_dir := Vector2(cos(nang), sin(nang))
-	draw_line(tc - n_dir * 5.0 + Vector2(1, 1), tc + n_dir * (tr_r - 6.0) + Vector2(1, 1), Color(0, 0, 0, 0.6), 3.0)
-	draw_line(tc - n_dir * 5.0, tc + n_dir * (tr_r - 6.0), RED if cold_norm > 0.55 else AMBER, 2.6)
-	draw_circle(tc, 4.5, BEZEL)
-	draw_circle(tc, 2.2, BEZEL_HI)
-	# Subtle curved glass highlight arc
-	draw_arc(tc, tr_r - 3.0, deg_to_rad(205.0), deg_to_rad(290.0), 14, Color(0.92, 0.96, 1.0, 0.16), 2.5)
+	draw_line(tc - n_dir * 4.5 + Vector2(1, 1), tc + n_dir * (tr_r - 5.5) + Vector2(1, 1), Color(0, 0, 0, 0.65), 2.8)
+	draw_line(tc - n_dir * 4.5, tc + n_dir * (tr_r - 5.5), RED if cold_norm > 0.55 else AMBER, 2.4)
+	draw_circle(tc, 4.2, BEZEL)
+	draw_circle(tc, 2.0, BEZEL_HI)
+	draw_arc(tc, tr_r - 2.5, deg_to_rad(205.0), deg_to_rad(290.0), 14, Color(0.92, 0.96, 1.0, 0.16), 2.2)
 
-	# 2. Center Stencil Temperature Readout + Segmented Thermal Bar + Clean Clock Status (NO FPS!)
+	# 2. Center Recessed Enamel Readout + Segmented Thermal Bar + Clock
 	var tcol := RED if temp_c <= -45.0 else (CYAN if temp_c <= -30.0 else SNOW)
-	draw_rect(Rect2(72, 10, 114, 52), Color(0.05, 0.06, 0.075, 0.92))
-	draw_rect(Rect2(72, 10, 114, 52), BEZEL_DARK, false, 2.0)
-	draw_line(Vector2(73, 11), Vector2(185, 11), Color(0.0, 0.0, 0.0, 0.7), 1.0)
-	draw_string(fnt, Vector2(78, 34), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 102, 28, tcol)
-	# Segmented thermal gauge bar (10 cells)
-	var bx := 79.0
+	draw_rect(Rect2(68, 17, 118, 48), Color(0.045, 0.055, 0.07, 0.96))
+	draw_rect(Rect2(68, 17, 118, 48), BEZEL_DARK, false, 2.0)
+	draw_line(Vector2(69, 18), Vector2(185, 18), Color(0.0, 0.0, 0.0, 0.8), 1.5)
+	draw_string(fnt, Vector2(73, 40), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 108, 28, tcol)
+	var bx := 77.0
 	var lit_cells := int(roundf((1.0 - cold_norm) * 10.0))
 	for si in range(10):
 		var sx := bx + float(si) * 10.0
 		var cell_col := Color(0.11, 0.13, 0.16, 1.0)
 		if si < maxi(1, lit_cells):
 			cell_col = RED if si < 2 else (CYAN if si < 5 else AMBER)
-		draw_rect(Rect2(sx, 39, 8.0, 7.0), cell_col)
-		draw_rect(Rect2(sx, 39, 8.0, 7.0), Color(0.02, 0.03, 0.04, 0.7), false, 0.8)
+		draw_rect(Rect2(sx, 45, 8.0, 6.0), cell_col)
+		draw_rect(Rect2(sx, 45, 8.0, 6.0), Color(0.02, 0.03, 0.04, 0.7), false, 0.8)
 	var status_txt := "PAUSED · %s" % clock_text if is_paused else clock_text
-	draw_string(fnt, Vector2(75, 59), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 108, 12, AMBER if is_paused else Color(0.76, 0.83, 0.90))
+	draw_string(fnt, Vector2(72, 62), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 110, 11, AMBER if is_paused else Color(0.76, 0.83, 0.90))
 
-	# 3. Right Oversized Brass-Rimmed 2x12h Sun/Moon Shift Wheel (r=32)
-	var dc := Vector2(226, 36)
-	var dr := 30.0
-	draw_circle(dc + Vector2(1, 2), dr + 5.5, Color(0.0, 0.0, 0.0, 0.6))
+	# 3. Oversized Brass-Rimmed Astronomical 2x12h Sun/Moon Medallion (r=34 — PROTRUDES ABOVE & BELOW BAR!)
+	var dc := Vector2(232, 41)
+	var dr := 34.0
+	draw_circle(dc + Vector2(1, 3), dr + 7.0, Color(0.0, 0.0, 0.0, 0.65))
+	draw_circle(dc, dr + 6.5, Color(0.09, 0.10, 0.12, 1.0))
 	draw_circle(dc, dr + 5.0, BRASS_LO)
-	draw_circle(dc, dr + 3.0, BRASS)
-	draw_arc(dc, dr + 3.0, deg_to_rad(195.0), deg_to_rad(325.0), 18, BRASS_HI, 1.8)
-	# Deep navy night disk
+	draw_circle(dc, dr + 2.8, BRASS)
+	draw_arc(dc, dr + 2.8, deg_to_rad(195.0), deg_to_rad(325.0), 22, BRASS_HI, 2.0)
 	draw_circle(dc, dr - 1.5, Color(0.07, 0.11, 0.20, 1.0))
-	# Warm golden day semicircle (right half)
 	var pts := PackedVector2Array()
 	pts.append(dc)
 	for i in range(17):
 		var a := -PI * 0.5 + (float(i) / 16.0) * PI
 		pts.append(dc + Vector2(cos(a), sin(a)) * (dr - 1.5))
-	draw_colored_polygon(pts, Color(0.72, 0.48, 0.15, 0.96))
-	# Sun icon with crisp rays on day half
-	var sc := dc + Vector2(12.5, 0.0)
-	draw_circle(sc, 4.6, Color(1.0, 0.84, 0.36, 1.0))
+	draw_colored_polygon(pts, Color(0.76, 0.50, 0.16, 0.96))
+	var sc := dc + Vector2(14.0, 0.0)
+	draw_circle(sc, 5.2, Color(1.0, 0.86, 0.38, 1.0))
 	for ri in range(8):
 		var ra := float(ri) * (TAU / 8.0)
-		draw_line(sc + Vector2(cos(ra), sin(ra)) * 5.8, sc + Vector2(cos(ra), sin(ra)) * 8.2, Color(1.0, 0.86, 0.44, 0.9), 1.3)
-	# Crescent moon + tiny stars on night half
-	var mc := dc + Vector2(-12.5, 0.0)
-	draw_circle(mc, 5.4, Color(0.84, 0.91, 0.98, 1.0))
-	draw_circle(mc + Vector2(2.6, -1.6), 4.6, Color(0.07, 0.11, 0.20, 1.0))
-	draw_circle(dc + Vector2(-10.0, -13.0), 1.1, SNOW)
-	draw_circle(dc + Vector2(-17.0, 10.0), 1.0, SNOW)
-	draw_circle(dc + Vector2(-8.0, 14.0), 0.9, CYAN)
-	# Rotating shift pointer hand
+		draw_line(sc + Vector2(cos(ra), sin(ra)) * 6.5, sc + Vector2(cos(ra), sin(ra)) * 9.2, Color(1.0, 0.88, 0.46, 0.92), 1.4)
+	var mc := dc + Vector2(-14.0, 0.0)
+	draw_circle(mc, 6.0, Color(0.86, 0.92, 0.99, 1.0))
+	draw_circle(mc + Vector2(2.8, -1.8), 5.0, Color(0.07, 0.11, 0.20, 1.0))
+	draw_circle(dc + Vector2(-11.0, -15.0), 1.2, SNOW)
+	draw_circle(dc + Vector2(-19.0, 11.0), 1.1, SNOW)
+	draw_circle(dc + Vector2(-9.0, 16.0), 1.0, CYAN)
 	var hang := -PI * 0.5 + clampf(day_progress, 0.0, 1.0) * TAU
 	var h_dir := Vector2(cos(hang), sin(hang))
-	draw_line(dc - h_dir * 4.0 + Vector2(1, 1), dc + h_dir * (dr - 4.0) + Vector2(1, 1), Color(0, 0, 0, 0.6), 3.0)
-	draw_line(dc - h_dir * 4.0, dc + h_dir * (dr - 4.0), SNOW, 2.4)
-	draw_circle(dc, 4.5, BRASS_HI)
-	draw_circle(dc, 2.2, AMBER if is_day else CYAN)
-	draw_arc(dc, dr - 1.5, 0.0, TAU, 36, BRASS_LO, 1.5)
-	# 4 cardinal brass bezel rivets
-	for i in range(4):
-		var a := float(i) * PI * 0.5
-		var rp := dc + Vector2(cos(a), sin(a)) * (dr + 1.5)
-		draw_circle(rp + Vector2(0.5, 0.8), 2.0, Color(0, 0, 0, 0.65))
-		draw_circle(rp, 1.8, BRASS_HI)
-	# Subtle curved glass highlight
-	draw_arc(dc, dr - 3.5, deg_to_rad(205.0), deg_to_rad(290.0), 14, Color(0.95, 0.98, 1.0, 0.14), 2.5)
+	draw_line(dc - h_dir * 4.5 + Vector2(1, 1), dc + h_dir * (dr - 4.0) + Vector2(1, 1), Color(0, 0, 0, 0.65), 3.2)
+	draw_line(dc - h_dir * 4.5, dc + h_dir * (dr - 4.0), SNOW, 2.5)
+	draw_circle(dc, 5.0, BRASS_HI)
+	draw_circle(dc, 2.4, AMBER if is_day else CYAN)
+	draw_arc(dc, dr - 1.5, 0.0, TAU, 40, BRASS_LO, 1.6)
+	for i in range(8):
+		var a := float(i) * (TAU / 8.0)
+		var rp := dc + Vector2(cos(a), sin(a)) * (dr + 1.8)
+		draw_circle(rp + Vector2(0.5, 0.8), 2.1, Color(0, 0, 0, 0.65))
+		draw_circle(rp, 1.7, BRASS_HI)
+	draw_arc(dc, dr - 4.0, deg_to_rad(202.0), deg_to_rad(292.0), 16, Color(0.95, 0.98, 1.0, 0.16), 2.8)

@@ -25,7 +25,7 @@ const RED := Color(0.94, 0.24, 0.16, 1.0)
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(172, 172)
+	custom_minimum_size = Vector2(180, 180)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
@@ -61,23 +61,33 @@ func _draw() -> void:
 	var c := size * 0.5
 	var rad := minf(size.x, size.y) * 0.5 - 13.0
 
-	# Heavy beveled cast-iron cabinet with chamfered corner plates & domed rivets
-	draw_rect(Rect2(Vector2.ZERO, size), CAB_DARK)
-	draw_rect(Rect2(3, 3, size.x - 6, size.y - 6), CAB_PLATE, false, 3.0)
-	draw_line(Vector2(2, 2), Vector2(size.x - 2, 2), BEZEL_RIM, 1.5)
-	draw_line(Vector2(2, 2), Vector2(2, size.y - 2), BEZEL_RIM, 1.5)
-	draw_line(Vector2(2, size.y - 2), Vector2(size.x - 2, size.y - 2), Color(0.02, 0.03, 0.04), 2.0)
-	draw_line(Vector2(size.x - 2, 2), Vector2(size.x - 2, size.y - 2), Color(0.02, 0.03, 0.04), 2.0)
-	for rp in [Vector2(10, 10), Vector2(size.x - 10, 10), Vector2(10, size.y - 10), Vector2(size.x - 10, size.y - 10), Vector2(size.x * 0.5, 6), Vector2(size.x * 0.5, size.y - 6)]:
+	# Heavy beveled cast-iron cabinet with 45-degree chamfered corner plates & domed rivets
+	var ch := 10.0
+	var cab_poly := PackedVector2Array([
+		Vector2(ch, 0), Vector2(size.x - ch, 0),
+		Vector2(size.x, ch), Vector2(size.x, size.y - ch),
+		Vector2(size.x - ch, size.y), Vector2(ch, size.y),
+		Vector2(0, size.y - ch), Vector2(0, ch),
+	])
+	draw_colored_polygon(cab_poly, CAB_DARK)
+	draw_polyline(PackedVector2Array([cab_poly[0], cab_poly[1], cab_poly[2], cab_poly[3], cab_poly[4], cab_poly[5], cab_poly[6], cab_poly[7], cab_poly[0]]), Color(0.02, 0.03, 0.04), 2.2)
+	draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 2.5)
+	draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_RIM, 1.5)
+	draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM, 1.5)
+	for rp in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), Vector2(size.x - 14, size.y - 14), Vector2(size.x * 0.5, 6), Vector2(size.x * 0.5, size.y - 6)]:
 		draw_circle(rp + Vector2(0.8, 1.2), 3.4, Color(0, 0, 0, 0.7))
 		draw_circle(rp, 3.2, BEZEL_RIM)
 		draw_circle(rp + Vector2(-0.8, -0.8), 1.2, BEZEL_HI)
 
-	# Heavy concentric armored CRT lens bezel
-	draw_circle(c, rad + 7.0, Color(0.03, 0.04, 0.05, 1.0))
-	draw_circle(c, rad + 5.0, BEZEL_OUT)
-	draw_arc(c, rad + 4.0, deg_to_rad(195.0), deg_to_rad(325.0), 28, BEZEL_HI, 1.8)
+	# Heavy concentric armored CRT lens bezel + 36 fine compass graduation ticks
+	draw_circle(c, rad + 7.5, Color(0.03, 0.04, 0.05, 1.0))
+	draw_circle(c, rad + 5.2, BEZEL_OUT)
+	draw_arc(c, rad + 4.2, deg_to_rad(195.0), deg_to_rad(325.0), 30, BEZEL_HI, 1.8)
 	draw_circle(c, rad + 1.8, Color(0.02, 0.05, 0.06, 1.0))
+	for ti in range(36):
+		var ta := float(ti) * (TAU / 36.0)
+		var t_in := rad - (6.0 if ti % 9 == 0 else (3.8 if ti % 3 == 0 else 2.2))
+		draw_line(c + Vector2(cos(ta), sin(ta)) * t_in, c + Vector2(cos(ta), sin(ta)) * rad, Color(CYAN.r, CYAN.g, CYAN.b, 0.52 if ti % 3 == 0 else 0.25), 1.2 if ti % 9 == 0 else 0.8)
 
 	# Multi-ring phosphor gradient CRT background vignette
 	draw_circle(c, rad, BG_CRT_EDGE)
@@ -132,7 +142,14 @@ func _draw() -> void:
 			draw_circle(bp, 6.2, Color(1.0, 0.44, 0.08, 0.38))
 			draw_circle(bp, 3.2, Color(1.0, 0.56, 0.16, 0.98))
 
+	# Subtle horizontal CRT phosphor scanlines clipped inside radar circle
+	var scan_y := -rad + 2.0
+	while scan_y < rad:
+		var span_s := sqrt(maxf(0.0, rad * rad - scan_y * scan_y))
+		draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.03, 0.04, 0.14), 1.0)
+		scan_y += 3.0
+
 	# Camera center viewport reticle + curved CRT glass specular arc
 	draw_rect(Rect2(c - Vector2(12, 8), Vector2(24, 16)), Color(0.88, 0.96, 1.0, 0.72), false, 1.2)
 	draw_circle(c, 2.3, AMBER)
-	draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.90, 0.97, 1.0, 0.13), 3.2)
+	draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.90, 0.97, 1.0, 0.16), 3.4)

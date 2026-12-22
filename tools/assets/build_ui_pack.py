@@ -108,21 +108,108 @@ def make_panel_9slice(name: str, w: int, h: int, bg_col, border_col, accent_col=
     im.save(os.path.join(OUT_DIR, name), optimize=True)
 
 
-def make_badge(name: str, border_col, bg_col) -> None:
+def make_badge(name: str, border_col, bg_col, glow_col=None) -> None:
     s = 96
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     c = 15
     outer = [(c, 2), (s - c, 2), (s - 2, c), (s - 2, s - c), (s - c, s - 2), (c, s - 2), (2, s - c), (2, c)]
-    d.polygon(outer, fill=(14, 17, 21, 255))
+    d.polygon(outer, fill=(10, 12, 16, 255))
     mid = [(c + 2, 5), (s - c - 2, 5), (s - 5, c + 2), (s - 5, s - c - 2), (s - c - 2, s - 5), (c + 2, s - 5), (5, s - c - 2), (5, c + 2)]
     d.polygon(mid, fill=bg_col, outline=border_col)
     d.line(mid + [mid[0]], fill=border_col, width=4)
+    # Luminous backlit radial glass glow inside recessed frame (07-hud-mockup.jpg right alert tiles!)
+    if glow_col is not None:
+        arr = np.array(im, dtype=np.float32)
+        yy, xx = np.mgrid[0:s, 0:s]
+        dist = np.hypot(xx - (s * 0.5), yy - (s * 0.5)) / (s * 0.44)
+        glow = np.clip(1.0 - dist, 0.0, 1.0) ** 1.45
+        inside = (arr[..., 3] > 200) & (np.abs(xx - s * 0.5) < s * 0.40) & (np.abs(yy - s * 0.5) < s * 0.40)
+        for ch in range(3):
+            arr[..., ch] = np.where(inside, np.clip(arr[..., ch] * 0.65 + glow_col[ch] * (0.28 + 0.72 * glow), 0, 255), arr[..., ch])
+        im = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+        d = ImageDraw.Draw(im)
+        d.line(mid + [mid[0]], fill=border_col, width=4)
     inner = [(c + 6, 10), (s - c - 6, 10), (s - 10, c + 6), (s - 10, s - c - 6), (s - c - 6, s - 10), (c + 6, s - 10), (10, s - c - 6), (10, c + 6)]
-    d.line(inner + [inner[0]], fill=(8, 10, 12, 210), width=2)
+    d.line(inner + [inner[0]], fill=(8, 10, 12, 220), width=2)
+    # Crisp glass glare arc along top inner bezel
+    d.line([(c + 10, 14), (s - c - 10, 14)], fill=(255, 255, 255, 65), width=2)
     for rx, ry in [(21, 21), (s - 21, 21), (21, s - 21), (s - 21, s - 21)]:
         _draw_rivet(d, rx, ry, r=4)
     im.resize((64, 64), Image.Resampling.LANCZOS).save(os.path.join(OUT_DIR, name), optimize=True)
+
+
+def make_trapezoid_panel(name: str, w: int, h: int, top_inset: int, bot_inset: int, bg_col, border_col, accent_col=None, rivets: bool = True, divider_count: int = 0) -> None:
+    """Sculpted chamfered trapezoidal battleship-console steel silhouette (07-hud-mockup.jpg)."""
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    outer = [(top_inset, 1), (w - 1 - top_inset, 1), (w - 2 - bot_inset, h - 2), (1 + bot_inset, h - 2)]
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).polygon(outer, fill=255)
+    body = Image.new("RGBA", (w, h), bg_col)
+    body = _add_brushed_noise(body, strength=10, seed=hash(name) & 0xFFFF)
+    arr = np.array(body, dtype=np.float32)
+    yy, xx = np.mgrid[0:h, 0:w]
+    # Top frost bevel sheen + bottom recessed shadow + corner rust patina
+    frost = np.clip(1.0 - yy / max(8.0, h * 0.20), 0.0, 1.0) * 0.14
+    bot_sh = np.clip((yy - h * 0.72) / max(8.0, h * 0.28), 0.0, 1.0) * 0.28
+    arr[..., :3] = np.clip(arr[..., :3] * (1.0 - bot_sh[..., None]) + frost[..., None] * np.array([185.0, 210.0, 228.0]), 0, 255)
+    d_c = np.minimum.reduce([
+        np.hypot(xx - (top_inset + 14.0), yy - 12.0),
+        np.hypot(xx - (w - top_inset - 15.0), yy - 12.0),
+        np.hypot(xx - (bot_inset + 14.0), yy - (h - 13.0)),
+        np.hypot(xx - (w - bot_inset - 15.0), yy - (h - 13.0)),
+    ])
+    rust = np.clip(1.0 - d_c / 26.0, 0.0, 1.0) ** 1.9 * 0.24
+    arr[..., 0] = arr[..., 0] * (1.0 - rust) + 96.0 * rust
+    arr[..., 1] = arr[..., 1] * (1.0 - rust) + 52.0 * rust
+    arr[..., 2] = arr[..., 2] * (1.0 - rust) + 28.0 * rust
+    body = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+    im.paste(body, (0, 0), mask)
+    d = ImageDraw.Draw(im)
+    d.polygon(outer, outline=C_PLATE_LO)
+    d.line(outer + [outer[0]], fill=C_PLATE_LO, width=3)
+    in1 = [(top_inset + 3, 4), (w - 4 - top_inset, 4), (w - 5 - bot_inset, h - 5), (4 + bot_inset, h - 5)]
+    d.line(in1 + [in1[0]], fill=border_col, width=2)
+    d.line([in1[0], in1[1]], fill=(188, 206, 220, 190), width=2)
+    in2 = [(top_inset + 7, 8), (w - 8 - top_inset, 8), (w - 9 - bot_inset, h - 9), (8 + bot_inset, h - 9)]
+    d.line(in2 + [in2[0]], fill=(8, 10, 13, 240), width=2)
+    if accent_col is not None:
+        d.line([(top_inset + 12, 4), (w - 13 - top_inset, 4)], fill=accent_col, width=2)
+    if divider_count > 1:
+        span = (w - 2 * max(top_inset, bot_inset) - 20)
+        x0 = max(top_inset, bot_inset) + 10
+        for i in range(1, divider_count):
+            dx = int(x0 + span * (i / divider_count))
+            d.line([(dx, 9), (dx, h - 10)], fill=(12, 15, 19, 240), width=3)
+            d.line([(dx + 2, 9), (dx + 2, h - 10)], fill=(86, 98, 112, 150), width=1)
+    if rivets:
+        for rx, ry in [
+            (top_inset + 14, 11), (w - 15 - top_inset, 11),
+            (bot_inset + 14, h - 12), (w - 15 - bot_inset, h - 12),
+        ]:
+            _draw_rivet(d, rx, ry, r=4 if h >= 56 else 3)
+    im.save(os.path.join(OUT_DIR, name), optimize=True)
+
+
+def make_socket_9slice(name: str, w: int, h: int, bg_col, rim_col, glow_col=None) -> None:
+    """Deeply recessed beveled cast-iron key socket for the bottom trapezoidal dock."""
+    im = Image.new("RGBA", (w, h), bg_col)
+    im = _add_brushed_noise(im, strength=8, seed=hash(name) & 0xFFFF)
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w - 1, h - 1], outline=(8, 10, 14, 255), width=2)
+    # Outer raised rim
+    d.line([2, 2, w - 3, 2], fill=rim_col, width=2)
+    d.line([2, 2, 2, h - 3], fill=rim_col, width=2)
+    d.line([2, h - 3, w - 3, h - 3], fill=(16, 18, 22, 255), width=2)
+    d.line([w - 3, 2, w - 3, h - 3], fill=(16, 18, 22, 255), width=2)
+    # Deep recessed dark cavity
+    d.rectangle([5, 5, w - 6, h - 6], fill=(12, 15, 20, 245) if glow_col is None else bg_col, outline=(4, 5, 7, 255), width=2)
+    d.line([7, 7, w - 8, 7], fill=(0, 0, 0, 220), width=2)
+    d.line([7, 7, 7, h - 8], fill=(0, 0, 0, 220), width=2)
+    d.line([7, h - 7, w - 8, h - 7], fill=(84, 96, 110, 150), width=1)
+    if glow_col is not None:
+        d.rectangle([3, 3, w - 4, h - 4], outline=glow_col, width=2)
+    im.save(os.path.join(OUT_DIR, name), optimize=True)
 
 
 def _new_icon():
@@ -515,14 +602,20 @@ def build_all_icons() -> None:
 
 def main() -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
-    make_panel_9slice("panel_metal_9slice.png", 128, 128, C_BG_DARK, (108, 120, 134, 255), accent_col=None, rivets=True, bevel=6)
+    make_panel_9slice("panel_metal_9slice.png", 128, 128, C_BG_DARK, (118, 130, 144, 255), accent_col=None, rivets=True, bevel=6)
     make_panel_9slice("panel_metal_amber.png", 128, 128, C_BG_DARK, C_AMBER_DIM, accent_col=C_AMBER, rivets=True, bevel=6)
-    make_panel_9slice("panel_inset_9slice.png", 80, 80, C_BG_INSET, (68, 78, 92, 255), accent_col=None, rivets=False, bevel=3)
-    make_panel_9slice("btn_metal_normal.png", 64, 48, (38, 46, 56, 255), (96, 108, 122, 255), accent_col=None, rivets=False, bevel=3)
+    make_panel_9slice("panel_inset_9slice.png", 80, 80, C_BG_INSET, (74, 84, 98, 255), accent_col=None, rivets=False, bevel=3)
+    make_trapezoid_panel("panel_title_tab.png", 180, 28, top_inset=12, bot_inset=2, bg_col=(28, 34, 41, 250), border_col=(128, 140, 154, 255), accent_col=None, rivets=True)
+    make_trapezoid_panel("panel_dock_trapezoid.png", 620, 68, top_inset=24, bot_inset=2, bg_col=(20, 25, 31, 248), border_col=(118, 130, 144, 255), accent_col=None, rivets=True)
+    make_trapezoid_panel("panel_weather_tray.png", 268, 38, top_inset=2, bot_inset=14, bg_col=(14, 18, 23, 248), border_col=(96, 108, 122, 255), accent_col=None, rivets=False, divider_count=4)
+    make_panel_9slice("btn_metal_normal.png", 64, 48, (38, 46, 56, 255), (104, 116, 130, 255), accent_col=None, rivets=False, bevel=3)
     make_panel_9slice("btn_metal_hover.png", 64, 48, (54, 66, 80, 255), C_CYAN_DIM, accent_col=C_CYAN, rivets=False, bevel=3)
     make_panel_9slice("btn_metal_active.png", 64, 48, (76, 54, 28, 255), C_AMBER, accent_col=C_AMBER, rivets=False, bevel=3)
-    make_badge("alert_badge_red.png", C_RED, C_RED_DARK)
-    make_badge("alert_badge_amber.png", C_AMBER, (68, 44, 18, 246))
+    make_socket_9slice("btn_socket_normal.png", 56, 56, (22, 27, 33, 255), (96, 108, 122, 255), glow_col=None)
+    make_socket_9slice("btn_socket_hover.png", 56, 56, (30, 44, 54, 255), C_CYAN, glow_col=C_CYAN_DIM)
+    make_socket_9slice("btn_socket_active.png", 56, 56, (62, 42, 18, 255), C_AMBER, glow_col=C_AMBER)
+    make_badge("alert_badge_red.png", (245, 92, 68, 255), (138, 22, 14, 255), glow_col=(255, 110, 62))
+    make_badge("alert_badge_amber.png", (252, 182, 72, 255), (118, 66, 16, 255), glow_col=(255, 188, 64))
     build_all_icons()
     count = len([f for f in os.listdir(OUT_DIR) if f.endswith(".png")])
     print(f"UI_PACK_DONE count={count} out={OUT_DIR}")
