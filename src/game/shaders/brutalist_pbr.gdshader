@@ -124,8 +124,8 @@ void fragment() {
 		float sat = (maxc - minc) / max(maxc, 0.001);
 		float baked_snow_mask = smoothstep(0.62, 0.78, srgb_lum) * (1.0 - smoothstep(0.14, 0.24, sat)) * smoothstep(0.42, 0.68, v_world_normal.y);
 
-		// Rich cool gunmetal slate concrete matching 01-metropolis-blizzard.jpg & 07-hud-mockup.jpg (zero chalky blowout!)
-		vec3 lifted_wall = pow(max(tex_col, vec3(0.0)), vec3(1.16)) * 0.56 * vec3(0.84, 0.90, 0.96);
+		// Rich cool gunmetal slate concrete matching 01-metropolis-blizzard.jpg & 07-hud-mockup.jpg (crisp moody contrast!)
+		vec3 lifted_wall = pow(max(tex_col, vec3(0.0)), vec3(1.12)) * 0.62 * vec3(0.86, 0.92, 0.99);
 		vec3 micro_n_sample = vec3(0.5, 0.5, 1.0);
 		if (has_pbr_maps > 0.5) {
 			bool is_metal_px = orm_m >= 0.35;
@@ -138,16 +138,17 @@ void fragment() {
 			lifted_wall *= mix(vec3(1.0), micro_d.rgb * 1.08, 0.28);
 			orm_r = mix(orm_r, clamp(micro_d.a, 0.16, 0.96), 0.30);
 		}
-		// Hospital roof patch fix: calm down harsh flat white horizontal roof cross patch while keeping amber facade emblem!
-		if (hospital_roof_fix > 0.5 && v_world_normal.y > 0.82 && srgb_lum > 0.70) {
-			lifted_wall = vec3(0.28, 0.33, 0.38);
-			baked_snow_mask *= 0.20;
+		// Hospital roof patch fix: mute flat bright/tan roof cross pad into understated dark slate + subtle amber mark
+		bool is_hosp_roof_patch = hospital_roof_fix > 0.5 && v_world_normal.y > 0.84 && (srgb_lum > 0.62 || (srgb_tex.r > 0.45 && srgb_tex.g > 0.38 && (srgb_tex.r - srgb_tex.b) > 0.12));
+		if (is_hosp_roof_patch) {
+			lifted_wall = mix(vec3(0.18, 0.22, 0.27), vec3(0.54, 0.40, 0.18), 0.25);
+			baked_snow_mask *= 0.15;
 		}
 		// Subtle frosted architectural edge catch from Blender curvature UV2.y
-		lifted_wall = mix(lifted_wall, vec3(0.56, 0.63, 0.70), edge_wear * 0.20);
+		lifted_wall = mix(lifted_wall, vec3(0.62, 0.70, 0.78), edge_wear * 0.24);
 
 		vec3 warm_keep = mix(tex_col, win_col, win_bay_mask * (1.0 - warm_mask));
-		vec3 emissive_keep = mix(lifted_wall, warm_keep, max(total_warm, cyan_mask));
+		vec3 emissive_keep = mix(lifted_wall, warm_keep, is_hosp_roof_patch ? 0.0 : max(total_warm, cyan_mask));
 
 		vec3 roof_snow = vec3(0.80, 0.85, 0.90);
 		if (has_snow_detail > 0.5) {
@@ -162,26 +163,26 @@ void fragment() {
 		if (is_gelified) col = mix(col, frost_col * 0.72, 0.34);
 
 		float snow_mask = max(baked_snow_mask * 0.78, smoothstep(0.60, 0.88, v_world_normal.y) * snow_intensity * 0.44);
-		if (hospital_roof_fix > 0.5 && v_world_normal.y > 0.82 && srgb_lum > 0.70) {
-			snow_mask *= 0.25;
+		if (is_hosp_roof_patch) {
+			snow_mask *= 0.15;
 		}
 		ALBEDO = mix(col, roof_snow, snow_mask);
 		ROUGHNESS = mix(clamp(orm_r, 0.16, 0.94), 0.88, snow_mask);
 		METALLIC = mix(orm_m, 0.01, snow_mask);
 		if (!is_starved && !is_gelified) {
 			vec3 em = vec3(0.0);
-			if (warm_mask > 0.01) {
-				em += mix(tex_col, vec3(1.0, 0.60, 0.18), 0.46) * warm_mask * mix(2.15, 1.25, day_blend);
+			if (warm_mask > 0.01 && !is_hosp_roof_patch) {
+				em += mix(tex_col, vec3(1.0, 0.56, 0.15), 0.48) * warm_mask * mix(2.75, 1.65, day_blend);
 			}
 			if (win_bay_mask > 0.01 && warm_mask < 0.2) {
-				em += win_col * win_bay_mask * mix(1.75, 0.92, day_blend);
+				em += win_col * win_bay_mask * mix(2.05, 1.12, day_blend);
 			}
 			if (cyan_mask > 0.01) {
-				em += vec3(0.18, 0.82, 0.96) * cyan_mask * mix(1.75, 0.95, day_blend);
+				em += vec3(0.18, 0.86, 0.98) * cyan_mask * mix(1.95, 1.08, day_blend);
 			}
 			if (greenhouse_glow > 0.5 && v_world_pos.y > 0.72 && snow_mask < 0.30) {
-				float glass_bay = 1.0 - smoothstep(0.16, 0.32, srgb_lum);
-				em += vec3(0.88, 0.66, 0.24) * glass_bay * mix(0.28, 0.12, day_blend);
+				float glass_bay = 1.0 - smoothstep(0.16, 0.38, srgb_lum);
+				em += vec3(0.95, 0.72, 0.28) * glass_bay * mix(0.46, 0.22, day_blend);
 			}
 			EMISSION = em;
 		}

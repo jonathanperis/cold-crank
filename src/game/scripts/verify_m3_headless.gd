@@ -87,7 +87,7 @@ func _process(_delta: float) -> bool:
 		_fail("Control group 1 recall mismatch: expected %d got %d" % [mil_sel, rec])
 		return true
 	sim.issue_rts_order(-12.0, -3.0)
-	var civ_sel: int = sim.box_select_units(-9.0, -1.0, -3.0, 5.0, true)
+	var civ_sel: int = sim.box_select_units(-9.0, -1.0, 0.0, 5.0, true)
 	if civ_sel < 1:
 		_fail("Expected civil box select to pick RubbleTractor, got %d" % civ_sel)
 		return true

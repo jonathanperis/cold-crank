@@ -39,7 +39,7 @@ public static class SnowplowVehicleSystem
 
                 ref readonly SimTransform2D gt = ref world.Transforms.GetRef(v.HomeGarage);
                 float distHome = MathF.Sqrt(((gt.CurrX - tr.CurrX) * (gt.CurrX - tr.CurrX)) + ((gt.CurrY - tr.CurrY) * (gt.CurrY - tr.CurrY)));
-                if (distHome <= 3.5f && world.DieselReservoirs.Has(v.HomeGarage) && v.Fuel < v.MaxFuel)
+                if (distHome <= 4.4f && world.DieselReservoirs.Has(v.HomeGarage) && v.Fuel < v.MaxFuel)
                 {
                     ref DieselReservoir gRes = ref world.DieselReservoirs.GetRef(v.HomeGarage);
                     float take = MathF.Min(v.MaxFuel - v.Fuel, gRes.CurrentVolume);
@@ -273,6 +273,10 @@ public static class SnowplowVehicleSystem
 
                     int wx = ox + lx;
                     int wy = oy + ly;
+                    if (SpatialCollisionSystem.IsPointBlockedByBuilding(world, wx + 0.5f, wy + 0.5f, 0.30f))
+                    {
+                        continue;
+                    }
                     float dx = wx - fromX;
                     float dy = wy - fromY;
                     float dist = MathF.Sqrt((dx * dx) + (dy * dy));

@@ -12,7 +12,7 @@ from .geo_kit import (
     C_CONC, C_CONC_DARK, C_CONC_LIGHT,
     C_STEEL, C_STEEL_MID, C_STEEL_LIGHT, C_IRON_DARK,
     C_RUST, C_RUST_DARK, C_AMBER, C_RED, C_WARM_WIN, C_WARM_DIM, C_FURNACE,
-    C_GLASS_DARK, C_SNOW, C_WOOD, C_SANDBAG, C_OLIVE, C_RUBBLE,
+    C_GLASS_DARK, C_SNOW, C_SNOW_SHADOW, C_WOOD, C_SANDBAG, C_OLIVE, C_RUBBLE,
 )
 
 
@@ -191,28 +191,32 @@ def build_train_station():
 
 
 def build_rail_track():
-    """Seamless 1.0-tile armored viaduct ballast rail bed with sloped concrete embankment curbs, iron guardrails, sleepers & I-rails."""
+    """Monumental 1.0-tile brutalist concrete armored viaduct rail bed w/ parapets, iron guardrails, sleepers & I-rails."""
     b = StudioMeshBuilder("bld_rail_track")
-    # Heavy raised concrete/ballast viaduct bed grounded strictly at Z=0.0
-    b.trapezoid_box((0.0, 0.0, 0.09), 1.02, 1.98, 1.02, 1.38, 0.18, C_CONC_DARK, MAT_CONC)
-    # Concrete embankment retaining curbs + snow shoulders + riveted low steel side bridge guardrails (z=0..0.44m)
+    # Heavy raised battered concrete ballast viaduct deck grounded strictly at Z=0.0
+    b.trapezoid_box((0.0, 0.0, 0.09), 1.02, 2.08, 1.02, 1.56, 0.18, C_CONC_DARK, MAT_CONC)
+    # Recessed dark gravel ballast bed running flush beneath timber sleepers
+    b.box((0.0, 0.0, 0.182), (1.02, 1.24, 0.042), C_RUBBLE, MAT_CONC)
+    # Thick chamfered brutalist concrete parapet curbs, riveted steel side guardrails & frost shoulders
     for sy in (-1.0, 1.0):
-        b.box((0.0, sy * 0.72, 0.16), (1.02, 0.16, 0.16), C_CONC, MAT_CONC, bevel=0.015)
-        b.box((0.0, sy * 0.90, 0.072), (1.02, 0.36, 0.10), C_SNOW, MAT_SNOW, rot=(-sy * 0.30, 0.0, 0.0), bevel=0.015)
-        # Low iron side guardrail posts & top coping rail
-        for px in (-0.34, 0.34):
-            b.box((px, sy * 0.74, 0.32), (0.055, 0.055, 0.24), C_IRON_DARK, MAT_STEEL)
-        b.box((0.0, sy * 0.74, 0.42), (1.02, 0.05, 0.045), C_STEEL, MAT_STEEL)
-    # Three weathered heavy timber creosote sleepers with bolted dark steel tie-plates
+        b.box((0.0, sy * 0.74, 0.18), (1.02, 0.20, 0.20), C_CONC, MAT_CONC, bevel=0.018)
+        b.box((0.0, sy * 0.74, 0.295), (1.02, 0.24, 0.042), C_CONC_LIGHT, MAT_CONC, bevel=0.010)
+        b.box((0.0, sy * 0.94, 0.072), (1.02, 0.34, 0.10), C_SNOW_SHADOW, MAT_SNOW, rot=(-sy * 0.28, 0.0, 0.0), bevel=0.015)
+        # Riveted dark cast-iron viaduct parapet guardrail posts + mid-rail + top coping bar
+        for px in (-0.34, 0.0, 0.34):
+            b.box((px, sy * 0.76, 0.38), (0.06, 0.06, 0.24), C_IRON_DARK, MAT_STEEL)
+        b.box((0.0, sy * 0.76, 0.48), (1.02, 0.058, 0.048), C_STEEL, MAT_STEEL, bevel=0.008)
+        b.box((0.0, sy * 0.76, 0.38), (1.02, 0.036, 0.030), C_STEEL_MID, MAT_STEEL)
+    # Three heavy weathered creosote timber sleepers with bolted steel tie-plates & spike lugs
     for sx in (-0.34, 0.0, 0.34):
-        b.box((sx, 0.0, 0.195), (0.16, 1.24, 0.075), C_WOOD, MAT_CONC, bevel=0.01)
+        b.box((sx, 0.0, 0.195), (0.17, 1.24, 0.075), C_WOOD, MAT_CONC, bevel=0.012)
         for ry in (-0.42, 0.42):
-            b.box((sx, ry, 0.238), (0.18, 0.20, 0.028), C_IRON_DARK, MAT_STEEL)
-    # Twin heavy I-section steel rails at y=±0.42 (seamless X = -0.51..+0.51)
+            b.box((sx, ry, 0.238), (0.20, 0.22, 0.030), C_RUST_DARK, MAT_STEEL)
+    # Twin heavy I-section steel rails at y=±0.42 (seamless X = -0.51..+0.51, exact Z=0.28..0.34 railhead!)
     for ry in (-0.42, 0.42):
-        b.box((0.0, ry, 0.258), (1.02, 0.12, 0.028), C_STEEL, MAT_STEEL)
-        b.box((0.0, ry, 0.296), (1.02, 0.048, 0.062), C_IRON_DARK, MAT_STEEL)
-        b.box((0.0, ry, 0.336), (1.02, 0.092, 0.038), C_STEEL_LIGHT, MAT_STEEL, bevel=0.006)
+        b.box((0.0, ry, 0.258), (1.02, 0.125, 0.028), C_STEEL, MAT_STEEL)
+        b.box((0.0, ry, 0.296), (1.02, 0.050, 0.062), C_IRON_DARK, MAT_STEEL)
+        b.box((0.0, ry, 0.336), (1.02, 0.095, 0.038), C_STEEL_LIGHT, MAT_STEEL, bevel=0.008)
 
     return b.finalize_and_export(ao_dist=0.9)
 

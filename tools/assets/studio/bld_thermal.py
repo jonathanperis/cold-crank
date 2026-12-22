@@ -11,8 +11,8 @@ from .geo_kit import (
     MAT_CONC, MAT_SNOW, MAT_STEEL, MAT_GLASS, MAT_FLUID, MAT_WINDOW_LIT, MAT_BEACON,
     C_CONC, C_CONC_DARK, C_CONC_LIGHT,
     C_STEEL, C_STEEL_MID, C_STEEL_LIGHT, C_IRON_DARK,
-    C_RUST, C_BRASS, C_AMBER, C_CYAN, C_RED, C_FURNACE, C_WARM_WIN, C_WARM_DIM,
-    C_GLASS_DARK, C_SNOW, C_WOOD,
+    C_RUST, C_RUST_DARK, C_BRASS, C_AMBER, C_CYAN, C_RED, C_FURNACE, C_WARM_WIN, C_WARM_DIM,
+    C_GLASS_DARK, C_SNOW, C_SNOW_SHADOW, C_WOOD,
 )
 
 
@@ -265,26 +265,27 @@ def build_refinery():
 
 def build_pipe():
     b = StudioMeshBuilder("bld_pipe")
-    # Heavy chamfered concrete footing half-buried in snowdrifts
-    b.box((0.0, 0.0, 0.16), (0.96, 0.62, 0.32), C_CONC, MAT_CONC, bevel=0.04)
-    b.snow_mound(-0.36, -0.28, 0.0, 0.24, 0.18, 0.11, seed=51)
-    b.snow_mound(0.38, 0.26, 0.0, 0.22, 0.18, 0.10, seed=52)
+    # Heavy chamfered concrete footing pier half-buried in subtle shadowed snowdrifts
+    b.box((0.0, 0.0, 0.16), (0.98, 0.66, 0.32), C_CONC_DARK, MAT_CONC, bevel=0.04)
+    b.box((0.0, 0.0, 0.33), (1.02, 0.70, 0.05), C_CONC, MAT_CONC, bevel=0.015)
+    b.snow_mound(-0.36, -0.28, 0.0, 0.24, 0.18, 0.10, seed=51)
+    b.snow_mound(0.38, 0.26, 0.0, 0.22, 0.18, 0.09, seed=52)
 
     # Dark riveted steel A-frame X-braced trestle saddle cradle
     for sx in (-0.28, 0.28):
-        b.cyl_between((sx, -0.22, 0.30), (sx, -0.14, 0.76), 0.042, 0.038, 6, C_IRON_DARK, MAT_STEEL)
-        b.cyl_between((sx, 0.22, 0.30), (sx, 0.14, 0.76), 0.042, 0.038, 6, C_IRON_DARK, MAT_STEEL)
-    b.cyl_between((-0.28, -0.20, 0.34), (0.28, -0.20, 0.72), 0.025, 0.025, 5, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl_between((0.28, -0.20, 0.34), (-0.28, -0.20, 0.72), 0.025, 0.025, 5, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl_between((-0.28, 0.20, 0.34), (0.28, 0.20, 0.72), 0.025, 0.025, 5, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl_between((0.28, 0.20, 0.34), (-0.28, 0.20, 0.72), 0.025, 0.025, 5, C_STEEL_LIGHT, MAT_STEEL)
+        b.cyl_between((sx, -0.22, 0.34), (sx, -0.14, 0.76), 0.044, 0.040, 6, C_IRON_DARK, MAT_STEEL)
+        b.cyl_between((sx, 0.22, 0.34), (sx, 0.14, 0.76), 0.044, 0.040, 6, C_IRON_DARK, MAT_STEEL)
+    b.cyl_between((-0.28, -0.20, 0.36), (0.28, -0.20, 0.72), 0.025, 0.025, 5, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((0.28, -0.20, 0.36), (-0.28, -0.20, 0.72), 0.025, 0.025, 5, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((-0.28, 0.20, 0.36), (0.28, 0.20, 0.72), 0.025, 0.025, 5, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((0.28, 0.20, 0.36), (-0.28, 0.20, 0.72), 0.025, 0.025, 5, C_STEEL_MID, MAT_STEEL)
 
-    # Thick insulated gunmetal pipe spanning full tile (-0.52..0.52) with heavy bolted flanges & straps
-    b.cyl((0.0, 0.0, 0.86), 0.20, 0.20, 1.06, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Thick insulated gunmetal pipe spanning full tile (-0.52..0.52) with rust jacket bands & bolted flanges
+    b.cyl((0.0, 0.0, 0.86), 0.205, 0.205, 1.06, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
     for xx in (-0.51, -0.28, 0.28, 0.51):
-        b.cyl((xx, 0.0, 0.86), 0.255, 0.255, 0.055, 16, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Subtle snow ridge atop pipe + mechanical brass pressure gauge dial
-    b.box((0.0, 0.0, 1.07), (0.58, 0.14, 0.045), C_SNOW, MAT_SNOW, bevel=0.015)
+        b.cyl((xx, 0.0, 0.86), 0.258, 0.258, 0.056, 16, C_IRON_DARK if abs(xx) > 0.4 else C_RUST_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Subtle patchy frost edge + machined brass pressure gauge dial
+    b.box((-0.08, 0.0, 1.07), (0.42, 0.09, 0.022), C_SNOW_SHADOW, MAT_SNOW, bevel=0.008)
     b.cyl((0.06, -0.24, 0.90), 0.075, 0.075, 0.04, 12, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
     b.cyl((0.06, -0.265, 0.90), 0.055, 0.055, 0.02, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
 
@@ -293,22 +294,23 @@ def build_pipe():
 
 def build_heated_pipe():
     b = StudioMeshBuilder("bld_heated_pipe")
-    # Heavy reinforced stepped concrete double-saddle pier
-    b.box((0.0, 0.0, 0.12), (0.68, 0.62, 0.24), C_CONC_DARK, MAT_CONC, bevel=0.03)
-    b.box((0.0, 0.0, 0.44), (0.46, 0.52, 0.48), C_CONC, MAT_CONC, bevel=0.03)
+    # Heavy reinforced stepped concrete double-saddle pier w/ coping cap
+    b.box((0.0, 0.0, 0.12), (0.72, 0.66, 0.24), C_CONC_DARK, MAT_CONC, bevel=0.03)
+    b.box((0.0, 0.0, 0.44), (0.48, 0.54, 0.48), C_CONC, MAT_CONC, bevel=0.03)
+    b.box((0.0, 0.0, 0.69), (0.56, 0.58, 0.05), C_STEEL, MAT_STEEL, bevel=0.01)
 
     # Heavy main insulated diesel pipe
-    b.cyl((0.0, 0.0, 0.84), 0.20, 0.20, 1.06, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.0, 0.84), 0.205, 0.205, 1.06, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
     for xx in (-0.51, -0.20, 0.20, 0.51):
-        b.cyl((xx, 0.0, 0.84), 0.255, 0.255, 0.06, 16, C_BRASS if abs(xx) < 0.3 else C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+        b.cyl((xx, 0.0, 0.84), 0.258, 0.258, 0.062, 16, C_BRASS if abs(xx) < 0.3 else C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
 
-    # Parallel slimmer lower steam-trace return pipe linked with riveted clamp collars (clear of center sight-glass!)
-    b.cyl((0.0, -0.22, 0.62), 0.075, 0.075, 1.04, 10, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Parallel slimmer lower steam-trace return pipe linked with riveted clamp collars
+    b.cyl((0.0, -0.22, 0.62), 0.078, 0.078, 1.04, 12, C_RUST_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
     for xx in (-0.34, 0.34):
-        b.box((xx, -0.14, 0.72), (0.07, 0.24, 0.26), C_IRON_DARK, MAT_STEEL, bevel=0.01)
+        b.box((xx, -0.14, 0.72), (0.075, 0.24, 0.26), C_IRON_DARK, MAT_STEEL, bevel=0.012)
 
     # Restrained glowing warm amber thermal sight-glass pressure collar in center clamp housing!
-    b.cyl((0.0, 0.0, 0.84), 0.225, 0.225, 0.14, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.0, 0.84), 0.228, 0.228, 0.14, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
     b.cyl((0.0, -0.21, 0.86), 0.095, 0.095, 0.05, 12, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
     b.cyl((0.0, -0.24, 0.86), 0.072, 0.072, 0.02, 12, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
 

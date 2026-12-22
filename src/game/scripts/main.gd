@@ -156,6 +156,8 @@ var _audio: Node = null
 var _fire_lights: Array[OmniLight3D] = []
 var _hearth_lights: Array[OmniLight3D] = []
 var _streetlamp_lights: Array[OmniLight3D] = []
+var _headlight_spots: Array[SpotLight3D] = []
+var _rim_light: DirectionalLight3D = null
 var _streetlamp_bulb_positions: Array[Vector3] = []
 var _gate_lantern_positions: Array[Vector3] = []
 var _streetlamp_mmi: MultiMeshInstance3D = null
@@ -170,6 +172,9 @@ var _yard_props_mmi: MultiMeshInstance3D = null
 var _drift_skirt_mmi: MultiMeshInstance3D = null
 var _pipe_wheel_mmi: MultiMeshInstance3D = null
 var _pipe_stanchion_mmi: MultiMeshInstance3D = null
+var _pipe_riser_mmi: MultiMeshInstance3D = null
+var _pipe_elbow_mmi: MultiMeshInstance3D = null
+var _viaduct_pier_mmi: MultiMeshInstance3D = null
 var _last_dressing_sig: String = ""
 var _last_pipe_sig: int = -1
 var _last_surface_bytes: PackedByteArray = PackedByteArray()
@@ -722,14 +727,28 @@ func _setup_audio_and_fire_lights() -> void:
 		var sl := OmniLight3D.new()
 		sl.name = "StreetlampLight%d" % i
 		sl.light_color = Color(1.0, 0.72, 0.34, 1.0)
-		sl.omni_range = 8.5
-		sl.omni_attenuation = 1.55
+		sl.omni_range = 10.5
+		sl.omni_attenuation = 1.45
 		sl.light_energy = 0.0
-		sl.light_volumetric_fog_energy = 0.04
+		sl.light_volumetric_fog_energy = 0.05
 		sl.shadow_enabled = false
 		sl.visible = false
 		add_child(sl)
 		_streetlamp_lights.append(sl)
+	for i in range(4):
+		var sp := SpotLight3D.new()
+		sp.name = "VehicleHeadlight%d" % i
+		sp.light_color = Color(1.0, 0.80, 0.44, 1.0)
+		sp.light_energy = 0.0
+		sp.light_volumetric_fog_energy = 0.28
+		sp.spot_range = 15.0
+		sp.spot_angle = 36.0
+		sp.spot_angle_attenuation = 1.35
+		sp.shadow_enabled = false
+		sp.visible = false
+		add_child(sp)
+		_headlight_spots.append(sp)
+	_rim_light = get_node_or_null("ArcticRimLight") as DirectionalLight3D
 
 
 func _update_audio_and_fire_lights(delta: float) -> void:
@@ -794,10 +813,51 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			if si < candidates.size():
 				var pos: Vector3 = candidates[si][1]
 				sl.position = pos + Vector3(0.0, -0.15, 0.0)
-				sl.light_energy = lerpf(1.05, 0.45, _day_blend)
+				sl.light_energy = lerpf(1.45, 0.62, _day_blend)
 				sl.visible = true
 			else:
 				sl.visible = false
+
+	# Real dynamic downward-angled SpotLight3Ds on hero vehicles (Snowplow, Trains, Tanks, HalfTracks)
+	if _headlight_spots.size() > 0 and sim != null:
+		var tier: int = sim.get_climate_tier()
+		var blizz := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
+		var spot_energy := lerpf(6.2, 2.8, _day_blend) + blizz * 2.2
+		var v_cands: Array = []
+		var cpos := _camera_rig.position if _camera_rig != null else Vector3.ZERO
+		for vk_spec in [[30, 0.0], [48, 0.0], [50, 0.0], [46, 1.0], [39, 1.0], [49, 2.0]]:
+			var vk: int = vk_spec[0]
+			var prio: float = vk_spec[1]
+			var buf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(vk)
+			var cnt := buf.size() / 16
+			for vi in range(cnt):
+				var o := vi * 16
+				var st_code := buf[o + 12]
+				if st_code > 0.65 and st_code < 0.85:
+					continue # Skip gelified vehicles
+				var vx := buf[o + 3]
+				var vz := buf[o + 11]
+				var fwd := Vector3(buf[o], 0.0, buf[o + 8]).normalized()
+				if fwd.length_squared() < 0.1:
+					fwd = Vector3(1.0, 0.0, 0.0)
+				var d2 := cpos.distance_squared_to(Vector3(vx, 0.0, vz))
+				var is_train := (vk == 48 or vk == 50)
+				var nose_off := 3.4 if is_train else 1.25
+				var mount_h := 1.85 if is_train else 1.25
+				v_cands.append([prio * 400.0 + d2, Vector3(vx, mount_h, vz) + fwd * nose_off, fwd])
+		v_cands.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+		for hi_s in range(_headlight_spots.size()):
+			var sp := _headlight_spots[hi_s]
+			if hi_s < v_cands.size():
+				var pos: Vector3 = v_cands[hi_s][1]
+				var fwd: Vector3 = v_cands[hi_s][2]
+				sp.position = pos
+				var aim := pos + fwd * 8.0 + Vector3(0.0, -1.65, 0.0)
+				sp.look_at(aim, Vector3.UP)
+				sp.light_energy = spot_energy
+				sp.visible = true
+			else:
+				sp.visible = false
 
 
 func _setup_snow_particles() -> void:
@@ -814,37 +874,40 @@ func _setup_snow_particles() -> void:
 	_snow_particles.gravity = Vector3(0.75, -2.2, 0.30)
 	_snow_particles.initial_velocity_min = 3.2
 	_snow_particles.initial_velocity_max = 6.8
-	# 6 crisp diagonal wind-driven snow streaks per particle (~2,280 streaks at amount=380/140!)
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	# 9 soft wind-blurred translucent snow flecks per particle (natural blizzard mist, ZERO hard dashes!)
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 	var flake_specs := [
-		[10.0, 12.0, 3.8, 0.85],
-		[34.0, 10.0, 3.2, 0.72],
-		[52.0, 22.0, 3.6, 0.78],
-		[18.0, 38.0, 4.2, 0.90],
-		[40.0, 44.0, 3.4, 0.74],
-		[54.0, 52.0, 3.0, 0.68],
+		[18.0, 20.0, 6.2, 0.56],
+		[56.0, 16.0, 4.8, 0.44],
+		[96.0, 30.0, 5.8, 0.50],
+		[34.0, 62.0, 7.2, 0.62],
+		[76.0, 54.0, 4.6, 0.42],
+		[110.0, 74.0, 5.4, 0.48],
+		[22.0, 102.0, 5.2, 0.46],
+		[62.0, 96.0, 6.4, 0.54],
+		[98.0, 108.0, 4.4, 0.38],
 	]
-	var c_ang := cos(deg_to_rad(32.0))
-	var s_ang := sin(deg_to_rad(32.0))
-	for y in range(64):
-		for x in range(64):
+	var c_ang := cos(deg_to_rad(28.0))
+	var s_ang := sin(deg_to_rad(28.0))
+	for y in range(128):
+		for x in range(128):
 			var a := 0.0
 			for fs in flake_specs:
 				var rx: float = float(x) - float(fs[0])
 				var ry: float = float(y) - float(fs[1])
-				var lx: float = (rx * c_ang - ry * s_ang) * 0.42 # Long diagonal wind streak
-				var ly: float = (rx * s_ang + ry * c_ang) * 1.45
+				var lx: float = (rx * c_ang - ry * s_ang) * 0.55 # Gentle motion blur streak
+				var ly: float = (rx * s_ang + ry * c_ang) * 1.15
 				var d: float = sqrt(lx * lx + ly * ly)
 				var rad: float = float(fs[2])
 				if d < rad:
 					var f: float = 1.0 - d / rad
-					a = maxf(a, f * f * float(fs[3]))
+					a = maxf(a, f * f * f * float(fs[3]))
 			if a > 0.004:
-				img.set_pixel(x, y, Color(0.95, 0.98, 1.0, minf(1.0, a)))
+				img.set_pixel(x, y, Color(0.92, 0.96, 1.0, minf(0.68, a)))
 	var gtex := ImageTexture.create_from_image(img)
 	var pmesh := QuadMesh.new()
-	pmesh.size = Vector2(0.95, 0.95)
+	pmesh.size = Vector2(1.05, 1.05)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.albedo_texture = gtex
@@ -906,21 +969,49 @@ func _setup_streetlamps() -> void:
 
 	var st_iron := SurfaceTool.new()
 	st_iron.begin(Mesh.PRIMITIVE_TRIANGLES)
-	add_box.call(st_iron, Vector3(0.0, 0.08, 0.0), Vector3(0.20, 0.26, 0.20))
-	add_box.call(st_iron, Vector3(0.0, 1.06, 0.0), Vector3(0.055, 1.88, 0.055))
-	add_box.call(st_iron, Vector3(0.18, 2.02, 0.0), Vector3(0.40, 0.05, 0.05))
-	add_box.call(st_iron, Vector3(0.35, 1.96, 0.0), Vector3(0.18, 0.05, 0.18))
+	# Stepped cast-iron octagonal base plinth + tapered post + curved 5-segment swan-neck arm + bell lantern hood!
+	add_box.call(st_iron, Vector3(0.0, 0.08, 0.0), Vector3(0.24, 0.16, 0.24))
+	add_box.call(st_iron, Vector3(0.0, 0.24, 0.0), Vector3(0.14, 0.20, 0.14))
+	add_box.call(st_iron, Vector3(0.0, 0.96, 0.0), Vector3(0.068, 1.28, 0.068))
+	add_box.call(st_iron, Vector3(0.0, 1.62, 0.0), Vector3(0.095, 0.08, 0.095))
+	var arc_pts := [
+		Vector3(0.0, 1.66, 0.0),
+		Vector3(0.06, 1.94, 0.0),
+		Vector3(0.18, 2.10, 0.0),
+		Vector3(0.32, 2.12, 0.0),
+		Vector3(0.42, 2.02, 0.0),
+	]
+	for ai in range(arc_pts.size() - 1):
+		var a0: Vector3 = arc_pts[ai]
+		var a1: Vector3 = arc_pts[ai + 1]
+		var mid := (a0 + a1) * 0.5
+		var seg_len := a0.distance_to(a1) + 0.03
+		var ang := atan2(a1.y - a0.y, a1.x - a0.x)
+		var b := Basis(Vector3.BACK, ang)
+		var hx := seg_len * 0.5
+		var hr := 0.025
+		var vp := [
+			mid + b * Vector3(-hx, -hr, -hr), mid + b * Vector3(hx, -hr, -hr),
+			mid + b * Vector3(hx, hr, -hr), mid + b * Vector3(-hx, hr, -hr),
+			mid + b * Vector3(-hx, -hr, hr), mid + b * Vector3(hx, -hr, hr),
+			mid + b * Vector3(hx, hr, hr), mid + b * Vector3(-hx, hr, hr),
+		]
+		for ff in [[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]:
+			st_iron.add_vertex(vp[ff[0]]); st_iron.add_vertex(vp[ff[1]]); st_iron.add_vertex(vp[ff[2]])
+			st_iron.add_vertex(vp[ff[0]]); st_iron.add_vertex(vp[ff[2]]); st_iron.add_vertex(vp[ff[3]])
+	add_box.call(st_iron, Vector3(0.42, 1.97, 0.0), Vector3(0.22, 0.06, 0.22))
+	add_box.call(st_iron, Vector3(0.42, 2.02, 0.0), Vector3(0.12, 0.05, 0.12))
 	st_iron.generate_normals()
 	var lamp_mesh := st_iron.commit()
 	var iron_mat := StandardMaterial3D.new()
-	iron_mat.albedo_color = Color(0.10, 0.12, 0.15, 1.0)
-	iron_mat.roughness = 0.50
-	iron_mat.metallic = 0.78
+	iron_mat.albedo_color = Color(0.09, 0.11, 0.14, 1.0)
+	iron_mat.roughness = 0.44
+	iron_mat.metallic = 0.82
 	lamp_mesh.surface_set_material(0, iron_mat)
 
 	var st_bulb := SurfaceTool.new()
 	st_bulb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	add_box.call(st_bulb, Vector3(0.35, 1.86, 0.0), Vector3(0.11, 0.13, 0.11))
+	add_box.call(st_bulb, Vector3(0.42, 1.88, 0.0), Vector3(0.11, 0.13, 0.11))
 	st_bulb.generate_normals()
 	st_bulb.commit(lamp_mesh)
 	var bulb_mat := StandardMaterial3D.new()
@@ -1008,19 +1099,19 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 	var pool_xfs: Array[Transform3D] = []
 	var halo_xfs: Array[Transform3D] = []
 	_streetlamp_bulb_positions.clear()
-	var max_lamps := 96
+	var max_lamps := 32
 	for py in range(1, OVERLAY_SIZE - 1):
 		for px in range(1, OVERLAY_SIZE - 1):
 			if lamp_xfs.size() >= max_lamps:
 				break
 			var wx := _win_origin_x + px
 			var wz := _win_origin_y + py
-			if ((wx + wz) & 3) != 0 or ((wx - wz) & 1) != 0:
+			if ((wx + wz) % 10) != 0:
 				continue
 			var r_here := bytes[(py * OVERLAY_SIZE + px) * 4 + 1]
 			if r_here < 115:
 				continue
-			# Place lamp strictly on the outer shoulder edge facing an open snow neighbor
+			# Place lamp strictly on the outer shoulder edge facing an open snow neighbor, >= 8.5m apart!
 			var dirs := [[0, -1], [0, 1], [-1, 0], [1, 0]]
 			var placed := false
 			for d in dirs:
@@ -1032,8 +1123,15 @@ func _rebuild_streetlamps(bytes: PackedByteArray) -> void:
 					var side_z := float(d[1])
 					var lx := float(wx) + 0.5 + side_x * 0.44
 					var lz := float(wz) + 0.5 + side_z * 0.44
-					var yaw := atan2(side_z, side_x) + PI # Gooseneck arm reaches inward over road!
-					var bulb_pos := Vector3(lx - side_x * 0.35, 1.86, lz - side_z * 0.35)
+					var too_close := false
+					for prev_xf in lamp_xfs:
+						if prev_xf.origin.distance_squared_to(Vector3(lx, 0.0, lz)) < 72.0:
+							too_close = true
+							break
+					if too_close:
+						continue
+					var yaw := atan2(side_z, side_x) + PI # Curved swan-neck arm reaches inward over road!
+					var bulb_pos := Vector3(lx - side_x * 0.42, 1.88, lz - side_z * 0.42)
 					lamp_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(lx, 0.0, lz)))
 					pool_xfs.append(Transform3D(Basis.IDENTITY, Vector3(float(wx) + 0.5, 0.085, float(wz) + 0.5)))
 					halo_xfs.append(Transform3D(Basis.IDENTITY, bulb_pos))
@@ -1087,6 +1185,33 @@ func _append_st_box(st: SurfaceTool, center: Vector3, sz: Vector3, col: Color, a
 		st.set_uv(uvs[3]); st.add_vertex(p[f[3]])
 
 
+func _append_st_cyl(st: SurfaceTool, center: Vector3, r: float, h: float, segs: int, col: Color, ao: float = 0.85) -> void:
+	var hy := h * 0.5
+	st.set_color(col)
+	st.set_uv2(Vector2(ao, 0.25))
+	var top_c := center + Vector3(0.0, hy, 0.0)
+	var bot_c := center + Vector3(0.0, -hy, 0.0)
+	for i in range(segs):
+		var a0 := (float(i) / float(segs)) * TAU
+		var a1 := (float(i + 1) / float(segs)) * TAU
+		var p0 := Vector3(cos(a0) * r, 0.0, sin(a0) * r)
+		var p1 := Vector3(cos(a1) * r, 0.0, sin(a1) * r)
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(bot_c + p0)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(bot_c + p1)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(top_c + p1)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(bot_c + p0)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(top_c + p1)
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(top_c + p0)
+		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(top_c)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(top_c + p0)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(top_c + p1)
+		st.set_uv(Vector2(0.5, 0.5)); st.add_vertex(bot_c)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(bot_c + p1)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(bot_c + p0)
+
+
 func _make_dressing_mmi(node_name: String, mesh: Mesh, use_custom: bool = false, cast_sh: bool = true) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1104,16 +1229,16 @@ func _make_dressing_mmi(node_name: String, mesh: Mesh, use_custom: bool = false,
 func _setup_urban_dressing() -> void:
 	if _archetype_rig == null or _brutalist_mat == null:
 		return
-	# 1. Continuous 3.6m x 1.18m dark brutalist buttressed concrete compound wall (snow coping, iron panels & sconces)
+	# 1. Continuous 3.6m x 1.18m dark brutalist buttressed concrete compound wall (true linear slate colors!)
 	var st_w := SurfaceTool.new()
 	st_w.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_w, Vector3(0.0, 0.54, 0.0), Vector3(3.40, 1.08, 0.34), Color(0.22, 0.25, 0.29, 1.00), 0.80)
+	_append_st_box(st_w, Vector3(0.0, 0.54, 0.0), Vector3(3.40, 1.08, 0.24), Color(0.055, 0.068, 0.085, 1.00), 0.78)
 	for px in [-1.68, -0.56, 0.56, 1.68]:
-		_append_st_box(st_w, Vector3(px, 0.59, 0.0), Vector3(0.36, 1.18, 0.48), Color(0.18, 0.21, 0.25, 1.00), 0.72)
-	_append_st_box(st_w, Vector3(0.0, 0.20, 0.20), Vector3(3.52, 0.14, 0.12), Color(0.13, 0.15, 0.18, 0.80), 0.72)
-	_append_st_box(st_w, Vector3(0.0, 1.14, 0.0), Vector3(3.72, 0.09, 0.42), Color(0.88, 0.92, 0.96, 0.90), 0.96)
-	_append_st_box(st_w, Vector3(-1.68, 0.90, 0.27), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
-	_append_st_box(st_w, Vector3(1.68, 0.90, 0.27), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
+		_append_st_box(st_w, Vector3(px, 0.59, 0.0), Vector3(0.32, 1.18, 0.38), Color(0.038, 0.048, 0.062, 1.00), 0.70)
+	_append_st_box(st_w, Vector3(0.0, 0.20, 0.14), Vector3(3.52, 0.14, 0.10), Color(0.032, 0.040, 0.052, 0.80), 0.70)
+	_append_st_box(st_w, Vector3(0.0, 1.13, 0.0), Vector3(3.64, 0.065, 0.32), Color(0.46, 0.54, 0.62, 0.90), 0.94)
+	_append_st_box(st_w, Vector3(-1.68, 0.90, 0.22), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
+	_append_st_box(st_w, Vector3(1.68, 0.90, 0.22), Vector3(0.11, 0.15, 0.08), Color(1.0, 0.68, 0.24, 0.15), 1.00)
 	st_w.generate_normals()
 	var w_mesh := st_w.commit()
 	w_mesh.surface_set_material(0, _brutalist_mat)
@@ -1122,19 +1247,19 @@ func _setup_urban_dressing() -> void:
 	# 1b. Hero 3.4m wide x 1.85m tall dark brutalist arched compound gateway w/ vertical barred iron gate grilles & twin lanterns
 	var st_g := SurfaceTool.new()
 	st_g.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_g, Vector3(-1.35, 0.88, 0.0), Vector3(0.72, 1.76, 0.56), Color(0.22, 0.25, 0.29, 1.00), 0.78)
-	_append_st_box(st_g, Vector3(1.35, 0.88, 0.0), Vector3(0.72, 1.76, 0.56), Color(0.22, 0.25, 0.29, 1.00), 0.78)
-	_append_st_box(st_g, Vector3(0.0, 1.62, 0.0), Vector3(3.48, 0.36, 0.50), Color(0.19, 0.22, 0.26, 1.00), 0.82)
-	_append_st_box(st_g, Vector3(0.0, 1.38, 0.0), Vector3(2.26, 0.14, 0.34), Color(0.12, 0.14, 0.18, 0.80), 0.74)
+	_append_st_box(st_g, Vector3(-1.35, 0.88, 0.0), Vector3(0.66, 1.76, 0.46), Color(0.055, 0.068, 0.085, 1.00), 0.76)
+	_append_st_box(st_g, Vector3(1.35, 0.88, 0.0), Vector3(0.66, 1.76, 0.46), Color(0.055, 0.068, 0.085, 1.00), 0.76)
+	_append_st_box(st_g, Vector3(0.0, 1.62, 0.0), Vector3(3.40, 0.34, 0.42), Color(0.042, 0.052, 0.066, 1.00), 0.80)
+	_append_st_box(st_g, Vector3(0.0, 1.38, 0.0), Vector3(2.22, 0.12, 0.28), Color(0.030, 0.038, 0.050, 0.80), 0.72)
 	# Recessed barred iron gate grilles framing the archway
 	for gx in [-0.90, -0.70, 0.70, 0.90]:
-		_append_st_box(st_g, Vector3(gx, 0.68, 0.08), Vector3(0.05, 1.32, 0.05), Color(0.12, 0.14, 0.18, 0.80), 0.72)
-	_append_st_box(st_g, Vector3(-0.80, 0.36, 0.08), Vector3(0.32, 0.05, 0.06), Color(0.14, 0.16, 0.20, 0.80), 0.74)
-	_append_st_box(st_g, Vector3(0.80, 0.36, 0.08), Vector3(0.32, 0.05, 0.06), Color(0.14, 0.16, 0.20, 0.80), 0.74)
-	_append_st_box(st_g, Vector3(0.0, 1.83, 0.0), Vector3(3.56, 0.09, 0.56), Color(0.88, 0.92, 0.96, 0.90), 0.96)
+		_append_st_box(st_g, Vector3(gx, 0.68, 0.06), Vector3(0.05, 1.32, 0.05), Color(0.035, 0.042, 0.055, 0.80), 0.72)
+	_append_st_box(st_g, Vector3(-0.80, 0.36, 0.06), Vector3(0.32, 0.05, 0.06), Color(0.040, 0.048, 0.060, 0.80), 0.74)
+	_append_st_box(st_g, Vector3(0.80, 0.36, 0.06), Vector3(0.32, 0.05, 0.06), Color(0.040, 0.048, 0.060, 0.80), 0.74)
+	_append_st_box(st_g, Vector3(0.0, 1.82, 0.0), Vector3(3.46, 0.065, 0.46), Color(0.46, 0.54, 0.62, 0.90), 0.94)
 	# Twin glowing amber gate lanterns
-	_append_st_box(st_g, Vector3(-1.12, 1.24, 0.33), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
-	_append_st_box(st_g, Vector3(1.12, 1.24, 0.33), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
+	_append_st_box(st_g, Vector3(-1.12, 1.24, 0.28), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
+	_append_st_box(st_g, Vector3(1.12, 1.24, 0.28), Vector3(0.16, 0.22, 0.14), Color(1.0, 0.72, 0.28, 0.15), 1.00)
 	st_g.generate_normals()
 	var g_mesh := st_g.commit()
 	g_mesh.surface_set_material(0, _brutalist_mat)
@@ -1143,47 +1268,55 @@ func _setup_urban_dressing() -> void:
 	# 1c. Industrial 2.6m x 1.05m iron picket yard fence (07-hud-mockup.jpg around Boilers & Refineries)
 	var st_fn := SurfaceTool.new()
 	st_fn.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_fn, Vector3(0.0, 0.14, 0.0), Vector3(2.60, 0.28, 0.22), Color(0.32, 0.36, 0.41, 1.00), 0.80)
-	_append_st_box(st_fn, Vector3(0.0, 0.98, 0.0), Vector3(2.60, 0.06, 0.07), Color(0.18, 0.21, 0.25, 0.80), 0.82)
-	_append_st_box(st_fn, Vector3(0.0, 0.42, 0.0), Vector3(2.60, 0.05, 0.06), Color(0.18, 0.21, 0.25, 0.80), 0.78)
+	_append_st_box(st_fn, Vector3(0.0, 0.14, 0.0), Vector3(2.60, 0.28, 0.20), Color(0.062, 0.076, 0.094, 1.00), 0.78)
+	_append_st_box(st_fn, Vector3(0.0, 0.98, 0.0), Vector3(2.60, 0.06, 0.07), Color(0.045, 0.055, 0.070, 0.80), 0.82)
+	_append_st_box(st_fn, Vector3(0.0, 0.42, 0.0), Vector3(2.60, 0.05, 0.06), Color(0.045, 0.055, 0.070, 0.80), 0.78)
 	for px in [-1.25, 0.0, 1.25]:
-		_append_st_box(st_fn, Vector3(px, 0.56, 0.0), Vector3(0.12, 1.12, 0.12), Color(0.15, 0.17, 0.21, 0.80), 0.76)
+		_append_st_box(st_fn, Vector3(px, 0.56, 0.0), Vector3(0.12, 1.12, 0.12), Color(0.036, 0.045, 0.058, 0.80), 0.76)
 	for bi in range(11):
 		var bx := -1.10 + float(bi) * 0.22
-		_append_st_box(st_fn, Vector3(bx, 0.68, 0.0), Vector3(0.04, 0.72, 0.04), Color(0.17, 0.20, 0.24, 0.80), 0.80)
-	_append_st_box(st_fn, Vector3(0.0, 0.30, 0.0), Vector3(2.58, 0.05, 0.20), Color(0.90, 0.94, 0.98, 0.90), 0.96)
+		_append_st_box(st_fn, Vector3(bx, 0.68, 0.0), Vector3(0.04, 0.72, 0.04), Color(0.042, 0.052, 0.065, 0.80), 0.80)
+	_append_st_box(st_fn, Vector3(0.0, 0.30, 0.0), Vector3(2.58, 0.045, 0.18), Color(0.46, 0.54, 0.62, 0.90), 0.94)
 	st_fn.generate_normals()
 	var fn_mesh := st_fn.commit()
 	fn_mesh.surface_set_material(0, _brutalist_mat)
 	_yard_fence_mmi = _make_dressing_mmi("YardFenceMmi", fn_mesh)
 
-	# 2. Fortified 3.0m sandbag parapet + timber trench stakes + steel X-posts & wire rail (07-hud-mockup.jpg)
+	# 2. Fortified 3.0m seamless interlocking sandbag parapet + timber stakes + steel X-posts & wire rail
 	var st_f := SurfaceTool.new()
 	st_f.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in range(3):
 		for bi in range(6):
-			var bx := -1.18 + float(bi) * 0.47 + (0.14 if row == 1 else 0.0)
-			_append_st_box(st_f, Vector3(bx, 0.14 + float(row) * 0.20, 0.0), Vector3(0.42, 0.19, 0.38), Color(0.40, 0.38, 0.33, 1.00), 0.82)
+			var bx := -1.20 + float(bi) * 0.48 + (0.18 if row == 1 else 0.0)
+			if bx > 1.32:
+				bx -= 2.88
+			var bag_col := Color(0.24, 0.21, 0.155, 1.00) if ((bi + row) % 2 == 0) else Color(0.20, 0.175, 0.13, 1.00)
+			_append_st_box(st_f, Vector3(bx, 0.13 + float(row) * 0.19, 0.0), Vector3(0.51, 0.20, 0.40), bag_col, 0.80)
+	_append_st_box(st_f, Vector3(0.0, 0.28, 0.0), Vector3(2.94, 0.52, 0.32), Color(0.16, 0.14, 0.105, 1.00), 0.72)
 	for px in [-1.25, -0.42, 0.42, 1.25]:
-		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.18, 0.20, 0.23, 0.80), 0.76, 0.38)
-		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.18, 0.20, 0.23, 0.80), 0.76, -0.38)
-		_append_st_box(st_f, Vector3(px, 0.32, 0.24), Vector3(0.09, 0.64, 0.09), Color(0.28, 0.22, 0.16, 1.00), 0.76)
-	_append_st_box(st_f, Vector3(0.0, 0.86, 0.0), Vector3(2.96, 0.045, 0.11), Color(0.26, 0.29, 0.34, 0.80), 0.90)
-	_append_st_box(st_f, Vector3(0.0, 0.68, 0.0), Vector3(2.90, 0.04, 0.09), Color(0.26, 0.29, 0.34, 0.80), 0.86)
-	_append_st_box(st_f, Vector3(0.0, 0.62, 0.0), Vector3(2.86, 0.055, 0.32), Color(0.90, 0.94, 0.98, 0.90), 0.96)
+		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.045, 0.055, 0.068, 0.80), 0.76, 0.38)
+		_append_st_box(st_f, Vector3(px, 0.72, 0.0), Vector3(0.06, 0.62, 0.06), Color(0.045, 0.055, 0.068, 0.80), 0.76, -0.38)
+		_append_st_box(st_f, Vector3(px, 0.32, 0.24), Vector3(0.09, 0.64, 0.09), Color(0.09, 0.065, 0.042, 1.00), 0.74)
+	_append_st_box(st_f, Vector3(0.0, 0.86, 0.0), Vector3(2.96, 0.045, 0.11), Color(0.08, 0.095, 0.115, 0.80), 0.88)
+	_append_st_box(st_f, Vector3(0.0, 0.68, 0.0), Vector3(2.90, 0.04, 0.09), Color(0.08, 0.095, 0.115, 0.84), 0.84)
+	_append_st_box(st_f, Vector3(0.0, 0.61, 0.0), Vector3(2.92, 0.048, 0.34), Color(0.46, 0.54, 0.62, 0.90), 0.94)
 	st_f.generate_normals()
 	var f_mesh := st_f.commit()
 	f_mesh.surface_set_material(0, _brutalist_mat)
 	_fort_barricade_mmi = _make_dressing_mmi("FortBarricadeMmi", f_mesh)
 
-	# 3. Industrial yard crates & diesel oil drums cluster
+	# 3. Industrial yard crates & cylindrical ribbed diesel oil drums cluster
 	var st_p := SurfaceTool.new()
 	st_p.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_p, Vector3(-0.22, 0.22, 0.0), Vector3(0.46, 0.44, 0.42), Color(0.36, 0.31, 0.24, 1.00), 0.80)
-	_append_st_box(st_p, Vector3(-0.18, 0.56, 0.02), Vector3(0.34, 0.28, 0.32), Color(0.34, 0.32, 0.26, 1.00), 0.88)
-	_append_st_box(st_p, Vector3(0.26, 0.28, 0.05), Vector3(0.32, 0.56, 0.32), Color(0.42, 0.24, 0.16, 0.80), 0.80)
-	_append_st_box(st_p, Vector3(0.56, 0.28, -0.06), Vector3(0.32, 0.56, 0.32), Color(0.22, 0.27, 0.32, 0.80), 0.82)
-	_append_st_box(st_p, Vector3(-0.20, 0.72, 0.02), Vector3(0.30, 0.04, 0.28), Color(0.92, 0.96, 0.99, 0.90), 0.98)
+	_append_st_box(st_p, Vector3(-0.22, 0.22, 0.0), Vector3(0.46, 0.44, 0.42), Color(0.30, 0.25, 0.19, 1.00), 0.78)
+	_append_st_box(st_p, Vector3(-0.22, 0.22, 0.0), Vector3(0.48, 0.07, 0.44), Color(0.18, 0.16, 0.14, 0.80), 0.76)
+	_append_st_box(st_p, Vector3(-0.18, 0.56, 0.02), Vector3(0.34, 0.28, 0.32), Color(0.28, 0.27, 0.22, 1.00), 0.86)
+	_append_st_cyl(st_p, Vector3(0.28, 0.28, 0.05), 0.155, 0.56, 10, Color(0.38, 0.22, 0.14, 0.80), 0.78)
+	_append_st_cyl(st_p, Vector3(0.28, 0.14, 0.05), 0.168, 0.04, 10, Color(0.18, 0.16, 0.15, 0.80), 0.74)
+	_append_st_cyl(st_p, Vector3(0.28, 0.42, 0.05), 0.168, 0.04, 10, Color(0.18, 0.16, 0.15, 0.80), 0.74)
+	_append_st_cyl(st_p, Vector3(0.58, 0.28, -0.06), 0.155, 0.56, 10, Color(0.20, 0.25, 0.30, 0.80), 0.80)
+	_append_st_cyl(st_p, Vector3(0.58, 0.28, -0.06), 0.168, 0.04, 10, Color(0.14, 0.17, 0.20, 0.80), 0.76)
+	_append_st_box(st_p, Vector3(-0.20, 0.72, 0.02), Vector3(0.30, 0.035, 0.28), Color(0.84, 0.89, 0.94, 0.90), 0.96)
 	st_p.generate_normals()
 	var p_mesh := st_p.commit()
 	p_mesh.surface_set_material(0, _brutalist_mat)
@@ -1222,37 +1355,78 @@ func _setup_urban_dressing() -> void:
 	d_mesh.surface_set_material(0, _brutalist_mat)
 	_drift_skirt_mmi = _make_dressing_mmi("DriftSkirtMmi", d_mesh, false, false)
 
-	# 5. Compact machined spoked cyan/amber pipe valve handwheel (r_wh=0.15m — restrained industrial detail!)
+	# 5. Sculpted 3D cast-iron valve bonnet + 6-spoke handwheel with glowing cyan/amber hub core
 	var st_v := SurfaceTool.new()
 	st_v.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs := 12
-	var r_wh := 0.15
+	var r_wh := 0.165
 	for si in range(segs):
 		var a := (float(si) / float(segs)) * TAU
 		var px := cos(a) * r_wh
 		var py := sin(a) * r_wh
-		_append_st_box(st_v, Vector3(px, py, 0.0), Vector3(0.042, 0.085, 0.042), Color(0.28, 0.76, 0.86, 0.50), 0.84, a)
-	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(r_wh * 1.9, 0.026, 0.026), Color(0.28, 0.76, 0.86, 0.50), 0.82)
-	_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(0.026, r_wh * 1.9, 0.026), Color(0.28, 0.76, 0.86, 0.50), 0.82)
-	_append_st_box(st_v, Vector3(0.0, 0.0, -0.075), Vector3(0.052, 0.052, 0.14), Color(0.18, 0.21, 0.24, 0.80), 0.88)
+		_append_st_box(st_v, Vector3(px, py, 0.0), Vector3(0.036, 0.092, 0.036), Color(0.18, 0.22, 0.26, 0.80), 0.84, a)
+	for spi in range(3):
+		var sa := (float(spi) / 3.0) * PI
+		_append_st_box(st_v, Vector3(0.0, 0.0, 0.0), Vector3(r_wh * 1.9, 0.026, 0.026), Color(0.22, 0.26, 0.31, 0.80), 0.84, sa)
+	_append_st_box(st_v, Vector3(0.0, 0.0, 0.015), Vector3(0.085, 0.085, 0.06), Color(0.24, 0.82, 0.92, 0.50), 0.96)
+	_append_st_box(st_v, Vector3(0.0, 0.0, -0.075), Vector3(0.072, 0.072, 0.16), Color(0.15, 0.18, 0.21, 0.80), 0.82)
 	st_v.generate_normals()
 	var v_mesh := st_v.commit()
 	v_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_wheel_mmi = _make_dressing_mmi("PipeValveWheelMmi", v_mesh, true, false)
 
-	# 6. Grounded 2.30m tall dark cast-iron A-frame pipe gantry stanchion (placed ONLY on non-road tiles!)
+	# 6. Grounded 2.30m cross-braced industrial steel portal gantry tower (true linear dark iron!)
 	var st_ps := SurfaceTool.new()
 	st_ps.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_ps, Vector3(0.0, 0.12, -0.34), Vector3(0.32, 0.24, 0.26), Color(0.34, 0.38, 0.43, 1.00), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 0.12, 0.34), Vector3(0.32, 0.24, 0.26), Color(0.34, 0.38, 0.43, 1.00), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 1.18, -0.27), Vector3(0.10, 2.08, 0.10), Color(0.16, 0.19, 0.23, 0.80), 0.78, 0.0)
-	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.27), Vector3(0.10, 2.08, 0.10), Color(0.16, 0.19, 0.23, 0.80), 0.78, 0.0)
-	_append_st_box(st_ps, Vector3(0.0, 1.16, 0.0), Vector3(0.08, 0.08, 0.56), Color(0.20, 0.23, 0.27, 0.80), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 2.12, 0.0), Vector3(0.22, 0.12, 0.64), Color(0.18, 0.21, 0.26, 0.80), 0.86)
+	_append_st_box(st_ps, Vector3(0.0, 0.14, -0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
+	_append_st_box(st_ps, Vector3(0.0, 0.14, 0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
+	_append_st_box(st_ps, Vector3(0.0, 1.18, -0.28), Vector3(0.11, 2.08, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.28), Vector3(0.11, 2.08, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 0.82, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.56, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.0), Vector3(0.055, 0.84, 0.055), Color(0.055, 0.068, 0.085, 0.80), 0.80, 0.0)
+	_append_st_box(st_ps, Vector3(0.0, 2.12, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.046, 0.058, 0.072, 0.80), 0.86)
 	st_ps.generate_normals()
 	var ps_mesh := st_ps.commit()
 	ps_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_stanchion_mmi = _make_dressing_mmi("PipeStanchionMmi", ps_mesh)
+
+	# 7. Grounded vertical flanged steel twin-pipe drop-riser manifold (sleek cap, true linear steel!)
+	var st_pr := SurfaceTool.new()
+	st_pr.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_pr, Vector3(0.0, 2.28, 0.0), Vector3(0.42, 0.28, 0.44), Color(0.042, 0.052, 0.066, 0.80), 0.82)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.14, -0.145), 0.128, 2.28, 12, Color(0.068, 0.080, 0.098, 0.80), 0.80)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.14, 0.145), 0.104, 2.28, 10, Color(0.054, 0.066, 0.082, 0.80), 0.78)
+	for fy in [0.65, 1.35, 1.98]:
+		_append_st_cyl(st_pr, Vector3(0.0, fy, -0.145), 0.162, 0.052, 12, Color(0.036, 0.044, 0.056, 0.80), 0.76)
+		_append_st_cyl(st_pr, Vector3(0.0, fy, 0.145), 0.138, 0.048, 10, Color(0.036, 0.044, 0.056, 0.80), 0.76)
+	_append_st_box(st_pr, Vector3(0.0, 0.14, 0.0), Vector3(0.42, 0.28, 0.66), Color(0.064, 0.078, 0.096, 1.00), 0.76)
+	st_pr.generate_normals()
+	var pr_mesh := st_pr.commit()
+	pr_mesh.surface_set_material(0, _brutalist_mat)
+	_pipe_riser_mmi = _make_dressing_mmi("PipeRiserMmi", pr_mesh)
+
+	# 8. Sleek bolted 90-degree elbow junction collar housing sealing corner pipe turns
+	var st_pe := SurfaceTool.new()
+	st_pe.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_pe, Vector3(0.0, 2.27, 0.0), Vector3(0.48, 0.34, 0.48), Color(0.046, 0.058, 0.072, 0.80), 0.82)
+	_append_st_box(st_pe, Vector3(0.0, 2.45, 0.0), Vector3(0.54, 0.05, 0.54), Color(0.034, 0.042, 0.054, 0.80), 0.86)
+	st_pe.generate_normals()
+	var pe_mesh := st_pe.commit()
+	pe_mesh.surface_set_material(0, _brutalist_mat)
+	_pipe_elbow_mmi = _make_dressing_mmi("PipeElbowMmi", pe_mesh)
+
+	# 9. Grounded brutalist concrete viaduct pier buttress anchored flush into snow (y=-0.04, h=0.36m)
+	var st_vp := SurfaceTool.new()
+	st_vp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_st_box(st_vp, Vector3(0.0, 0.14, -1.04), Vector3(0.96, 0.36, 0.46), Color(0.058, 0.072, 0.088, 1.00), 0.72)
+	_append_st_box(st_vp, Vector3(0.0, 0.14, 1.04), Vector3(0.96, 0.36, 0.46), Color(0.058, 0.072, 0.088, 1.00), 0.72)
+	_append_st_box(st_vp, Vector3(0.0, 0.34, -0.92), Vector3(0.80, 0.16, 0.28), Color(0.074, 0.090, 0.108, 1.00), 0.82)
+	_append_st_box(st_vp, Vector3(0.0, 0.34, 0.92), Vector3(0.80, 0.16, 0.28), Color(0.074, 0.090, 0.108, 1.00), 0.82)
+	st_vp.generate_normals()
+	var vp_mesh := st_vp.commit()
+	vp_mesh.surface_set_material(0, _brutalist_mat)
+	_viaduct_pier_mmi = _make_dressing_mmi("ViaductPierMmi", vp_mesh)
 
 
 func _road_at_world(wx: float, wz: float, bytes: PackedByteArray) -> int:
@@ -1316,17 +1490,19 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		var is_mil := mil_kinds.has(k)
 		for s in sides:
 			var nrm: Vector2 = s[0]
+			var tan := Vector2(-nrm.y, nrm.x)
 			var yaw: float = s[1]
 			var wx := cx + nrm.x * 2.25
 			var wz := cz + nrm.y * 2.25
-			if _road_at_world(wx, wz, bytes) >= 35:
+			# Verify center AND both tangential ends (-1.45, +1.45) clear roads so no wall/barricade enters streets!
+			if _road_at_world(wx, wz, bytes) >= 35 or _road_at_world(wx + tan.x * 1.45, wz + tan.y * 1.45, bytes) >= 35 or _road_at_world(wx - tan.x * 1.45, wz - tan.y * 1.45, bytes) >= 35:
 				continue
 			var faces_road := _road_at_world(cx + nrm.x * 3.15, cz + nrm.y * 3.15, bytes) >= 35 or _road_at_world(cx + nrm.x * 4.0, cz + nrm.y * 4.0, bytes) >= 35
 			var clear := true
 			for op in b_positions:
 				if absf(op.x - cx) < 0.1 and absf(op.y - cz) < 0.1:
 					continue
-				if op.distance_to(Vector2(wx, wz)) < 3.45:
+				if op.distance_to(Vector2(wx, wz)) < 3.45 or op.distance_to(Vector2(wx + tan.x * 1.45, wz + tan.y * 1.45)) < 2.35 or op.distance_to(Vector2(wx - tan.x * 1.45, wz - tan.y * 1.45)) < 2.35:
 					clear = false
 					break
 			if not clear:
@@ -1369,6 +1545,23 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		for i in range(arr.size()):
 			mmi.multimesh.set_instance_transform(i, arr[i])
 
+	# Concrete viaduct embankment piers flanking every 4th rail track tile
+	if _viaduct_pier_mmi != null:
+		var rbuf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(44)
+		var rcnt := rbuf.size() / 16
+		var pier_xfs: Array[Transform3D] = []
+		for ri in range(0, rcnt, 4):
+			var ro := ri * 16
+			var rx := rbuf[ro + 3]
+			var rz := rbuf[ro + 11]
+			var ryaw := atan2(-rbuf[ro + 8], rbuf[ro])
+			pier_xfs.append(Transform3D(Basis(Vector3.UP, ryaw), Vector3(rx, 0.0, rz)))
+		var vmm := _viaduct_pier_mmi.multimesh
+		if vmm.instance_count != pier_xfs.size():
+			vmm.instance_count = pier_xfs.size()
+		for pi in range(pier_xfs.size()):
+			vmm.set_instance_transform(pi, pier_xfs[pi])
+
 
 func _rebuild_pipe_valve_wheels() -> void:
 	if _pipe_wheel_mmi == null or sim == null:
@@ -1384,32 +1577,72 @@ func _rebuild_pipe_valve_wheels() -> void:
 	var wheel_xfs: Array[Transform3D] = []
 	var wheel_cs: Array[Color] = []
 	var stanch_xfs: Array[Transform3D] = []
+	var riser_xfs: Array[Transform3D] = []
+	var elbow_xfs: Array[Transform3D] = []
+
+	# Spatial lookup of all span centers so open endpoints receive grounded vertical drop-risers!
+	var span_keys: Dictionary = {}
 	for i in range(cnt):
 		var o := i * 16
-		var is_elbow := false
-		if i > 0:
-			var prev_xx := absf(pbuf[(i - 1) * 16])
-			var cur_xx := absf(pbuf[o])
-			if absf(prev_xx - cur_xx) > 0.5:
-				is_elbow = true
+		var kx := int(roundf(pbuf[o + 3] * 2.0))
+		var kz := int(roundf(pbuf[o + 11] * 2.0))
+		span_keys[Vector2i(kx, kz)] = true
+
+	for i in range(cnt):
+		var o := i * 16
 		var wx: float = pbuf[o + 3]
 		var wy: float = pbuf[o + 7] + 0.01
 		var wz: float = pbuf[o + 11]
 		var along_x := absf(pbuf[o]) > 0.5
 		var yaw := 0.0 if along_x else PI * 0.5
-		if (is_elbow or (i % 12) == 5) and wheel_xfs.size() < 22:
-			var off := Vector3(0.0, 0.0, 0.25) if along_x else Vector3(0.25, 0.0, 0.0)
+		var step := Vector2i(2, 0) if along_x else Vector2i(0, 2)
+		var ck := Vector2i(int(roundf(wx * 2.0)), int(roundf(wz * 2.0)))
+		var has_prev := span_keys.has(ck - step)
+		var has_next := span_keys.has(ck + step)
+		var has_perp := span_keys.has(ck + Vector2i(1, 1)) or span_keys.has(ck + Vector2i(-1, 1)) or span_keys.has(ck + Vector2i(1, -1)) or span_keys.has(ck + Vector2i(-1, -1))
+		var is_elbow := false
+		if i > 0 and absf(absf(pbuf[(i - 1) * 16]) - absf(pbuf[o])) > 0.5:
+			is_elbow = true
+
+		# Seal open run endpoints cleanly with vertical flanged drop-riser manifolds!
+		if _pipe_riser_mmi != null and not has_perp:
+			if not has_prev and riser_xfs.size() < 96:
+				var off_p := Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46)
+				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + off_p))
+			if not has_next and riser_xfs.size() < 96:
+				var off_n := Vector3(0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, 0.46)
+				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + off_n))
+
+		if _pipe_elbow_mmi != null and (is_elbow or has_perp) and elbow_xfs.size() < 48:
+			elbow_xfs.append(Transform3D(Basis.IDENTITY, Vector3(wx, 0.0, wz)))
+
+		if (is_elbow or (i % 14) == 6) and wheel_xfs.size() < 20:
+			var off := Vector3(0.0, 0.0, 0.30) if along_x else Vector3(0.30, 0.0, 0.0)
 			wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + off))
 			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 1.0))
 
-		# Grounded A-frame stanchion ONLY on non-road tiles (elbows, every 3rd span, or flanking curbs of roads!)
-		if _pipe_stanchion_mmi != null and stanch_xfs.size() < 160:
+		# Grounded steel portal gantry stanchion ONLY on non-road tiles
+		if _pipe_stanchion_mmi != null and stanch_xfs.size() < 120:
 			var on_road := _road_at_world(wx, wz, _last_surface_bytes) >= 35
 			if not on_road:
 				var prev_r := _road_at_world(wx - (1.0 if along_x else 0.0), wz - (0.0 if along_x else 1.0), _last_surface_bytes) >= 35
 				var next_r := _road_at_world(wx + (1.0 if along_x else 0.0), wz + (0.0 if along_x else 1.0), _last_surface_bytes) >= 35
-				if is_elbow or prev_r or next_r or (i % 3) == 0:
+				if is_elbow or prev_r or next_r or (i % 4) == 0:
 					stanch_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
+
+	# Connect standalone ground pipe manifold tiles (bld_pipe=22, bld_heated_pipe=31) vertically into y=2.28m overhead gantry!
+	if _pipe_riser_mmi != null:
+		for pk_node in [22, 31]:
+			var nbuf: PackedFloat32Array = sim.get_archetype_multimesh_buffer(pk_node)
+			var ncnt := nbuf.size() / 16
+			for ni in range(ncnt):
+				if riser_xfs.size() >= 128:
+					break
+				var no := ni * 16
+				var nx: float = nbuf[no + 3]
+				var nz: float = nbuf[no + 11]
+				var nyaw := 0.0 if absf(nbuf[no]) > 0.5 else PI * 0.5
+				riser_xfs.append(Transform3D(Basis(Vector3.UP, nyaw), Vector3(nx, 0.0, nz)))
 
 	var mm := _pipe_wheel_mmi.multimesh
 	if mm.instance_count != wheel_xfs.size():
@@ -1423,6 +1656,18 @@ func _rebuild_pipe_valve_wheels() -> void:
 			smm.instance_count = stanch_xfs.size()
 		for i in range(stanch_xfs.size()):
 			smm.set_instance_transform(i, stanch_xfs[i])
+	if _pipe_riser_mmi != null:
+		var rmm := _pipe_riser_mmi.multimesh
+		if rmm.instance_count != riser_xfs.size():
+			rmm.instance_count = riser_xfs.size()
+		for i in range(riser_xfs.size()):
+			rmm.set_instance_transform(i, riser_xfs[i])
+	if _pipe_elbow_mmi != null:
+		var emm := _pipe_elbow_mmi.multimesh
+		if emm.instance_count != elbow_xfs.size():
+			emm.instance_count = elbow_xfs.size()
+		for i in range(elbow_xfs.size()):
+			emm.set_instance_transform(i, elbow_xfs[i])
 
 
 func _update_lighting_and_atmosphere(delta: float) -> void:
@@ -1431,30 +1676,35 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	var tier: int = sim.get_climate_tier()
 	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 	if _sun_light != null:
-		var base_energy := lerpf(0.38, 0.82, _day_blend)
-		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.72, blizzard_factor)
-		var base_col := Color(0.50, 0.60, 0.68).lerp(Color(0.86, 0.92, 0.97), _day_blend)
-		_sun_light.light_color = base_col.lerp(Color(0.66, 0.74, 0.80), blizzard_factor * 0.55)
+		# Distinct Daylight Overcast (-15°C) -> Driving Blizzard (-30°C) -> Severe Blizzard / Night (-45°C)
+		var base_energy := lerpf(0.32, 0.96, _day_blend)
+		_sun_light.light_energy = lerpf(base_energy, base_energy * 0.58, blizzard_factor)
+		var base_col := Color(0.34, 0.46, 0.64).lerp(Color(0.88, 0.93, 0.98), _day_blend)
+		_sun_light.light_color = base_col.lerp(Color(0.54, 0.66, 0.78), blizzard_factor * 0.62)
+	if _rim_light != null:
+		_rim_light.light_energy = lerpf(0.22, 0.30, _day_blend) + blizzard_factor * 0.08
 	if _boiler_light != null:
-		_boiler_light.light_energy = lerpf(2.2, 1.15, _day_blend) + blizzard_factor * 0.35
+		_boiler_light.light_energy = lerpf(3.4, 1.75, _day_blend) + blizzard_factor * 0.90
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_energy = lerpf(0.38, 0.58, _day_blend)
+		env.ambient_light_energy = lerpf(0.20, 0.42, _day_blend)
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
 			var sm := env.sky.sky_material as ProceduralSkyMaterial
-			var top_base := Color(0.11, 0.16, 0.22).lerp(Color(0.24, 0.34, 0.42), _day_blend)
-			var hor_base := Color(0.26, 0.34, 0.40).lerp(Color(0.56, 0.65, 0.71), _day_blend)
-			var gbot_base := Color(0.10, 0.14, 0.18).lerp(Color(0.22, 0.28, 0.34), _day_blend)
-			var ghor_base := Color(0.22, 0.29, 0.35).lerp(Color(0.48, 0.56, 0.62), _day_blend)
-			var storm_haze := Color(0.42, 0.50, 0.56)
-			sm.sky_top_color = top_base.lerp(storm_haze * 0.75, blizzard_factor * 0.65)
-			sm.sky_horizon_color = hor_base.lerp(storm_haze, blizzard_factor * 0.72)
-			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.60, blizzard_factor * 0.55)
-			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.90, blizzard_factor * 0.68)
-		var fog_base := Color(0.36, 0.44, 0.50).lerp(Color(0.56, 0.65, 0.71), _day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.48, 0.56, 0.62), blizzard_factor * 0.68)
-		env.fog_density = 0.0080 + (blizzard_factor * 0.0090)
-		env.volumetric_fog_density = 0.0025 + (blizzard_factor * 0.0028)
+			var top_base := Color(0.06, 0.10, 0.17).lerp(Color(0.26, 0.36, 0.46), _day_blend)
+			var hor_base := Color(0.16, 0.24, 0.34).lerp(Color(0.62, 0.72, 0.80), _day_blend)
+			var gbot_base := Color(0.05, 0.08, 0.13).lerp(Color(0.22, 0.29, 0.36), _day_blend)
+			var ghor_base := Color(0.14, 0.20, 0.28).lerp(Color(0.50, 0.60, 0.68), _day_blend)
+			var storm_haze := Color(0.30, 0.38, 0.46)
+			sm.sky_top_color = top_base.lerp(storm_haze * 0.68, blizzard_factor * 0.70)
+			sm.sky_horizon_color = hor_base.lerp(storm_haze * 1.12, blizzard_factor * 0.75)
+			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.55, blizzard_factor * 0.60)
+			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.92, blizzard_factor * 0.70)
+		var fog_base := Color(0.16, 0.24, 0.36).lerp(Color(0.56, 0.66, 0.74), _day_blend)
+		env.fog_light_color = fog_base.lerp(Color(0.34, 0.43, 0.52), blizzard_factor * 0.70)
+		env.fog_depth_begin = lerpf(24.0, 15.0, blizzard_factor)
+		env.fog_depth_end = lerpf(118.0, 76.0, blizzard_factor)
+		env.volumetric_fog_density = lerpf(0.0022, 0.0042, blizzard_factor)
+		env.ssil_intensity = lerpf(1.30, 0.88, _day_blend) + blizzard_factor * 0.26
 	if _headlight_mat != null:
 		_headlight_mat.set_shader_parameter("day_blend", _day_blend)
 	if _snow_particles != null:
@@ -1762,7 +2012,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					var is_full_bld: bool = not (kind in [22, 23, 31, 44])
 					var on_road := is_full_bld and _road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, _last_surface_bytes) >= 35
-					if not on_road:
+					if on_road or not sim.can_place_building(tile.x, tile.y, kind):
+						_show_toast("Blocked: overlaps road, vehicle, or building footprint.")
+					else:
 						sim.place_building(tile.x, tile.y, kind, _rotation_step_45)
 					if kind == 22 or kind == 31:
 						_is_drag_painting = true
@@ -1987,17 +2239,17 @@ func _build_hud() -> void:
 	brand_lbl.add_theme_color_override("font_color", AMBER)
 	title_tab.add_child(brand_lbl)
 
-	# Upper wide resource strip (392px)
+	# Upper wide resource strip (432px — balanced right margin past 72▼!)
 	_hud_top_panel = PanelContainer.new()
-	_hud_top_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 18, 12, 6))
+	_hud_top_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 18, 16, 6))
 	_hud_top_panel.offset_left = 8
 	_hud_top_panel.offset_top = 24
-	_hud_top_panel.offset_right = 400
+	_hud_top_panel.offset_right = 440
 	_hud_top_panel.offset_bottom = 62
 	_hud_gameplay_root.add_child(_hud_top_panel)
 
 	var res_row := HBoxContainer.new()
-	res_row.add_theme_constant_override("separation", 12)
+	res_row.add_theme_constant_override("separation", 10)
 	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hud_top_panel.add_child(res_row)
 	_hud_res_labels.clear()
@@ -2213,15 +2465,15 @@ func _build_hud() -> void:
 	_hud_forecast.visible = false
 	_hud_gameplay_root.add_child(_hud_forecast)
 
-	# ── TOP-RIGHT: Slim Unobtrusive Dark Steel Utility Tabs ──
+	# ── TOP-RIGHT: Riveted Battleship Steel Utility Tabs ──
 	var tr_panel := PanelContainer.new()
-	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_inset_9slice.png", 8, 6, 3))
+	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 14, 10, 4))
 	tr_panel.anchor_left = 1.0
 	tr_panel.anchor_right = 1.0
-	tr_panel.offset_left = -246
+	tr_panel.offset_left = -270
 	tr_panel.offset_right = -8
 	tr_panel.offset_top = 6
-	tr_panel.offset_bottom = 36
+	tr_panel.offset_bottom = 40
 	_hud_gameplay_root.add_child(tr_panel)
 
 	var tr_row := HBoxContainer.new()
@@ -2908,15 +3160,15 @@ func _populate_build_category_buttons() -> void:
 		_apply_socket_btn(btn, 7)
 		if not hk.is_empty():
 			var keycap_bg := ColorRect.new()
-			keycap_bg.color = Color(0.05, 0.06, 0.08, 0.88)
+			keycap_bg.color = Color(0.03, 0.04, 0.06, 0.94)
 			keycap_bg.anchor_left = 1.0
 			keycap_bg.anchor_right = 1.0
 			keycap_bg.anchor_top = 1.0
 			keycap_bg.anchor_bottom = 1.0
-			keycap_bg.offset_left = -15
-			keycap_bg.offset_right = -3
-			keycap_bg.offset_top = -15
-			keycap_bg.offset_bottom = -3
+			keycap_bg.offset_left = -16
+			keycap_bg.offset_right = -2
+			keycap_bg.offset_top = -16
+			keycap_bg.offset_bottom = -2
 			keycap_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			btn.add_child(keycap_bg)
 			var keycap := Label.new()
@@ -2924,8 +3176,8 @@ func _populate_build_category_buttons() -> void:
 			keycap.set_anchors_preset(Control.PRESET_FULL_RECT)
 			keycap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			keycap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			keycap.add_theme_font_size_override("font_size", 8)
-			keycap.add_theme_color_override("font_color", AMBER)
+			keycap.add_theme_font_size_override("font_size", 9)
+			keycap.add_theme_color_override("font_color", Color(1.0, 0.78, 0.34))
 			keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			keycap_bg.add_child(keycap)
 		btn.pressed.connect(func():
@@ -3225,6 +3477,7 @@ func apply_graphics_preset(preset: String) -> void:
 	var is_deck := preset == "Steam Deck"
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.ssao_enabled = not is_deck
+		_world_env.environment.ssil_enabled = not is_deck
 		_world_env.environment.glow_enabled = not is_deck
 		_world_env.environment.volumetric_fog_enabled = not is_deck
 	if _snow_particles != null:

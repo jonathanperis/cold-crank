@@ -195,6 +195,7 @@ public sealed class SimulationWorld
                 Economy.UpdateTrends();
             }
             UpdateThermalGrids();
+            SpatialCollisionSystem.ResolveAll(this);
         }
         else
         {
@@ -846,9 +847,9 @@ public sealed class SimulationWorld
         SpawnBuilding(-29, -1, (ushort)VisualKind.BuildingBunker, districtId: 0);
         SpawnBuilding(-29, -11, (ushort)VisualKind.BuildingBunker, districtId: 0);
 
-        // Armed Half-Track patrolling west + Rubble Tractor standing by.
+        // Armed Half-Track patrolling west + Rubble Tractor standing by on the open Grand N-S Boulevard edge.
         SpawnHalfTrack(-16f, -3f, factionId: 0);
-        SpawnRubbleTractor(-6f, 2f);
+        SpawnRubbleTractor(-1.8f, 3.0f);
 
         // Upgrade existing Soldiers into selectable infantry squads + add 4 extra Soldiers & 2 extra Drivers!
         EntityId home = FindBuildingAtTile(12, 6, 2);
@@ -904,6 +905,7 @@ public sealed class SimulationWorld
         PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
         VisibilityAndRadarSystem.Step(this, 0f);
+        SpatialCollisionSystem.ResolveAll(this);
         SyncInitialM1Telemetry();
         ExportSnapshot();
     }
@@ -1019,10 +1021,10 @@ public sealed class SimulationWorld
         SpawnBuilding(-14, -18, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
         SpawnArmoredTrain(0, -18, -22, 18, factionId: 0, FluidType.AdditiveDiesel, isIncendiary: false);
 
-        // Player Tier 3 mobile force: Medium Tank framed along south boulevard + eastern defensive Bunkers on 6x6 lots + Artillery.
+        // Player Tier 3 mobile force: Medium Tank framed along open intersection + eastern defensive Bunkers on 6x6 lots + Artillery.
         SpawnBuilding(18, 6, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
         SpawnBuilding(18, -6, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
-        EntityId heroTank = SpawnMediumTank(15.5f, 3.5f, factionId: 0);
+        EntityId heroTank = SpawnMediumTank(15.5f, 1.5f, factionId: 0);
         Transforms.GetRef(heroTank).RotationStep45 = 4; // Facing west down the south boulevard!
         SpawnArtillery(-10f, -12f, factionId: 0, fireOnRadarBlip: true);
 
@@ -1035,7 +1037,7 @@ public sealed class SimulationWorld
         {
             CombatUnits.GetRef(trenchBunker).FactionId = 2;
         }
-        SpawnMediumTank(28f, -13f, factionId: 2);
+        SpawnMediumTank(25.5f, -11.5f, factionId: 2);
 
         // Rival #3 — Rail Consortium corridor (north, y = -28, x = -24..20) + Incendiary Armored Train!
         LayRailLine(-24, 20, -28, factionId: 3);
@@ -1048,6 +1050,7 @@ public sealed class SimulationWorld
         PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
         VisibilityAndRadarSystem.Step(this, 0f);
+        SpatialCollisionSystem.ResolveAll(this);
         SyncInitialM1Telemetry();
         ExportSnapshot();
     }
@@ -1168,31 +1171,7 @@ public sealed class SimulationWorld
 
     public bool CanPlaceBuildingAt(int tileX, int tileY, ushort defId)
     {
-        if (IsM1Enabled)
-        {
-            float cost = BuildingCatalog.Get((VisualKind)defId).SteelCost;
-            if (Economy.Steel < cost)
-            {
-                return false;
-            }
-        }
-
-        bool aLin = IsLinearInfra(defId);
-        ReadOnlySpan<EntityId> entities = Buildings.Entities;
-        for (int i = 0; i < entities.Length; i++)
-        {
-            ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
-            bool bLin = IsLinearInfra(Buildings.GetRef(entities[i]).DefId);
-            int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 4;
-            int dx = Math.Abs((int)tr.CurrX - tileX);
-            int dy = Math.Abs((int)tr.CurrY - tileY);
-            if (Math.Max(dx, dy) <= minClearance)
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return SpatialCollisionSystem.CanPlaceBuildingAt(this, tileX, tileY, defId);
     }
 
     public EntityId FindBuildingAtTile(int tileX, int tileY, int searchRadius = 2)
@@ -1373,6 +1352,7 @@ public sealed class SimulationWorld
 
         PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
+        SpatialCollisionSystem.ResolveAll(this);
         SyncInitialM1Telemetry();
         ExportSnapshot();
     }
@@ -1846,6 +1826,7 @@ public sealed class SimulationWorld
         PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
         ClimateAndForecastSystem.Step(this, 0f);
+        SpatialCollisionSystem.ResolveAll(this);
         SyncInitialM1Telemetry();
         ExportSnapshot();
     }

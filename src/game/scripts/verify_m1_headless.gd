@@ -61,8 +61,11 @@ func _process(_delta: float) -> bool:
 	if sim.can_place_building(6, -6, 2):
 		_fail("can_place_building must reject overlapping Boiler tile (6, -6).")
 		return true
-	if not sim.can_place_building(-1, 6, 2):
-		_fail("can_place_building must allow open tile (-1, 6).")
+	if sim.can_place_building(0, -3, 2):
+		_fail("can_place_building must reject Grand Boulevard road tile (0, -3).")
+		return true
+	if not sim.can_place_building(-6, 6, 2):
+		_fail("can_place_building must allow open 6x6 square lot (-6, 6).")
 		return true
 	print("PASS m1_starter_city b=%d d=%d c=%d v=%d steel=%.1f clock=%s" % [
 		sim.get_building_count(), detail_buf.size() / 16, sim.get_citizen_count(), sim.get_vehicle_count(), eco0[0], sim.get_clock_string()

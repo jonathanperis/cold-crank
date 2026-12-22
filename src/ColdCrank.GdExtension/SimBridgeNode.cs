@@ -3463,7 +3463,7 @@ internal static unsafe class SimBridgeNode
                     RoutinePhase ph = world.CitizenRoutines.GetRef(cid).Phase;
                     moving = ph is RoutinePhase.AtHome or RoutinePhase.Hospitalized ? 0.0f : 1.0f;
                 }
-                EmitDetail(ref count, px, 0.0f, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, moving);
+                EmitDetail(ref count, px, 0.0f, pz, 0.88f, 0.88f, 0.88f, rotRad, stateCode, 0f, varSeed, moving);
             }
             CopyScratchToPacked(count, arr);
             return;
@@ -3551,13 +3551,23 @@ internal static unsafe class SimBridgeNode
         return found ? aim : fallbackRad;
     }
 
-    private static void EmitOrthogonalPipeRun(ref int count, int x0, int z0, int x1, int z1, float sc)
+    private static bool IsPipeOrValveDef(ushort defId)
+    {
+        return defId == (ushort)VisualKind.BuildingPipe
+            || defId == (ushort)VisualKind.BuildingHeatedPipe
+            || defId == (ushort)VisualKind.BuildingValve;
+    }
+
+    private static void EmitOrthogonalPipeRun(ref int count, int x0, int z0, int x1, int z1, float sc, bool trimStart = false, bool trimEnd = false)
     {
         if (x0 != x1)
         {
             int dir = x1 > x0 ? 1 : -1;
             int steps = Math.Abs(x1 - x0);
-            for (int s = 0; s < steps; s++)
+            int sBegin = trimStart ? (steps >= 5 ? 2 : (steps >= 2 ? 1 : 0)) : 0;
+            int rem = steps - sBegin;
+            int sEnd = trimEnd ? (rem >= 5 ? steps - 2 : (rem >= 2 ? steps - 1 : steps)) : steps;
+            for (int s = sBegin; s < sEnd; s++)
             {
                 float cx = x0 + 0.5f + dir * (s + 0.5f);
                 EmitDetail(ref count, cx, 2.28f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
@@ -3567,7 +3577,10 @@ internal static unsafe class SimBridgeNode
         {
             int dir = z1 > z0 ? 1 : -1;
             int steps = Math.Abs(z1 - z0);
-            for (int s = 0; s < steps; s++)
+            int sBegin = trimStart ? (steps >= 5 ? 2 : (steps >= 2 ? 1 : 0)) : 0;
+            int rem = steps - sBegin;
+            int sEnd = trimEnd ? (rem >= 5 ? steps - 2 : (rem >= 2 ? steps - 1 : steps)) : steps;
+            for (int s = sBegin; s < sEnd; s++)
             {
                 float cz = z0 + 0.5f + dir * (s + 0.5f);
                 EmitDetail(ref count, x0 + 0.5f, 2.28f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
@@ -3705,8 +3718,23 @@ internal static unsafe class SimBridgeNode
 
                         int ex = xFirst ? x1 : x0;
                         int ez = xFirst ? z0 : z1;
-                        EmitOrthogonalPipeRun(ref count, x0, z0, ex, ez, sc);
-                        EmitOrthogonalPipeRun(ref count, ex, ez, x1, z1, sc);
+                        bool trimStartNode = world.Buildings.Has(pEntities[pIdx]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[pIdx]).DefId);
+                        bool trimEndNode = world.Buildings.Has(pEntities[u]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[u]).DefId);
+                        bool seg1 = (x0 != ex || z0 != ez);
+                        bool seg2 = (ex != x1 || ez != z1);
+                        if (seg1 && seg2)
+                        {
+                            EmitOrthogonalPipeRun(ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: false);
+                            EmitOrthogonalPipeRun(ref count, ex, ez, x1, z1, sc, trimStart: false, trimEnd: trimEndNode);
+                        }
+                        else if (seg1)
+                        {
+                            EmitOrthogonalPipeRun(ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
+                        }
+                        else
+                        {
+                            EmitOrthogonalPipeRun(ref count, ex, ez, x1, z1, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
+                        }
                     }
 
                     for (int v = 0; v < n; v++)
@@ -3830,7 +3858,7 @@ internal static unsafe class SimBridgeNode
                     if (boiler || refinery || foundry || dual || ammo || addRef || core || crit)
                     {
                         float baseY = boiler ? 2.95f : refinery ? 4.60f : foundry ? 2.68f : dual ? 2.75f : ammo ? 3.05f : addRef ? 4.05f : core ? 2.90f : 2.35f;
-                        int puffs = 10;
+                        int puffs = (boiler || refinery) ? 12 : 8;
                         bool hasEmber = boiler || foundry || dual || refinery;
                         int stacks = boiler ? 2 : 1;
                         for (int st = 0; st < stacks; st++)
@@ -3841,13 +3869,13 @@ internal static unsafe class SimBridgeNode
                             float sz0 = tr.CurrY + 0.5f + (-lx * sRot + lz * cRot);
                             for (int k = 0; k < puffs; k++)
                             {
-                                float p = (t * 0.30f + k * (1f / puffs) + i * 0.17f + st * 0.09f) % 1.0f;
-                                float s = 0.50f + p * 1.65f;
-                                float fade = MathF.Min(1f, p / 0.07f) * MathF.Min(1f, (1f - p) / 0.28f) * (crit ? 0.96f : 0.92f);
+                                float p = (t * 0.28f + k * (1f / puffs) + i * 0.17f + st * 0.09f) % 1.0f;
+                                float s = 0.28f + p * 1.15f;
+                                float fade = MathF.Min(1f, p / 0.06f) * MathF.Min(1f, (1f - p) / 0.30f) * (crit ? 0.96f : 0.94f);
                                 float seed = ((i * 19 + k * 89 + st * 47) & 255) / 255f;
-                                float ember = (hasEmber && p < 0.14f) ? 1.0f : 0.0f;
-                                float darkTint = crit ? 0.96f : (boiler || foundry || dual) ? 0.90f : 0.78f;
-                                EmitDetail(ref count, sx0 + p * 5.6f, baseY + p * 4.5f, sz0 - p * 1.9f, s, s, s, 0f, ember, darkTint, seed, fade);
+                                float ember = (hasEmber && p < 0.12f) ? 1.0f : 0.0f;
+                                float darkTint = crit ? 0.97f : (boiler || foundry || dual) ? 0.94f : 0.84f;
+                                EmitDetail(ref count, sx0 + p * 6.4f, baseY + p * 3.8f, sz0 - p * 2.1f, s, s, s, 0f, ember, darkTint, seed, fade);
                             }
                         }
                     }
@@ -3933,10 +3961,10 @@ internal static unsafe class SimBridgeNode
                     float fz = -MathF.Sin(rot);
                     bool isRaider = world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId == 1;
                     bool isTrain = world.ArmoredTrains.Has(vid);
-                    float len = isTrain ? 8.0f : 5.4f;
-                    float wid = isTrain ? 3.6f : 2.9f;
-                    float off = isTrain ? 5.6f : 3.4f;
-                    EmitDetail(ref count, px + fx * off, 0.08f, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 0.92f : 0.45f);
+                    float len = isTrain ? 9.2f : 6.4f;
+                    float wid = isTrain ? 4.2f : 3.3f;
+                    float off = isTrain ? 6.2f : 3.9f;
+                    EmitDetail(ref count, px + fx * off, 0.09f, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 1.0f : 0.62f);
                 }
                 break;
             }

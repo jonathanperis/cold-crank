@@ -23,9 +23,9 @@ float vnoise(vec2 p) {
 }
 
 void vertex() {
-	// Dense billowing coal smoke / wispy steam billboard sheared along arctic wind vector.
-	float sx = length(MODEL_MATRIX[0].xyz) * 1.24;
-	float sy = length(MODEL_MATRIX[1].xyz) * 1.32;
+	// Elongated billowing coal smoke / wispy steam ribbon sheared tightly along arctic wind vector.
+	float sx = length(MODEL_MATRIX[0].xyz) * 1.38;
+	float sy = length(MODEL_MATRIX[1].xyz) * 1.12;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		vec4(INV_VIEW_MATRIX[0].xyz * sx, 0.0),
 		vec4(INV_VIEW_MATRIX[1].xyz * sy, 0.0),
@@ -40,8 +40,8 @@ void vertex() {
 void fragment() {
 	vec2 p = v_uv * 2.0 - 1.0;
 	// Strong diagonal wind shear matching arctic blizzard direction
-	p.x -= (p.y + 0.5) * 0.42;
-	float r = length(p * vec2(0.98, 0.88));
+	p.x -= (p.y + 0.5) * 0.62;
+	float r = length(p * vec2(0.86, 0.96));
 	float seed = v_custom.b * 17.3;
 	float life_fade = clamp(v_custom.a, 0.0, 1.0);
 	float tint_dark = clamp(v_custom.g, 0.0, 1.0);
@@ -52,19 +52,19 @@ void fragment() {
 	float n3 = vnoise(p * 9.5 + vec2(TIME * 0.65 - seed, -TIME * 1.10));
 	float puff = (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
 
-	float edge = smoothstep(0.96, 0.10, r + (puff - 0.5) * 0.52);
+	float edge = smoothstep(0.92, 0.24, r + (puff - 0.5) * 0.58);
 	float dist_fade = smoothstep(145.0, 42.0, length(v_world_pos - CAMERA_POSITION_WORLD));
 
 	if (tint_dark < 0.40) {
 		// Delicate white-blue exhaust steam wisp (Boiler manifolds, Canteen, Greenhouse, Refinery vents)
-		float alpha = edge * life_fade * dist_fade * 0.24;
+		float alpha = edge * life_fade * dist_fade * 0.22;
 		if (alpha < 0.015) discard;
 		vec3 steam_col = mix(vec3(0.66, 0.75, 0.82), vec3(0.82, 0.88, 0.93), clamp(puff * 0.8 + (1.0 - v_uv.y) * 0.25, 0.0, 1.0));
 		ALBEDO = steam_col;
 		ALPHA = alpha;
 	} else {
 		// Dense jet-black billowing coal smoke plume + fiery chimney-mouth ember glow + rising sparks!
-		float alpha = edge * life_fade * dist_fade * 0.94;
+		float alpha = edge * edge * life_fade * dist_fade * 0.95;
 		if (alpha < 0.02) discard;
 		vec3 soot = vec3(0.022, 0.026, 0.034);
 		vec3 charcoal = vec3(0.14, 0.17, 0.21);

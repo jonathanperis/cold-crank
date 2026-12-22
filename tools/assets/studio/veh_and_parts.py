@@ -15,7 +15,7 @@ from .geo_kit import (
     C_CONC, C_CONC_DARK, C_CONC_LIGHT,
     C_STEEL, C_STEEL_MID, C_STEEL_LIGHT, C_IRON_DARK,
     C_RUST, C_RUST_DARK, C_BRASS, C_OLIVE, C_CYAN, C_AMBER,
-    C_WARM_WIN, C_GLASS_DARK, C_WOOD, C_SNOW, C_OCHRE, C_RED,
+    C_WARM_WIN, C_GLASS_DARK, C_WOOD, C_SNOW, C_SNOW_SHADOW, C_OCHRE, C_RED,
     C_TRENCH, C_CONSORTIUM, C_YELLOW_RAIDER, C_FURNACE, C_SMOKE,
 )
 
@@ -350,58 +350,86 @@ def build_part_radar_dish():
 def build_part_tank_turret():
     """Sloped hexagonal welded winter medium tank turret pointing +X, base at Z=0 -> mounts on tank hull y=1.24."""
     b = StudioMeshBuilder("part_tank_turret")
-    # Geared turret ring base collar
-    b.cyl((0.0, 0.0, 0.06), 0.58, 0.56, 0.12, 18, C_IRON_DARK, MAT_STEEL)
-    # Sloped hexagonal welded turret body
-    b.trapezoid_box((-0.08, 0.0, 0.34), 1.38, 1.18, 1.06, 0.92, 0.48, C_STEEL_MID, MAT_STEEL)
-    # Rear bustle stowage box + flanking spare jerrycans
-    b.box((-0.82, 0.0, 0.34), (0.34, 0.78, 0.36), C_STEEL, MAT_STEEL, bevel=0.02)
-    for sy in (-0.44, 0.44):
-        b.box((-0.78, sy, 0.34), (0.24, 0.14, 0.28), C_RUST_DARK, MAT_STEEL, bevel=0.015)
-
-    # Heavy cast front gun mantlet + coaxial MG stub + long 76mm rifled barrel w/ slotted muzzle brake!
-    b.box((0.58, 0.0, 0.34), (0.26, 0.62, 0.32), C_STEEL_LIGHT, MAT_STEEL, bevel=0.04)
-    b.cyl((0.76, -0.20, 0.34), 0.026, 0.022, 0.30, 6, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Main gun barrel pointing +X
-    b.cyl((1.38, 0.0, 0.34), 0.082, 0.064, 1.48, 12, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((2.16, 0.0, 0.34), 0.112, 0.112, 0.22, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((2.28, 0.0, 0.34), 0.052, 0.052, 0.04, 10, (0.04, 0.04, 0.05), MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-
-    # Raised commander cupola w/ periscope slits, loader hatch, side grab rails & whip antenna!
-    b.cyl((-0.26, 0.26, 0.64), 0.22, 0.20, 0.16, 12, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl((-0.26, -0.24, 0.61), 0.18, 0.18, 0.08, 10, C_STEEL, MAT_STEEL)
-    b.box((0.18, -0.24, 0.62), (0.14, 0.14, 0.12), C_IRON_DARK, MAT_STEEL)
+    # Heavy bolted turret race ring collar (12 perimeter bolts)
+    b.cyl((0.0, 0.0, 0.05), 0.58, 0.56, 0.10, 20, C_IRON_DARK, MAT_STEEL)
+    for bi in range(12):
+        ba = (bi / 12.0) * math.tau
+        b.box((math.cos(ba) * 0.56, math.sin(ba) * 0.56, 0.095), (0.04, 0.04, 0.03), C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, 0.0, ba))
+    # Sloped hexagonal welded weathered winter gunmetal-steel turret body (matches veh_medium_tank hull!)
+    C_TURRET_HULL = (0.48, 0.51, 0.53)
+    C_TURRET_TRIM = (0.36, 0.39, 0.42)
+    b.trapezoid_box((-0.08, 0.0, 0.34), 1.38, 1.18, 1.06, 0.92, 0.48, C_TURRET_HULL, MAT_STEEL)
+    # Welded cheek applique armor plates & frost-dusted roof cap
     for sy in (-1.0, 1.0):
-        b.cyl_between((-0.38, sy * 0.58, 0.36), (0.28, sy * 0.56, 0.36), 0.018, 0.018, 5, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl((-0.52, -0.34, 1.02), 0.015, 0.008, 0.88, 5, C_IRON_DARK, MAT_STEEL)
+        b.box((0.18, sy * 0.52, 0.32), (0.62, 0.06, 0.28), C_TURRET_TRIM, MAT_STEEL, rot=(sy * 0.22, 0.0, -sy * 0.10), bevel=0.015)
+        # Spare steel track links bolted along turret sides
+        for lx in (-0.28, -0.10):
+            b.box((lx, sy * 0.54, 0.34), (0.14, 0.05, 0.18), C_RUST_DARK, MAT_STEEL, bevel=0.008)
+    b.box((-0.10, 0.0, 0.59), (0.86, 0.72, 0.035), C_SNOW_SHADOW, MAT_SNOW, bevel=0.012)
+    # Rear bustle stowage locker + bolted iron straps + flanking rusted jerrycans
+    b.box((-0.82, 0.0, 0.34), (0.36, 0.80, 0.36), C_TURRET_TRIM, MAT_STEEL, bevel=0.025)
+    for sy in (-0.24, 0.24):
+        b.box((-0.82, sy, 0.35), (0.38, 0.04, 0.38), C_IRON_DARK, MAT_STEEL)
+    for sy in (-0.46, 0.46):
+        b.box((-0.78, sy, 0.34), (0.24, 0.15, 0.28), C_RUST_DARK, MAT_STEEL, bevel=0.018)
+        b.box((-0.78, sy, 0.49), (0.08, 0.06, 0.03), C_STEEL_LIGHT, MAT_STEEL)
+
+    # Heavy cast front gun mantlet + bolt flange + coaxial MG + long 76mm barrel w/ thermal sleeve & slotted brake!
+    b.box((0.58, 0.0, 0.34), (0.28, 0.64, 0.34), C_STEEL, MAT_STEEL, bevel=0.05)
+    for mz in (-0.11, 0.11):
+        for my in (-0.24, 0.24):
+            b.box((0.72, my, 0.34 + mz), (0.04, 0.04, 0.04), C_IRON_DARK, MAT_STEEL)
+    b.cyl((0.78, -0.20, 0.34), 0.028, 0.022, 0.34, 6, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.92, 0.0, 0.34), 0.098, 0.094, 0.42, 12, C_RUST_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((1.42, 0.0, 0.34), 0.082, 0.064, 1.48, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((1.58, 0.0, 0.34), 0.092, 0.092, 0.16, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((2.18, 0.0, 0.34), 0.116, 0.116, 0.24, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.box((2.18, 0.0, 0.34), (0.09, 0.26, 0.08), C_STEEL_LIGHT, MAT_STEEL)
+    b.cyl((2.31, 0.0, 0.34), 0.052, 0.052, 0.04, 10, (0.04, 0.04, 0.05), MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+
+    # Raised commander cupola w/ periscope vision blocks, lifting eyes, grab rails & spring whip antenna!
+    b.cyl((-0.26, 0.26, 0.64), 0.23, 0.21, 0.17, 14, C_STEEL, MAT_STEEL)
+    b.ring_collar((-0.26, 0.26, 0.66), 0.22, 0.025, 0.05, 14, C_IRON_DARK, MAT_STEEL)
+    b.cyl((-0.26, -0.24, 0.61), 0.19, 0.19, 0.08, 12, C_STEEL_MID, MAT_STEEL)
+    b.box((0.20, -0.22, 0.63), (0.16, 0.15, 0.12), C_IRON_DARK, MAT_STEEL)
+    b.box((0.28, -0.22, 0.64), (0.04, 0.11, 0.05), C_GLASS_DARK, MAT_GLASS)
+    for sy in (-1.0, 1.0):
+        b.cyl_between((-0.38, sy * 0.59, 0.38), (0.28, sy * 0.56, 0.38), 0.018, 0.018, 5, C_STEEL_LIGHT, MAT_STEEL)
+    b.cyl((-0.52, -0.34, 0.62), 0.050, 0.036, 0.10, 8, C_IRON_DARK, MAT_STEEL)
+    b.cyl((-0.52, -0.34, 1.06), 0.016, 0.008, 0.88, 5, C_IRON_DARK, MAT_STEEL)
 
     return b.finalize_and_export(ground_zero=False, ao_dist=0.9)
 
 
 def build_part_pipe_segment():
-    """Unit-length X=[-0.5..+0.5] overhead twin-conduit insulated steel pipe gallery span centered at Z=0 (mounts at Y=2.28m in Godot)."""
+    """Unit-length X=[-0.5..+0.5] weathered twin-conduit riveted steel pipe gallery span centered at Z=0 (mounts at Y=2.28m in Godot)."""
     b = StudioMeshBuilder("part_pipe_segment")
-    # Twin parallel insulated gunmetal steel conduits (main + return) gliding cleanly across boulevards
-    b.cyl((0.0, -0.14, 0.02), 0.125, 0.125, 1.00, 14, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, 0.14, 0.00), 0.105, 0.105, 1.00, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Sculpted snow insulation ridges dusting the top crest of both conduits
-    b.box((0.0, -0.14, 0.150), (0.94, 0.14, 0.042), C_SNOW, MAT_SNOW, bevel=0.014)
-    b.box((0.0, 0.14, 0.112), (0.92, 0.11, 0.036), C_SNOW, MAT_SNOW, bevel=0.012)
-    # Bolted steel flange collars at x=+-0.46 plus center stiffening ring
+    # Twin parallel heavy gunmetal steel conduits (main + return) with subtle weathered rust seam bands — NO white zebra stripe!
+    b.cyl((0.0, -0.145, 0.025), 0.132, 0.132, 1.00, 16, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.145, 0.005), 0.108, 0.108, 1.00, 14, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Subtle localized dark-rust weather expansion bands & welded sheet-metal seam jackets (01-metropolis-blizzard.jpg!)
+    for bx in (-0.24, 0.24):
+        b.cyl((bx, -0.145, 0.025), 0.140, 0.140, 0.065, 14, C_RUST_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+        b.cyl((bx, 0.145, 0.005), 0.116, 0.116, 0.055, 12, C_RUST_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Heavy bolted steel flange collars at x=+-0.46 + center stiffening jacket ring w/ bolt lugs
     for fx in (-0.46, 0.46):
-        b.cyl((fx, -0.14, 0.02), 0.168, 0.168, 0.052, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-        b.cyl((fx, 0.14, 0.00), 0.142, 0.142, 0.048, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, -0.14, 0.02), 0.145, 0.145, 0.040, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, 0.14, 0.00), 0.125, 0.125, 0.036, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Cross-braced steel tie-beam & longitudinal truss rail underneath (NO hanging vertical legs blocking avenues!)
-    b.box((0.0, 0.0, -0.155), (0.98, 0.46, 0.055), C_IRON_DARK, MAT_STEEL, bevel=0.010)
+        b.cyl((fx, -0.145, 0.025), 0.178, 0.178, 0.058, 16, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+        b.cyl((fx, 0.145, 0.005), 0.150, 0.150, 0.052, 14, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, -0.145, 0.025), 0.152, 0.152, 0.048, 14, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.145, 0.005), 0.130, 0.130, 0.042, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Subtle patchy frost rime edge (thin, broken, shadowed blue-white — never a solid bright block!)
+    b.box((-0.18, -0.145, 0.156), (0.34, 0.08, 0.018), C_SNOW_SHADOW, MAT_SNOW, bevel=0.006)
+    b.box((0.20, 0.145, 0.116), (0.28, 0.06, 0.016), C_SNOW_SHADOW, MAT_SNOW, bevel=0.005)
+    # Riveted cross-braced I-beam cradle & longitudinal steel gantry truss underneath
+    for cy in (-0.23, 0.23):
+        b.box((0.0, cy, -0.165), (1.00, 0.065, 0.065), C_IRON_DARK, MAT_STEEL, bevel=0.008)
     for cx in (-0.42, 0.0, 0.42):
-        b.box((cx, 0.0, -0.205), (0.09, 0.52, 0.065), C_STEEL, MAT_STEEL, bevel=0.008)
-    b.cyl_between((-0.44, -0.20, -0.18), (0.44, 0.20, -0.18), 0.022, 0.022, 6, C_STEEL_MID, MAT_STEEL)
-    b.cyl_between((-0.44, 0.20, -0.18), (0.44, -0.20, -0.18), 0.022, 0.022, 6, C_STEEL_MID, MAT_STEEL)
-    # Restrained brass fluid pressure gauge collar on side of main conduit
-    b.cyl((0.0, -0.280, 0.02), 0.054, 0.054, 0.030, 10, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
-    b.cyl((0.0, -0.298, 0.02), 0.038, 0.038, 0.015, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
+        b.box((cx, 0.0, -0.195), (0.095, 0.54, 0.072), C_STEEL, MAT_STEEL, bevel=0.010)
+    b.cyl_between((-0.44, -0.21, -0.17), (0.44, 0.21, -0.17), 0.024, 0.024, 6, C_STEEL_MID, MAT_STEEL)
+    b.cyl_between((-0.44, 0.21, -0.17), (0.44, -0.21, -0.17), 0.024, 0.024, 6, C_STEEL_MID, MAT_STEEL)
+    # Machined brass pressure dial gauge collar on side of main conduit
+    b.cyl((0.0, -0.292, 0.025), 0.056, 0.056, 0.032, 12, C_BRASS, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
+    b.cyl((0.0, -0.312, 0.025), 0.038, 0.038, 0.014, 10, C_AMBER, MAT_FLUID, rot=(math.pi * 0.5, 0.0, 0.0))
 
     return b.finalize_and_export(ground_zero=False, ao_dist=0.8)
 
@@ -584,63 +612,77 @@ def build_consortium_train():
 def build_part_halftrack_turret():
     """Octagonal low-profile welded 20mm autocannon turret (base at Z=0, mounts on halftrack at y=1.52)."""
     b = StudioMeshBuilder("part_halftrack_turret")
-    b.cyl((0.0, 0.0, 0.05), 0.52, 0.50, 0.10, 16, C_IRON_DARK, MAT_STEEL)
-    b.oct_prism((-0.04, 0.0, 0.28), 0.56, 0.44, 0.40, C_STEEL_MID, MAT_STEEL)
-    b.box((0.46, 0.0, 0.28), (0.22, 0.44, 0.24), C_STEEL_LIGHT, MAT_STEEL, bevel=0.02)
-    # Finned 20mm autocannon barrel + flash hider pointing +X
-    b.cyl((1.06, 0.0, 0.28), 0.060, 0.042, 1.28, 10, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    for rx in (0.68, 0.76, 0.84, 0.92):
-        b.cyl((rx, 0.0, 0.28), 0.074, 0.074, 0.032, 10, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((1.72, 0.0, 0.28), 0.066, 0.056, 0.14, 10, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    # Top hatch w/ restrained cyan status collar + rear bolted ammo box
-    b.cyl((-0.10, 0.0, 0.52), 0.22, 0.20, 0.08, 10, C_STEEL_LIGHT, MAT_STEEL)
-    b.cyl((-0.10, 0.0, 0.52), 0.235, 0.235, 0.04, 10, C_CYAN, MAT_FLUID)
-    b.box((-0.56, 0.0, 0.26), (0.24, 0.42, 0.24), C_STEEL, MAT_STEEL, bevel=0.015)
+    b.cyl((0.0, 0.0, 0.05), 0.52, 0.50, 0.10, 18, C_IRON_DARK, MAT_STEEL)
+    for bi in range(10):
+        ba = (bi / 10.0) * math.tau
+        b.box((math.cos(ba) * 0.49, math.sin(ba) * 0.49, 0.09), (0.035, 0.035, 0.028), C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, 0.0, ba))
+    b.oct_prism((-0.04, 0.0, 0.28), 0.56, 0.44, 0.40, C_OLIVE, MAT_STEEL)
+    b.box((0.46, 0.0, 0.28), (0.24, 0.46, 0.26), C_STEEL, MAT_STEEL, bevel=0.025)
+    # Finned 20mm autocannon barrel + cooling jacket + flash hider pointing +X
+    b.cyl((1.06, 0.0, 0.28), 0.062, 0.044, 1.28, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    for rx in (0.64, 0.72, 0.80, 0.88, 0.96):
+        b.cyl((rx, 0.0, 0.28), 0.078, 0.078, 0.030, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((1.72, 0.0, 0.28), 0.068, 0.056, 0.14, 12, C_STEEL_LIGHT, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    # Top hatch w/ restrained cyan status collar + periscope + rear bolted ammo box + rust hinge trim
+    b.cyl((-0.10, 0.0, 0.52), 0.22, 0.20, 0.08, 12, C_STEEL_MID, MAT_STEEL)
+    b.cyl((-0.10, 0.0, 0.52), 0.236, 0.236, 0.036, 12, C_CYAN, MAT_FLUID)
+    b.box((0.18, 0.18, 0.51), (0.11, 0.11, 0.08), C_IRON_DARK, MAT_STEEL)
+    b.box((-0.56, 0.0, 0.26), (0.26, 0.44, 0.26), C_RUST_DARK, MAT_STEEL, bevel=0.018)
+    for sy in (-1.0, 1.0):
+        b.cyl_between((-0.30, sy * 0.52, 0.32), (0.22, sy * 0.48, 0.32), 0.016, 0.016, 5, C_STEEL_LIGHT, MAT_STEEL)
     return b.finalize_and_export(ground_zero=False, ao_dist=0.7)
 
 
 def build_part_raider_turret():
     """Rusted bolted scrap-armor Nomad Raider gun turret (base at Z=0, mounts on nomad raider at y=1.18)."""
     b = StudioMeshBuilder("part_raider_turret")
-    b.cyl((0.0, 0.0, 0.05), 0.46, 0.44, 0.10, 12, C_IRON_DARK, MAT_STEEL)
-    b.trapezoid_box((-0.04, 0.0, 0.26), 0.78, 0.82, 0.62, 0.66, 0.42, C_RUST, MAT_STEEL)
-    b.box((0.36, 0.0, 0.26), (0.14, 0.42, 0.30), C_RUST_DARK, MAT_STEEL)
-    # Perforated-shroud HMG/autocannon barrel pointing +X + side ammo drum feed
-    b.cyl((0.86, 0.0, 0.28), 0.068, 0.058, 1.04, 10, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.72, 0.0, 0.28), 0.082, 0.082, 0.46, 10, C_STEEL, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
-    b.cyl((0.0, 0.44, 0.28), 0.16, 0.16, 0.14, 10, C_RUST_DARK, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
-    b.box((-0.08, 0.0, 0.54), (0.34, 0.38, 0.04), C_RUST_DARK, MAT_STEEL, rot=(0.0, -0.58, 0.0))
+    b.cyl((0.0, 0.0, 0.05), 0.46, 0.44, 0.10, 14, C_IRON_DARK, MAT_STEEL)
+    b.trapezoid_box((-0.04, 0.0, 0.26), 0.78, 0.82, 0.62, 0.66, 0.42, C_RUST_DARK, MAT_STEEL)
+    # Bolted welded scrap applique armor plates & steel corner gussets
+    for sy in (-1.0, 1.0):
+        b.box((-0.04, sy * 0.40, 0.26), (0.56, 0.05, 0.26), C_RUST, MAT_STEEL, rot=(sy * 0.18, 0.0, 0.0), bevel=0.01)
+    b.box((0.36, 0.0, 0.26), (0.16, 0.44, 0.32), C_IRON_DARK, MAT_STEEL, bevel=0.015)
+    # Perforated-shroud HMG/autocannon barrel pointing +X + side ammo drum feed + iron sight
+    b.cyl((0.88, 0.0, 0.28), 0.068, 0.056, 1.08, 12, C_IRON_DARK, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.72, 0.0, 0.28), 0.086, 0.086, 0.48, 12, C_STEEL_MID, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    for rx in (0.56, 0.72, 0.88):
+        b.cyl((rx, 0.0, 0.28), 0.094, 0.094, 0.025, 10, C_RUST, MAT_STEEL, rot=(0.0, math.pi * 0.5, 0.0))
+    b.cyl((0.0, 0.46, 0.28), 0.16, 0.16, 0.14, 12, C_STEEL, MAT_STEEL, rot=(math.pi * 0.5, 0.0, 0.0))
+    b.box((-0.08, 0.0, 0.54), (0.34, 0.38, 0.045), C_RUST, MAT_STEEL, rot=(0.0, -0.58, 0.0))
+    b.cyl((-0.34, 0.24, 0.68), 0.014, 0.008, 0.56, 5, C_IRON_DARK, MAT_STEEL)
     return b.finalize_and_export(ground_zero=False, ao_dist=0.7)
 
 
 def build_part_fire_plume():
-    """Sculpted multi-tongue chemical diesel fire plume core (grounded at Z=0)."""
+    """Organic swirling multi-tongue chemical diesel fire plume core (grounded at Z=0, fallback for vfx_fire shader)."""
     b = StudioMeshBuilder("part_fire_plume")
     tongues = [
-        (0.0, 0.0, 0.90, 0.54, 0.06, 1.80, C_FURNACE),
-        (0.24, -0.14, 0.72, 0.36, 0.05, 1.44, C_YELLOW_RAIDER),
-        (-0.22, 0.16, 0.66, 0.34, 0.06, 1.32, C_FURNACE),
-        (0.14, 0.24, 0.52, 0.28, 0.05, 1.04, C_RED),
-        (-0.18, -0.22, 0.48, 0.26, 0.05, 0.96, C_YELLOW_RAIDER),
+        (0.0, 0.0, 0.82, 0.42, 0.04, 1.64, C_FURNACE, 0.14),
+        (0.22, -0.10, 0.64, 0.28, 0.04, 1.28, C_YELLOW_RAIDER, -0.22),
+        (-0.20, 0.14, 0.58, 0.26, 0.04, 1.16, C_FURNACE, 0.28),
+        (0.10, 0.22, 0.44, 0.22, 0.04, 0.90, C_RED, -0.32),
+        (-0.14, -0.20, 0.42, 0.22, 0.04, 0.84, C_YELLOW_RAIDER, 0.18),
+        (0.32, 0.08, 0.48, 0.16, 0.02, 0.72, C_FURNACE, -0.38),
     ]
-    for cx, cy, cz, rb, rt, h, col in tongues:
-        b.cyl((cx, cy, cz), rb, rt, h, 8, col, MAT_BEACON, rot=(cy * 0.25, cx * -0.25, 0.0))
-    b.sphere((0.0, 0.0, 0.28), 0.48, 10, 6, C_YELLOW_RAIDER, MAT_BEACON, scale=(1.0, 1.0, 0.65))
+    for cx, cy, cz, rb, rt, h, col, tilt in tongues:
+        b.cyl((cx, cy, cz), rb, rt, h, 9, col, MAT_BEACON, rot=(cy * 0.30, tilt, 0.0))
+    b.sphere((0.0, 0.0, 0.26), 0.42, 10, 7, C_YELLOW_RAIDER, MAT_BEACON, scale=(1.1, 0.95, 0.62))
     return b.finalize_and_export(ground_zero=False, ao_dist=0.8)
 
 
 def build_part_smoke_puff():
-    """Multi-lobe sculpted soot-charcoal exhaust smoke puff cluster centered at (0,0,0)."""
+    """Organic wind-sheared turbulent soot smoke cluster centered at (0,0,0) (fallback for vfx_smoke shader)."""
     b = StudioMeshBuilder("part_smoke_puff")
     lobes = [
-        ((0.0, 0.0, 0.0), 0.58, (1.12, 0.96, 0.88)),
-        ((0.42, 0.18, 0.16), 0.44, (1.0, 1.0, 0.92)),
-        ((-0.38, -0.16, 0.12), 0.40, (1.05, 0.92, 0.88)),
-        ((0.12, -0.34, 0.24), 0.36, (1.0, 1.0, 0.9)),
-        ((-0.14, 0.30, -0.14), 0.34, (1.1, 0.95, 0.85)),
+        ((0.0, 0.0, 0.0), 0.44, (1.28, 0.88, 0.78)),
+        ((0.36, 0.14, 0.14), 0.34, (1.18, 0.92, 0.80)),
+        ((-0.34, -0.12, 0.08), 0.32, (1.15, 0.86, 0.76)),
+        ((0.18, -0.24, 0.20), 0.26, (1.12, 0.88, 0.82)),
+        ((-0.12, 0.22, -0.12), 0.28, (1.20, 0.84, 0.74)),
+        ((0.52, 0.06, 0.26), 0.24, (1.25, 0.82, 0.72)),
     ]
     for pos, r, sc in lobes:
-        b.sphere(pos, r, 10, 7, C_SMOKE, MAT_CONC, scale=sc)
+        b.sphere(pos, r, 9, 6, C_SMOKE, MAT_CONC, scale=sc)
     return b.finalize_and_export(ground_zero=False, ao_dist=0.8)
 
 

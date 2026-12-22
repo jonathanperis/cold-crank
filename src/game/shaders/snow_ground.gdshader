@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-uniform vec4 snow_light : source_color = vec4(0.84, 0.88, 0.92, 1.0);
-uniform vec4 snow_mid : source_color = vec4(0.66, 0.72, 0.78, 1.0);
-uniform vec4 snow_shadow_tint : source_color = vec4(0.42, 0.49, 0.56, 1.0);
+uniform vec4 snow_light : source_color = vec4(0.86, 0.90, 0.95, 1.0);
+uniform vec4 snow_mid : source_color = vec4(0.65, 0.72, 0.80, 1.0);
+uniform vec4 snow_shadow_tint : source_color = vec4(0.38, 0.47, 0.57, 1.0);
 uniform vec4 grid_line_color : source_color = vec4(0.247, 0.820, 0.910, 1.0);
 
 uniform sampler2D surface_tex : filter_linear, repeat_disable;
@@ -168,28 +168,30 @@ void fragment() {
 		}
 
 		if (road_tier > 0.78) {
-			// Heated promenade: wet dark specular slate + subtle warm amber outer curb strips (no interior seams!)
-			vec3 heated_slate = mix(vec3(0.20, 0.24, 0.30) * (0.88 + 0.20 * vnoise(world_pos.xz * 2.2)), rdet.rgb * 1.04, has_road_detail * 0.56);
-			heated_slate = mix(heated_slate, vec3(0.10, 0.12, 0.16), ruts * 0.64);
-			heated_slate = mix(heated_slate, snow_mid.rgb * 0.85, center_spine * 0.16);
+			// Heated promenade: cold wet specular dark slate + restrained warm amber outer curb strips
+			vec3 rdet_cool = rdet.rgb * vec3(0.68, 0.80, 1.04);
+			vec3 heated_slate = mix(vec3(0.11, 0.15, 0.21) * (0.86 + 0.22 * vnoise(world_pos.xz * 2.2)), rdet_cool * 0.86, has_road_detail * 0.42);
+			heated_slate = mix(heated_slate, vec3(0.05, 0.07, 0.11), ruts * 0.74);
+			heated_slate = mix(heated_slate, snow_mid.rgb * 0.76, center_spine * 0.16);
 			float curb = smoothstep(0.12, 0.01, curb_d);
-			col = mix(heated_slate, vec3(0.95, 0.58, 0.18), curb * 0.78);
-			rough = mix(0.32, 0.22, ruts);
-			spec = mix(0.48, 0.68, ruts);
+			col = mix(heated_slate, vec3(0.84, 0.50, 0.16), curb * 0.58);
+			rough = mix(0.28, 0.18, ruts);
+			spec = mix(0.52, 0.74, ruts);
 		} else if (road_tier > 0.46) {
-			// Wide unified plowed boulevard: wet specular crawler tracks + snow-dusted spine + sculpted outer snowplow berms!
+			// Wide unified plowed boulevard: dark wet blue-slate crawler tracks + crisp snowplow curb berms!
 			float road_mask = smoothstep(0.42, 0.68, road_tier);
-			float outer_berm = (1.0 - smoothstep(0.0, 0.28, curb_d + noise_edge * 0.55));
-			float berm_crest = smoothstep(0.0, 0.16, curb_d) * (1.0 - smoothstep(0.16, 0.34, curb_d));
-			vec3 slate_road = mix(vec3(0.25, 0.30, 0.37) * (0.90 + 0.18 * vnoise(world_pos.xz * 2.8)), rdet.rgb * 1.08, has_road_detail * 0.54);
-			slate_road = mix(slate_road, vec3(0.11, 0.14, 0.18), ruts * 0.72);
-			float cover = smoothstep(0.10, 0.60, snow_frac + noise_edge * 0.95 - ruts * 0.52 + center_spine * 0.22);
-			vec3 road_col = mix(slate_road, snow_col, clamp(cover * 0.68 + outer_berm * 0.64, 0.0, 1.0));
-			road_col = mix(road_col, snow_light.rgb, berm_crest * 0.52);
+			float outer_berm = (1.0 - smoothstep(0.0, 0.26, curb_d + noise_edge * 0.52));
+			float berm_crest = smoothstep(0.0, 0.14, curb_d) * (1.0 - smoothstep(0.14, 0.30, curb_d));
+			vec3 rdet_cool = rdet.rgb * vec3(0.66, 0.78, 1.04);
+			vec3 slate_road = mix(vec3(0.13, 0.18, 0.25) * (0.88 + 0.20 * vnoise(world_pos.xz * 2.8)), rdet_cool * 0.88, has_road_detail * 0.42);
+			slate_road = mix(slate_road, vec3(0.06, 0.08, 0.12), ruts * 0.82);
+			float cover = smoothstep(0.14, 0.62, snow_frac + noise_edge * 0.90 - ruts * 0.60 + center_spine * 0.20);
+			vec3 road_col = mix(slate_road, snow_col, clamp(cover * 0.56 + outer_berm * 0.62, 0.0, 1.0));
+			road_col = mix(road_col, snow_light.rgb, berm_crest * 0.54);
 			col = mix(snow_col, road_col, road_mask);
-			float lane_rough = mix(mix(0.38, 0.24, ruts), 0.86, cover);
+			float lane_rough = mix(mix(0.42, 0.30, ruts), 0.86, cover);
 			rough = mix(rough, lane_rough, road_mask);
-			spec = mix(spec, mix(mix(0.46, 0.62, ruts), 0.22, cover), road_mask);
+			spec = mix(spec, mix(mix(0.36, 0.44, ruts), 0.20, cover), road_mask);
 		} else if (road_tier > 0.16) {
 			// Compacted longitudinal snow tracks carved by heavy crawlers with raised wind-dusted center crown.
 			float track_mask = smoothstep(0.18, 0.42, road_tier);
