@@ -468,6 +468,11 @@ func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind:
 			if not is_cit and sm.roughness_texture != null:
 				dup.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
 				dup.set_shader_parameter("has_baked_orm", 1.0)
+			if not is_cit and (sm.resource_name.begins_with("StudioHero_") or sm.emission_texture != null):
+				dup.set_shader_parameter("studio_hero_pbr", 1.0)
+				if sm.emission_texture != null:
+					dup.set_shader_parameter("baked_emission_tex", sm.emission_texture)
+					dup.set_shader_parameter("has_baked_emission", 1.0)
 			if not is_cit and kind == 4:
 				dup.set_shader_parameter("greenhouse_glow", 1.0)
 			if not is_cit and kind == 5:
@@ -800,10 +805,13 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			if state_code > 0.40 and state_code < 0.85:
 				continue
 			var hl := _hearth_lights[hi]
-			# Forward-offset molten hearth lights (+1.55m toward road-facing furnace mouth!)
+			# Forward-offset molten hearth lights (further out on Boilers so front concrete baffle never glares at night)
 			var bx: float = buf[o + 3]
 			var bz: float = buf[o + 11]
-			hl.position = Vector3(bx, 1.40, bz + 1.55)
+			if hk == 1:
+				hl.position = Vector3(bx, 1.05, bz + 2.15)
+			else:
+				hl.position = Vector3(bx, 1.40, bz + 1.55)
 			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if hk == 4 else Color(1.0, 0.56, 0.18, 1.0)
 			var hflick := 0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7)
 			hl.light_energy = lerpf(1.55, 0.72, _day_blend) * hflick
@@ -1598,6 +1606,8 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		var is_heavy_ind := heavy_ind_kinds.has(k)
 		for s in sides:
 			var nrm: Vector2 = s[0]
+			if k == 1 and nrm.y > 0.5:
+				continue # Keep Boiler front firebox & stairs completely open to the courtyard plaza!
 			var tan := Vector2(-nrm.y, nrm.x)
 			var yaw: float = s[1]
 			var wx := cx + nrm.x * 2.25

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxxvt30gl26pp"
-path="res://.godot/imported/bld_boiler_diffuse.jpg-f4d0b2da9a2a37b4bab4ad629bb880a4.ctex"
+uid="uid://c65632fr2033j"
+path="res://.godot/imported/bld_boiler_optA_albedo.jpg-fc5636db69c55fb10b7702bcd0c7d898.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "674012ad82c69334038619b28cb580a4"
+"md5": "b2ebea01a6767c903e227dabf440e383"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_boiler_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_boiler_diffuse.jpg-f4d0b2da9a2a37b4bab4ad629bb880a4.ctex"]
+source_file="res://assets/meshes/bld_boiler_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_boiler_optA_albedo.jpg-fc5636db69c55fb10b7702bcd0c7d898.ctex"]
 
 [params]
 

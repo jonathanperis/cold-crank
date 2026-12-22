@@ -1,0 +1,111 @@
+# Cold Crank — Asset Review Dossier & Master Index
+
+Every asset in *Cold Crank* (`49` `.glb` meshes total) is reviewed **one by one** and archived here with **4 canonical images** plus design/simulation documentation before any rework or sign-off proceeds.
+
+**Master World Style Reference:** [`docs/concepts/01-metropolis-blizzard.jpg`](../concepts/01-metropolis-blizzard.jpg)  
+**Legacy Reference Turnarounds (untouched — validated by headless checks):** [`docs/concepts/assets/`](../concepts/assets/)  
+**Turntable Renderer:** [`tools/assets/render_asset_turntable.gd`](../../tools/assets/render_asset_turntable.gd)
+
+## Standard Per-Asset Folder Layout
+
+Each asset directory `docs/assets/<asset_id>/` contains:
+
+| File | Role |
+| :--- | :--- |
+| `01_concept_alone.jpg` | Standalone isolated hero concept art |
+| `02_concept_integrated.jpg` | Concept art integrated into the live *Cold Crank* world |
+| `03_turnaround_angles.jpg` | All-angles orthographic/isometric reference sheet (copy of `docs/concepts/assets/<asset_id>_turnaround.jpg`) |
+| `04_real_render_3d.png` | Current live `.glb` rendered in Godot 4.7.2 Metal 4.0 across matching angles |
+| `README.md` | Name, Why It Exists, What It Does, exact simulation specs, honest visual audit, review status |
+
+---
+
+## Review Queue (49 Assets)
+
+### Core & Tier 1 Buildings (13)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `bld_boiler` | District Diesel Boiler | **Approved** | [`README.md`](./bld_boiler/README.md) · [`01`](./bld_boiler/01_concept_alone.jpg) · [`02`](./bld_boiler/02_concept_integrated.jpg) · [`03`](./bld_boiler/03_turnaround_angles.jpg) · [`04`](./bld_boiler/04_real_render_3d.png) | [`bld_boiler_turnaround.jpg`](../concepts/assets/bld_boiler_turnaround.jpg) |
+| 2 | `bld_expedition_core` | Expedition Core | Queued | — | [`bld_expedition_core_turnaround.jpg`](../concepts/assets/bld_expedition_core_turnaround.jpg) |
+| 3 | `bld_oil_well` | Oil Well | Queued | — | [`bld_oil_well_turnaround.jpg`](../concepts/assets/bld_oil_well_turnaround.jpg) |
+| 4 | `bld_refinery` | Diesel Refinery | Queued | — | [`bld_refinery_turnaround.jpg`](../concepts/assets/bld_refinery_turnaround.jpg) |
+| 5 | `bld_pipe` | Unheated Diesel Pipe | Queued | — | [`bld_pipe_turnaround.jpg`](../concepts/assets/bld_pipe_turnaround.jpg) |
+| 6 | `bld_heated_pipe` | Heated Diesel Pipe | Queued | — | [`bld_heated_pipe_turnaround.jpg`](../concepts/assets/bld_heated_pipe_turnaround.jpg) |
+| 7 | `bld_valve` | Pipeline Valve | Queued | — | [`bld_valve_turnaround.jpg`](../concepts/assets/bld_valve_turnaround.jpg) |
+| 8 | `bld_reserve_tank` | Fuel Reserve Tank | Queued | — | [`bld_reserve_tank_turnaround.jpg`](../concepts/assets/bld_reserve_tank_turnaround.jpg) |
+| 9 | `bld_housing` | Brutalist Housing Block | Queued | — | [`bld_housing_turnaround.jpg`](../concepts/assets/bld_housing_turnaround.jpg) |
+| 10 | `bld_greenhouse` | Frosted Greenhouse | Queued | — | [`bld_greenhouse_turnaround.jpg`](../concepts/assets/bld_greenhouse_turnaround.jpg) |
+| 11 | `bld_canteen` | District Canteen | Queued | — | [`bld_canteen_turnaround.jpg`](../concepts/assets/bld_canteen_turnaround.jpg) |
+| 12 | `bld_steel_foundry` | Steel Foundry | Queued | — | [`bld_steel_foundry_turnaround.jpg`](../concepts/assets/bld_steel_foundry_turnaround.jpg) |
+| 13 | `bld_snowplow_garage` | Snowplow Garage | Queued | — | [`bld_snowplow_garage_turnaround.jpg`](../concepts/assets/bld_snowplow_garage_turnaround.jpg) |
+
+### Tier 2, Support, Rail & State Buildings (9)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 14 | `bld_chemical_plant` | Chemical Plant | Queued | — | [`bld_chemical_plant_turnaround.jpg`](../concepts/assets/bld_chemical_plant_turnaround.jpg) |
+| 15 | `bld_additive_refinery` | Additive Refinery | Queued | — | [`bld_additive_refinery_turnaround.jpg`](../concepts/assets/bld_additive_refinery_turnaround.jpg) |
+| 16 | `bld_hospital` | District Hospital | Queued | — | [`bld_hospital_turnaround.jpg`](../concepts/assets/bld_hospital_turnaround.jpg) |
+| 17 | `bld_radar` | Radar Tower | Queued | — | [`bld_radar_turnaround.jpg`](../concepts/assets/bld_radar_turnaround.jpg) |
+| 18 | `bld_tech_school` | Technical School | Queued | — | [`bld_tech_school_turnaround.jpg`](../concepts/assets/bld_tech_school_turnaround.jpg) |
+| 19 | `bld_driving_center` | Driving Center | Queued | — | [`bld_driving_center_turnaround.jpg`](../concepts/assets/bld_driving_center_turnaround.jpg) |
+| 20 | `bld_train_station` | Train Station | Queued | — | [`bld_train_station_turnaround.jpg`](../concepts/assets/bld_train_station_turnaround.jpg) |
+| 21 | `bld_rail_track` | Rail Track Segment | Queued | — | [`bld_rail_track_turnaround.jpg`](../concepts/assets/bld_rail_track_turnaround.jpg) |
+| 22 | `bld_ruined` | Ruined Building | Queued | — | [`bld_ruined_turnaround.jpg`](../concepts/assets/bld_ruined_turnaround.jpg) |
+
+### Military & Defense Buildings (6)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 23 | `bld_bunker` | Defensive Bunker | Queued | — | [`bld_bunker_turnaround.jpg`](../concepts/assets/bld_bunker_turnaround.jpg) |
+| 24 | `bld_barracks` | Barracks | Queued | — | [`bld_barracks_turnaround.jpg`](../concepts/assets/bld_barracks_turnaround.jpg) |
+| 25 | `bld_militia_armory` | Militia Armory | Queued | — | [`bld_militia_armory_turnaround.jpg`](../concepts/assets/bld_militia_armory_turnaround.jpg) |
+| 26 | `bld_ammo_factory` | Ammo Factory | Queued | — | [`bld_ammo_factory_turnaround.jpg`](../concepts/assets/bld_ammo_factory_turnaround.jpg) |
+| 27 | `bld_dual_factory` | Dual Factory | Queued | — | [`bld_dual_factory_turnaround.jpg`](../concepts/assets/bld_dual_factory_turnaround.jpg) |
+| 28 | `bld_rival_outpost` | Rival Outpost | Queued | — | [`bld_rival_outpost_turnaround.jpg`](../concepts/assets/bld_rival_outpost_turnaround.jpg) |
+
+### Vehicles & Trains (9)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 29 | `veh_snowplow` | Snowplow | Queued | — | [`veh_snowplow_turnaround.jpg`](../concepts/assets/veh_snowplow_turnaround.jpg) |
+| 30 | `veh_halftrack` | Armored Halftrack | Queued | — | [`veh_halftrack_turnaround.jpg`](../concepts/assets/veh_halftrack_turnaround.jpg) |
+| 31 | `veh_rubble_tractor` | Rubble Tractor | Queued | — | [`veh_rubble_tractor_turnaround.jpg`](../concepts/assets/veh_rubble_tractor_turnaround.jpg) |
+| 32 | `veh_nomad_raider` | Nomad Raider | Queued | — | [`veh_nomad_raider_turnaround.jpg`](../concepts/assets/veh_nomad_raider_turnaround.jpg) |
+| 33 | `veh_medium_tank` | Medium Tank | Queued | — | [`veh_medium_tank_turnaround.jpg`](../concepts/assets/veh_medium_tank_turnaround.jpg) |
+| 34 | `veh_trench_tank` | Trench Tank | Queued | — | [`veh_trench_tank_turnaround.jpg`](../concepts/assets/veh_trench_tank_turnaround.jpg) |
+| 35 | `veh_artillery` | Self-Propelled Artillery | Queued | — | [`veh_artillery_turnaround.jpg`](../concepts/assets/veh_artillery_turnaround.jpg) |
+| 36 | `veh_armored_train` | Armored Train | Queued | — | [`veh_armored_train_turnaround.jpg`](../concepts/assets/veh_armored_train_turnaround.jpg) |
+| 37 | `veh_consortium_train` | Consortium Train | Queued | — | [`veh_consortium_train_turnaround.jpg`](../concepts/assets/veh_consortium_train_turnaround.jpg) |
+
+### Citizens (5)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 38 | `cit_worker` | Worker | Queued | — | [`cit_worker_turnaround.jpg`](../concepts/assets/cit_worker_turnaround.jpg) |
+| 39 | `cit_engineer` | Engineer | Queued | — | [`cit_engineer_turnaround.jpg`](../concepts/assets/cit_engineer_turnaround.jpg) |
+| 40 | `cit_driver` | Driver | Queued | — | [`cit_driver_turnaround.jpg`](../concepts/assets/cit_driver_turnaround.jpg) |
+| 41 | `cit_soldier` | Soldier | Queued | — | [`cit_soldier_turnaround.jpg`](../concepts/assets/cit_soldier_turnaround.jpg) |
+| 42 | `cit_militia` | Militia | Queued | — | [`cit_militia_turnaround.jpg`](../concepts/assets/cit_militia_turnaround.jpg) |
+
+### Articulated Parts & VFX Meshes (7)
+
+| # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 43 | `part_radar_dish` | Radar Dish | Queued | — | [`part_radar_dish_turnaround.jpg`](../concepts/assets/part_radar_dish_turnaround.jpg) |
+| 44 | `part_halftrack_turret` | Halftrack Turret | Queued | — | [`part_halftrack_turret_turnaround.jpg`](../concepts/assets/part_halftrack_turret_turnaround.jpg) |
+| 45 | `part_raider_turret` | Raider Turret | Queued | — | [`part_raider_turret_turnaround.jpg`](../concepts/assets/part_raider_turret_turnaround.jpg) |
+| 46 | `part_tank_turret` | Tank Turret | Queued | — | [`part_tank_turret_turnaround.jpg`](../concepts/assets/part_tank_turret_turnaround.jpg) |
+| 47 | `part_pipe_segment` | Pipe Segment | Queued | — | [`part_pipe_segment_turnaround.jpg`](../concepts/assets/part_pipe_segment_turnaround.jpg) |
+| 48 | `part_fire_plume` | Fire Plume | Queued | — | [`part_fire_plume_turnaround.jpg`](../concepts/assets/part_fire_plume_turnaround.jpg) |
+| 49 | `part_smoke_puff` | Smoke Puff | Queued | — | [`part_smoke_puff_turnaround.jpg`](../concepts/assets/part_smoke_puff_turnaround.jpg) |
+
+---
+
+## Summary Counts
+
+- **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
+- **Approved:** `1` (`bld_boiler`)
+- **In Review:** `0`
+- **Queued:** `48`

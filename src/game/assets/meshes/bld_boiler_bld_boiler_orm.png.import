@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bhbo5tlgkleq4"
-path="res://.godot/imported/bld_boiler_normal.png-c90278ebe962fdba316b4617b062abed.ctex"
+uid="uid://cpcentlckx8nn"
+path="res://.godot/imported/bld_boiler_bld_boiler_orm.png-06932a9aba6259e2b92c8492f3bd4f05.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "65e92cf8bf46e159f3cbf91cead258fd"
+"md5": "557e8196e17a1d230727226b6ac3c6d9"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_boiler_normal.png"
-dest_files=["res://.godot/imported/bld_boiler_normal.png-c90278ebe962fdba316b4617b062abed.ctex"]
+source_file="res://assets/meshes/bld_boiler_bld_boiler_orm.png"
+dest_files=["res://.godot/imported/bld_boiler_bld_boiler_orm.png-06932a9aba6259e2b92c8492f3bd4f05.ctex"]
 
 [params]
 

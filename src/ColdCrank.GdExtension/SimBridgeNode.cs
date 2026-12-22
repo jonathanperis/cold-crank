@@ -3857,14 +3857,14 @@ internal static unsafe class SimBridgeNode
 
                     if (boiler || refinery || foundry || dual || ammo || addRef || core || crit)
                     {
-                        float baseY = boiler ? 2.95f : refinery ? 4.60f : foundry ? 2.68f : dual ? 2.75f : ammo ? 3.05f : addRef ? 4.05f : core ? 2.90f : 2.35f;
+                        float baseY = boiler ? 3.05f : refinery ? 4.60f : foundry ? 2.68f : dual ? 2.75f : ammo ? 3.05f : addRef ? 4.05f : core ? 2.90f : 2.35f;
                         int puffs = (boiler || refinery) ? 12 : 8;
                         bool hasEmber = boiler || foundry || dual || refinery;
                         int stacks = boiler ? 2 : 1;
                         for (int st = 0; st < stacks; st++)
                         {
-                            float lx = boiler ? (st == 0 ? -0.42f : 0.42f) : 0f;
-                            float lz = boiler ? -0.58f : -0.15f;
+                            float lx = boiler ? (st == 0 ? -0.45f : 0.45f) : 0f;
+                            float lz = boiler ? -1.62f : -0.15f;
                             float sx0 = tr.CurrX + 0.5f + (lx * cRot + lz * sRot);
                             float sz0 = tr.CurrY + 0.5f + (-lx * sRot + lz * cRot);
                             for (int k = 0; k < puffs; k++)
