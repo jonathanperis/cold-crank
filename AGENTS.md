@@ -25,10 +25,11 @@ Every reviewed asset lives durably under `docs/assets/<asset_id>/` (never only i
 
 ## Technical, Hygiene & Git Invariants
 
-- **Clean extracted textures:** Whenever replacing a `.glb` texture source, search `src/`, `tools/`, and `docs/` with `rg` and delete orphaned extracted textures + `.import` files in `src/game/assets/meshes/`.
+- **Clean extracted textures & Godot UID cache:** Whenever replacing a `.glb` texture source, search `src/`, `tools/`, and `docs/` with `rg`, delete orphaned extracted textures + `.import` files in `src/game/assets/meshes/`, and remove `src/game/.godot/uid_cache.bin` plus `src/game/.godot/imported/<stem>_{diffuse,normal,orm}*` before reimporting (confirm zero `Unrecognized UID` / `Can't find file` errors on subsequent scan).
+- **Full-360° check before review:** Alongside `04_real_render_3d.png`, render a scratch `yaw=180` (`-X` flank) check via `render_asset_turntable.gd` into temp/scratch storage so hidden back-side projection artifacts never reach user review uninspected.
 - **Portable scripts:** Never hardcode user-home, conversation-ID, or `.t3/` scratch paths in committed `tools/` scripts (use CLI args or `tempfile.gettempdir()`).
 - **Mandatory Godot verification:** Always run `godot --headless --path src/game --script res://scripts/verify_m4_headless.gd` and confirm `M4_GODOT_VERIFY_OK` with zero missing-resource errors before committing.
-- **Git commits:** Never commit or push unapproved work. Never add `Co-authored-by`, `"Generated with ..."`, or agent session link trailers.
+- **Git commits:** Never commit or push unapproved work. Stage deletions explicitly with `git add -A -- <paths>` (never rely on shell globs for deleted files) and verify `git status --short` is empty after committing. Never add `Co-authored-by`, `"Generated with ..."`, or agent session link trailers.
 
 ## 3D Production Runbook
 

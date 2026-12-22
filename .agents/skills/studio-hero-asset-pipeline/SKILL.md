@@ -12,21 +12,22 @@ description: >-
 
 Verified golden pipeline from approved Asset #1 (`bld_boiler`: `25,055 tris`, `6.63 MB`, `0.943–0.996` 5-view IoU, `$0.00` spend, `M4_GODOT_VERIFY_OK`). Respect the strict 1-by-1 approval gate and `$0.00` default spend rules in `AGENTS.md`.
 
-## Tooling Note (Generalize on Asset #2)
+## Active Generalized Tooling
 
-The initial reference scripts in `tools/assets/studio/` were written for `bld_boiler`:
-- [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) (reusable v2 modeling & Cycles bake kit)
-- [`hero_bld_boiler.py`](../../../tools/assets/studio/hero_bld_boiler.py) (asset-specific builder)
-- [`export_boiler_bench.py`](../../../tools/assets/studio/export_boiler_bench.py), [`bake_boiler_proj_guides.py`](../../../tools/assets/studio/bake_boiler_proj_guides.py), [`project_multiview_boiler.py`](../../../tools/assets/studio/project_multiview_boiler.py)
-
-When starting Asset #2 (`bld_expedition_core`), parameterize the bench/guide/projector trio with `--asset <stem>` (and optional protected masks/regions) instead of duplicating per-asset copies.
+Reusable scripts in `tools/assets/studio/` (battle-tested across Assets #1–#4, zero hardcoded paths):
+- [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) (shared v2 modeling & Cycles Metal bake helpers, including `create_bunker_materials`, `add_octagonal_frustum`, `add_octagonal_railing`, `add_cage_ladder`, `add_contoured_snow_pad`)
+- [`export_asset_bench.py`](../../../tools/assets/studio/export_asset_bench.py) (`-- --asset <id> --bench <dir>`)
+- [`bake_asset_proj_guides.py`](../../../tools/assets/studio/bake_asset_proj_guides.py) (`-- --asset <id> --bench <dir>`)
+- [`project_multiview_asset.py`](../../../tools/assets/studio/project_multiview_asset.py) (`--project|--export --asset <id> --bench <dir> [--config <json>]`)
+- [`run_option_a_asset.py`](../../../tools/assets/studio/run_option_a_asset.py) (2-command orchestrator: `--prep`, `--finish`, `--review-html`)
+- [`render_asset_turntable.gd`](../../../tools/assets/render_asset_turntable.gd) (`-- <id> <out_png> [yaw_deg]`, symmetrical `view_depth` framing)
 
 ## 7-Phase Procedure
 
-### Phase 1 — Dossier & Spec Prep
+### Phase 1 — Dossier & Spec Prep (Run in Parallel with Phase 2)
 1. Create `docs/assets/<id>/` and mark `<id>` as **In Review** in `docs/assets/INDEX.md`.
 2. Copy `docs/concepts/assets/<id>_turnaround.jpg` → `docs/assets/<id>/03_turnaround_angles.jpg` (never edit the source file).
-3. Generate or reuse `01_concept_alone.jpg` (isolated 3/4 hero on overcast arctic studio backdrop) and `02_concept_integrated.jpg` (in-world RTS placement) via `image-generator` (`$0.00`).
+3. Generate or reuse `01_concept_alone.jpg` (isolated 3/4 hero on overcast arctic studio backdrop) and `02_concept_integrated.jpg` (in-world RTS placement) via **2 concurrent** `image-generator` calls (`$0.00`) **in parallel** with writing/baking `hero_<id>.py`.
 4. Read exact costs, shifts, fuel/output rates, collision half-extents, and role from C# catalogs (`BuildingCatalog.cs`, `SimulationWorld.cs`, `SpatialCollisionSystem.cs`, `docs/05-building-tree.md`). Draft `docs/assets/<id>/README.md`.
 
 ### Phase 2 — Blender 5.3.0 Hard-Surface Build & v2 Base Bake
@@ -41,46 +42,60 @@ When starting Asset #2 (`bld_expedition_core`), parameterize the bench/guide/pro
    - Strip temporary bake UV layers (e.g. `DialUV`, `FireUV`) before glTF export.
    - Keep geometry clean and legible (`<= 28,000` tris target; `<= 8 MB` final `.glb`).
 
-### Phase 3 — 5-View Orthographic Clay & Depth Guide Export
-1. Save base `.blend`, clean untextured `<id>_geom.glb`, and extracted `v2_maps/` to a scratch bench directory (`<bench_dir>`).
-2. Render **5** `1024×1024` orthographic views: `front`, `right`, `back`, `left`, and **`top`** (without `top`, flat roofs/caps/ledges fall back to cooler procedural v2 albedo).
-3. Composite transparent clay PNGs onto pure `#FFFFFF` JPEGs using **system `python3` + PIL** (Blender's bundled Python lacks `PIL`). Use `np.ptp(...)` for NumPy 2.x compatibility.
-4. Render exact float32 `OPEN_EXR` depth + alpha maps using `Raw` color management and `BOX` pixel filter (`filter_width=0.01`) so silhouette edges have zero AA depth jitter.
-5. Bake `2048×2048` float32 UV-space world Position (`bake_pos.npy`), Normal (`bake_nrm.npy`), and validity (`bake_valid.npy`). **Row-order invariant:** Blender UV row `0` = **bottom**; PIL image row `0` = **top** — flip with `[::-1]` on every load/save boundary.
+### Phase 3 — Automated Prep & Mandatory Clay Silhouette Gate
+1. Run `python3 tools/assets/studio/run_option_a_asset.py --prep --asset <id> --bench <bench_dir>` (backs up legacy GLB, runs `hero_<id>.py`, exports base `.blend` + `<id>_geom.glb`, renders **5** `1024×1024` ortho clay views, bakes float32 `OPEN_EXR` depth + `2048×2048` UV world pos/norm, and composites pure `#FFFFFF` `ortho_*_white.jpg` guides).
+2. **Row-order invariant:** Blender UV row `0` = **bottom**; PIL image row `0` = **top** — flip with `[::-1]` on every load/save boundary.
+3. **Mandatory clay check BEFORE painting:** Inspect ALL 5 `ortho_{front,right,back,left,top}_white.jpg` silhouettes side-by-side against `03_turnaround_angles.jpg`. Fix geometry and re-run `--prep` if any defect appears: coplanar deck/slab z-fighting seams, colliding ladders/pipes, occluded windows/gauges, buried stairs, floating struts, or artificial oval snow blobs.
 
-### Phase 4 — Pixel-Locked 5-View Gouache Painting (`$0.00`)
-1. Invoke built-in `image-generator` (`Model: "inherit"`) to paint **`front` first**, using `ortho_front_white.jpg` as the immutable 1:1 silhouette mask and `01_concept_alone.jpg` as the style reference.
-2. Paint `right`, `back`, `left`, and `top` anchored to **both** their own `ortho_<view>_white.jpg` silhouette **and** `paint_front.jpg` as the exact color/luminance/brushwork anchor.
+### Phase 4 — Pixel-Locked 5-View Gouache Painting (`$0.00`, Max 2 Concurrent)
+1. Invoke built-in `image-generator` (`Model: "inherit"`) to paint **`front` solo FIRST**, using `ortho_front_white.jpg` as the immutable 1:1 silhouette mask and `01_concept_alone.jpg` as the style reference.
+2. Paint **`right` + `back`** (2 concurrent), then **`left` + `top`** (2 concurrent), anchored to **both** their own `ortho_<view>_white.jpg` silhouette **and** `paint_front.jpg`. Never fire 3+ simultaneous `image-generator` requests (`HTTP 503` burst cap on `gemini-nano-banana-3`).
 3. Hard prompt constraints for every plate:
    - Pure solid `#FFFFFF` background outside the exact silhouette — zero cast shadows, AO halos, ground planes, smoke plumes, text, numbers, grids, or Red Cross emblems.
    - Flat even overcast diffused lighting (albedo-ready projection plate).
-   - Explicitly tell the painter to render flat white-looking clay roof lids, stack caps, and deck tops as **dark weathered gunmetal/iron with subtle rust and thin rim frost** (never blank white).
+   - Explicitly tell the painter to render flat white-looking clay roof lids, stack caps, tank crests, and deck tops as **dark weathered gunmetal/iron with subtle rust and thin rim frost** (never blank white).
    - Inspect every painted plate with `read_file` (`medium` res) before projection.
 
-### Phase 5 — Depth-Buffered Projection & Matte Roof ORM Calibration
-Run pure-Python projection (`python3 ... --project <bench_dir>`):
-1. **Rectify & IoU-gate each view:** Detect foreground bbox against corner background median (morphological 3×3 min→max denoise), rectify onto exact clay bbox, save `iou_<view>.png`. Require IoU `>= 0.72` (target `>= 0.92`; regenerate any drifted view once before proceeding).
-2. **Erode & anti-leak:** Erode clay mask by `1 px` (`MinFilter(3)`) and drop white leaks (`samp_luma > 0.94 & v2_luma < 0.16`).
-3. **Cross-view midtone luminance match:** Anchor to `front` in linear RGB on eroded midtones (`0.04 < luma < 0.55`), clamped `[0.82, 1.22]`, protecting snow highlights via `_smoothstep(0.55, 0.82, luma)`.
-4. **Depth & normal weighting:** Use tight depth tolerance (`+0.048 m`) to prevent projection bleeding behind grates/bars, and `cos³` normal weighting (`ndot > 0.10`) for smooth grazing coverage.
-5. **Protected masks:** Exclude emissive regions (`emit_mask`), crisp upright dials/gauges, and deep occluded cavities behind grates (prevents orange-bar bleed onto rear bulkheads).
-6. **Tone-matched v2 fallback:** Match unprojected `v2_albedo` midtones to projected midtones (`[0.85, 1.30]`, snow/emissive/gauge protected) so undersides and rivet skirts blend cleanly.
-7. **Matte upward-facing ORM calibration:** Load `v2_maps/<id>_orm.png`, keep `R` (AO) intact, raise `G` (roughness) toward `0.86` across upward-facing surfaces (`N.z > 0.62`, smoothstep `0.62..0.90`) and `>= 0.91` on flat roof lids; drop `B` (metallic) by `62%` on upward surfaces and `<= 0.04` on flat lids (eliminates cool sky/key glare). Optionally darken flat metal lid midtones (`~0.80×` linear, frost protected). Save to `optA_maps/<id>_orm.png` (**exact same filename** so Godot overwrites the extracted ORM in place).
-8. Inspect `optA_albedo.jpg` (`medium` res) and verify metrics JSON before exporting.
-
-### Phase 6 — Export, Prune, Reimport, Turntable & M4 Gate
-1. Export via Blender (`--export <bench_dir>`), preferring `optA_maps/<id>_orm.png` if present. Copy `<id>_optA.glb` → `src/game/assets/meshes/<id>.glb`. Verify size `<= 8 MB` and tris `<= 28,000`.
-2. Prune orphaned extracted textures + `.import` files in `src/game/assets/meshes/` after confirming zero references with `rg`.
-3. Run chained:
-   ```bash
-   godot --headless --path src/game --import --quit && \
-   godot --path src/game --rendering-driver metal --script ../../tools/assets/render_asset_turntable.gd -- <id> ../../docs/assets/<id>/04_real_render_3d.png && \
-   godot --headless --path src/game --script res://scripts/verify_m4_headless.gd
+### Phase 5 — Depth-Buffered Projection, Matte Dome ORM & First-Pass Emissive Calibration
+1. Create `<bench_dir>/<short>_proj_config.json` starting from the verified pass-1 preset:
+   ```json
+   {
+     "depth_tol": 0.048,
+     "min_ndot": 0.10,
+     "ndot_pow": 3.0,
+     "global_rough_floor": 0.74,
+     "global_metal_cap": 0.16,
+     "upward_nz_lo": 0.22,
+     "upward_nz_hi": 0.72,
+     "upward_rough_target": 0.88,
+     "upward_metal_drop": 0.82,
+     "lid_rough_target": 0.92,
+     "lid_metal_max": 0.04,
+     "lid_boxes": [],
+     "protected_spheres": [],
+     "protected_boxes": [],
+     "project_emissive": true,
+     "emit_albedo_scale": 0.65,
+     "modulate_emit_from_albedo": true,
+     "emit_luma_lo": 0.12,
+     "emit_luma_hi": 0.72,
+     "emit_albedo_gamma": 1.5,
+     "emit_strength_scale": 0.84,
+     "emit_tint_srgb": null
+   }
    ```
-4. Confirm `ASSET_TURNTABLE_OK`, `M4_GODOT_VERIFY_OK` (`glbs=49`, zero missing-texture warnings). Keep `render_asset_turntable.gd` framing unclipped (`3/4 HERO` uses `dist_mult=3.42` and elevated `target.y -= 0.065 * _radius`).
+   - For single-hue warm-amber emissive assets (e.g., boilers, oil wells), set `"emit_tint_srgb": [0.96, 0.40, 0.05]`; for multi-hue assets (amber windows + cyan sight glasses), set `null` to preserve native hues. Protect crisp dials/gauges via `protected_spheres`. Omit emissive keys on non-emissive assets.
+2. `project_multiview_asset.py` automatically runs bbox rectification + IoU gate (`>= 0.72`, target `>= 0.92`), `1 px` erosion + white-leak drop, midtone luminance match to `front` (`[0.82, 1.22]`), tight depth (`+0.048 m`) & `cos³` normal weighting, tone-matched `v2` fallback (`[0.85, 1.30]`), matte curved-dome/cap ORM (`optA_maps/<id>_orm.png`), and albedo-modulated emission (`optA_maps/<id>_emit.png`).
 
-### Phase 7 — Visual Audit, Inline Review & Approval Commit
-1. Inspect `docs/assets/<id>/04_real_render_3d.png` at **`high`** res side-by-side against `01_concept_alone.jpg` and `03_turnaround_angles.jpg`. Check roof glare, corner tone seams, silhouette framing, floating parts, and bleed.
-2. Update `docs/assets/<id>/README.md` with exact IoUs, tone/fallback gains, coverage %, ORM stats, byte size, tris, `M4_GODOT_VERIFY_OK`, and any honest remaining nuances.
-3. Build the 4-panel review HTML (transparent `html`/`body`, `:root` theme CSS variables, plain absolute image paths, single-line captions). Validate via `html_preview` (`width: 728`, `appearance: "dark"`) + `read_file`, then display via `html_render` (`height <= 2000`; never restate the page in prose).
-4. **Stop and wait for explicit user green light.** Only after approval: mark `Approved` in `INDEX.md` and `README.md`, re-check `M4_GODOT_VERIFY_OK`, commit (no AI attribution), and push to `origin/main`.
+### Phase 6 — Automated Finish, UID Hygiene, 360° Turntable & M4 Gate
+Run:
+```bash
+python3 tools/assets/studio/run_option_a_asset.py --finish --asset <id> --bench <bench_dir> --config <cfg_json>
+```
+This projects & exports `<id>_optA.glb` (`<= 8 MB`, `<= 28,000` tris), installs `src/game/assets/meshes/<id>.glb`, verifies zero refs via `rg`, deletes orphaned `<id>_{diffuse,normal,orm}*` + `.import`s, purges `src/game/.godot/uid_cache.bin` + old `.godot/imported/<id>_{diffuse,normal,orm}*`, reimports cleanly (zero UID/missing errors), renders `docs/assets/<id>/04_real_render_3d.png` AND scratch `<bench_dir>/verify_neg_x.png` (`yaw_deg=180`), and verifies `M4_GODOT_VERIFY_OK` (`glbs=49`). `render_asset_turntable.gd` uses symmetrical `view_depth = |sin(yaw)|·half_x + |cos(yaw)|·half_z` framing for low elevations and `dist_mult=3.42` for `3/4 HERO`.
+
+### Phase 7 — 360° Visual Audit, Inline Review & Approval Commit
+1. Inspect `<bench_dir>/optA_albedo.jpg` (`medium`), `docs/assets/<id>/04_real_render_3d.png` (**`high`**), AND `<bench_dir>/verify_neg_x.png` (`medium`) side-by-side against `01_concept_alone.jpg` and `03_turnaround_angles.jpg`.
+2. Update `docs/assets/<id>/README.md` with exact IoUs, fallback gains, coverage %, ORM/emit stats, byte/KB/MB size, tris, `M4_GODOT_VERIFY_OK`, and honest remaining nuances.
+3. Generate the review HTML via `run_option_a_asset.py --review-html ...`. Validate via `html_preview` (`width: 728`, `appearance: "dark"`, `contentHeight <= 1805`, single-line captions) + `read_file`, then display via `html_render` (`height <= 2000`; never restate the page in prose).
+4. **Stop and wait for explicit user green light.** Only after approval: mark `Approved` in `INDEX.md` and `README.md`, re-check `M4_GODOT_VERIFY_OK`, stage deletions explicitly with `git add -A -- <paths>`, commit (no AI attribution), push to `origin/main`, and confirm empty `git status --short`.
