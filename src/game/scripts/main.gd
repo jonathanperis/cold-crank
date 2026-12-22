@@ -170,12 +170,14 @@ var _streetlamp_mmi: MultiMeshInstance3D = null
 var _streetlamp_pool_mmi: MultiMeshInstance3D = null
 var _streetlamp_halo_mmi: MultiMeshInstance3D = null
 var _spindrift_mmi: MultiMeshInstance3D = null
+var _spindrift_mat: ShaderMaterial = null
 var _yard_walls_mmi: MultiMeshInstance3D = null
 var _yard_gate_mmi: MultiMeshInstance3D = null
 var _yard_fence_mmi: MultiMeshInstance3D = null
 var _fort_barricade_mmi: MultiMeshInstance3D = null
 var _yard_props_mmi: MultiMeshInstance3D = null
 var _drift_skirt_mmi: MultiMeshInstance3D = null
+var _rubble_props_mmi: MultiMeshInstance3D = null
 var _pipe_wheel_mmi: MultiMeshInstance3D = null
 var _pipe_stanchion_mmi: MultiMeshInstance3D = null
 var _pipe_riser_mmi: MultiMeshInstance3D = null
@@ -723,7 +725,7 @@ func _setup_audio_and_fire_lights() -> void:
 		fl.visible = false
 		add_child(fl)
 		_fire_lights.append(fl)
-	for i in range(8):
+	for i in range(6):
 		var hl := OmniLight3D.new()
 		hl.name = "HearthLight%d" % i
 		hl.light_color = Color(1.0, 0.56, 0.18, 1.0)
@@ -735,7 +737,7 @@ func _setup_audio_and_fire_lights() -> void:
 		hl.visible = false
 		add_child(hl)
 		_hearth_lights.append(hl)
-	for i in range(8):
+	for i in range(6):
 		var sl := OmniLight3D.new()
 		sl.name = "StreetlampLight%d" % i
 		sl.light_color = Color(1.0, 0.72, 0.34, 1.0)
@@ -804,7 +806,7 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			hl.position = Vector3(bx, 1.40, bz + 1.55)
 			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if hk == 4 else Color(1.0, 0.56, 0.18, 1.0)
 			var hflick := 0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7)
-			hl.light_energy = lerpf(1.35, 0.65, _day_blend) * hflick
+			hl.light_energy = lerpf(1.55, 0.72, _day_blend) * hflick
 			hl.visible = true
 			hi += 1
 	while hi < _hearth_lights.size():
@@ -825,7 +827,7 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 			if si < candidates.size():
 				var pos: Vector3 = candidates[si][1]
 				sl.position = pos + Vector3(0.0, -0.15, 0.0)
-				sl.light_energy = lerpf(1.45, 0.62, _day_blend)
+				sl.light_energy = lerpf(1.65, 0.70, _day_blend)
 				sl.visible = true
 			else:
 				sl.visible = false
@@ -932,22 +934,26 @@ func _setup_snow_particles() -> void:
 		var sd_sh := load("res://shaders/vfx_spindrift.gdshader") as Shader
 		var sd_mat := ShaderMaterial.new()
 		sd_mat.shader = sd_sh
+		_spindrift_mat = sd_mat
 		var sd_mesh := QuadMesh.new()
-		sd_mesh.size = Vector2(14.0, 2.2)
+		sd_mesh.size = Vector2(18.0, 3.2)
 		sd_mesh.material = sd_mat
 		var sd_mm := MultiMesh.new()
 		sd_mm.transform_format = MultiMesh.TRANSFORM_3D
 		sd_mm.use_colors = false
 		sd_mm.use_custom_data = true
-		sd_mm.instance_count = 24
+		sd_mm.instance_count = 20
 		sd_mm.mesh = sd_mesh
-		for i in range(24):
-			var gx := -26.0 + float(i % 6) * 10.4 + sin(float(i) * 2.1) * 3.0
-			var gz := -22.0 + float(i / 6) * 13.5 + cos(float(i) * 1.7) * 2.8
-			var gy := 0.55 + float(i % 3) * 0.25
-			var sc := 0.85 + float(i % 4) * 0.22
-			sd_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -0.35).scaled(Vector3(sc, 1.0, 1.0)), Vector3(gx, gy, gz)))
-			sd_mm.set_instance_custom_data(i, Color(0.0, 0.0, float(i) / 24.0, 0.72 if (i % 2 == 0) else 0.52))
+		for i in range(20):
+			var col_i := i % 5
+			var row_i := i / 5
+			var gx := -28.0 + float(col_i) * (56.0 / 4.0) + sin(float(i) * 2.1) * 2.6
+			var gz := -24.0 + float(row_i) * (48.0 / 3.0) + cos(float(i) * 1.7) * 2.8
+			var gy := 0.85 + fmod(float(i) * 0.37, 1.15)
+			var sc := 0.88 + float(i % 4) * 0.14
+			var alpha_w := 0.52 + float((i * 3) % 5) * 0.09
+			sd_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -0.38).scaled(Vector3(sc, 1.0, 1.0)), Vector3(gx, gy, gz)))
+			sd_mm.set_instance_custom_data(i, Color(0.0, 0.0, float(i) / 20.0, minf(0.90, alpha_w)))
 		_spindrift_mmi = MultiMeshInstance3D.new()
 		_spindrift_mmi.name = "GroundSpindriftMmi"
 		_spindrift_mmi.multimesh = sd_mm
@@ -1356,40 +1362,76 @@ func _setup_urban_dressing() -> void:
 	st_p.generate_normals()
 	var p_mesh := st_p.commit()
 	p_mesh.surface_set_material(0, _brutalist_mat)
-	_yard_props_mmi = _make_dressing_mmi("YardPropsMmi", p_mesh)
+	_yard_props_mmi = _make_dressing_mmi("YardPropsMmi", p_mesh, false, false)
 
-	# 4. Gently sloped triangular snowdrift banks
+	# 4. Sculpted 5-segment curved leeward sastrugi snowdrift berm (2.8m wide, arched 0.28m crest tapering to 0.06m)
 	var st_d := SurfaceTool.new()
 	st_d.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st_d.set_color(Color(0.92, 0.95, 0.98, 0.90))
-	st_d.set_uv2(Vector2(0.96, 0.05))
-	var hw := 1.25
-	var back_z := 0.28
-	var front_z := -0.46
-	var top_y := 0.17
-	var bot_y := -0.04
-	var v_bl := Vector3(-hw, bot_y, front_z)
-	var v_br := Vector3(hw, bot_y, front_z)
-	var v_tl := Vector3(-hw * 0.92, top_y, back_z)
-	var v_tr := Vector3(hw * 0.92, top_y, back_z)
-	var v_bkl := Vector3(-hw, bot_y, back_z)
-	var v_bkr := Vector3(hw, bot_y, back_z)
-	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_bl)
-	st_d.set_uv(Vector2(1, 0)); st_d.add_vertex(v_br)
-	st_d.set_uv(Vector2(1, 1)); st_d.add_vertex(v_tr)
-	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_bl)
-	st_d.set_uv(Vector2(1, 1)); st_d.add_vertex(v_tr)
-	st_d.set_uv(Vector2(0, 1)); st_d.add_vertex(v_tl)
-	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_bkl)
-	st_d.set_uv(Vector2(1, 0)); st_d.add_vertex(v_bl)
-	st_d.set_uv(Vector2(0.5, 1)); st_d.add_vertex(v_tl)
-	st_d.set_uv(Vector2(0, 0)); st_d.add_vertex(v_br)
-	st_d.set_uv(Vector2(1, 0)); st_d.add_vertex(v_bkr)
-	st_d.set_uv(Vector2(0.5, 1)); st_d.add_vertex(v_tr)
+	st_d.set_color(Color(0.90, 0.94, 0.98, 0.90))
+	st_d.set_uv2(Vector2(0.96, 0.08))
+	var d_segs := 5
+	var d_half_w := 1.40
+	var d_bot_y := -0.04
+	var d_back_z := 0.30
+	var d_front_z := -0.58
+	for si in range(d_segs):
+		var t0 := float(si) / float(d_segs)
+		var t1 := float(si + 1) / float(d_segs)
+		var x0 := lerpf(-d_half_w, d_half_w, t0)
+		var x1 := lerpf(-d_half_w, d_half_w, t1)
+		var u0 := sin(t0 * PI)
+		var u1 := sin(t1 * PI)
+		var h0 := lerpf(0.06, 0.28, u0 * u0)
+		var h1 := lerpf(0.06, 0.28, u1 * u1)
+		var fz0 := lerpf(-0.30, d_front_z, u0)
+		var fz1 := lerpf(-0.30, d_front_z, u1)
+		var p_bl := Vector3(x0, d_bot_y, fz0)
+		var p_br := Vector3(x1, d_bot_y, fz1)
+		var p_tl := Vector3(x0, h0, d_back_z * 0.55)
+		var p_tr := Vector3(x1, h1, d_back_z * 0.55)
+		var p_bkl := Vector3(x0, d_bot_y, d_back_z)
+		var p_bkr := Vector3(x1, d_bot_y, d_back_z)
+		st_d.set_uv(Vector2(t0, 0.0)); st_d.add_vertex(p_bl)
+		st_d.set_uv(Vector2(t1, 0.0)); st_d.add_vertex(p_br)
+		st_d.set_uv(Vector2(t1, 1.0)); st_d.add_vertex(p_tr)
+		st_d.set_uv(Vector2(t0, 0.0)); st_d.add_vertex(p_bl)
+		st_d.set_uv(Vector2(t1, 1.0)); st_d.add_vertex(p_tr)
+		st_d.set_uv(Vector2(t0, 1.0)); st_d.add_vertex(p_tl)
+		st_d.set_uv(Vector2(t0, 1.0)); st_d.add_vertex(p_tl)
+		st_d.set_uv(Vector2(t1, 1.0)); st_d.add_vertex(p_tr)
+		st_d.set_uv(Vector2(t1, 0.0)); st_d.add_vertex(p_bkr)
+		st_d.set_uv(Vector2(t0, 1.0)); st_d.add_vertex(p_tl)
+		st_d.set_uv(Vector2(t1, 0.0)); st_d.add_vertex(p_bkr)
+		st_d.set_uv(Vector2(t0, 0.0)); st_d.add_vertex(p_bkl)
 	st_d.generate_normals()
 	var d_mesh := st_d.commit()
 	d_mesh.surface_set_material(0, _brutalist_mat)
 	_drift_skirt_mmi = _make_dressing_mmi("DriftSkirtMmi", d_mesh, false, false)
+
+	# 4b. Authored hero rubble, shattered concrete slabs, rebar rods & bent steel beam debris pile
+	var st_rb := SurfaceTool.new()
+	st_rb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var conc_a := Color(0.068, 0.080, 0.095, 1.00)
+	var conc_b := Color(0.044, 0.052, 0.064, 1.00)
+	var rebar_col := Color(0.14, 0.07, 0.04, 0.80)
+	var beam_col := Color(0.045, 0.055, 0.068, 0.80)
+	var snow_cap := Color(0.84, 0.89, 0.94, 0.90)
+	_append_st_box(st_rb, Vector3(-0.22, 0.14, 0.04), Vector3(0.68, 0.24, 0.54), conc_a, 0.72, 0.22)
+	_append_st_box(st_rb, Vector3(0.28, 0.12, -0.06), Vector3(0.56, 0.20, 0.44), conc_b, 0.70, -0.28)
+	_append_st_box(st_rb, Vector3(0.02, 0.28, -0.02), Vector3(0.46, 0.16, 0.38), conc_a, 0.78, 0.36)
+	_append_st_box(st_rb, Vector3(-0.48, 0.08, -0.14), Vector3(0.28, 0.14, 0.26), conc_b, 0.68, -0.45)
+	_append_st_box(st_rb, Vector3(0.54, 0.07, 0.12), Vector3(0.24, 0.12, 0.24), conc_a, 0.70, 0.50)
+	# Protruding rusted rebar rods & bent steel I-beam fragment
+	_append_st_box(st_rb, Vector3(-0.10, 0.38, 0.10), Vector3(0.032, 0.46, 0.032), rebar_col, 0.88, 0.48)
+	_append_st_box(st_rb, Vector3(0.16, 0.35, -0.08), Vector3(0.032, 0.42, 0.032), rebar_col, 0.88, -0.56)
+	_append_st_box(st_rb, Vector3(0.04, 0.22, 0.22), Vector3(0.76, 0.08, 0.10), beam_col, 0.82, -0.32)
+	# Snow-mantled cap accents
+	_append_st_box(st_rb, Vector3(-0.20, 0.27, 0.04), Vector3(0.44, 0.045, 0.36), snow_cap, 0.96, 0.22)
+	_append_st_box(st_rb, Vector3(0.04, 0.37, -0.02), Vector3(0.32, 0.04, 0.26), snow_cap, 0.96, 0.36)
+	st_rb.generate_normals()
+	var rb_mesh := st_rb.commit()
+	rb_mesh.surface_set_material(0, _brutalist_mat)
+	_rubble_props_mmi = _make_dressing_mmi("RubblePropsMmi", rb_mesh, false, false)
 
 	# 5. Sculpted 3D cast-iron valve bonnet + 6-spoke handwheel with glowing cyan/amber hub core
 	var st_v := SurfaceTool.new()
@@ -1450,7 +1492,7 @@ func _setup_urban_dressing() -> void:
 	st_pe.generate_normals()
 	var pe_mesh := st_pe.commit()
 	pe_mesh.surface_set_material(0, _brutalist_mat)
-	_pipe_elbow_mmi = _make_dressing_mmi("PipeElbowMmi", pe_mesh)
+	_pipe_elbow_mmi = _make_dressing_mmi("PipeElbowMmi", pe_mesh, false, false)
 
 	# 9. Grounded brutalist concrete viaduct pier buttress anchored flush into snow (y=-0.04, h=0.36m)
 	var st_vp := SurfaceTool.new()
@@ -1462,7 +1504,7 @@ func _setup_urban_dressing() -> void:
 	st_vp.generate_normals()
 	var vp_mesh := st_vp.commit()
 	vp_mesh.surface_set_material(0, _brutalist_mat)
-	_viaduct_pier_mmi = _make_dressing_mmi("ViaductPierMmi", vp_mesh)
+	_viaduct_pier_mmi = _make_dressing_mmi("ViaductPierMmi", vp_mesh, false, false)
 
 	# 10. Grounded concrete viaduct end abutment & rusted steel buffer-stop (caps open rail termini!)
 	var st_va := SurfaceTool.new()
@@ -1529,6 +1571,8 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 	var fort_xfs: Array[Transform3D] = []
 	var prop_xfs: Array[Transform3D] = []
 	var drift_xfs: Array[Transform3D] = []
+	var rubble_xfs: Array[Transform3D] = []
+	var heavy_ind_kinds := [1, 3, 20, 26, 28, 36, 37]
 	_gate_lantern_positions.clear()
 	var sides := [
 		[Vector2(0.0, -1.0), 0.0],
@@ -1546,8 +1590,12 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		var placed_g := 0
 		var placed_f := 0
 		var placed_p := 0
+		var placed_d := 0
+		var placed_r := 0
 		var is_ind := ind_kinds.has(k)
 		var is_mil := mil_kinds.has(k)
+		var is_ruin := (k == 38)
+		var is_heavy_ind := heavy_ind_kinds.has(k)
 		for s in sides:
 			var nrm: Vector2 = s[0]
 			var tan := Vector2(-nrm.y, nrm.x)
@@ -1567,26 +1615,41 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 					break
 			if not clear:
 				continue
+			var used_side := false
 			if is_ind:
 				if faces_road and placed_g == 0 and gate_xfs.size() < 24:
 					gate_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 					_gate_lantern_positions.append(Vector3(wx, 1.48, wz) + Vector3(nrm.x * 0.35, 0.0, nrm.y * 0.35))
 					placed_g += 1
+					used_side = true
 				elif faces_road and placed_w < 2 and wall_xfs.size() < 96:
 					wall_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 					placed_w += 1
+					used_side = true
 				elif placed_f < 2 and fence_xfs.size() < 64:
 					fence_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 					placed_f += 1
+					used_side = true
 			elif is_mil and placed_w < 3 and fort_xfs.size() < 48:
 				fort_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 				placed_w += 1
+				used_side = true
 			elif placed_p < 1 and prop_xfs.size() < 80:
 				var px := cx + nrm.x * 1.98 + nrm.y * 0.55
 				var pz := cz + nrm.y * 1.98 - nrm.x * 0.55
 				if _road_at_world(px, pz, bytes) < 35:
 					prop_xfs.append(Transform3D(Basis(Vector3.UP, yaw + 0.25), Vector3(px, 0.0, pz)))
 					placed_p += 1
+					used_side = true
+			# Authored rubble/rebar spoil piles on ruins (2 sides) & free flanks of military/heavy industry (1 side)
+			if rubble_xfs.size() < 56 and ((is_ruin and placed_r < 2) or ((is_mil or is_heavy_ind) and not used_side and placed_r < 1)):
+				var rx := cx + nrm.x * 2.18 + tan.x * 0.35
+				var rz := cz + nrm.y * 2.18 + tan.y * 0.35
+				if _road_at_world(rx, rz, bytes) < 35 and _road_at_world(rx + tan.x * 0.65, rz + tan.y * 0.65, bytes) < 35 and _road_at_world(rx - tan.x * 0.65, rz - tan.y * 0.65, bytes) < 35:
+					var rhash := fmod(absf(sin(rx * 12.9898 + rz * 78.233) * 43758.5453), 1.0)
+					var rsc := lerpf(1.05, 1.38, rhash)
+					rubble_xfs.append(Transform3D(Basis(Vector3.UP, yaw + (rhash - 0.5) * 0.7).scaled(Vector3(rsc, lerpf(1.00, 1.32, rhash), rsc)), Vector3(rx, 0.0, rz)))
+					placed_r += 1
 
 	for pair in [
 		[_yard_walls_mmi, wall_xfs],
@@ -1595,6 +1658,7 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 		[_fort_barricade_mmi, fort_xfs],
 		[_yard_props_mmi, prop_xfs],
 		[_drift_skirt_mmi, drift_xfs],
+		[_rubble_props_mmi, rubble_xfs],
 	]:
 		var mmi: MultiMeshInstance3D = pair[0]
 		if mmi == null:
@@ -1786,6 +1850,9 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		env.ssil_intensity = lerpf(1.30, 0.88, _day_blend) + blizzard_factor * 0.26
 	if _headlight_mat != null:
 		_headlight_mat.set_shader_parameter("day_blend", _day_blend)
+	if _spindrift_mat != null:
+		_spindrift_mat.set_shader_parameter("day_blend", _day_blend)
+		_spindrift_mat.set_shader_parameter("blizzard_factor", blizzard_factor)
 	if _snow_particles != null:
 		_snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		_snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
@@ -3561,7 +3628,7 @@ func apply_graphics_preset(preset: String) -> void:
 	var is_deck := preset == "Steam Deck"
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.ssao_enabled = not is_deck
-		_world_env.environment.ssil_enabled = not is_deck
+		_world_env.environment.ssil_enabled = false
 		_world_env.environment.glow_enabled = not is_deck
 	if _snow_particles != null:
 		_snow_particles.amount = 140 if is_deck else 380

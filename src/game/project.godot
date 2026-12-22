@@ -34,4 +34,4 @@ environment/ssao/quality=0
 environment/ssil/half_size=true
 environment/ssil/quality=0
 lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1

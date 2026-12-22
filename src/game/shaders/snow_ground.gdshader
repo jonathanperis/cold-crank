@@ -45,16 +45,10 @@ float eval_ground_disp(vec2 xz) {
 	vec4 s_c = textureLod(surface_tex, rel, 0.0);
 	float r_c = s_c.g;
 	float temp_c = s_c.b;
-	float r_l = textureLod(surface_tex, clamp(rel + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
-	float r_r = textureLod(surface_tex, clamp(rel + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
-	float r_u = textureLod(surface_tex, clamp(rel + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
-	float r_d = textureLod(surface_tex, clamp(rel + vec2(0.0, inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
-	float road_near = max(max(r_l, r_r), max(r_u, r_d));
 	float open_snow = (1.0 - smoothstep(0.03, 0.22, r_c)) * (1.0 - smoothstep(0.62, 0.80, temp_c));
 	vec2 wp_rot = vec2(xz.x * 0.866 + xz.y * 0.5, -xz.x * 0.5 + xz.y * 0.866);
 	float mound = vnoise(wp_rot * 0.085) * 0.65 + vnoise(wp_rot * 0.21 + vec2(3.7, -5.2)) * 0.35;
-	float curb_berm = smoothstep(0.20, 0.55, road_near) * (1.0 - smoothstep(0.05, 0.20, r_c)) * 0.06;
-	return (mound * 0.14 + curb_berm) * open_snow;
+	return mound * 0.14 * open_snow;
 }
 
 void vertex() {
@@ -85,13 +79,11 @@ void fragment() {
 
 	vec3 n_map = vec3(0.5, 0.5, 1.0);
 	float height_val = sas_macro * 0.72 + sas_fine * 0.28;
-	vec2 uv_s1 = wp * 0.042;
-	vec2 uv_s2 = vec2(wp.x * 0.7071 - wp.y * 0.7071, wp.x * 0.7071 + wp.y * 0.7071) * 0.115 + vec2(0.37, -0.21);
+	vec2 uv_s1 = wp * 0.052;
 	if (has_snow_normal > 0.5) {
 		vec4 sn1 = texture(snow_normal_tex, uv_s1);
-		vec4 sn2 = texture(snow_normal_tex, uv_s2);
-		n_map = normalize(mix(sn1.rgb, sn2.rgb, 0.44) * 2.0 - 1.0) * 0.5 + 0.5;
-		height_val = mix(height_val, mix(sn1.a, sn2.a, 0.38), 0.52);
+		n_map = sn1.rgb;
+		height_val = mix(height_val, sn1.a, 0.52);
 	}
 
 	vec3 snow_col = mix(snow_shadow_tint.rgb, snow_mid.rgb, smoothstep(0.18, 0.64, sas_macro * 0.68 + height_val * 0.32));
@@ -99,10 +91,8 @@ void fragment() {
 	float rough = mix(0.88, 0.64, wind_streak * 0.55 + glint * 0.45);
 	if (has_snow_detail > 0.5) {
 		vec4 sd1 = texture(snow_detail_tex, uv_s1);
-		vec4 sd2 = texture(snow_detail_tex, uv_s2);
-		vec3 sdet = mix(sd1.rgb, sd2.rgb, 0.42);
-		snow_col = mix(snow_col, snow_col * mix(vec3(0.88), vec3(1.14), sdet), 0.52);
-		rough = mix(rough, mix(sd1.a, sd2.a, 0.40), 0.42);
+		snow_col = mix(snow_col, snow_col * mix(vec3(0.88), vec3(1.14), sd1.rgb), 0.52);
+		rough = mix(rough, sd1.a, 0.42);
 	}
 	vec3 col = snow_col;
 	float spec = 0.24 + glint * 0.42;
@@ -124,84 +114,83 @@ void fragment() {
 		rough = mix(rough, 0.36, warmth * 0.44);
 		spec = mix(spec, 0.40, warmth * 0.38);
 
-		// Unified multi-lane boulevard distance field using 4-neighbor road flags!
-		float inv_span = 1.0 / max(surface_span, 1.0);
-		float r_e = texture(surface_tex, clamp(rel + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
-		float r_w = texture(surface_tex, clamp(rel + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
-		float r_n = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0))).g;
-		float r_s = texture(surface_tex, clamp(rel + vec2(0.0, inv_span), vec2(0.0), vec2(1.0))).g;
-		bool b_e = r_e > 0.16;
-		bool b_w = r_w > 0.16;
-		bool b_n = r_n > 0.16;
-		bool b_s = r_s > 0.16;
+		if (road_tier > 0.16) {
+			// Unified multi-lane boulevard distance field using 4-neighbor road flags (skipped on open snow!).
+			float inv_span = 1.0 / max(surface_span, 1.0);
+			float r_e = texture(surface_tex, clamp(rel + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
+			float r_w = texture(surface_tex, clamp(rel + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
+			float r_n = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0))).g;
+			float r_s = texture(surface_tex, clamp(rel + vec2(0.0, inv_span), vec2(0.0), vec2(1.0))).g;
+			bool b_e = r_e > 0.16;
+			bool b_w = r_w > 0.16;
+			bool b_n = r_n > 0.16;
+			bool b_s = r_s > 0.16;
 
-		// Outer curb distance only appears where neighbor is snow (so 2- & 3-tile boulevards merge seamlessly!)
-		float curb_d = 1.0;
-		if (!b_e) curb_d = min(curb_d, 1.0 - tile_uv.x);
-		if (!b_w) curb_d = min(curb_d, tile_uv.x);
-		if (!b_n) curb_d = min(curb_d, tile_uv.y);
-		if (!b_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
+			float curb_d = 1.0;
+			if (!b_e) curb_d = min(curb_d, 1.0 - tile_uv.x);
+			if (!b_w) curb_d = min(curb_d, tile_uv.x);
+			if (!b_n) curb_d = min(curb_d, tile_uv.y);
+			if (!b_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
 
-		// Distinguish primary E-W vs N-S flow direction with 2-tile lookahead so 3-tile boulevards stay unbroken!
-		float r_e2 = texture(surface_tex, clamp(rel + vec2(inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
-		float r_w2 = texture(surface_tex, clamp(rel + vec2(-inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
-		float r_n2 = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
-		float r_s2 = texture(surface_tex, clamp(rel + vec2(0.0, inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
-		float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0) + (r_e2 > 0.16 ? 1.0 : 0.0) + (r_w2 > 0.16 ? 1.0 : 0.0);
-		float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0) + (r_n2 > 0.16 ? 1.0 : 0.0) + (r_s2 > 0.16 ? 1.0 : 0.0);
-		bool is_ns = ns_score > ew_score;
-		// Continuous center-offset cross coordinate so twin wet crawler ruts run cleanly through boulevard lanes
-		float lane_coord = is_ns ? world_pos.x : world_pos.z;
-		float along_pos = is_ns ? world_pos.z : world_pos.x;
-		float noise_edge = vnoise(world_pos.xz * 1.35) * 0.14;
-		float track_var = vnoise(vec2(along_pos * 0.28, lane_coord * 3.2));
-		float f_lane = fract(lane_coord * 0.55 + 0.15);
-		float ruts = (smoothstep(0.14, 0.22, f_lane) * (1.0 - smoothstep(0.31, 0.39, f_lane))
-			+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
-		if (ew_score > 3.5 && ns_score > 3.5) {
-			float f_alt = fract((is_ns ? world_pos.z : world_pos.x) * 0.55 + 0.15);
-			float ruts_alt = smoothstep(0.14, 0.22, f_alt) * (1.0 - smoothstep(0.31, 0.39, f_alt))
-				+ smoothstep(0.61, 0.69, f_alt) * (1.0 - smoothstep(0.78, 0.86, f_alt));
-			ruts = max(ruts, ruts_alt * 0.55);
-		}
-		float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
+			float r_e2 = texture(surface_tex, clamp(rel + vec2(inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
+			float r_w2 = texture(surface_tex, clamp(rel + vec2(-inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
+			float r_n2 = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
+			float r_s2 = texture(surface_tex, clamp(rel + vec2(0.0, inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
+			float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0) + (r_e2 > 0.16 ? 1.0 : 0.0) + (r_w2 > 0.16 ? 1.0 : 0.0);
+			float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0) + (r_n2 > 0.16 ? 1.0 : 0.0) + (r_s2 > 0.16 ? 1.0 : 0.0);
+			bool is_ns = ns_score > ew_score;
+			float lane_coord = is_ns ? world_pos.x : world_pos.z;
+			float along_pos = is_ns ? world_pos.z : world_pos.x;
+			float noise_edge = vnoise(world_pos.xz * 1.35) * 0.14;
+			float track_var = vnoise(vec2(along_pos * 0.28, lane_coord * 3.2));
+			float f_lane = fract(lane_coord * 0.55 + 0.15);
+			float ruts = (smoothstep(0.14, 0.22, f_lane) * (1.0 - smoothstep(0.31, 0.39, f_lane))
+				+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
+			if (ew_score > 3.5 && ns_score > 3.5) {
+				float f_alt = fract((is_ns ? world_pos.z : world_pos.x) * 0.55 + 0.15);
+				float ruts_alt = smoothstep(0.14, 0.22, f_alt) * (1.0 - smoothstep(0.31, 0.39, f_alt))
+					+ smoothstep(0.61, 0.69, f_alt) * (1.0 - smoothstep(0.78, 0.86, f_alt));
+				ruts = max(ruts, ruts_alt * 0.55);
+			}
+			float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
 
-		vec4 rdet = vec4(0.24, 0.29, 0.35, 0.42);
-		if (has_road_detail > 0.5) {
-			rdet = texture(road_detail_tex, world_pos.xz * 0.16);
-		}
+			vec4 rdet = vec4(0.24, 0.29, 0.35, 0.42);
+			if (has_road_detail > 0.5) {
+				rdet = texture(road_detail_tex, world_pos.xz * 0.16);
+			}
 
-		if (road_tier > 0.78) {
-			// Heated promenade: calm wet dark slate + restrained warm amber outer curb strips (no harsh mirror glare!)
-			vec3 rdet_cool = rdet.rgb * vec3(0.68, 0.80, 1.04);
-			vec3 heated_slate = mix(vec3(0.13, 0.17, 0.23) * (0.88 + 0.18 * vnoise(world_pos.xz * 2.2)), rdet_cool * 0.88, has_road_detail * 0.42);
-			heated_slate = mix(heated_slate, vec3(0.07, 0.09, 0.13), ruts * 0.68);
-			heated_slate = mix(heated_slate, snow_mid.rgb * 0.76, center_spine * 0.14);
-			float curb = smoothstep(0.14, 0.02, curb_d);
-			col = mix(heated_slate, vec3(0.82, 0.52, 0.20), curb * 0.52);
-			rough = mix(0.46, 0.34, ruts);
-			spec = mix(0.40, 0.50, ruts);
-		} else if (road_tier > 0.46) {
-			// Wide unified plowed boulevard: dark wet blue-slate crawler tracks + crisp snowplow curb berms!
-			float road_mask = smoothstep(0.42, 0.68, road_tier);
-			float outer_berm = (1.0 - smoothstep(0.0, 0.26, curb_d + noise_edge * 0.52));
-			float berm_crest = smoothstep(0.0, 0.14, curb_d) * (1.0 - smoothstep(0.14, 0.30, curb_d));
-			vec3 rdet_cool = rdet.rgb * vec3(0.66, 0.78, 1.04);
-			vec3 slate_road = mix(vec3(0.13, 0.18, 0.25) * (0.88 + 0.20 * vnoise(world_pos.xz * 2.8)), rdet_cool * 0.88, has_road_detail * 0.42);
-			slate_road = mix(slate_road, vec3(0.06, 0.08, 0.12), ruts * 0.82);
-			float cover = smoothstep(0.14, 0.62, snow_frac + noise_edge * 0.90 - ruts * 0.60 + center_spine * 0.20);
-			vec3 road_col = mix(slate_road, snow_col, clamp(cover * 0.56 + outer_berm * 0.62, 0.0, 1.0));
-			road_col = mix(road_col, snow_light.rgb, berm_crest * 0.54);
-			col = mix(snow_col, road_col, road_mask);
-			float lane_rough = mix(mix(0.42, 0.30, ruts), 0.86, cover);
-			rough = mix(rough, lane_rough, road_mask);
-			spec = mix(spec, mix(mix(0.36, 0.44, ruts), 0.20, cover), road_mask);
-		} else if (road_tier > 0.16) {
-			// Compacted longitudinal snow tracks carved by heavy crawlers with raised wind-dusted center crown.
-			float track_mask = smoothstep(0.18, 0.42, road_tier);
-			vec3 slush_track = mix(vec3(0.34, 0.40, 0.48), vec3(0.15, 0.19, 0.25), ruts * 0.72);
-			float cover = smoothstep(0.06, 0.54, snow_frac + noise_edge * 0.95 - ruts * 0.40);
-			col = mix(snow_col, mix(slush_track, snow_col, cover), track_mask);
+			if (road_tier > 0.78) {
+				// Heated promenade: calm wet dark slate + restrained warm amber outer curb strips (no harsh mirror glare!)
+				vec3 rdet_cool = rdet.rgb * vec3(0.68, 0.80, 1.04);
+				vec3 heated_slate = mix(vec3(0.13, 0.17, 0.23) * (0.88 + 0.18 * vnoise(world_pos.xz * 2.2)), rdet_cool * 0.88, has_road_detail * 0.42);
+				heated_slate = mix(heated_slate, vec3(0.07, 0.09, 0.13), ruts * 0.68);
+				heated_slate = mix(heated_slate, snow_mid.rgb * 0.76, center_spine * 0.14);
+				float curb = smoothstep(0.14, 0.02, curb_d);
+				col = mix(heated_slate, vec3(0.82, 0.52, 0.20), curb * 0.52);
+				rough = mix(0.46, 0.34, ruts);
+				spec = mix(0.40, 0.50, ruts);
+			} else if (road_tier > 0.46) {
+				// Wide unified plowed boulevard: dark wet blue-slate crawler tracks + crisp snowplow curb berms!
+				float road_mask = smoothstep(0.42, 0.68, road_tier);
+				float outer_berm = (1.0 - smoothstep(0.0, 0.26, curb_d + noise_edge * 0.52));
+				float berm_crest = smoothstep(0.0, 0.14, curb_d) * (1.0 - smoothstep(0.14, 0.30, curb_d));
+				vec3 rdet_cool = rdet.rgb * vec3(0.66, 0.78, 1.04);
+				vec3 slate_road = mix(vec3(0.13, 0.18, 0.25) * (0.88 + 0.20 * vnoise(world_pos.xz * 2.8)), rdet_cool * 0.88, has_road_detail * 0.42);
+				slate_road = mix(slate_road, vec3(0.06, 0.08, 0.12), ruts * 0.82);
+				float cover = smoothstep(0.14, 0.62, snow_frac + noise_edge * 0.90 - ruts * 0.60 + center_spine * 0.20);
+				vec3 road_col = mix(slate_road, snow_col, clamp(cover * 0.56 + outer_berm * 0.62, 0.0, 1.0));
+				road_col = mix(road_col, snow_light.rgb, berm_crest * 0.54);
+				col = mix(snow_col, road_col, road_mask);
+				float lane_rough = mix(mix(0.42, 0.30, ruts), 0.86, cover);
+				rough = mix(rough, lane_rough, road_mask);
+				spec = mix(spec, mix(mix(0.36, 0.44, ruts), 0.20, cover), road_mask);
+			} else {
+				// Compacted longitudinal snow tracks carved by heavy crawlers with raised wind-dusted center crown.
+				float track_mask = smoothstep(0.18, 0.42, road_tier);
+				vec3 slush_track = mix(vec3(0.34, 0.40, 0.48), vec3(0.15, 0.19, 0.25), ruts * 0.72);
+				float cover = smoothstep(0.06, 0.54, snow_frac + noise_edge * 0.95 - ruts * 0.40);
+				col = mix(snow_col, mix(slush_track, snow_col, cover), track_mask);
+			}
 		}
 
 		// Rubble gravel & debris grit around ruins

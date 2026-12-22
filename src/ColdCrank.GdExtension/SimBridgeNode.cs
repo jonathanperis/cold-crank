@@ -3961,10 +3961,11 @@ internal static unsafe class SimBridgeNode
                     float fz = -MathF.Sin(rot);
                     bool isRaider = world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId == 1;
                     bool isTrain = world.ArmoredTrains.Has(vid);
-                    float len = isTrain ? 9.2f : 6.4f;
+                    float len = isTrain ? 9.0f : 6.4f;
                     float wid = isTrain ? 4.2f : 3.3f;
-                    float off = isTrain ? 6.2f : 3.9f;
-                    EmitDetail(ref count, px + fx * off, 0.09f, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 1.0f : 0.62f);
+                    float off = isTrain ? 5.6f : 3.8f;
+                    float poolY = isTrain ? 0.36f : 0.21f;
+                    EmitDetail(ref count, px + fx * off, poolY, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 1.0f : 0.62f);
                 }
                 break;
             }

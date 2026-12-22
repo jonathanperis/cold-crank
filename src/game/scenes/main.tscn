@@ -31,7 +31,7 @@ ssao_radius = 1.75
 ssao_intensity = 2.05
 ssao_power = 1.65
 ssao_detail = 0.70
-ssil_enabled = true
+ssil_enabled = false
 ssil_radius = 4.4
 ssil_intensity = 0.95
 ssil_sharpness = 0.92
@@ -68,8 +68,8 @@ shader = ExtResource("3_snow")
 
 [sub_resource type="PlaneMesh" id="Mesh_ground"]
 size = Vector2(256, 256)
-subdivide_width = 96
-subdivide_depth = 96
+subdivide_width = 72
+subdivide_depth = 72
 
 [sub_resource type="ShaderMaterial" id="Mat_overlay"]
 shader = ExtResource("4_overlay")
@@ -106,11 +106,11 @@ light_color = Color(0.88, 0.93, 0.98, 1)
 light_energy = 0.98
 shadow_enabled = true
 shadow_opacity = 0.66
-shadow_blur = 3.8
+shadow_blur = 2.4
 shadow_bias = 0.03
 shadow_normal_bias = 0.75
-directional_shadow_mode = 1
-directional_shadow_max_distance = 76.0
+directional_shadow_mode = 0
+directional_shadow_max_distance = 58.0
 directional_shadow_split_1 = 0.28
 directional_shadow_blend_splits = true
 
