@@ -29,7 +29,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | 1 | `bld_boiler` | District Diesel Boiler | **Approved** | [`README.md`](./bld_boiler/README.md) · [`01`](./bld_boiler/01_concept_alone.jpg) · [`02`](./bld_boiler/02_concept_integrated.jpg) · [`03`](./bld_boiler/03_turnaround_angles.jpg) · [`04`](./bld_boiler/04_real_render_3d.png) | [`bld_boiler_turnaround.jpg`](../concepts/assets/bld_boiler_turnaround.jpg) |
 | 2 | `bld_expedition_core` | Expedition Core | **Approved** | [`README.md`](./bld_expedition_core/README.md) · [`01`](./bld_expedition_core/01_concept_alone.jpg) · [`02`](./bld_expedition_core/02_concept_integrated.jpg) · [`03`](./bld_expedition_core/03_turnaround_angles.jpg) · [`04`](./bld_expedition_core/04_real_render_3d.png) | [`bld_expedition_core_turnaround.jpg`](../concepts/assets/bld_expedition_core_turnaround.jpg) |
 | 3 | `bld_oil_well` | Oil Well | **Approved** | [`README.md`](./bld_oil_well/README.md) · [`01`](./bld_oil_well/01_concept_alone.jpg) · [`02`](./bld_oil_well/02_concept_integrated.jpg) · [`03`](./bld_oil_well/03_turnaround_angles.jpg) · [`04`](./bld_oil_well/04_real_render_3d.png) | [`bld_oil_well_turnaround.jpg`](../concepts/assets/bld_oil_well_turnaround.jpg) |
-| 4 | `bld_refinery` | Diesel Refinery | Queued | — | [`bld_refinery_turnaround.jpg`](../concepts/assets/bld_refinery_turnaround.jpg) |
+| 4 | `bld_refinery` | Diesel Refinery | **Approved** | [`README.md`](./bld_refinery/README.md) · [`01`](./bld_refinery/01_concept_alone.jpg) · [`02`](./bld_refinery/02_concept_integrated.jpg) · [`03`](./bld_refinery/03_turnaround_angles.jpg) · [`04`](./bld_refinery/04_real_render_3d.png) | [`bld_refinery_turnaround.jpg`](../concepts/assets/bld_refinery_turnaround.jpg) |
 | 5 | `bld_pipe` | Unheated Diesel Pipe | Queued | — | [`bld_pipe_turnaround.jpg`](../concepts/assets/bld_pipe_turnaround.jpg) |
 | 6 | `bld_heated_pipe` | Heated Diesel Pipe | Queued | — | [`bld_heated_pipe_turnaround.jpg`](../concepts/assets/bld_heated_pipe_turnaround.jpg) |
 | 7 | `bld_valve` | Pipeline Valve | Queued | — | [`bld_valve_turnaround.jpg`](../concepts/assets/bld_valve_turnaround.jpg) |
@@ -106,6 +106,6 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 ## Summary Counts
 
 - **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
-- **Approved:** `3` (`bld_boiler`, `bld_expedition_core`, `bld_oil_well`)
+- **Approved:** `4` (`bld_boiler`, `bld_expedition_core`, `bld_oil_well`, `bld_refinery`)
 - **In Review:** `0`
-- **Queued:** `46`
+- **Queued:** `45`

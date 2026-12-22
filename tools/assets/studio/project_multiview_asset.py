@@ -289,15 +289,24 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
     prot_o = protected_mask[::sy, ::sx][:oh, :ow]
 
     up_mask = val_o & (~emit_o) & (~prot_o)
-    top_up = _smoothstep(0.62, 0.90, nrm_o[:, :, 2])
+    up_nz_lo = float(cfg.get("upward_nz_lo", 0.62))
+    up_nz_hi = float(cfg.get("upward_nz_hi", 0.90))
+    up_m_drop = float(cfg.get("upward_metal_drop", 0.62))
+    global_r_floor = float(cfg.get("global_rough_floor", 0.0))
+    global_m_cap = float(cfg.get("global_metal_cap", 1.0))
+    top_up = _smoothstep(up_nz_lo, up_nz_hi, nrm_o[:, :, 2])
     up_r_target = float(cfg.get("upward_rough_target", 0.86))
     lid_r_target = float(cfg.get("lid_rough_target", 0.91))
     lid_m_max = float(cfg.get("lid_metal_max", 0.04))
 
     g = orm_img[:, :, 1].copy()
     b = orm_img[:, :, 2].copy()
+    if global_r_floor > 0.0:
+        g = np.where(up_mask, np.maximum(g, global_r_floor), g)
+    if global_m_cap < 1.0:
+        b = np.where(up_mask, np.minimum(b, global_m_cap), b)
     g = np.where(up_mask, np.maximum(g, g + (up_r_target - g) * top_up * 0.85), g)
-    b = np.where(up_mask, b * (1.0 - 0.62 * top_up), b)
+    b = np.where(up_mask, b * (1.0 - up_m_drop * top_up), b)
 
     lid_o_any = np.zeros((oh, ow), dtype=bool)
     for bx in cfg.get("lid_boxes", []):
@@ -337,11 +346,19 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
             _smoothstep(float(cfg.get("emit_luma_lo", 0.14)), float(cfg.get("emit_luma_hi", 0.72)), p_luma),
             float(cfg.get("emit_albedo_gamma", 1.6)),
         )
-        w_warm = _smoothstep(0.02, 0.16, p_r - p_b)
-        w_glow = w_luma * w_warm * _smoothstep(0.08, 0.25, base_strength)
-        tint = np.array(cfg.get("emit_tint_srgb", [0.96, 0.40, 0.05]), dtype=np.float32)
+        base_mask = _smoothstep(0.08, 0.25, base_strength)
         strength = float(cfg.get("emit_strength_scale", 0.82))
-        opt_emit_srgb = np.clip(w_glow[..., None] * tint[None, None, :] * strength, 0.0, 1.0)
+        tint_cfg = cfg.get("emit_tint_srgb", [0.96, 0.40, 0.05])
+        if tint_cfg is None:
+            # Preserve per-pixel native hue from v2_emit_srgb (supports warm amber + cool cyan together)
+            norm_hue = np.clip(v2_emit_srgb / np.maximum(base_strength[:, :, None], 1e-4), 0.0, 1.0)
+            w_glow = w_luma * base_mask
+            opt_emit_srgb = np.clip(w_glow[:, :, None] * norm_hue * strength, 0.0, 1.0)
+        else:
+            w_warm = _smoothstep(0.02, 0.16, p_r - p_b)
+            w_glow = w_luma * w_warm * base_mask
+            tint = np.array(tint_cfg, dtype=np.float32)
+            opt_emit_srgb = np.clip(w_glow[:, :, None] * tint[None, None, :] * strength, 0.0, 1.0)
         opt_emit_path = os.path.join(opt_maps_dir, f"{stem}_emit.png")
         Image.fromarray(np.clip(opt_emit_srgb[::-1] * 255.0, 0, 255).astype(np.uint8)).save(opt_emit_path)
         emit_max_rgb = [round(float(opt_emit_srgb[:, :, c].max()), 3) for c in range(3)]

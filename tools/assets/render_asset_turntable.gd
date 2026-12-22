@@ -249,9 +249,9 @@ func _place_camera(idx: int) -> void:
 	var yaw := deg_to_rad(_base_yaw_deg + float(spec[1]))
 	var elev := deg_to_rad(float(spec[2]))
 	var dist := _radius * float(spec[3])
-	var along_z := absf(cos(deg_to_rad(float(spec[1]))))
-	if float(spec[2]) < 25.0 and along_z > 0.7:
-		dist = maxf(dist, _half_size.z + _radius * 2.75)
+	if float(spec[2]) < 25.0:
+		var view_depth := absf(sin(yaw)) * _half_size.x + absf(cos(yaw)) * _half_size.z
+		dist = maxf(dist, view_depth + _radius * 2.75)
 	var horiz := cos(elev) * dist
 	var target := _center
 	if float(spec[2]) >= 25.0:
