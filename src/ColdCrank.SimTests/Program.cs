@@ -842,6 +842,7 @@ internal static class Program
         Assert(world.Economy.TotalAmmoProduced > 10f, "AmmoFactory must produce Ammo across 30-min session.");
         Assert(world.Milestones.FirstRaidSpawned == 1, "1st Nomad Raid must trigger during 1st Severe Blizzard.");
         Assert(world.Milestones.SurvivedFirstBlizzard == 1, "SurvivedFirstBlizzard milestone must trigger.");
+        Assert(world.Economy.AvgMorale >= 75f, $"M3 30-min city morale must remain healthy >= 75% (got {world.Economy.AvgMorale:F1}%).");
 
         // Confirm portable save/load round-trip ALSO holds on the full M3 world!
         byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);

@@ -324,6 +324,7 @@ public static class SpatialCollisionSystem
             EntityId workEnt = EntityId.None;
             EntityId hospEnt = EntityId.None;
             EntityId purgeEnt = EntityId.None;
+            EntityId goalEnt = EntityId.None;
             if (world.CitizenRoutines.Has(cid))
             {
                 ref readonly CitizenRoutineComponent rc = ref world.CitizenRoutines.GetRef(cid);
@@ -335,11 +336,18 @@ public static class SpatialCollisionSystem
                 workEnt = rc.WorkplaceEntity;
                 hospEnt = rc.HospitalEntity;
                 purgeEnt = rc.PurgeTargetEntity;
+                goalEnt = rc.Phase switch
+                {
+                    RoutinePhase.CommutingToWork => workEnt,
+                    RoutinePhase.CommutingHome or RoutinePhase.SeekingShelter => homeEnt,
+                    RoutinePhase.PurgingColdCrank => purgeEnt,
+                    _ => EntityId.None,
+                };
             }
 
             ref SimTransform2D ct = ref world.Transforms.GetRef(cid);
 
-            // 3a. Solid building AABBs (doorway-exempt for citizen's destinations + deterministic corner wall-slide!)
+            // 3a. Solid building AABBs (doorway-exempt for citizen's destinations + deterministic goal-directed wall-slide!)
             for (int bi = 0; bi < bEntities.Length; bi++)
             {
                 ushort defId = bData[bi].DefId;
@@ -371,16 +379,57 @@ public static class SpatialCollisionSystem
                 if (hw <= 0.01f || hd <= 0.01f) continue;
                 float mvx = ct.CurrX - ct.PrevX;
                 float mvz = ct.CurrY - ct.PrevY;
-                if (ResolveCircleVsAabb(world, ref ct.CurrX, ref ct.CurrY, CitizenRadius, bx, bz, hw, hd, out float nx, out float nz)
-                    && ((mvx * mvx) + (mvz * mvz)) > 0.0001f)
+                if (ResolveCircleVsAabb(world, ref ct.CurrX, ref ct.CurrY, CitizenRadius, bx, bz, hw, hd, out float nx, out float nz))
                 {
+                    float mvLen = MathF.Sqrt((mvx * mvx) + (mvz * mvz));
+                    if (mvLen <= 0.0001f) continue;
+
+                    float gx = mvx / mvLen;
+                    float gz = mvz / mvLen;
+                    bool hasGoal = goalEnt.IsValid && world.Transforms.Has(goalEnt);
+                    float goalX = 0f, goalZ = 0f;
+                    if (hasGoal)
+                    {
+                        ref readonly SimTransform2D goalTr = ref world.Transforms.GetRef(goalEnt);
+                        goalX = goalTr.CurrX;
+                        goalZ = goalTr.CurrY;
+                        float gdx = goalX - ct.CurrX;
+                        float gdz = goalZ - ct.CurrY;
+                        float gLen = MathF.Sqrt((gdx * gdx) + (gdz * gdz));
+                        if (gLen > 0.01f)
+                        {
+                            gx = gdx / gLen;
+                            gz = gdz / gLen;
+                        }
+                    }
+
                     float tx = -nz;
                     float tz = nx;
-                    float dot = (mvx * tx) + (mvz * tz);
-                    float side = ((ct.CurrX - bx) * tx) + ((ct.CurrY - bz) * tz);
-                    float slideDir = MathF.Abs(dot) < 0.06f ? (side >= -0.05f ? 1f : -1f) : (dot >= 0f ? 1f : -1f);
-                    ct.CurrX += tx * slideDir * 0.28f;
-                    ct.CurrY += tz * slideDir * 0.28f;
+                    float cosDot = (gx * tx) + (gz * tz);
+                    float slideDir;
+                    if (MathF.Abs(cosDot) >= 0.12f)
+                    {
+                        slideDir = cosDot >= 0f ? 1f : -1f;
+                    }
+                    else if (hasGoal)
+                    {
+                        float posX = bx + (tx * (hw + 0.5f));
+                        float posZ = bz + (tz * (hd + 0.5f));
+                        float negX = bx - (tx * (hw + 0.5f));
+                        float negZ = bz - (tz * (hd + 0.5f));
+                        float dPos = ((goalX - posX) * (goalX - posX)) + ((goalZ - posZ) * (goalZ - posZ));
+                        float dNeg = ((goalX - negX) * (goalX - negX)) + ((goalZ - negZ) * (goalZ - negZ));
+                        slideDir = dPos <= dNeg ? 1f : -1f;
+                    }
+                    else
+                    {
+                        float side = ((ct.CurrX - bx) * tx) + ((ct.CurrY - bz) * tz);
+                        slideDir = side >= 0f ? 1f : -1f;
+                    }
+
+                    float slideStep = MathF.Max(0.18f, mvLen * 0.95f);
+                    ct.CurrX += tx * slideDir * slideStep;
+                    ct.CurrY += tz * slideDir * slideStep;
                 }
             }
 

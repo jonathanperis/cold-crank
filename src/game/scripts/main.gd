@@ -886,48 +886,45 @@ func _setup_snow_particles() -> void:
 	_snow_particles.gravity = Vector3(0.75, -2.2, 0.30)
 	_snow_particles.initial_velocity_min = 3.2
 	_snow_particles.initial_velocity_max = 6.8
-	# 9 soft wind-blurred translucent snow flecks per particle (natural blizzard mist, ZERO hard dashes!)
-	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	# Single soft wind-streaked radial snowflake (organic drifting flakes, ZERO 9-dot repeating clusters!)
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var flake_specs := [
-		[18.0, 20.0, 6.2, 0.56],
-		[56.0, 16.0, 4.8, 0.44],
-		[96.0, 30.0, 5.8, 0.50],
-		[34.0, 62.0, 7.2, 0.62],
-		[76.0, 54.0, 4.6, 0.42],
-		[110.0, 74.0, 5.4, 0.48],
-		[22.0, 102.0, 5.2, 0.46],
-		[62.0, 96.0, 6.4, 0.54],
-		[98.0, 108.0, 4.4, 0.38],
-	]
 	var c_ang := cos(deg_to_rad(28.0))
 	var s_ang := sin(deg_to_rad(28.0))
-	for y in range(128):
-		for x in range(128):
-			var a := 0.0
-			for fs in flake_specs:
-				var rx: float = float(x) - float(fs[0])
-				var ry: float = float(y) - float(fs[1])
-				var lx: float = (rx * c_ang - ry * s_ang) * 0.55 # Gentle motion blur streak
-				var ly: float = (rx * s_ang + ry * c_ang) * 1.15
-				var d: float = sqrt(lx * lx + ly * ly)
-				var rad: float = float(fs[2])
-				if d < rad:
-					var f: float = 1.0 - d / rad
-					a = maxf(a, f * f * f * float(fs[3]))
-			if a > 0.004:
-				img.set_pixel(x, y, Color(0.92, 0.96, 1.0, minf(0.68, a)))
+	for y in range(64):
+		for x in range(64):
+			var rx: float = float(x) - 31.5
+			var ry: float = float(y) - 31.5
+			var lx: float = (rx * c_ang - ry * s_ang) * 0.58 # Gentle wind motion blur
+			var ly: float = (rx * s_ang + ry * c_ang) * 1.18
+			var d: float = sqrt(lx * lx + ly * ly)
+			if d < 16.0:
+				var f: float = 1.0 - d / 16.0
+				var a: float = f * f * f * 0.78
+				if a > 0.004:
+					img.set_pixel(x, y, Color(0.92, 0.96, 1.0, a))
 	var gtex := ImageTexture.create_from_image(img)
 	var pmesh := QuadMesh.new()
-	pmesh.size = Vector2(1.05, 1.05)
+	pmesh.size = Vector2(0.26, 0.26)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.albedo_texture = gtex
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	pmat.vertex_color_use_as_albedo = false
+	pmat.vertex_color_use_as_albedo = true
 	pmesh.material = pmat
 	_snow_particles.mesh = pmesh
+	_snow_particles.scale_amount_min = 0.55
+	_snow_particles.scale_amount_max = 1.65
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.14, 0.80, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 0.92),
+		Color(1.0, 1.0, 1.0, 0.80),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_snow_particles.color_ramp = ramp
 	_camera_rig.add_child(_snow_particles)
 
 	# Low-altitude wind-drifting ground spindrift snow-mist sheets anchored around camera rig

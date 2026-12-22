@@ -157,6 +157,10 @@ public static class CitizenRoutineSystem
                     bool vitalJob = rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity) &&
                         world.Buildings.GetRef(rt.WorkplaceEntity).DefId is
                             (ushort)VisualKind.BuildingBoiler or
+                            (ushort)VisualKind.BuildingOilWell or
+                            (ushort)VisualKind.BuildingRefinery or
+                            (ushort)VisualKind.BuildingChemicalPlant or
+                            (ushort)VisualKind.BuildingAdditiveRefinery or
                             (ushort)VisualKind.BuildingHospital or
                             (ushort)VisualKind.BuildingRadar;
                     localAlarmShelter = !vitalJob;
@@ -346,6 +350,7 @@ public static class CitizenRoutineSystem
                 ref readonly BuildingComponent wb = ref world.Buildings.GetRef(rt.WorkplaceEntity);
                 bool fueledWorkplace = (wb.Flags & BuildingFlags.StarvedOfFuel) == 0;
                 if (fueledWorkplace && wb.DefId is
+                    (ushort)VisualKind.BuildingBoiler or
                     (ushort)VisualKind.BuildingRefinery or
                     (ushort)VisualKind.BuildingOilWell or
                     (ushort)VisualKind.BuildingSteelFoundry or
@@ -353,7 +358,7 @@ public static class CitizenRoutineSystem
                     (ushort)VisualKind.BuildingCanteen or
                     (ushort)VisualKind.BuildingGreenhouse)
                 {
-                    effectiveTemp += 22f; // Active industrial combustion/shelter warmth (Housing still relies on Boiler).
+                    effectiveTemp = MathF.Max(effectiveTemp + 22f, -1f); // Active industrial combustion/shelter warmth (Housing still relies on Boiler).
                 }
                 else if (isM2 && fueledWorkplace && wb.DefId is
                     (ushort)VisualKind.BuildingChemicalPlant or
@@ -363,7 +368,18 @@ public static class CitizenRoutineSystem
                     (ushort)VisualKind.BuildingTechSchool or
                     (ushort)VisualKind.BuildingDrivingCenter)
                 {
-                    effectiveTemp += 22f;
+                    effectiveTemp = MathF.Max(effectiveTemp + 22f, -1f);
+                }
+                else if (world.IsM3Enabled && fueledWorkplace && wb.DefId is
+                    (ushort)VisualKind.BuildingAmmoFactory or
+                    (ushort)VisualKind.BuildingDualFactory or
+                    (ushort)VisualKind.BuildingBarracks or
+                    (ushort)VisualKind.BuildingMilitiaArmory or
+                    (ushort)VisualKind.BuildingBunker or
+                    (ushort)VisualKind.BuildingTrainStation or
+                    (ushort)VisualKind.BuildingRivalOutpost)
+                {
+                    effectiveTemp = MathF.Max(effectiveTemp + 22f, -1f);
                 }
             }
 
