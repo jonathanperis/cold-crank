@@ -120,6 +120,8 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
     depth_tol = float(cfg.get("depth_tol", 0.048))
     min_ndot = float(cfg.get("min_ndot", 0.10))
     ndot_pow = float(cfg.get("ndot_pow", 3.0))
+    white_leak_luma = float(cfg.get("white_leak_luma", 0.94))
+    white_leak_v2_max = float(cfg.get("white_leak_v2_max", 0.16))
 
     acc_rgb = np.zeros((bh, bw, 3), dtype=np.float32)
     acc_w = np.zeros((bh, bw), dtype=np.float32)
@@ -216,7 +218,7 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
 
         samp_luma = sampled.max(axis=2)
         v2_luma = v2_alb_lin.max(axis=2)
-        w_v = np.where((samp_luma > 0.94) & (v2_luma < 0.16), 0.0, w_v)
+        w_v = np.where((samp_luma > white_leak_luma) & (v2_luma < white_leak_v2_max), 0.0, w_v)
 
         acc_rgb += sampled * w_v[..., None]
         acc_w += w_v
