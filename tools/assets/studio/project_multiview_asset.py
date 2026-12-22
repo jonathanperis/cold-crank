@@ -109,6 +109,8 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
         emit_mask = emit_srgb[::-1].max(axis=2) > 0.08
 
     protected_mask = _build_region_mask(pos, nrm_u, cfg, "protected") & (~emit_mask)
+    project_emissive = bool(cfg.get("project_emissive", False))
+    emit_albedo_scale = float(cfg.get("emit_albedo_scale", 1.0))
     depth_tol = float(cfg.get("depth_tol", 0.048))
     min_ndot = float(cfg.get("min_ndot", 0.10))
     ndot_pow = float(cfg.get("ndot_pow", 3.0))
@@ -223,7 +225,7 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
 
     proj_rgb = acc_rgb / np.maximum(acc_w[..., None], 1e-6)
     blend = _smoothstep(0.04, 0.28, acc_w)
-    blend = np.where(emit_mask | protected_mask, 0.0, blend)
+    blend = np.where((emit_mask & (not project_emissive)) | protected_mask, 0.0, blend)
 
     v2_luma_lin = 0.2126 * v2_alb_lin[:, :, 0] + 0.7152 * v2_alb_lin[:, :, 1] + 0.0722 * v2_alb_lin[:, :, 2]
     proj_luma_lin = 0.2126 * proj_rgb[:, :, 0] + 0.7152 * proj_rgb[:, :, 1] + 0.0722 * proj_rgb[:, :, 2]
@@ -248,6 +250,8 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
     )
 
     out_lin = v2_matched_lin * (1.0 - blend[..., None]) + proj_rgb * blend[..., None]
+    if abs(emit_albedo_scale - 1.0) > 1e-4 and emit_mask.any():
+        out_lin = np.where(emit_mask[..., None], np.clip(out_lin * emit_albedo_scale, 0.0, 1.0), out_lin)
 
     # Optional lid_boxes darkening in linear space (protects snow/frost rim highlights)
     for bx in cfg.get("lid_boxes", []):
@@ -321,6 +325,28 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
     opt_orm_path = os.path.join(opt_maps_dir, f"{stem}_orm.png")
     Image.fromarray(np.clip(orm_out[::-1] * 255.0, 0, 255).astype(np.uint8)).save(opt_orm_path)
 
+    emit_max_rgb = None
+    if bool(cfg.get("modulate_emit_from_albedo", False)) and os.path.isfile(emit_path):
+        v2_emit_srgb = np.array(Image.open(emit_path).convert("RGB"), dtype=np.float32)[::-1] / 255.0
+        eh, ew = v2_emit_srgb.shape[:2]
+        base_strength = v2_emit_srgb.max(axis=2)
+        proj_alb_e = np.array(Image.fromarray(out_srgb).resize((ew, eh), Image.BILINEAR), dtype=np.float32) / 255.0
+        p_r, p_g, p_b = proj_alb_e[:, :, 0], proj_alb_e[:, :, 1], proj_alb_e[:, :, 2]
+        p_luma = 0.2126 * p_r + 0.7152 * p_g + 0.0722 * p_b
+        w_luma = np.power(
+            _smoothstep(float(cfg.get("emit_luma_lo", 0.14)), float(cfg.get("emit_luma_hi", 0.72)), p_luma),
+            float(cfg.get("emit_albedo_gamma", 1.6)),
+        )
+        w_warm = _smoothstep(0.02, 0.16, p_r - p_b)
+        w_glow = w_luma * w_warm * _smoothstep(0.08, 0.25, base_strength)
+        tint = np.array(cfg.get("emit_tint_srgb", [0.96, 0.40, 0.05]), dtype=np.float32)
+        strength = float(cfg.get("emit_strength_scale", 0.82))
+        opt_emit_srgb = np.clip(w_glow[..., None] * tint[None, None, :] * strength, 0.0, 1.0)
+        opt_emit_path = os.path.join(opt_maps_dir, f"{stem}_emit.png")
+        Image.fromarray(np.clip(opt_emit_srgb[::-1] * 255.0, 0, 255).astype(np.uint8)).save(opt_emit_path)
+        emit_max_rgb = [round(float(opt_emit_srgb[:, :, c].max()), 3) for c in range(3)]
+        print(f"[PROJ] {stem} saved {opt_emit_path} emit_max_rgb={emit_max_rgb}")
+
     cov_pct = float((blend[valid] > 0.5).mean() * 100.0)
     fb_gain_list = [round(float(x), 3) for x in v2_fallback_gain]
     print(
@@ -328,18 +354,17 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
         f"v2_fallback_gain={fb_gain_list} lid_orm_median={lid_orm_med}"
     )
     print(f"[PROJ] {stem} saved {opt_orm_path} report={json.dumps(report)}")
+    report_payload = {
+        "asset": stem,
+        "coverage_pct": round(cov_pct, 2),
+        "v2_fallback_gain": fb_gain_list,
+        "lid_orm_median": lid_orm_med,
+        "views": report,
+    }
+    if emit_max_rgb is not None:
+        report_payload["emit_max_rgb"] = emit_max_rgb
     with open(os.path.join(bench_dir, "optA_report.json"), "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "asset": stem,
-                "coverage_pct": round(cov_pct, 2),
-                "v2_fallback_gain": fb_gain_list,
-                "lid_orm_median": lid_orm_med,
-                "views": report,
-            },
-            f,
-            indent=2,
-        )
+        json.dump(report_payload, f, indent=2)
 
 
 def run_export(stem: str, bench_dir: str):
@@ -351,7 +376,8 @@ def run_export(stem: str, bench_dir: str):
     norm_path = _find_map_file(maps_dir, stem, ("normal.png", "normal.jpg"))
     opt_orm_path = os.path.join(bench_dir, "optA_maps", f"{stem}_orm.png")
     orm_path = opt_orm_path if os.path.isfile(opt_orm_path) else _find_map_file(maps_dir, stem, ("orm.png",))
-    emit_path = os.path.join(maps_dir, f"{stem}_emit.png")
+    opt_emit_path = os.path.join(bench_dir, "optA_maps", f"{stem}_emit.png")
+    emit_path = opt_emit_path if os.path.isfile(opt_emit_path) else os.path.join(maps_dir, f"{stem}_emit.png")
 
     bpy.ops.wm.open_mainfile(filepath=blend_path)
     obj = next(o for o in bpy.context.scene.objects if o.type == "MESH")

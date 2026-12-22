@@ -10,6 +10,7 @@ var _base_yaw_deg: float = 0.0
 
 var _cam: Camera3D = null
 var _center: Vector3 = Vector3.ZERO
+var _half_size: Vector3 = Vector3.ONE
 var _radius: float = 2.5
 var _shots: Array[Image] = []
 var _frame: int = 0
@@ -134,6 +135,7 @@ func _init() -> void:
 	_tris = am.get_faces().size() / 3
 	var aabb := am.get_aabb()
 	_center = aabb.position + aabb.size * 0.5
+	_half_size = aabb.size * 0.5
 	_radius = maxf(0.4, aabb.size.length() * 0.5)
 	_aabb_str = "pos=(%.3f,%.3f,%.3f) size=(%.3f,%.3f,%.3f)" % [
 		aabb.position.x, aabb.position.y, aabb.position.z,
@@ -247,6 +249,9 @@ func _place_camera(idx: int) -> void:
 	var yaw := deg_to_rad(_base_yaw_deg + float(spec[1]))
 	var elev := deg_to_rad(float(spec[2]))
 	var dist := _radius * float(spec[3])
+	var along_z := absf(cos(deg_to_rad(float(spec[1]))))
+	if float(spec[2]) < 25.0 and along_z > 0.7:
+		dist = maxf(dist, _half_size.z + _radius * 2.75)
 	var horiz := cos(elev) * dist
 	var target := _center
 	if float(spec[2]) >= 25.0:
