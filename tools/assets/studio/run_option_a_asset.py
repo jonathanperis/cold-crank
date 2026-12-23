@@ -104,12 +104,28 @@ def _prune_legacy_textures(stem: str):
         f"{stem}_normal.png.import",
         f"{stem}_orm.png",
         f"{stem}_orm.png.import",
+        f"{stem}_texture_diffuse.png",
+        f"{stem}_texture_diffuse.png.import",
+        f"{stem}_texture_diffuse.jpg",
+        f"{stem}_texture_diffuse.jpg.import",
+        f"{stem}_texture_normal.png",
+        f"{stem}_texture_normal.png.import",
+        f"{stem}_texture_normal.jpg",
+        f"{stem}_texture_normal.jpg.import",
+        f"{stem}_texture_orm.png",
+        f"{stem}_texture_orm.png.import",
+        f"{stem}_texture_orm.jpg",
+        f"{stem}_texture_orm.jpg.import",
+        f"{stem}_texture_metallic-texture_roughness.png",
+        f"{stem}_texture_metallic-texture_roughness.png.import",
+        f"{stem}_texture_metallic-texture_roughness.jpg",
+        f"{stem}_texture_metallic-texture_roughness.jpg.import",
     )
     existing = [os.path.join(MESH_DIR, n) for n in legacy_names if os.path.exists(os.path.join(MESH_DIR, n))]
     if not existing:
         return []
 
-    pat = rf"{re.escape(stem)}_(diffuse|normal|orm)\.(jpg|png)"
+    pat = rf"{re.escape(stem)}_(diffuse|normal|orm|texture_diffuse|texture_normal|texture_orm|texture_metallic-texture_roughness)\.(jpg|png)"
     rg = _run(["rg", "-l", pat, "src/", "tools/", "docs/"], capture=True, check=False)
     allowed_set = {os.path.relpath(p, REPO_ROOT) for p in existing if p.endswith(".import")}
     if rg.returncode == 0 and rg.stdout:
@@ -124,7 +140,7 @@ def _prune_legacy_textures(stem: str):
     uid_cache = os.path.join(GAME_DIR, ".godot", "uid_cache.bin")
     if os.path.exists(uid_cache):
         os.remove(uid_cache)
-    for suf in ("diffuse", "normal", "orm"):
+    for suf in ("diffuse", "normal", "orm", "texture_diffuse", "texture_normal", "texture_orm", "texture_metallic-texture_roughness"):
         for cached in glob.glob(os.path.join(GAME_DIR, ".godot", "imported", f"{stem}_{suf}*")):
             os.remove(cached)
     return [os.path.basename(p) for p in existing]

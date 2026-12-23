@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3n0ehc1ahpnc"
-path="res://.godot/imported/bld_valve_texture_diffuse.png-1b316f27a808c88b592b40e667a1ffa8.ctex"
+uid="uid://bu5vldffgr1q7"
+path="res://.godot/imported/bld_valve_optA_albedo.jpg-8c87320c6a42c1476a1c7d821a5137fa.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "362e7cdf5fb7a888161bea196f526738"
+"md5": "569625ad54f093f69ec9452f6bc17d12"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_valve_texture_diffuse.png"
-dest_files=["res://.godot/imported/bld_valve_texture_diffuse.png-1b316f27a808c88b592b40e667a1ffa8.ctex"]
+source_file="res://assets/meshes/bld_valve_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_valve_optA_albedo.jpg-8c87320c6a42c1476a1c7d821a5137fa.ctex"]
 
 [params]
 
