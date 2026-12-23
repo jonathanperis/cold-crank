@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://toak4dtoidxm"
-path="res://.godot/imported/bld_housing_diffuse.jpg-876e3c50bad8b5b513e62ec8510e4a79.ctex"
+uid="uid://bwsgw4c4xpfqf"
+path="res://.godot/imported/bld_housing_bld_housing_emit.png-e8cf6659eed484ee41378462474a50eb.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "ca832c41e2dee0ed0afcd39c5f0e30ce"
+"md5": "0ff263edf82692892f1206e18beb231f"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_housing_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_housing_diffuse.jpg-876e3c50bad8b5b513e62ec8510e4a79.ctex"]
+source_file="res://assets/meshes/bld_housing_bld_housing_emit.png"
+dest_files=["res://.godot/imported/bld_housing_bld_housing_emit.png-e8cf6659eed484ee41378462474a50eb.ctex"]
 
 [params]
 

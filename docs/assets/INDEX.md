@@ -34,7 +34,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | 6 | `bld_heated_pipe` | Heated Diesel Pipe | **Approved** | [`README.md`](./bld_heated_pipe/README.md) · [`01`](./bld_heated_pipe/01_concept_alone.jpg) · [`02`](./bld_heated_pipe/02_concept_integrated.jpg) · [`03`](./bld_heated_pipe/03_turnaround_angles.jpg) · [`04`](./bld_heated_pipe/04_real_render_3d.png) | [`bld_heated_pipe_turnaround.jpg`](../concepts/assets/bld_heated_pipe_turnaround.jpg) |
 | 7 | `bld_valve` | Pipeline Valve | **Approved** | [`README.md`](./bld_valve/README.md) · [`01`](./bld_valve/01_concept_alone.jpg) · [`02`](./bld_valve/02_concept_integrated.jpg) · [`03`](./bld_valve/03_turnaround_angles.jpg) · [`04`](./bld_valve/04_real_render_3d.png) | [`bld_valve_turnaround.jpg`](../concepts/assets/bld_valve_turnaround.jpg) |
 | 8 | `bld_reserve_tank` | Fuel Reserve Tank | **Approved** | [`README.md`](./bld_reserve_tank/README.md) · [`01`](./bld_reserve_tank/01_concept_alone.jpg) · [`02`](./bld_reserve_tank/02_concept_integrated.jpg) · [`03`](./bld_reserve_tank/03_turnaround_angles.jpg) · [`04`](./bld_reserve_tank/04_real_render_3d.png) | [`bld_reserve_tank_turnaround.jpg`](../concepts/assets/bld_reserve_tank_turnaround.jpg) |
-| 9 | `bld_housing` | Brutalist Housing Block | Queued | — | [`bld_housing_turnaround.jpg`](../concepts/assets/bld_housing_turnaround.jpg) |
+| 9 | `bld_housing` | Brutalist Housing Block | **Approved** | [`README.md`](./bld_housing/README.md) · [`01`](./bld_housing/01_concept_alone.jpg) · [`02`](./bld_housing/02_concept_integrated.jpg) · [`03`](./bld_housing/03_turnaround_angles.jpg) · [`04`](./bld_housing/04_real_render_3d.png) | [`bld_housing_turnaround.jpg`](../concepts/assets/bld_housing_turnaround.jpg) |
 | 10 | `bld_greenhouse` | Frosted Greenhouse | Queued | — | [`bld_greenhouse_turnaround.jpg`](../concepts/assets/bld_greenhouse_turnaround.jpg) |
 | 11 | `bld_canteen` | District Canteen | Queued | — | [`bld_canteen_turnaround.jpg`](../concepts/assets/bld_canteen_turnaround.jpg) |
 | 12 | `bld_steel_foundry` | Steel Foundry | Queued | — | [`bld_steel_foundry_turnaround.jpg`](../concepts/assets/bld_steel_foundry_turnaround.jpg) |
@@ -106,6 +106,6 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 ## Summary Counts
 
 - **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
-- **Approved:** `8` (`bld_boiler`, `bld_expedition_core`, `bld_oil_well`, `bld_refinery`, `bld_pipe`, `bld_heated_pipe`, `bld_valve`, `bld_reserve_tank`)
+- **Approved:** `9` (`bld_boiler`, `bld_expedition_core`, `bld_oil_well`, `bld_refinery`, `bld_pipe`, `bld_heated_pipe`, `bld_valve`, `bld_reserve_tank`, `bld_housing`)
 - **In Review:** `0`
-- **Queued:** `41`
+- **Queued:** `40`

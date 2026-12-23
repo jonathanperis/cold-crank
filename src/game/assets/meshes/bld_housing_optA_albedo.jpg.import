@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b6e0hyc1heln4"
-path="res://.godot/imported/bld_housing_normal.png-d61a89980a113166d7ef4c85f211665a.ctex"
+uid="uid://cxru2i761pnd1"
+path="res://.godot/imported/bld_housing_optA_albedo.jpg-bbf3e70db8582ff758ded716a0a5f5f5.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f10c8ecd240dd80d14ec35f00b1458bf"
+"md5": "aeb60ab11ae704657ef5c951219b5de7"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_housing_normal.png"
-dest_files=["res://.godot/imported/bld_housing_normal.png-d61a89980a113166d7ef4c85f211665a.ctex"]
+source_file="res://assets/meshes/bld_housing_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_housing_optA_albedo.jpg-bbf3e70db8582ff758ded716a0a5f5f5.ctex"]
 
 [params]
 
