@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvo5qspj1chhn"
-path="res://.godot/imported/bld_reserve_tank_diffuse.jpg-8faacd143df37a75eab5739f65a3b90e.ctex"
+uid="uid://dg0y6d2gh7vc0"
+path="res://.godot/imported/bld_reserve_tank_bld_reserve_tank_orm.png-5911edc5cbd2ae6889819b581984ecc4.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "fb767f13c913c0d4c0fc1ed0c0afe428"
+"md5": "5754c1defb007a40f6a40cfdef739c35"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_reserve_tank_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_reserve_tank_diffuse.jpg-8faacd143df37a75eab5739f65a3b90e.ctex"]
+source_file="res://assets/meshes/bld_reserve_tank_bld_reserve_tank_orm.png"
+dest_files=["res://.godot/imported/bld_reserve_tank_bld_reserve_tank_orm.png-5911edc5cbd2ae6889819b581984ecc4.ctex"]
 
 [params]
 

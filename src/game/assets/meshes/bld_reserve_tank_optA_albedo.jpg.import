@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djxpua6eyhuma"
-path="res://.godot/imported/bld_reserve_tank_orm.png-be2e932de29fc8f74675bf8cd0bad9a8.ctex"
+uid="uid://b7xadtf607ypn"
+path="res://.godot/imported/bld_reserve_tank_optA_albedo.jpg-63891cc4f93a37fb6408e986bbe91c92.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d92cc15af4addcc343597b4cb881268a"
+"md5": "f8a64dadd24b42b1ee3ff0ba023e07bc"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_reserve_tank_orm.png"
-dest_files=["res://.godot/imported/bld_reserve_tank_orm.png-be2e932de29fc8f74675bf8cd0bad9a8.ctex"]
+source_file="res://assets/meshes/bld_reserve_tank_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_reserve_tank_optA_albedo.jpg-63891cc4f93a37fb6408e986bbe91c92.ctex"]
 
 [params]
 
