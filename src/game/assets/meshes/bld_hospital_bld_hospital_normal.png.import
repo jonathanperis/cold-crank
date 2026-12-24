@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bh4fmcvelu2ei"
-path="res://.godot/imported/bld_hospital_orm.png-4ce8f4bd23c2106e9ea9a1cea0df6449.ctex"
+uid="uid://c7x6pnoxcofyu"
+path="res://.godot/imported/bld_hospital_bld_hospital_normal.png-648e9bc138dcde71f01be13e6ce0a55b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "190719ef0c9a2a717110ca16c40e3fd6"
+"md5": "d23f3423d04de88b84338fa8a6f6f65f"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_hospital_orm.png"
-dest_files=["res://.godot/imported/bld_hospital_orm.png-4ce8f4bd23c2106e9ea9a1cea0df6449.ctex"]
+source_file="res://assets/meshes/bld_hospital_bld_hospital_normal.png"
+dest_files=["res://.godot/imported/bld_hospital_bld_hospital_normal.png-648e9bc138dcde71f01be13e6ce0a55b.ctex"]
 
 [params]
 

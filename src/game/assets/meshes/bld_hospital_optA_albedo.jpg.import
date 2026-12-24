@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1rafbcxcunw6"
-path="res://.godot/imported/bld_hospital_diffuse.jpg-72e8919282b25b4fa61461a20853854d.ctex"
+uid="uid://cim6ov5hmlpje"
+path="res://.godot/imported/bld_hospital_optA_albedo.jpg-ba101a917e13d75291e432d9a0664161.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a50467988449ff1bfb241186017cdd26"
+"md5": "3ef8b1a6556966b11dd73fdae6d30106"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_hospital_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_hospital_diffuse.jpg-72e8919282b25b4fa61461a20853854d.ctex"]
+source_file="res://assets/meshes/bld_hospital_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_hospital_optA_albedo.jpg-ba101a917e13d75291e432d9a0664161.ctex"]
 
 [params]
 
