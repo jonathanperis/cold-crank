@@ -26,6 +26,7 @@ import math
 import os
 import sys
 import tempfile
+import bpy
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
@@ -38,6 +39,12 @@ def build_hero_boiler():
     reset_scene()
     tmp_dir = tempfile.mkdtemp(prefix="coldcrank_boiler_v2_")
     mats = create_boiler_materials(tmp_dir)
+    soot_bore = bpy.data.materials.new("Mat_Boiler_SootBore")
+    soot_bore.use_nodes = True
+    _bsdf_b = next(n for n in soot_bore.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    _bsdf_b.inputs["Base Color"].default_value = (0.006, 0.006, 0.006, 1.0)
+    _bsdf_b.inputs["Roughness"].default_value = 0.96
+    _bsdf_b.inputs["Metallic"].default_value = 0.02
     b = HeroSceneBuilder("bld_boiler")
 
     # ------------------------------------------------------------------
@@ -187,9 +194,9 @@ def build_hero_boiler():
             rot_z=0.35 * sx * sy_dir, round_corners=True,
         )
 
-    # Mid-right concrete pipe-support pier right beside the red valve handwheel
-    b.add_trapezoid("pier_mid_R", (1.26, -0.22, 0.44), (0.46, 0.48), (0.32, 0.36), 0.88, mats["concrete"], shift_top_xy=(-0.05, 0.0), bevel=0.018, uv_weight=1.15)
-    b.add_contoured_snow_pad("pier_mid_R_snow", (1.21, -0.22, 0.885), (0.30, 0.34), 0.028, mats["snow"], seed=67)
+    # Symmetrical concrete pipe-support piers cradling the standardized Y=0.880m flank sockets
+    b.add_trapezoid("pier_mid_L", (-1.46, 0.00, 0.34), (0.44, 0.44), (0.34, 0.36), 0.68, mats["concrete"], shift_top_xy=(0.04, 0.0), bevel=0.018, uv_weight=1.15)
+    b.add_trapezoid("pier_mid_R", (1.46, 0.00, 0.34), (0.44, 0.44), (0.34, 0.36), 0.68, mats["concrete"], shift_top_xy=(-0.04, 0.0), bevel=0.018, uv_weight=1.15)
 
     # ------------------------------------------------------------------
     # 6. Sloped-Side Top Clerestory Louver Hood + Curved Drum Ladder
@@ -251,7 +258,7 @@ def build_hero_boiler():
     )
     b.add_swept_pipe(
         "pipe_L_high_mid",
-        [(-0.84, -0.26, 1.48), (-0.84, -0.26, 1.88), (-1.34, -0.26, 1.88), (-1.34, -0.26, 0.42), (-1.14, -0.26, 0.42)],
+        [(-0.84, -0.34, 1.48), (-0.84, -0.34, 1.88), (-1.34, -0.34, 1.88), (-1.34, -0.34, 0.42), (-1.14, -0.34, 0.42)],
         radius=0.080, segs=12, mat=mats["pipe"], flange_mat=mats["iron"], bend_radius=0.13, uv_weight=1.0,
     )
     b.add_swept_pipe(
@@ -261,11 +268,13 @@ def build_hero_boiler():
     )
     b.add_swept_pipe(
         "pipe_L_collector",
-        [(-1.26, -1.16, 0.54), (-1.36, -0.26, 0.54), (-1.36, 1.22, 0.54), (-1.10, 1.22, 0.54)],
+        [(-1.26, -1.16, 0.54), (-1.36, -0.34, 0.54), (-1.36, 1.22, 0.54), (-1.10, 1.22, 0.54)],
         radius=0.078, segs=12, mat=mats["pipe"], flange_mat=mats["iron"], bend_radius=0.12, uv_weight=0.95,
     )
-    b.add_box("aux_box_L", (-1.42, 0.50, 0.34), (0.48, 0.72, 0.56), mats["steel"], bevel=0.022, uv_weight=1.2)
-    b.add_louver_panel("aux_louver_L", (-1.665, 0.50, 0.34), 0.50, 0.36, 5, (-1.0, 0.0, 0.0), mats["iron"], mats["pipe"], uv_weight=2.0)
+    b.add_box("aux_box_L", (-1.42, 0.60, 0.34), (0.48, 0.64, 0.56), mats["steel"], bevel=0.022, uv_weight=1.2)
+    b.add_louver_panel("aux_louver_L", (-1.665, 0.60, 0.34), 0.44, 0.36, 5, (-1.0, 0.0, 0.0), mats["iron"], mats["pipe"], uv_weight=2.0)
+    # Standardized Cold Crank ground-level 12-bolt pipe socket (-X mating face at X=-1.800, Y=0.000, Z=0.880)
+    b.add_standard_pipe_socket("pipe_socket_L", (-1.10, 0.00, 0.880), (-1.0, 0.0, 0.0), 0.700, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
 
     # RIGHT (+X) hero feed pipe + weathered oxidized crimson 5-spoke handwheel + secondary shutoff!
     b.add_swept_pipe(
@@ -279,25 +288,28 @@ def build_hero_boiler():
     b.add_pressure_gauge("gauge_side_R", (1.17, -0.44, 1.32), 0.108, (1.0, 0.0, 0.0), mats["brass"], mats["gauge_dial"], uv_weight=4.2)
     b.add_cyl_between("gauge_side_stem", (1.04, -0.44, 1.32), (1.16, -0.44, 1.32), 0.022, 0.022, 8, mats["iron"], uv_weight=0.4)
 
-    # Mid-right ribbed beveled louvered auxiliary junction box w/ bolted skirt flange
-    b.add_box("aux_box_R_skirt", (1.42, 0.48, 0.11), (0.62, 0.86, 0.08), mats["iron"], bevel=0.010, uv_weight=0.8)
-    b.add_box("aux_box_R", (1.42, 0.48, 0.41), (0.56, 0.80, 0.60), mats["steel"], bevel=0.024, uv_weight=1.35)
-    b.add_box("aux_box_R_cap", (1.42, 0.48, 0.74), (0.62, 0.86, 0.055), mats["pipe"], bevel=0.014, uv_weight=1.2)
-    for ry in (0.14, 0.82):
+    # Mid-right ribbed beveled louvered auxiliary junction box w/ bolted skirt flange (cleared back for +X socket!)
+    b.add_box("aux_box_R_skirt", (1.42, 0.62, 0.11), (0.62, 0.74, 0.08), mats["iron"], bevel=0.010, uv_weight=0.8)
+    b.add_box("aux_box_R", (1.42, 0.62, 0.41), (0.56, 0.68, 0.60), mats["steel"], bevel=0.024, uv_weight=1.35)
+    b.add_box("aux_box_R_cap", (1.42, 0.62, 0.74), (0.62, 0.74, 0.055), mats["pipe"], bevel=0.014, uv_weight=1.2)
+    for ry in (0.32, 0.92):
         b.add_box(f"aux_rib_R_{ry:.2f}", (1.70, ry, 0.41), (0.045, 0.055, 0.54), mats["pipe"], bevel=0.008, uv_weight=0.8)
-    b.add_louver_panel("aux_louver_R", (1.705, 0.48, 0.41), 0.54, 0.40, 6, (1.0, 0.0, 0.0), mats["iron"], mats["pipe"], uv_weight=2.4)
-    b.add_contoured_snow_pad("aux_box_R_snow", (1.42, 0.48, 0.772), (0.38, 0.54), 0.024, mats["snow"], seed=83)
-    for by in (0.30, 0.64):
+    b.add_louver_panel("aux_louver_R", (1.705, 0.62, 0.41), 0.44, 0.40, 6, (1.0, 0.0, 0.0), mats["iron"], mats["pipe"], uv_weight=2.4)
+    b.add_contoured_snow_pad("aux_box_R_snow", (1.42, 0.62, 0.772), (0.36, 0.48), 0.024, mats["snow"], seed=83)
+    for by in (0.44, 0.76):
         b.add_swept_pipe(
             f"aux_breather_R_{by:.2f}",
             [(1.42, by, 0.74), (1.42, by, 1.02), (1.08, by, 1.02)],
             radius=0.062, segs=10, mat=mats["pipe"], flange_mat=mats["iron"], bend_radius=0.10, flanges=True, flange_every_bend=False, uv_weight=0.95,
         )
 
-    # Main overhead sweeping flanged manifold along +X drum flank into rear cross-manifold
+    # Standardized Cold Crank ground-level 12-bolt pipe socket (+X mating face at X=+1.800, Y=0.000, Z=0.880)
+    b.add_standard_pipe_socket("pipe_socket_R", (1.10, 0.00, 0.880), (1.0, 0.0, 0.0), 0.700, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
+
+    # Main overhead sweeping flanged manifold teeing straight up out of the +X socket barrel
     b.add_swept_pipe(
         "pipe_R_overhead_main",
-        [(1.10, -0.02, 0.86), (1.38, -0.02, 0.86), (1.38, -0.02, 1.32), (1.38, 1.46, 1.32), (0.94, 1.46, 1.32)],
+        [(1.38, 0.00, 1.06), (1.38, 0.00, 1.32), (1.38, 1.46, 1.32), (0.94, 1.46, 1.32)],
         radius=0.092, segs=12, mat=mats["pipe"], flange_mat=mats["iron"], bend_radius=0.14, uv_weight=1.1,
     )
     b.add_swept_pipe(
@@ -307,7 +319,7 @@ def build_hero_boiler():
     )
     b.add_swept_pipe(
         "pipe_R_mid_tie",
-        [(1.14, -0.04, 0.56), (1.34, -0.04, 0.56), (1.34, 0.24, 0.56)],
+        [(1.14, 0.34, 0.56), (1.34, 0.34, 0.56), (1.34, 0.54, 0.56)],
         radius=0.070, segs=10, mat=mats["pipe"], flange_mat=mats["iron"], bend_radius=0.10, flanges=True, flange_every_bend=False, uv_weight=0.9,
     )
 

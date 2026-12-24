@@ -5,11 +5,11 @@
 | **Name** | District Diesel Boiler |
 | **Asset ID** | `bld_boiler` (`VisualKind.BuildingBoiler = 1`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel |
-| **Review Status** | **Approved** (Option A 5-View Final Polish — Green-lit 2026-12-22) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_boiler.glb`](../../../src/game/assets/meshes/bld_boiler.glb) (`25,055 tris`, `6,790.0 KB` / `6.63 MB` / `6,952,960 bytes`, `StudioHero_bld_boiler_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
-| **Projection Alignment** | `front` IoU **`0.9433`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9899`** (`[0.820, 0.820, 0.820]`) · `back` IoU **`0.9502`** (`[0.940, 0.920, 0.920]`) · `left` IoU **`0.9881`** (`[0.820, 0.820, 0.820]`) · `top` IoU **`0.9964`** (`[1.089, 1.022, 1.044]`) (`29.6%` valid atlas surface blended from 5 ortho plates, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.245, 1.176, 1.105]`) |
+| **Review Status** | **Approved** (Option A 5-View + `Y = 0.880 m` 12-bolt pipe sockets — Green-lit 2026-12-24) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_boiler.glb`](../../../src/game/assets/meshes/bld_boiler.glb) (`25,907 tris`, `6,582.6 KB` / `6.43 MB` / `6,740,560 bytes`, `StudioHero_bld_boiler_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
+| **Projection Alignment** | `front` IoU **`0.8977`** (widened by new `±1.800 m` socket stubs vs. Dec 22 plate; gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9890`** · `back` IoU **`0.9015`** · `left` IoU **`0.9890`** · `top` IoU **`0.9589`** (`28.0%` valid atlas surface blended from 5 ortho plates, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.229, 1.187, 1.114]`; sockets & piers protected on native Cycles PBR) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
-| **Mesh Bounds** | `pos=(-1.776, 0.000, -1.958)` · `size=(3.552 × 3.025 × 4.030 m)` (strictly grounded at `Y = 0.000`) |
+| **Mesh Bounds** | `pos=(-1.812, 0.000, -1.958)` · `size=(3.624 × 3.025 × 4.030 m)` (strictly grounded at `Y = 0.000`; `±1.800 m` flange mating faces + `12 mm` proud hex bolts) |
 | **Pipeline Scripts** | [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) · [`hero_bld_boiler.py`](../../../tools/assets/studio/hero_bld_boiler.py) · [`export_boiler_bench.py`](../../../tools/assets/studio/export_boiler_bench.py) · [`bake_boiler_proj_guides.py`](../../../tools/assets/studio/bake_boiler_proj_guides.py) · [`project_multiview_boiler.py`](../../../tools/assets/studio/project_multiview_boiler.py) (`$0.00` fal.ai spend) |
 | **Anti-Aliasing** | Isolated turntable: `1920×1080` (`960×540`/panel), `4× MSAA + FXAA + 16× Aniso + debanding` |
 | **Master World Style Ref** | [`docs/concepts/01-metropolis-blizzard.jpg`](../../concepts/01-metropolis-blizzard.jpg) |
@@ -68,3 +68,23 @@
 - `front_bulkhead` behind the firebox is clean of orange grate-bar bleed (`0.2118` max `R−B` from native v2 dark rust only; `p50 = 0.0549`).
 - Mesh folder contains only the 5 active `bld_boiler` assets and their `.import` files (`bld_boiler.glb`, `bld_boiler_optA_albedo.jpg`, `bld_boiler_bld_boiler_normal.png`, `bld_boiler_bld_boiler_orm.png`, `bld_boiler_bld_boiler_emit.png`).
 - **Approved (2026-12-22):** Ready to proceed to Asset #2 (`bld_expedition_core`).
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_boiler` connects to other buildings in **two** distinct ways:
+
+1. **Physical Diesel Pipeline Network (`isPipelineNode: true`, Manhattan `<= 8` tiles):**
+   - **Upstream supply:** `bld_oil_well` → `bld_refinery` (`2.4 L/s` Diesel) → `bld_reserve_tank` (`180 L` buffer) → `bld_heated_pipe` / `bld_pipe` / `bld_valve` (segment shutoff boundary in `PipelineNetworkGraph.cs`) → `bld_boiler` (`0.45 L/s`, `45 L` internal tank, `Critical` priority).
+   - **Downstream shared segment:** Feeds heated/unheated lines onward to piped consumers such as `bld_greenhouse` (`0.20 L/s`), `bld_canteen`, and `bld_hospital`.
+   - **Live runtime visuals:** `SimBridgeNode.cs` `EmitOrthogonalPipeRun` emits modular `1.0 m` `part_pipe_segment` overhead MST spans at `Y = 2.28 m` between `PipeNodes` (Manhattan `<= 8`), while the ground-mounted `bld_pipe`, `bld_heated_pipe`, `bld_valve`, and `bld_boiler` now share the standardized **Cold Crank Pipe Socket** (`Y = 0.880 m`, `Z = 0.000`, `r_out = 0.270 m` 12-bolt flange, `r_bore = 0.156 m` inward-normal soot bore, `bld_boiler` outer mating faces at **`X = ±1.800 m`** cradled on symmetrical concrete piers `pier_mid_L`/`pier_mid_R`).
+2. **Wireless Thermal Umbrella (`HeatOutput = +52°C`, `HeatRadius = 21 tiles` M1; `+68°C / 24 tiles` M2+):**
+   - Keeps non-piped buildings like `bld_housing` (`IsPipelineNode: false`) warm without needing any fuel pipe, and prevents crop/patient freeze inside nearby piped structures (`bld_greenhouse`, `bld_canteen`, `bld_hospital`).
+
+**Socket Upgrade Verification (2026-12-24, `$0.00`):**
+- Built reusable `HeroSceneBuilder.add_standard_pipe_socket()` in [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) and re-projected existing 5 Option A plates (`lid_orm_median=[0.0, 0.91, 0.04]`, `coverage_pct=28.02%`, zero orphaned textures).
+- Passes `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=402975 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.348`, `avg_ms=0.281 tick=57`.
+- Bolt-to-bolt seam verified in `05_connected_3d.png`: `bld_valve` ↔ `bld_pipe` (`X=-2.74`) ↔ `bld_boiler` (`X=-1.800 / +1.800`) ↔ `bld_heated_pipe` (`X=+2.74`). Remaining non-socketed neighbors (`bld_reserve_tank`, `bld_refinery`, `bld_greenhouse`) will adopt the same socket helper as we revisit them 1-by-1.

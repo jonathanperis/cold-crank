@@ -210,17 +210,21 @@ def cmd_finish(stem: str, bench_dir: str, config_path: str, skip_project: bool):
         if "Unrecognized UID" in imp2.stdout or "Can't find file" in imp2.stdout:
             raise RuntimeError("Stale Godot UID/missing-file errors persisted after 2nd import scan")
 
+    x_front_parts = {"part_radar_dish", "part_halftrack_turret", "part_raider_turret", "part_tank_turret"}
+    is_x_front = stem.startswith("veh_") or stem in x_front_parts
+    base_yaw = "90" if is_x_front else "0"
+    opp_yaw = "270" if is_x_front else "180"
     out_png = os.path.join(DOSSIER_ROOT, stem, "04_real_render_3d.png")
     neg_x_png = os.path.join(bench_dir, "verify_neg_x.png")
     t1 = _run([
         "godot", "--path", GAME_DIR, "--rendering-driver", "metal",
-        "--script", TURNTABLE_GD, "--", stem, out_png,
+        "--script", TURNTABLE_GD, "--", stem, out_png, base_yaw,
     ], capture=True)
     if "ASSET_TURNTABLE_OK" not in t1.stdout:
         raise RuntimeError("Primary turntable render did not print ASSET_TURNTABLE_OK")
     t2 = _run([
         "godot", "--path", GAME_DIR, "--rendering-driver", "metal",
-        "--script", TURNTABLE_GD, "--", stem, neg_x_png, "180",
+        "--script", TURNTABLE_GD, "--", stem, neg_x_png, opp_yaw,
     ], capture=True)
     if "ASSET_TURNTABLE_OK" not in t2.stdout:
         raise RuntimeError("-X verification turntable render did not print ASSET_TURNTABLE_OK")
@@ -260,11 +264,160 @@ def cmd_review_html(args):
     bench_dir = args.bench or _default_bench(stem)
     dossier = os.path.join(DOSSIER_ROOT, stem)
     stats = _read_glb_stats(os.path.join(MESH_DIR, f"{stem}.glb"))
-    rep = json.load(open(os.path.join(bench_dir, "optA_report.json"), "r", encoding="utf-8"))
-    ious = [v["iou"] for v in rep["views"].values()]
-    iou_span = f"{min(ious):.3f}–{max(ious):.3f}"
-    cov = f"{float(rep['coverage_pct']):.1f}%"
+    rep_path = os.path.join(bench_dir, "optA_report.json")
+    if args.iou and args.cov:
+        iou_span = args.iou
+        cov = args.cov
+    elif os.path.isfile(rep_path):
+        rep = json.load(open(rep_path, "r", encoding="utf-8"))
+        ious = [v["iou"] for v in rep["views"].values()]
+        iou_span = args.iou or f"{min(ious):.3f}–{max(ious):.3f}"
+        cov = args.cov or f"{float(rep['coverage_pct']):.1f}%"
+    else:
+        iou_span = args.iou or "—"
+        cov = args.cov or "—"
     title_name = args.title_name or stem
+    conn_path = args.connected
+    if conn_path == "auto":
+        conn_path = os.path.join(dossier, "05_connected_3d.png")
+    has_conn = bool(conn_path and os.path.isfile(conn_path))
+    if has_conn:
+        cap_style = "font-size: 10.5px; padding: 4px 8px;"
+        doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{
+    font-family: var(--font-sans);
+    color: var(--foreground);
+    font-size: 13px;
+    line-height: 1.3;
+  }}
+  .meta-bar {{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 6px;
+  }}
+  .stat {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 5px 10px;
+  }}
+  .stat-val {{
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--foreground);
+    font-family: var(--font-mono);
+  }}
+  .stat-lbl {{
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }}
+  .pair-row {{
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 6px;
+  }}
+  .panel {{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 6px;
+  }}
+  .pair-row .panel {{ margin-bottom: 0; }}
+  .panel img {{
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }}
+  .cap {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-top: 1px solid var(--border);
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+  }}
+  .cap span.desc {{
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }}
+  .cap strong {{ color: var(--foreground); font-weight: 600; white-space: nowrap; }}
+  .tag {{
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--accent);
+    white-space: nowrap;
+  }}
+</style>
+</head>
+<body>
+  <div class="meta-bar">
+    <div class="stat">
+      <div class="stat-val">{int(args.num)} / 49</div>
+      <div class="stat-lbl">{html.escape(stem)}</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">{html.escape(args.tier)}</div>
+      <div class="stat-lbl">{html.escape(args.role)}</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">{stats['tris']:,} tris</div>
+      <div class="stat-lbl">{stats['mb']:.2f} MB · 5-View · $0.00</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">{html.escape(iou_span)}</div>
+      <div class="stat-lbl">5-View IoU · {html.escape(cov)} Cov.</div>
+    </div>
+  </div>
+
+  <div class="pair-row">
+    <div class="panel">
+      <img src="{os.path.join(dossier, '01_concept_alone.jpg')}" alt="{html.escape(title_name)} Concept Art Alone">
+      <div class="cap" style="{cap_style}"><strong>1. Concept Alone</strong><span class="tag">HERO</span></div>
+    </div>
+    <div class="panel">
+      <img src="{os.path.join(dossier, '02_concept_integrated.jpg')}" alt="{html.escape(title_name)} Concept Art Integrated">
+      <div class="cap" style="{cap_style}"><strong>2. Concept Integrated</strong><span class="tag">IN-WORLD</span></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <img src="{os.path.join(dossier, '03_turnaround_angles.jpg')}" alt="{html.escape(title_name)} Multi-Angle Turnaround">
+    <div class="cap"><strong>3. Definition in Different Angles</strong><span class="desc">03_turnaround_angles.jpg · Front · Side · Back · 3/4 Isometric Hero</span><span class="tag">TURNAROUND</span></div>
+  </div>
+
+  <div class="panel">
+    <img src="{os.path.join(dossier, '04_real_render_3d.png')}" alt="Real 3D {html.escape(title_name)} Render">
+    <div class="cap"><strong>4. Real 3D Render (Option A 5-View)</strong><span class="desc">04_real_render_3d.png · 1080p 4× MSAA+FXAA · Godot Metal 4.0</span><span class="tag">{html.escape(args.tag)}</span></div>
+  </div>
+
+  <div class="panel" style="margin-bottom: 0;">
+    <img src="{conn_path}" alt="Connected 3D Assembly for {html.escape(title_name)}">
+    <div class="cap"><strong>5. Connected in 3D</strong><span class="desc">{html.escape(args.conn_cap, quote=False)}</span><span class="tag">{html.escape(args.conn_tag)}</span></div>
+  </div>
+</body>
+</html>
+"""
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(doc)
+        print(f"[REVIEW_HTML_OK] {args.out}")
+        return
     doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -399,6 +552,11 @@ def main():
     parser.add_argument("--tag", default="OPT A · 5V", help="Panel 4 badge text")
     parser.add_argument("--title-name", default="", help="Alt-text display name")
     parser.add_argument("--out", default="", help="Output HTML path for --review-html")
+    parser.add_argument("--connected", default="", help="Optional 05_connected_3d.png path (or 'auto') for 5-panel layout")
+    parser.add_argument("--conn-cap", default="05_connected_3d.png · Live network assembly · Godot Metal 4.0", help="Caption 5 description")
+    parser.add_argument("--conn-tag", default="CONNECTED", help="Panel 5 badge text")
+    parser.add_argument("--iou", default="", help="Optional IoU range override when bench report is absent")
+    parser.add_argument("--cov", default="", help="Optional coverage pct override when bench report is absent")
     args = parser.parse_args()
 
     bench_dir = args.bench or _default_bench(args.asset)

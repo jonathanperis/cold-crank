@@ -1604,6 +1604,120 @@ class HeroSceneBuilder:
                                       matrix=Matrix.Translation(sp_xy + Vector((0, 0, zm))))
         return self._finish_bm(name, bm, mat, smooth_angle_deg=45.0, uv_weight=uv_weight)
 
+    def add_standard_pipe_socket(self, name: str, wall_pos, out_dir, length: float,
+                                 mat_pipe, mat_flange, mat_bolt, mat_bore,
+                                 r_pipe: float = 0.205, r_bore: float = 0.156,
+                                 r_flange: float = 0.270, flange_w: float = 0.068,
+                                 n_bolts: int = 12, segs: int = 20):
+        """Standard Cold Crank ground-level 12-bolt pipe socket (Y=0.880 m, r_out=0.270 m).
+        Outer mating face sits exactly at wall_pos + out_dir.normalized() * length.
+        """
+        wp = Vector(wall_pos)
+        fwd = Vector(out_dir).normalized()
+        up_ref = Vector((0.0, 0.0, 1.0)) if abs(fwd.z) < 0.9 else Vector((1.0, 0.0, 0.0))
+        right = up_ref.cross(fwd).normalized()
+        up = fwd.cross(right).normalized()
+
+        # Frame matrix maps local +Z -> fwd, local X -> right, local Y -> up
+        frame = Matrix((
+            (right.x, up.x, fwd.x, wp.x),
+            (right.y, up.y, fwd.y, wp.y),
+            (right.z, up.z, fwd.z, wp.z),
+            (0.0,     0.0,  0.0,   1.0),
+        ))
+
+        def _ring_pt(d_val: float, rad: float, ang: float) -> Vector:
+            return frame @ Vector((math.cos(ang) * rad, math.sin(ang) * rad, d_val))
+
+        # 1. Outer pipe barrel (0.0 -> length - flange_w * 0.5) + wall-penetration collar
+        d_bar_end = max(0.08, length - flange_w * 0.5)
+        bm_bar = bmesh.new()
+        bmesh.ops.create_cone(
+            bm_bar, cap_ends=True, cap_tris=False, segments=segs,
+            radius1=r_pipe, radius2=r_pipe, depth=d_bar_end,
+            matrix=frame @ Matrix.Translation((0.0, 0.0, d_bar_end * 0.5)),
+        )
+        self._finish_bm(f"{name}_barrel", bm_bar, mat_pipe, smooth_angle_deg=42.0, uv_weight=0.75)
+
+        bm_col = bmesh.new()
+        col_w = 0.065
+        col_c = min(0.08, d_bar_end * 0.45)
+        bmesh.ops.create_cone(
+            bm_col, cap_ends=True, cap_tris=False, segments=segs,
+            radius1=0.252, radius2=0.252, depth=col_w,
+            matrix=frame @ Matrix.Translation((0.0, 0.0, col_c)),
+        )
+        self._finish_bm(f"{name}_wall_collar", bm_col, mat_flange, smooth_angle_deg=35.0, uv_weight=0.35)
+
+        # 2. Annular 12-bolt end-flange (r_in = r_bore + 0.006 prevents coplanar Z-fighting teeth!)
+        d0 = length - flange_w
+        d1 = length
+        r_in_fl = r_bore + 0.006
+        bm_fl = bmesh.new()
+        vo0, vo1, vi0, vi1 = [], [], [], []
+        for i in range(segs):
+            a = (2.0 * math.pi * i) / segs
+            vo0.append(bm_fl.verts.new(_ring_pt(d0, r_flange, a)))
+            vo1.append(bm_fl.verts.new(_ring_pt(d1, r_flange, a)))
+            vi0.append(bm_fl.verts.new(_ring_pt(d0, r_in_fl, a)))
+            vi1.append(bm_fl.verts.new(_ring_pt(d1, r_in_fl, a)))
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm_fl.faces.new((vo0[i], vo0[j], vo1[j], vo1[i]))
+            bm_fl.faces.new((vo0[j], vo0[i], vi0[i], vi0[j]))
+            bm_fl.faces.new((vo1[i], vo1[j], vi1[j], vi1[i]))
+            bm_fl.faces.new((vi0[j], vi1[j], vi1[i], vi0[i]))
+        self._finish_bm(f"{name}_flange", bm_fl, mat_flange, smooth_angle_deg=34.0, uv_weight=0.55)
+
+        # 12 proud hex bolts (protruding 12mm past outer face & 14mm behind inner face)
+        bm_bt = bmesh.new()
+        r_bolt_ring = 0.238
+        b_d0 = d0 - 0.014
+        b_d1 = d1 + 0.012
+        b_depth = b_d1 - b_d0
+        b_mid = 0.5 * (b_d0 + b_d1)
+        for i in range(n_bolts):
+            a = (2.0 * math.pi * i) / n_bolts + math.pi / n_bolts
+            bm_m = frame @ Matrix.Translation((math.cos(a) * r_bolt_ring, math.sin(a) * r_bolt_ring, b_mid))
+            bmesh.ops.create_cone(
+                bm_bt, cap_ends=True, cap_tris=False, segments=6,
+                radius1=0.020, radius2=0.020, depth=b_depth, matrix=bm_m,
+            )
+        self._finish_bm(f"{name}_bolts", bm_bt, mat_bolt, smooth_angle_deg=20.0, uv_weight=0.22)
+
+        # 3. Hollow pitch-black soot bore + recessed back-cap (bypass _finish_bm so recalc never flips open tube!)
+        bm_br = bmesh.new()
+        d_cap = min(0.04, d1 - 0.06)
+        rb0, rb1 = [], []
+        for i in range(segs):
+            a = (2.0 * math.pi * i) / segs
+            rb0.append(bm_br.verts.new(_ring_pt(d_cap, r_bore, a)))
+            rb1.append(bm_br.verts.new(_ring_pt(d1, r_bore, a)))
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm_br.faces.new((rb0[j], rb1[j], rb1[i], rb0[i]))
+        cap_f = bm_br.faces.new(rb0)
+        bm_br.normal_update()
+        for f in bm_br.faces:
+            fc = f.calc_center_median()
+            local_c = frame.inverted() @ fc
+            if f == cap_f:
+                want = fwd
+            else:
+                want = (frame.to_3x3() @ Vector((-local_c.x, -local_c.y, 0.0))).normalized()
+            if f.normal.dot(want) < 0.0:
+                f.normal_flip()
+            f.smooth = (f != cap_f)
+        for e in bm_br.edges:
+            e.smooth = (cap_f not in e.link_faces)
+        mesh_br = bpy.data.meshes.new(f"{self.name}_{name}_bore")
+        bm_br.to_mesh(mesh_br)
+        bm_br.free()
+        obj_br = bpy.data.objects.new(f"{name}_bore", mesh_br)
+        bpy.context.collection.objects.link(obj_br)
+        obj_br.data.materials.append(mat_bore)
+        self.parts.append((obj_br, False, 0.35))
+
     def _poly_uv_area(self, poly, uv_layer):
         uvs = [uv_layer[li].uv for li in poly.loop_indices]
         if len(uvs) < 3:
