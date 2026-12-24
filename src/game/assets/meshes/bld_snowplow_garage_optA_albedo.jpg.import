@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csdxnxks26pq1"
-path="res://.godot/imported/bld_snowplow_garage_normal.png-16f85d3f52821622561f2fd14f3a6a06.ctex"
+uid="uid://bkd44eoj11met"
+path="res://.godot/imported/bld_snowplow_garage_optA_albedo.jpg-e56e64b839d48a970373e414fdc0babe.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "7171b21578dcf009cb0d0d4124ab3903"
+"md5": "3e5c03088bc93288ecbe728d62b1a2bb"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_snowplow_garage_normal.png"
-dest_files=["res://.godot/imported/bld_snowplow_garage_normal.png-16f85d3f52821622561f2fd14f3a6a06.ctex"]
+source_file="res://assets/meshes/bld_snowplow_garage_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_snowplow_garage_optA_albedo.jpg-e56e64b839d48a970373e414fdc0babe.ctex"]
 
 [params]
 
