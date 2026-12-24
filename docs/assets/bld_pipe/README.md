@@ -5,7 +5,7 @@
 | **Name** | Unheated Diesel Pipe (Pipeline) |
 | **Asset ID** | `bld_pipe` (`VisualKind.BuildingPipe = 22`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel Infrastructure |
-| **Review Status** | **Approved** (Option A 5-View Final Polish — Green-lit 2026-12-22) |
+| **Review Status** | **Approved** (Option A 5-View + Universal `Y = 0.880 m` 12-bolt connections — Green-lit 2026-12-24) |
 | **Source Mesh** | [`src/game/assets/meshes/bld_pipe.glb`](../../../src/game/assets/meshes/bld_pipe.glb) (`7,906 tris`, `3,902.9 KB` / `3.81 MB` / `3,996,620 bytes`, `StudioHero_bld_pipe_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM) |
 | **Projection Alignment** | `front` IoU **`0.9845`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9668`** (`[1.170, 1.193, 1.098]`) · `back` IoU **`0.9820`** (`[1.102, 1.101, 1.057]`) · `left` IoU **`0.9683`** (`[1.219, 1.217, 1.164]`) · `top` IoU **`0.9749`** (`[1.220, 1.220, 1.220]`) (`54.5%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`; fallback tone-matched `[1.300, 1.300, 1.300]`; protected gauge sphere `(0.00, -0.355, 0.88)` `r=0.115`; radial inner-bore protection `protected_cylinders_x` `r_max=0.175`) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
@@ -62,4 +62,16 @@
 - **Soot-black hollow bores resolved:** Unlinked soot-black `Mat_Pipe_Dark_Bore` + radial `protected_cylinders_x` (`r_max = 0.175`, added to [`project_multiview_asset.py`](../../../tools/assets/studio/project_multiview_asset.py)) kept both inner bore cavities deep dark charcoal (`median [0.110, 0.125, 0.137]`, zero culling) with zero stripes on the outer cylindrical pipe barrel (`outer_end` median `[0.329, 0.333, 0.357]`).
 - **`SIDE` gauge & handwheel clearance resolved:** Sleeked `r=0.270 m` 12-bolt flanges + extended `pipe_gauge` (`Y=-0.355`) and `rear_valve` (`X=-0.42, Y=+0.385` w/ `rear_valve_neck`) read clearly left & right of the flange on both `+X` and `-X` under `34°` perspective while remaining within `±0.45 m` collision.
 - **Remaining nuances:** None visible across `FRONT`, `SIDE` (`+X` or `-X`), `BACK`, or `3/4 HERO`.
-- **Approved (2026-12-22):** Ready to proceed to Asset #6 (`bld_heated_pipe`).
+- **Approved base (2026-12-22).**
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_pipe` defines the **Universal Cold Crank Ground Pipe Socket Standard** shared across all `23` `PipeNode` buildings (`isPipelineNode: true`, `IsHeated = 0`, Manhattan `<= 8` tiles):
+
+- **Canonical Interface:** **`Y = 0.880 m`**, **`Z = 0.000`**, **`r_pipe = 0.205 m`**, **`r_bore = 0.156 m`** inward-normal soot bore, **`r_out = 0.270 m`** 12-bolt circular flange (`X = ±0.934 m` mating faces, `±0.956 m` proud hex bolts, **`1.88 m`** center-to-center modular pitch).
+- **Direct Bolt-to-Bolt Mating (zero adapters or dangling stubs):** Shown live in `05_connected_3d.png` linking `#4 bld_refinery` (`-6.78`) ↔ `#7 bld_valve` (`-3.76`) ↔ `bld_pipe` (`-1.88`) ↔ **HERO `#5 bld_pipe` (`0.00`)** ↔ closed-loop `#6 bld_heated_pipe` (`+1.88`) ↔ `bld_pipe` (`+3.76`) ↔ `#1 bld_boiler` (`+6.50`), alongside `veh_snowplow`, `cit_engineer`, and `cit_worker`.
+- **Network & Failure Rules:** Carries `CommonDiesel` (gelifies in severe blizzards unless purged or replaced by `bld_heated_pipe`) or freeze-immune `AdditiveDiesel`; Engineers (`cit_engineer`) thaw gelified spans; pipe ruptures drain back to the nearest `bld_valve`.
