@@ -5,7 +5,7 @@
 | **Name** | Heated Diesel Pipe (Heated Pipeline) |
 | **Asset ID** | `bld_heated_pipe` (`VisualKind.BuildingHeatedPipe = 31`) |
 | **Category / Tier** | Building · Tier 2 — Thermal / Fuel Infrastructure |
-| **Review Status** | **Approved** (Option A 5-View + closed heat-trace return loop — Green-lit 2026-12-24) |
+| **Review Status** | **Approved** (Option A 5-View + Closed heat-trace return loop & universal `Y = 0.880 m` connections — Green-lit 2026-12-24) |
 | **Source Mesh** | [`src/game/assets/meshes/bld_heated_pipe.glb`](../../../src/game/assets/meshes/bld_heated_pipe.glb) (`11,008 tris`, `4,400.0 KB` / `4.30 MB` / `4,505,600 bytes`, `StudioHero_bld_heated_pipe_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K albedo-modulated Emission) |
 | **Projection Alignment** | `front` IoU **`0.8688`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9916`** (`[1.203, 1.158, 1.076]`) · `back` IoU **`0.8687`** (`[1.055, 1.036, 1.000]`) · `left` IoU **`0.9914`** (`[1.180, 1.136, 1.037]`) · `top` IoU **`0.9899`** (`[1.220, 1.220, 1.220]`) (`53.70%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`, `white_leak_luma = 0.985`, `white_leak_v2_max = 0.04`; fallback tone-matched `[1.300, 1.300, 1.300]`; `2` `protected_cylinders_x` upper soot bores + `2` `protected_boxes` around closed heat-trace return elbows; `emit_max_rgb = [0.787, 0.344, 0.049]`) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
@@ -65,3 +65,15 @@
 - **Arctic snow-cap parity resolved:** Configurable white-leak drop (`0.985` / `0.04`) + repainted `paint_top_v2` drape 4 organic cool-white snow caps cleanly across all 4 bare upper pipe barrel crowns (`top_crown p90 = [0.882, 0.910, 0.933]`), while keeping the central drum, bolted vent cap, paired clamp collars, hanger bands, and end-flange rims dark weathered riveted gunmetal/iron.
 - **Remaining nuances:** None visible across `FRONT`, `SIDE` (`+X` or `-X`), `BACK`, or `3/4 HERO`.
 - **Closed Heat-Trace Loop Upgrade (2026-12-24, `$0.00`):** Replaced the dangling outer `Y = 0.420 m` lower steam-trace pipe ends (`X = ±0.90 m`) with self-contained 90° flanged return elbows (`trace_loop_L`/`R`, `bend_radius = 0.135 m`) rising at `X = ±0.56 m` back into the underside of the main `Y = 0.880 m` barrel, complete with pier penetration collars (`±0.275 m`), pre-elbow horizontal collars (`±0.415 m`), and upper T-junction collars (`±0.56 m, Z = 0.648 m`). `bld_heated_pipe` now mates cleanly with every single-port `Y = 0.880 m` building, valve, and unheated pipe with zero dangling stubs. Verified `11,008 tris`, `4.30 MB` (`4,505,600 bytes`), `coverage = 53.70%`, `IoU = 0.8687–0.9916`, `lid_orm_median = [0.749, 0.920, 0.0288]`, `emit_max_rgb = [0.787, 0.344, 0.049]`, zero orphan textures, `verify_neg_x.png` clean, and **`M4_GODOT_VERIFY_OK`** (`glbs=49 total_tris=406735 archetypes=42 pipes=125 avg_ms=0.277 tick=57`).
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_heated_pipe` is the anti-freeze arterial trunk upgrade sharing the **Universal Cold Crank Ground Pipe Socket Standard** (`isPipelineNode: true`, `IsHeated = 1`, Manhattan `<= 8` tiles):
+
+- **Closed Heat-Trace Loop + Single Universal Interface:** Self-contained 90° flanged return elbows (`X = ±0.56 m`, `bend_radius = 0.135 m`) eliminate dangling lower stubs so `bld_heated_pipe` exposes the exact **`Y = 0.880 m`, `Z = 0.000`, `r_out = 0.270 m` 12-bolt flange** (`1.88 m` center-to-center pitch) matching every other asset.
+- **Direct Bolt-to-Bolt Mating:** Shown live in `05_connected_3d.png` linking `#4 bld_refinery` (`-6.78`) ↔ `#5 bld_pipe` (`-3.76`) ↔ `#6 bld_heated_pipe` (`-1.88`) ↔ **HERO `#6 bld_heated_pipe` (`0.00`)** ↔ `#7 bld_valve` (`+1.88`) ↔ `#6 bld_heated_pipe` (`+3.76`) ↔ `#1 bld_boiler` (`+6.50`), alongside `veh_snowplow`, `cit_engineer`, and `cit_worker`.
+- **Network & Failure Rules:** Burns `0.02 L/s` (`4 L` local buffer → `130 s` opening / `200 s` full) to prevent `CommonDiesel` gelification during `SevereBlizzard` and `Whiteout`; rupture requires an Engineer (`cit_engineer`) and extra steel to rebuild.
