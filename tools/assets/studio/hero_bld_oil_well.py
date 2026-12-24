@@ -172,6 +172,12 @@ def build_hero_oil_well():
     bsdf_sl.inputs["Emission Color"].default_value = (0.95, 0.44, 0.08, 1.0)
     bsdf_sl.inputs["Emission Strength"].default_value = 0.85
     mats["amber_slit"] = slit_mat
+    soot_bore = bpy.data.materials.new("Mat_OilWell_Dark_Bore")
+    soot_bore.use_nodes = True
+    bsdf_sb = next(n for n in soot_bore.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf_sb.inputs["Base Color"].default_value = (0.006, 0.006, 0.006, 1.0)
+    bsdf_sb.inputs["Roughness"].default_value = 0.96
+    bsdf_sb.inputs["Metallic"].default_value = 0.02
     b = HeroSceneBuilder("bld_oil_well")
 
     # ------------------------------------------------------------------
@@ -194,11 +200,17 @@ def build_hero_oil_well():
         ("butt_FR_out",  0.94, -1.70, (0.28, 0.38), (0.18, 0.22), (-0.08, 0.08)),
         ("butt_ML", -1.04, -0.78, (0.34, 0.28), (0.19, 0.20), (0.08, 0.0)),
         ("butt_MR",  1.04, -0.78, (0.34, 0.28), (0.19, 0.20), (-0.08, 0.0)),
-        ("butt_RL", -1.04,  0.18, (0.34, 0.28), (0.19, 0.20), (0.08, 0.0)),
-        ("butt_RR",  1.04,  0.18, (0.34, 0.28), (0.19, 0.20), (-0.08, 0.0)),
+        ("butt_RL", -1.04,  0.39, (0.30, 0.22), (0.18, 0.16), (0.06, 0.0)),
+        ("butt_RR",  1.04,  0.39, (0.30, 0.22), (0.18, 0.16), (-0.06, 0.0)),
     ]
     for bname, bx, by, bot_xy, top_xy, sh_xy in butt_specs:
         b.add_trapezoid(bname, (bx, by, 0.49), bot_xy, top_xy, 0.98, mats["concrete"], shift_top_xy=sh_xy, bevel=0.018, uv_weight=1.15)
+
+    # Symmetrical standardized Cold Crank Y=0.880m 12-bolt pipe sockets on -X / +X pedestal bays
+    b.add_trapezoid("pier_socket_L", (-1.09, 0.00, 0.34), (0.30, 0.40), (0.24, 0.34), 0.68, mats["concrete"], shift_top_xy=(0.02, 0.0), bevel=0.016, uv_weight=1.0)
+    b.add_trapezoid("pier_socket_R", ( 1.09, 0.00, 0.34), (0.30, 0.40), (0.24, 0.34), 0.68, mats["concrete"], shift_top_xy=(-0.02, 0.0), bevel=0.016, uv_weight=1.0)
+    b.add_standard_pipe_socket("pipe_socket_L", (-0.900, 0.00, 0.880), (-1.0, 0.0, 0.0), 0.380, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
+    b.add_standard_pipe_socket("pipe_socket_R", ( 0.900, 0.00, 0.880), ( 1.0, 0.0, 0.0), 0.380, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
 
     # Slender tubular steel perimeter handrails on pedestal deck (open at front stair gap & rear motor house)
     rail_segments = [
@@ -382,8 +394,8 @@ def build_hero_oil_well():
     for k, (sx, sy, sz_xy, rz) in enumerate([
         (-0.98, -1.26, (0.20, 0.62), 0.0),
         ( 0.98, -1.26, (0.20, 0.62), 0.0),
-        (-0.98, -0.32, (0.20, 0.56), 0.0),
-        ( 0.98, -0.32, (0.20, 0.56), 0.0),
+        (-0.98, -0.44, (0.20, 0.34), 0.0),
+        ( 0.98, -0.44, (0.20, 0.34), 0.0),
         (-0.68, -1.78, (0.40, 0.20), 0.0),
         ( 0.68, -1.78, (0.40, 0.20), 0.0),
     ]):
