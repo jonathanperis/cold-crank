@@ -5,7 +5,7 @@
 | **Name** | Brutalist Housing Block |
 | **Asset ID** | `bld_housing` (`VisualKind.BuildingHousing = 2`) |
 | **Category / Tier** | Building · Tier 1 — Survival / Residential |
-| **Review Status** | **Approved** — Option A 5-View Verified |
+| **Review Status** | **Approved** (Option A 5-View + Connected Thermal District verified — Green-lit 2026-12-24) |
 | **Source Mesh** | [`src/game/assets/meshes/bld_housing.glb`](../../../src/game/assets/meshes/bld_housing.glb) (`5,007,524 bytes` / `4,890.2 KB` / `4.78 MB`, `16,340 tris`, `StudioHero_bld_housing_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9961` · `right=0.9915` · `back=0.9935` · `left=0.9944` · `top=0.9980` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
@@ -74,3 +74,12 @@
 - **360° turntable check (`04_real_render_3d.png` + `verify_neg_x.png` at `yaw=180`):**
   - Clean 1:1 silhouette, bay rhythm, and material parity across `FRONT`, `SIDE (+X / -X)`, `BACK`, and both `3/4 HERO` views matching [`01_concept_alone.jpg`](./01_concept_alone.jpg) and [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg).
   - Exact deterministic ~35% warm tungsten-amber lit / ~65% dark cold slate-glass windows across all 4 elevations, dark damp bituminous tar/gravel roof slab (`R=0.929`), crisp wind-draped snow drifts tucked into parapet corners, bulkhead lip, canopies, and plinth curbs, clean side fire-escape ladders and conduit risers, twin iron stacks, and zero visible glow bleed, clipping, or Z-fighting.
+
+## 6. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+- **`Pipeline Node: No`** (`isPipelineNode: false` in `BuildingCatalog.cs`) — zero diesel pipe sockets needed (`$0.00` mesh reuse; `16,340 tris`, `4.78 MB`). The `2.15 m` cleared walkway between the tenement and `#1 bld_boiler` keeps residential facades separated from industrial diesel manifolds.
+- **District Thermal Shelter Umbrella:** Relies on active `#1 bld_boiler` (`+45°C`, `7–9` tile radius) or `#2 bld_expedition_core` heat coverage (otherwise triggers `HousingTooCold` / `SIM_THOUGHT_HOUSING_COLD`). In `05_connected_3d.png`, `#1 bld_boiler` (`X = +6.00`) is supplied along its `+X` boulevard flank by closed-loop `#6 bld_heated_pipe` (`+8.74`) ↔ `#7 bld_valve` (`+10.62`) ↔ `#8 bld_reserve_tank` (`+13.62`).
+- **Modular Brutalist Street & Courtyard Blocks:** Symmetric 5-story precast tenements (`4.08 × 2.38 m` inside `4.30 × 4.30 m` lot) cluster around plowed avenues (`veh_snowplow`) and civic hubs (`bld_canteen`) with crisp walkable alleys.
+- **Citizen Commuter & Shelter Anchor:** Houses `18` citizens (`Critical` priority, `25 Steel`, `0` crew), dispatching `cit_worker` and `cit_engineer` commuters from its 3 front concrete entrance canopies to Boilers, Canteens, and industrial worksites.
