@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://owi2rylk026l"
-path="res://.godot/imported/bld_steel_foundry_diffuse.jpg-997c29eca788aedef6e92e0fabebf2ca.ctex"
+uid="uid://dsfh201dxifag"
+path="res://.godot/imported/bld_steel_foundry_bld_steel_foundry_normal.png-e0ac2f4dcb24986355a7e4ea2b66d19f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "1671f88198efa82794bc0e28fcc06770"
+"md5": "e086e09acb1316b2ffec8925817f02f6"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_steel_foundry_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_steel_foundry_diffuse.jpg-997c29eca788aedef6e92e0fabebf2ca.ctex"]
+source_file="res://assets/meshes/bld_steel_foundry_bld_steel_foundry_normal.png"
+dest_files=["res://.godot/imported/bld_steel_foundry_bld_steel_foundry_normal.png-e0ac2f4dcb24986355a7e4ea2b66d19f.ctex"]
 
 [params]
 
