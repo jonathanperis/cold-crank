@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cjmo6nnoopcqw"
-path="res://.godot/imported/bld_greenhouse_diffuse.jpg-37408d8eb984b626cbebdf7f5b2dbcdc.ctex"
+uid="uid://cptdptlxxljyy"
+path="res://.godot/imported/bld_greenhouse_bld_greenhouse_emit.png-a06116147b5095e1c200ecda4d561499.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "9bd919948dba9921b5f0b23f1a327af3"
+"md5": "b1493c73d51a0439ad031ec0ff28a28d"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_greenhouse_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_greenhouse_diffuse.jpg-37408d8eb984b626cbebdf7f5b2dbcdc.ctex"]
+source_file="res://assets/meshes/bld_greenhouse_bld_greenhouse_emit.png"
+dest_files=["res://.godot/imported/bld_greenhouse_bld_greenhouse_emit.png-a06116147b5095e1c200ecda4d561499.ctex"]
 
 [params]
 

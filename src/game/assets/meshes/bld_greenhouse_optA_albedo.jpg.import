@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bit42ivnvyv1r"
-path="res://.godot/imported/bld_greenhouse_orm.png-a6fb3350fe6d19d80bfe8474f72605c1.ctex"
+uid="uid://bo6eiymrangvx"
+path="res://.godot/imported/bld_greenhouse_optA_albedo.jpg-6920b8c04588ffb88647e48b0f96bea2.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "6b0070606458cf3e5fbc13cfa1d64501"
+"md5": "c82c531741de04127bafb7831ccae902"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_greenhouse_orm.png"
-dest_files=["res://.godot/imported/bld_greenhouse_orm.png-a6fb3350fe6d19d80bfe8474f72605c1.ctex"]
+source_file="res://assets/meshes/bld_greenhouse_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_greenhouse_optA_albedo.jpg-6920b8c04588ffb88647e48b0f96bea2.ctex"]
 
 [params]
 
