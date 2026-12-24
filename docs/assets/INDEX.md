@@ -45,7 +45,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 14 | `bld_chemical_plant` | Chemical Plant | **Approved** | [`README.md`](./bld_chemical_plant/README.md) · [`01`](./bld_chemical_plant/01_concept_alone.jpg) · [`02`](./bld_chemical_plant/02_concept_integrated.jpg) · [`03`](./bld_chemical_plant/03_turnaround_angles.jpg) · [`04`](./bld_chemical_plant/04_real_render_3d.png) · [`05`](./bld_chemical_plant/05_connected_3d.png) | [`bld_chemical_plant_turnaround.jpg`](../concepts/assets/bld_chemical_plant_turnaround.jpg) |
-| 15 | `bld_additive_refinery` | Additive Refinery | Queued | — | [`bld_additive_refinery_turnaround.jpg`](../concepts/assets/bld_additive_refinery_turnaround.jpg) |
+| 15 | `bld_additive_refinery` | Additive Refinery | **Approved** | [`README.md`](./bld_additive_refinery/README.md) · [`01`](./bld_additive_refinery/01_concept_alone.jpg) · [`02`](./bld_additive_refinery/02_concept_integrated.jpg) · [`03`](./bld_additive_refinery/03_turnaround_angles.jpg) · [`04`](./bld_additive_refinery/04_real_render_3d.png) · [`05`](./bld_additive_refinery/05_connected_3d.png) | [`bld_additive_refinery_turnaround.jpg`](../concepts/assets/bld_additive_refinery_turnaround.jpg) |
 | 16 | `bld_hospital` | District Hospital | Queued | — | [`bld_hospital_turnaround.jpg`](../concepts/assets/bld_hospital_turnaround.jpg) |
 | 17 | `bld_radar` | Radar Tower | Queued | — | [`bld_radar_turnaround.jpg`](../concepts/assets/bld_radar_turnaround.jpg) |
 | 18 | `bld_tech_school` | Technical School | Queued | — | [`bld_tech_school_turnaround.jpg`](../concepts/assets/bld_tech_school_turnaround.jpg) |

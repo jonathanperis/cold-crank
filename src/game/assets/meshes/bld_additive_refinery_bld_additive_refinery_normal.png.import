@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ceaomulof3rho"
-path="res://.godot/imported/bld_additive_refinery_diffuse.jpg-748e149556b4df2df6663f41754584e7.ctex"
+uid="uid://q50i3xlcmclg"
+path="res://.godot/imported/bld_additive_refinery_bld_additive_refinery_normal.png-2ca3d7b813891e43388b6ebd2a6e7bcc.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "b5fc7d24bcecbf64568f19155fad42a8"
+"md5": "a5459e9e240514fdc8117a666e693e74"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_additive_refinery_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_additive_refinery_diffuse.jpg-748e149556b4df2df6663f41754584e7.ctex"]
+source_file="res://assets/meshes/bld_additive_refinery_bld_additive_refinery_normal.png"
+dest_files=["res://.godot/imported/bld_additive_refinery_bld_additive_refinery_normal.png-2ca3d7b813891e43388b6ebd2a6e7bcc.ctex"]
 
 [params]
 
