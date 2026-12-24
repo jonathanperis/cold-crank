@@ -5,11 +5,11 @@
 | **Name** | Diesel Refinery (Basic Refinery) |
 | **Asset ID** | `bld_refinery` (`VisualKind.BuildingRefinery = 3`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel Refining |
-| **Review Status** | **Approved** (Option A 5-View Final Polish — Green-lit 2026-12-22) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_refinery.glb`](../../../src/game/assets/meshes/bld_refinery.glb) (`20,632 tris`, `5,653.2 KB` / `5.52 MB` / `5,788,896 bytes`, `StudioHero_bld_refinery_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K dual-hue amber+cyan albedo-modulated Emission) |
-| **Projection Alignment** | `front` IoU **`0.9754`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9595`** (`[0.895, 0.917, 0.901]`) · `back` IoU **`0.9766`** (`[0.915, 0.936, 0.920]`) · `left` IoU **`0.9495`** (`[0.823, 0.860, 0.848]`) · `top` IoU **`0.9987`** (`[0.895, 0.917, 1.000]`) (`35.2%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`; fallback tone-matched `[1.300, 1.300, 1.300]`; `project_emissive=true`, `emit_albedo_scale=0.68`, `emit_tint_srgb=null`) |
+| **Review Status** | **Approved** (Option A 5-View + `Y = 0.880 m` 12-bolt `-X`/`+X` pipe sockets — Green-lit 2026-12-24) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_refinery.glb`](../../../src/game/assets/meshes/bld_refinery.glb) (`22,292 tris`, `5,984.2 KB` / `5.84 MB` / `6,127,852 bytes`, `StudioHero_bld_refinery_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K dual-hue amber+cyan albedo-modulated Emission) |
+| **Projection Alignment** | `front` IoU **`0.8604`** (widened by new `±2.080 m` socket stubs vs. Dec 22 plate; gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9518`** (`[0.916, 0.937, 0.920]`) · `back` IoU **`0.8593`** (`[0.916, 0.937, 0.920]`) · `left` IoU **`0.9425`** (`[0.841, 0.880, 0.866]`) · `top` IoU **`0.9697`** (`[0.936, 0.957, 1.044]`) (`33.53%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`; fallback tone-matched `[1.300, 1.300, 1.300]`; `protected_boxes` + `protected_cylinders_x` (`r = 0.285 m`) isolate new steel sockets/manifolds/risers/columns; `project_emissive=true`, `emit_albedo_scale=0.68`, `emit_tint_srgb=null`) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
-| **Mesh Bounds** | `pos=(-2.039, 0.000, -2.000)` · `size=(4.053 × 4.671 × 4.000 m)` (strictly grounded at `Y = 0.000`) |
+| **Mesh Bounds** | `pos=(-2.092, 0.000, -2.000)` · `size=(4.184 × 4.671 × 4.000 m)` (strictly grounded at `Y = 0.000`; `±2.080 m` flange mating faces + `12 mm` proud hex bolts) |
 | **Pipeline Scripts** | [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) · [`hero_bld_refinery.py`](../../../tools/assets/studio/hero_bld_refinery.py) · [`export_asset_bench.py`](../../../tools/assets/studio/export_asset_bench.py) · [`bake_asset_proj_guides.py`](../../../tools/assets/studio/bake_asset_proj_guides.py) · [`project_multiview_asset.py`](../../../tools/assets/studio/project_multiview_asset.py) (`$0.00` fal.ai spend) |
 | **Anti-Aliasing** | Isolated turntable: `1920×1080` (`960×540`/panel), `4× MSAA + FXAA + 16× Aniso + debanding` |
 | **Master World Style Ref** | [`docs/concepts/01-metropolis-blizzard.jpg`](../../concepts/01-metropolis-blizzard.jpg) |
@@ -63,4 +63,23 @@
 - **Symmetrical `SIDE` framing resolved:** Replaced `along_z` check with symmetrical `view_depth = |sin(yaw)|·half_x + |cos(yaw)|·half_z` in [`render_asset_turntable.gd`](../../../tools/assets/render_asset_turntable.gd). `SIDE` (`+X` and `-X`) now shares generous, identical bottom and top margins with `FRONT` and `BACK`.
 - **Matte domes, tanks & concrete caps resolved:** Added backward-compatible `global_rough_floor`, `global_metal_cap`, `upward_nz_lo/hi`, and `upward_metal_drop` controls in [`project_multiview_asset.py`](../../../tools/assets/studio/project_multiview_asset.py). Concrete roof caps, horizontal tank barrels, and all three distillation domes now read as matte weathered gouache steel/concrete (`R = 0.9176`, `M = 0.000–0.0275`) with zero grazing sheen glare, while warm amber gridded windows and the frosted cyan sight-glass porthole remain crisp and luminous.
 - **Remaining nuances:** None visible across `FRONT`, `SIDE` (`+X` or `-X`), `BACK`, or `3/4 HERO`.
-- **Approved (2026-12-22):** Ready to proceed to Asset #5 (`bld_pipe`).
+- **Approved base (2026-12-22).**
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_refinery` serves as the central Crude-to-Diesel bridge in the colony pipeline network:
+
+1. **Physical Crude-to-Diesel Pipeline Hub (`isPipelineNode: true`, Manhattan `<= 8` tiles, standardized `Y = 0.880 m` 12-bolt sockets):**
+   - Symmetrical `-X` Crude Oil intake and `+X` Common Diesel export sockets via `HeroSceneBuilder.add_standard_pipe_socket()` with outer mating faces at **`X = ±2.080 m`**, **`Z = 0.000`**, **`Y = 0.880 m`** (`r_out = 0.270 m`, 12 proud hex bolts, `r_bore = 0.156 m` inward-normal soot bore), backed by riveted intake/export manifold boxes, vertical catwalk risers, inward tank feed pipe (`manifold_L_feed`), and steel saddle piers (`pier_socket_L`/`pier_socket_R`) standing on `plinth_slab`. Shifted `cat_col_4`/`cat_col_7` to Blender `Y = +0.36` and tucked `aux_pump_drum` inboard (`1.54, 0.34, 0.28`) to keep `tank_R_sight_side` (`Y = -0.46`) and `east_pump_body` unobstructed.
+   - Mates **bolt-to-bolt** (`6 mm` gasket kiss) upstream (`-X`) via `bld_heated_pipe` (`-3.02`) ↔ `bld_valve` (`-4.90`) ↔ `bld_pipe` (`-6.78`) to `#3 bld_oil_well` (`-9.00`, `2.496 L/s` crude draw at full load), and downstream (`+X`) via `bld_heated_pipe` (`+3.02`) ↔ `bld_valve` (`+4.90`) ↔ `bld_pipe` (`+6.78`) to `#1 bld_boiler` (`+9.52`, `2.4 L/s` Common Diesel export) alongside `bld_reserve_tank` (`[+4.90, -5.80]`).
+2. **Operational Ecosystem & Fire-Isolation Safety:**
+   - Staffed by `3 Workers` per `12h` shift (`40 L` Common Diesel buffer, plowed road access via `veh_snowplow`). Because destruction carries a **high chemical fire risk**, flanking `bld_valve` isolation units cut upstream crude and downstream diesel runs cleanly during emergencies.
+
+**Socket Upgrade Verification (2026-12-24, `$0.00`):**
+- `22,292 tris`, `5.84 MB` (`6,127,852 bytes` / `5,984.2 KB`), `coverage_pct=33.53%`, `lid_orm_median=[0.3765, 0.920, 0.0035]`, `emit_max_rgb=[0.845, 0.819, 0.850]`, zero orphaned textures.
+- `protected_boxes` + `protected_cylinders_x` (`r_max = 0.285 m`) keep new risers/manifolds/flanges cleanly on native Cycles dark iron/steel with zero sky bleed while leaving `ctrl_win`, `east_win`, and frosted cyan `tank_R_sight_side` intact.
+- Passes `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=407251 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.295 tick=57`.

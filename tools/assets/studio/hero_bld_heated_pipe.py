@@ -8,10 +8,10 @@ Matches docs/concepts/assets/bld_heated_pipe_turnaround.jpg:
     r_out=0.205, r_in=0.156) w/ 12-bolt circular end-flanges (mating height w/ bld_pipe)
   - Heavy central riveted manifold drum (X=-0.24..+0.24, r=0.230) flanked by twin
     double-bolted clamp collars (X=±0.235, ±0.165), top bolted vent cap, and curved feet
-  - Lower parallel hollow-bore steam-trace return pipe (Z=0.42, X=-0.92..+0.92,
-    r_out=0.088, r_in=0.062) w/ 8-bolt end-flanges piercing cleanly through the pier
-    with bolted pier penetration collars (X=±0.275)
-  - Twin vertical riveted steel H-strap hanger brackets (X=±0.56) uniting both pipes
+  - Lower parallel steam-trace return loop (Z=0.42 -> 90° flanged elbows at X=±0.56
+    curving cleanly back into the main Z=0.88 barrel underside, zero dangling end-flanges)
+    with bolted pier penetration collars (X=±0.275), pre-elbow collars (X=±0.415),
+    and upper T-junction collars (X=±0.56, Z=0.648)
   - Front (-Y) circular brass/iron bezel framing a glowing warm molten-amber thermal
     sight-glass lens (emissive Mat_HeatedPipe_Amber_Gauge, uv_weight=6.0)
   - Rear (+Y) bolted hinged rectangular inspection hatch + compact 5-spoke brass
@@ -220,6 +220,23 @@ def _add_girth_band_x(b: HeroSceneBuilder, name: str, cx: float, cz: float, r_ba
         b._finish_bm(f"{name}_rivs", bm_bl, mat_bolt, smooth_angle_deg=55.0, uv_weight=0.22)
 
 
+def _add_girth_band_z(b: HeroSceneBuilder, name: str, cx: float, cz: float, r_band: float,
+                      height: float, mat_band, mat_bolt, n_bolts: int = 8, segs: int = 20,
+                      riv_rad: float = 0.009):
+    b.add_cylinder(
+        name, (cx, 0.0, cz), r_band, r_band, height, segs, mat_band,
+        bevel=0.004, uv_weight=0.60,
+    )
+    if n_bolts > 0:
+        bm_bl = bmesh.new()
+        for k in range(n_bolts):
+            a = 2.0 * math.pi * (k / float(n_bolts))
+            bx = cx + math.cos(a) * (r_band + riv_rad * 0.65)
+            by = math.sin(a) * (r_band + riv_rad * 0.65)
+            bmesh.ops.create_icosphere(bm_bl, subdivisions=1, radius=riv_rad, matrix=Matrix.Translation((bx, by, cz)))
+        b._finish_bm(f"{name}_rivs", bm_bl, mat_bolt, smooth_angle_deg=55.0, uv_weight=0.20)
+
+
 def _add_saddle_cradle_x(b: HeroSceneBuilder, name: str, cx: float, cz: float, r_pipe: float,
                          mat_iron, half_t: float = 0.044):
     """Curved lower semicircular saddle cradle hugging underside of horizontal pipe."""
@@ -350,30 +367,34 @@ def build_hero_heated_pipe():
         _add_girth_band_x(b, f"up_hanger_col_{sx:+.2f}", sx, up_z, 0.235, 0.064, mats["iron"], mats["pipe"], n_bolts=12, segs=24, riv_rad=0.010)
 
     # ------------------------------------------------------------------
-    # 3. Lower Parallel Hollow-Bore Steam-Trace Return Pipe (Z = 0.42)
+    # 3. Closed-Loop Steam-Trace Return Pipe (Z = 0.42 -> 90° Elbows into Z = 0.88)
+    #    Eliminates dangling lower end-flanges so bld_heated_pipe mates cleanly
+    #    with every single-port Y = 0.880 m building, valve, and unheated pipe.
     # ------------------------------------------------------------------
     lo_z = 0.42
-    lo_r = 0.088
-    _add_hollow_pipe_x(b, "pipe_lower", -0.92, 0.92, lo_z, lo_r, 0.062, 0.18, mats["steel"], mats["dark_bore"], segs=20)
-    _add_annular_flange_x(b, "flange_lL", -0.90, lo_z, 0.066, 0.136, 0.056, 8, mats["pipe"], mats["iron"], segs=20, bolt_rad=0.011, mat_bore=mats["dark_bore"])
-    _add_annular_flange_x(b, "flange_lR",  0.90, lo_z, 0.066, 0.136, 0.056, 8, mats["pipe"], mats["iron"], segs=20, bolt_rad=0.011, mat_bore=mats["dark_bore"])
+    lo_r = 0.086
+    b.add_swept_pipe(
+        "trace_loop_L",
+        [(-0.24, 0.0, lo_z), (-0.56, 0.0, lo_z), (-0.56, 0.0, 0.78)],
+        radius=lo_r, segs=20, mat=mats["pipe"], flange_mat=mats["iron"],
+        bend_radius=0.135, flanges=False, uv_weight=1.45,
+    )
+    b.add_swept_pipe(
+        "trace_loop_R",
+        [( 0.24, 0.0, lo_z), ( 0.56, 0.0, lo_z), ( 0.56, 0.0, 0.78)],
+        radius=lo_r, segs=20, mat=mats["pipe"], flange_mat=mats["iron"],
+        bend_radius=0.135, flanges=False, uv_weight=1.45,
+    )
 
     # Pier penetration bolted collar rings seating flush into concrete flanks at Z=0.42 (x_pier=±0.268)
     for sx in (-0.275, 0.275):
         _add_girth_band_x(b, f"lo_pier_col_{sx:+.3f}", sx, lo_z, 0.118, 0.046, mats["iron"], mats["pipe"], n_bolts=8, segs=20, riv_rad=0.009)
 
-    # Outer hanger clamp collars on lower pipe
+    # Pre-elbow horizontal bolted collars (X = ±0.415, Z = 0.42) & upper T-junction collars (X = ±0.56, Z = 0.648)
+    for sx in (-0.415, 0.415):
+        _add_girth_band_x(b, f"lo_elbow_h_{sx:+.3f}", sx, lo_z, 0.110, 0.044, mats["iron"], mats["pipe"], n_bolts=8, segs=20, riv_rad=0.009)
     for sx in (-0.56, 0.56):
-        _add_girth_band_x(b, f"lo_hanger_col_{sx:+.2f}", sx, lo_z, 0.112, 0.054, mats["iron"], mats["pipe"], n_bolts=8, segs=20, riv_rad=0.009)
-
-    # ------------------------------------------------------------------
-    # 4. Twin Vertical Riveted Steel H-Strap Hanger Brackets (X = ±0.56)
-    # ------------------------------------------------------------------
-    for sx in (-0.56, 0.56):
-        tag = "L" if sx < 0 else "R"
-        b.add_box(f"hanger_web_{tag}", (sx, 0.0, 0.60), (0.046, 0.092, 0.36), mats["iron"], bevel=0.005, uv_weight=0.75)
-        b.add_box(f"hanger_flF_{tag}", (sx, -0.050, 0.60), (0.066, 0.022, 0.30), mats["pipe"], bevel=0.004, uv_weight=0.55)
-        b.add_box(f"hanger_flB_{tag}", (sx,  0.050, 0.60), (0.066, 0.022, 0.30), mats["pipe"], bevel=0.004, uv_weight=0.55)
+        _add_girth_band_z(b, f"lo_elbow_v_{sx:+.2f}", sx, 0.648, 0.114, 0.046, mats["iron"], mats["pipe"], n_bolts=8, segs=20, riv_rad=0.009)
 
     # ------------------------------------------------------------------
     # 5. Front (-Y) Glowing Warm Amber Thermal Sight-Glass Gauge

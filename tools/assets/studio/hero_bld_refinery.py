@@ -250,6 +250,12 @@ def build_hero_refinery():
     bsdf_cs.inputs["Roughness"].default_value = 0.24
     bsdf_cs.inputs["Metallic"].default_value = 0.22
     mats["cyan_sight"] = cyan_mat
+    soot_bore = bpy.data.materials.new("Mat_Refinery_Dark_Bore")
+    soot_bore.use_nodes = True
+    bsdf_sb = next(n for n in soot_bore.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf_sb.inputs["Base Color"].default_value = (0.006, 0.006, 0.006, 1.0)
+    bsdf_sb.inputs["Roughness"].default_value = 0.96
+    bsdf_sb.inputs["Metallic"].default_value = 0.02
 
     b = HeroSceneBuilder("bld_refinery")
 
@@ -326,7 +332,7 @@ def build_hero_refinery():
     _add_sight_porthole(b, "tank_R_sight_side", (1.16 + tank_r - 0.01, -0.46, tank_cz), 0.135, (0.0, math.pi * 0.5, 0.0),
                         mats["teal_pipe"], mats["cyan_sight"])
     # Small horizontal transfer pump drum tucked beside rear-right tank base
-    b.add_cylinder("aux_pump_drum", (1.76, 0.18, 0.32), 0.18, 0.18, 0.48, 14, mats["iron"], rot=(math.pi * 0.5, 0.0, 0.0), bevel=0.008, uv_weight=0.75)
+    b.add_cylinder("aux_pump_drum", (1.54, 0.34, 0.28), 0.14, 0.14, 0.30, 14, mats["iron"], rot=(math.pi * 0.5, 0.0, 0.0), bevel=0.008, uv_weight=0.75)
 
     # ------------------------------------------------------------------
     # 5. L-Shaped Elevated Steel Catwalk Scaffold (Z = 1.66..1.74)
@@ -342,8 +348,8 @@ def build_hero_refinery():
     col_specs = [
         (-1.80, -1.76, 0.14), (-0.50, -1.76, 0.14),
         (-1.80, -0.60, 0.14), (-0.50, -0.60, 0.14),
-        (-1.80,  0.22, 0.14), (-0.50,  0.22, 0.14),
-        ( 0.56,  0.22, 0.14), ( 1.76,  0.22, 0.14),
+        (-1.80,  0.36, 0.14), (-0.50,  0.22, 0.14),
+        ( 0.56,  0.22, 0.14), ( 1.76,  0.36, 0.14),
         (-1.80,  1.76, 0.14), (-0.50,  1.76, 1.04),
         ( 0.56,  1.76, 1.04), ( 1.76,  1.76, 0.14),
     ]
@@ -355,16 +361,45 @@ def build_hero_refinery():
         ((-0.50, -1.76, 1.24), (-0.88, -1.76, 1.66)),
         ((-0.50,  0.22, 1.22), (-0.12,  0.22, 1.66)),
         (( 0.56,  0.22, 1.22), ( 0.94,  0.22, 1.66)),
-        (( 1.76,  0.22, 1.22), ( 1.38,  0.22, 1.66)),
+        (( 1.76,  0.36, 1.22), ( 1.38,  0.36, 1.66)),
         ((-1.80, -1.76, 1.24), (-1.80, -1.38, 1.66)),
         ((-1.80,  1.76, 1.24), (-1.80,  1.38, 1.66)),
-        (( 1.76,  0.22, 1.24), ( 1.76,  0.60, 1.66)),
+        (( 1.76,  0.36, 1.24), ( 1.76,  0.72, 1.66)),
         (( 1.76,  1.76, 1.24), ( 1.76,  1.38, 1.66)),
         ((-1.80,  1.76, 1.24), (-1.42,  1.76, 1.66)),
         (( 1.76,  1.76, 1.24), ( 1.38,  1.76, 1.66)),
     ]
     for bi, (p0, p1) in enumerate(brace_specs):
         b.add_cyl_between(f"cat_brace_{bi}", p0, p1, 0.028, 0.028, 6, mats["iron"], uv_weight=0.22)
+
+    # Symmetrical standardized Cold Crank Y=0.880m 12-bolt pipe sockets (-X Crude Intake / +X Diesel Export)
+    # -X Crude Intake Manifold + Riser + Saddle Pier + 12-bolt Socket (outer face X=-2.080m)
+    b.add_box("manifold_L_box", (-1.44, 0.00, 0.72), (0.48, 0.50, 1.16), mats["steel"], bevel=0.016, uv_weight=1.15)
+    b.add_swept_pipe(
+        "riser_socket_L",
+        [(-1.42, 0.00, 1.28), (-1.42, 0.00, 1.68)],
+        radius=0.120, segs=12, mat=mats["pipe"], flange_mat=mats["iron"],
+        flanges=True, flange_every_bend=False, uv_weight=0.65,
+    )
+    b.add_swept_pipe(
+        "manifold_L_feed",
+        [(-1.22, 0.00, 0.64), (-0.30, 0.00, 0.64)],
+        radius=0.115, segs=12, mat=mats["pipe"], flange_mat=mats["iron"],
+        flanges=True, flange_every_bend=False, uv_weight=0.70,
+    )
+    b.add_trapezoid("pier_socket_L", (-1.86, 0.00, 0.41), (0.28, 0.32), (0.22, 0.26), 0.54, mats["iron"], shift_top_xy=(0.02, 0.0), bevel=0.014, uv_weight=0.85)
+    b.add_standard_pipe_socket("pipe_socket_L", (-1.660, 0.00, 0.880), (-1.0, 0.0, 0.0), 0.420, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
+
+    # +X Diesel Export Manifold + Riser + Saddle Pier + 12-bolt Socket (outer face X=+2.080m)
+    b.add_box("manifold_R_box", (1.50, 0.00, 0.88), (0.36, 0.46, 0.56), mats["steel"], bevel=0.016, uv_weight=0.95)
+    b.add_swept_pipe(
+        "riser_socket_R",
+        [(1.48, 0.00, 1.14), (1.48, 0.00, 1.68)],
+        radius=0.105, segs=12, mat=mats["pipe"], flange_mat=mats["iron"],
+        flanges=True, flange_every_bend=False, uv_weight=0.55,
+    )
+    b.add_trapezoid("pier_socket_R", (1.86, 0.00, 0.41), (0.28, 0.32), (0.22, 0.26), 0.54, mats["iron"], shift_top_xy=(-0.02, 0.0), bevel=0.014, uv_weight=0.85)
+    b.add_standard_pipe_socket("pipe_socket_R", (1.660, 0.00, 0.880), (1.0, 0.0, 0.0), 0.420, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
 
     # Continuous tubular double-rail guardrails around entire L-shaped catwalk perimeter
     rz = cat_z + 0.04
