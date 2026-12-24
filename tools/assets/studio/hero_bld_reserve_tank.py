@@ -184,6 +184,54 @@ def _add_dished_tank(b: HeroSceneBuilder, name: str, half_len: float, dome_len: 
         b._finish_bm(f"{name}_mw_bolts_{tag}", bm_bl, mat_bolt, smooth_angle_deg=35.0, uv_weight=0.25)
 
 
+def _tint_mat_copy(src_mat, new_name: str, mul_rgb):
+    mat = src_mat.copy()
+    mat.name = new_name
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bc_inp = bsdf.inputs["Base Color"]
+    if bc_inp.is_linked:
+        src_sock = bc_inp.links[0].from_socket
+        nt.links.remove(bc_inp.links[0])
+        vm = nt.nodes.new("ShaderNodeVectorMath")
+        vm.operation = "MULTIPLY"
+        vm.inputs[1].default_value = mul_rgb
+        nt.links.new(src_sock, vm.inputs[0])
+        nt.links.new(vm.outputs["Vector"], bc_inp)
+    else:
+        r, g, bl, a = bc_inp.default_value
+        bc_inp.default_value = (r * mul_rgb[0], g * mul_rgb[1], bl * mul_rgb[2], a)
+    return mat
+
+
+def _add_saddle_cradle_x(b: HeroSceneBuilder, name: str, cx: float, cz: float, r_pipe: float,
+                         mat_iron, half_t: float = 0.095):
+    """Curved lower semicircular saddle cradle hugging underside of horizontal pipe."""
+    segs = 12
+    a0, a1 = math.radians(205.0), math.radians(335.0)
+    r_in = r_pipe - 0.005
+    r_out = r_pipe + 0.048
+    bm = bmesh.new()
+    i0, i1, o0, o1 = [], [], [], []
+    for k in range(segs + 1):
+        a = a0 + (a1 - a0) * (k / float(segs))
+        ca, sa = math.cos(a), math.sin(a)
+        i0.append(bm.verts.new((cx - half_t, ca * r_in, cz + sa * r_in)))
+        i1.append(bm.verts.new((cx + half_t, ca * r_in, cz + sa * r_in)))
+        o0.append(bm.verts.new((cx - half_t, ca * r_out, cz + sa * r_out)))
+        o1.append(bm.verts.new((cx + half_t, ca * r_out, cz + sa * r_out)))
+    for k in range(segs):
+        bm.faces.new((o0[k], o1[k], o1[k + 1], o0[k + 1]))
+        bm.faces.new((i0[k + 1], i1[k + 1], i1[k], i0[k]))
+        bm.faces.new((o0[k + 1], i0[k + 1], i0[k], o0[k]))
+        bm.faces.new((o1[k], i1[k], i1[k + 1], o1[k + 1]))
+    bm.faces.new((i0[0], o0[0], o1[0], i1[0]))
+    bm.faces.new((o0[-1], i0[-1], i1[-1], o1[-1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.005, segments=1, affect="EDGES", clamp_overlap=True)
+    b._finish_bm(name, bm, mat_iron, smooth_angle_deg=42.0, uv_weight=0.75)
+
+
 def _add_tank_girth_band(b: HeroSceneBuilder, name: str, cx: float, cz: float, r_band: float,
                          width: float, mat_band, mat_bolt, n_rivs: int = 24):
     b.add_cylinder(name, (cx, 0.0, cz), r_band, r_band, width, 32, mat_band, rot=(0.0, math.pi * 0.5, 0.0), bevel=0.005, uv_weight=0.95)
@@ -254,10 +302,18 @@ def build_hero_reserve_tank():
     red_mat = bpy.data.materials.new("Mat_ReserveTank_Red_Valve")
     red_mat.use_nodes = True
     bsdf_rv = next(n for n in red_mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf_rv.inputs["Base Color"].default_value = (0.48, 0.082, 0.068, 1.0)
-    bsdf_rv.inputs["Roughness"].default_value = 0.58
+    bsdf_rv.inputs["Base Color"].default_value = (0.54, 0.075, 0.060, 1.0)
+    bsdf_rv.inputs["Roughness"].default_value = 0.52
     bsdf_rv.inputs["Metallic"].default_value = 0.25
     mats["red_valve"] = red_mat
+    soot_bore = bpy.data.materials.new("Mat_ReserveTank_Dark_Bore")
+    soot_bore.use_nodes = True
+    bsdf_sb = next(n for n in soot_bore.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf_sb.inputs["Base Color"].default_value = (0.006, 0.006, 0.006, 1.0)
+    bsdf_sb.inputs["Roughness"].default_value = 0.96
+    bsdf_sb.inputs["Metallic"].default_value = 0.02
+    mats["bund_conc"] = _tint_mat_copy(mats["concrete"], "Mat_ReserveTank_BundConc_Match", (3.35, 3.18, 2.85))
+    mats["socket_steel"] = _tint_mat_copy(mats["pipe"], "Mat_ReserveTank_SocketSteel_Match", (1.17, 1.27, 1.36))
 
     b = HeroSceneBuilder("bld_reserve_tank")
 
@@ -265,7 +321,7 @@ def build_hero_reserve_tank():
     b.add_box("bund_floor", (0.0, 0.0, 0.09), (3.68, 2.48, 0.18), mats["concrete"], bevel=0.015, uv_weight=2.8)
     # Shorten end-wall Y span to 2.08 so ends tuck cleanly inside front/back walls (zero corner Z-fighting!)
     b.add_box("bund_end_L", (-1.73, 0.0, 0.428), (0.22, 2.08, 0.496), mats["concrete"], bevel=0.014, uv_weight=1.8)
-    b.add_box("bund_end_R", ( 1.73, 0.0, 0.428), (0.22, 2.08, 0.496), mats["concrete"], bevel=0.014, uv_weight=1.8)
+    b.add_box("bund_end_R", ( 1.73, 0.0, 0.428), (0.22, 2.08, 0.496), mats["bund_conc"], bevel=0.014, uv_weight=1.8)
     _add_contoured_bund_wall_y(b, "bund_wall_F", -1.24, -1.02, mats["concrete"])
     _add_contoured_bund_wall_y(b, "bund_wall_B",  1.02,  1.24, mats["concrete"])
 
@@ -308,21 +364,39 @@ def build_hero_reserve_tank():
     for sz in (tank_z - 0.175, tank_z + 0.175):
         b.add_cylinder(f"sight_glass_end_{sz:.2f}", (sg_x, -0.7285, sz), 0.046, 0.046, 0.021, 16, mats["amber_sight"], rot=(math.pi * 0.5, 0.0, 0.0), uv_weight=2.2)
 
-    # 4. Right-End (+X) Flanged Elbow Pipe, Grounded Pipe Support, Crimson-Red Handwheel & Drain Pipe
-    b.add_swept_pipe(
-        "out_elbow",
-        [(1.48, 0.0, 0.86), (1.92, 0.0, 0.86), (1.92, 0.0, 0.54), (1.92, 0.56, 0.54)],
-        radius=0.088, segs=14, mat=mats["pipe"], flange_mat=mats["iron"],
-        bend_radius=0.11, flanges=True, uv_weight=1.85,
-    )
-    # Bolted terminal flange cap & grounded steel pipe support stand at X=1.92
-    b.add_cylinder("out_end_cap", (1.92, 0.57, 0.54), 0.125, 0.125, 0.036, 16, mats["iron"], rot=(math.pi * 0.5, 0.0, 0.0), bevel=0.005, uv_weight=0.40)
-    b.add_box("out_sup_base", (1.92, 0.44, 0.024), (0.14, 0.16, 0.048), mats["iron"], bevel=0.005, uv_weight=0.25)
-    b.add_cyl_between("out_sup_post", (1.92, 0.44, 0.04), (1.92, 0.44, 0.50), 0.038, 0.034, 8, mats["iron"], uv_weight=0.35)
-    b.add_cyl_between("red_valve_boss", (1.92, 0.20, 0.62), (1.92, 0.20, 0.54), 0.055, 0.055, 10, mats["iron"], uv_weight=0.25)
+    # 4. Integrated Standardized Y=0.880m 12-Bolt Pipe Sockets (-X Intake / +X Export, X=±2.060m)
+    #    Sloped concrete cradle buttresses + welded dome nozzle skirts + bund clamp bands + steel saddles.
+    _add_buttress(b, "but_pipe_L", (-1.83, 0.00, 0.0), (-1, 0, 0), 0.34, 0.22, 0.11, 0.675, mats["bund_conc"])
+    _add_buttress(b, "but_pipe_R", ( 1.83, 0.00, 0.0), ( 1, 0, 0), 0.34, 0.22, 0.11, 0.675, mats["bund_conc"])
+    for tag, sx in (("L", -1.0), ("R", 1.0)):
+        # Conical welded dome reinforcement collar skirt seating flush into dished tank end-dome
+        r1, r2 = (0.228, 0.285) if sx < 0 else (0.285, 0.228)
+        b.add_cylinder(
+            f"dome_skirt_{tag}", (sx * 1.505, 0.0, 0.880), r1, r2, 0.11, 20, mats["iron"],
+            rot=(0.0, math.pi * 0.5, 0.0), bevel=0.005, uv_weight=0.75,
+        )
+        bm_db = bmesh.new()
+        rot_y = Matrix.Rotation(math.pi * 0.5, 4, "Y")
+        for k in range(12):
+            a = 2.0 * math.pi * (k / 12.0)
+            bmesh.ops.create_cone(
+                bm_db, cap_ends=True, segments=6, radius1=0.011, radius2=0.011,
+                depth=0.032, matrix=Matrix.Translation((sx * 1.505, math.cos(a) * 0.258, 0.880 + math.sin(a) * 0.258)) @ rot_y,
+            )
+        b._finish_bm(f"dome_skirt_bolts_{tag}", bm_db, mats["socket_steel"], smooth_angle_deg=35.0, uv_weight=0.25)
+        # Riveted girth clamp band over concrete bund wall + curved steel saddle cradle + baseplate
+        _add_tank_girth_band(b, f"bund_clamp_{tag}", sx * 1.73, 0.880, 0.232, 0.056, mats["iron"], mats["socket_steel"], n_rivs=12)
+        _add_saddle_cradle_x(b, f"pipe_saddle_{tag}", sx * 1.82, 0.880, 0.205, mats["iron"], half_t=0.095)
+        b.add_box(f"pipe_saddle_plate_{tag}", (sx * 1.82, 0.0, 0.684), (0.22, 0.34, 0.032), mats["iron"], bevel=0.005, uv_weight=0.55)
+    b.add_standard_pipe_socket("pipe_socket_L", (-1.480, 0.00, 0.880), (-1.0, 0.0, 0.0), 0.580, mats["socket_steel"], mats["iron"], mats["socket_steel"], soot_bore)
+    b.add_standard_pipe_socket("pipe_socket_R", ( 1.480, 0.00, 0.880), ( 1.0, 0.0, 0.0), 0.580, mats["socket_steel"], mats["iron"], mats["socket_steel"], soot_bore)
+
+    # Hero inline crimson-red 5-spoke shutoff valve (front-facing on +X export manifold, 100% unobstructed)
+    b.add_cylinder("red_valve_bonnet", (1.73, -0.235, 0.880), 0.074, 0.058, 0.11, 14, mats["iron"], rot=(math.pi * 0.5, 0.0, 0.0), bevel=0.005, uv_weight=0.55)
+    b.add_cyl_between("red_valve_stem", (1.73, -0.28, 0.880), (1.73, -0.355, 0.880), 0.024, 0.024, 10, mats["socket_steel"], uv_weight=0.25)
     b.add_spoked_handwheel(
-        "red_shutoff_valve", (2.02, 0.20, 0.62), radius=0.125, axis="X",
-        mat_wheel=mats["red_valve"], mat_stem=mats["iron"], spokes=5, uv_weight=2.6,
+        "red_shutoff_valve", (1.73, -0.368, 0.880), radius=0.145, axis="Y",
+        mat_wheel=mats["red_valve"], mat_stem=mats["iron"], spokes=5, uv_weight=2.8,
     )
     # Left underside drain elbow tucked cleanly inside bund
     b.add_swept_pipe(
@@ -391,7 +465,8 @@ def build_hero_reserve_tank():
         _add_barrel_shoulder_snow(b, f"snow_shB_{sx0:+.2f}", sx0, sx1,  1.0, tank_z, tank_r, sn, ph + 0.7)
     # Bund end-wall & cutaway top-rim snow fillets
     for tag, sx in (("L", -1.0), ("R", 1.0)):
-        _add_step_snow_drift(b, f"snow_bund_end_{tag}", (sx * 1.82, -0.82, 0.68), (sx * 1.82, 0.82, 0.68), (-sx, 0, 0), 0.14, 0.042, 0.5 + sx * 0.3, sn)
+        _add_step_snow_drift(b, f"snow_bund_end_{tag}F", (sx * 1.82, -0.82, 0.68), (sx * 1.82, -0.25, 0.68), (-sx, 0, 0), 0.14, 0.042, 0.5 + sx * 0.3, sn)
+        _add_step_snow_drift(b, f"snow_bund_end_{tag}B", (sx * 1.82,  0.25, 0.68), (sx * 1.82,  0.82, 0.68), (-sx, 0, 0), 0.14, 0.042, 1.3 + sx * 0.3, sn)
         _add_step_snow_drift(b, f"snow_bund_in_{tag}F", (sx * 1.62, -0.98, 0.18), (sx * 1.62, -0.32, 0.18), (-sx, 0, 0), 0.18, 0.046, 0.9, sn)
         _add_step_snow_drift(b, f"snow_bund_in_{tag}B", (sx * 1.62,  0.32, 0.18), (sx * 1.62,  0.98, 0.18), (-sx, 0, 0), 0.18, 0.042, 1.7, sn)
     for tag, sy in (("F", -1.0), ("B", 1.0)):
