@@ -5,7 +5,7 @@
 | **Name** | Isolation Valve (Pipeline Valve) |
 | **Asset ID** | `bld_valve` (`VisualKind.BuildingValve = 23`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel Infrastructure |
-| **Review Status** | **Approved** (Option A 5-View Final Polish — Green-lit 2026-12-22) |
+| **Review Status** | **Approved** (Option A 5-View + Universal `Y = 0.880 m` 12-bolt isolation connections — Green-lit 2026-12-24) |
 | **Source Mesh** | [`src/game/assets/meshes/bld_valve.glb`](../../../src/game/assets/meshes/bld_valve.glb) (`15,514 tris`, `5,005.9 KB` / `4.89 MB` / `5,126,048 bytes`, `StudioHero_bld_valve_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K albedo-modulated Emission) |
 | **Projection Alignment** | `front` IoU **`0.9924`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9914`** (`[0.876, 0.874, 0.917]`) · `back` IoU **`0.9902`** (`[1.091, 1.073, 1.095]`) · `left` IoU **`0.9920`** (`[0.876, 0.889, 0.933]`) · `top` IoU **`0.9984`** (`[1.220, 1.220, 1.158]`) (`49.38%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`, `white_leak_luma = 0.985`, `white_leak_v2_max = 0.04`; fallback tone-matched `[1.300, 1.300, 1.300]`; `2` `protected_cylinders_x` inner bores; `emit_max_rgb = [0.480, 0.440, 0.361]`, native hue preserved via `emit_tint_srgb: null`) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
@@ -65,4 +65,16 @@
 - **Instrument bay & rear door fidelity:** Recessed chamfered-octagon front bay preserves crisp ticks, needle, and turquoise-teal upper arc on the backlit hero gauge alongside 3 smaller analog dials and the antique brass regulator knob; rear bolted cast-iron door carries forged twin straps, left knuckles, and right D-pull handle.
 - **Legacy hygiene:** Extended [`run_option_a_asset.py`](../../../tools/assets/studio/run_option_a_asset.py) and cleanly pruned all 6 orphaned `bld_valve_texture_*` files + `.import`s (zero external refs via `rg`, zero UID/missing-file warnings).
 - **Remaining defects:** None visible across `FRONT`, `SIDE` (`+X` or `-X`), `BACK`, or `3/4 HERO`.
-- **Approved (2026-12-22):** Ready to proceed to Asset #8 (`bld_reserve_tank`).
+- **Approved base (2026-12-22).**
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_valve` is the **district isolation and Additive Diesel purge boundary** built natively to the universal Cold Crank ground pipe standard (`isPipelineNode: true`, Manhattan `<= 8` tiles, exempt from gelification):
+
+- **Exact Inline Interface:** `Y = 0.880 m`, `Z = 0.000`, `r_out = 0.205 m` gunmetal stubs, `r_in = 0.156 m` soot-black bores, `r_out = 0.268 m` 12-bolt circular flanges (`X = ±0.934 m` mating faces, **`1.88 m`** center-to-center pitch), mating `0.0 mm` cleanly with unheated `#5 bld_pipe`, closed-loop `#6 bld_heated_pipe`, and every standardized `PipeNode` building.
+- **Direct Bolt-to-Bolt Mating:** Shown live in `05_connected_3d.png` bridging an unheated `#4 bld_refinery` (`-6.78`) ↔ `2× bld_pipe` (`-3.76`, `-1.88`) feed into **HERO `#7 bld_valve` (`0.00`)** and onward across `2× bld_heated_pipe` (`+1.88`, `+3.76`) straight into `#2 bld_expedition_core` (`+6.68`), flanked by `bld_reserve_tank` (`[-3.60, -5.50]`), `veh_snowplow`, `cit_engineer` (highest repair priority), and `cit_worker`.
+- **Flow Control & Containment:** Toggles `IsOpen`, sets branch logistics priority (`Critical / Normal / Low`), injects `AdditiveDiesel` before blizzard strikes, and stops rupture drainage cleanly at the valve boundary.
