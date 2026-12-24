@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://daujmu35ygv03"
-path="res://.godot/imported/bld_chemical_plant_normal.png-bad2d7f75252325a1c5593c3baaf148f.ctex"
+uid="uid://8fjp1w5wjx10"
+path="res://.godot/imported/bld_chemical_plant_bld_chemical_plant_orm.png-496abaeccf3fdcc7e944793ddd379333.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "9c4fc802f1524a766e2ff174d6f66cf3"
+"md5": "eee84c926ee4c720687b202e811053aa"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_chemical_plant_normal.png"
-dest_files=["res://.godot/imported/bld_chemical_plant_normal.png-bad2d7f75252325a1c5593c3baaf148f.ctex"]
+source_file="res://assets/meshes/bld_chemical_plant_bld_chemical_plant_orm.png"
+dest_files=["res://.godot/imported/bld_chemical_plant_bld_chemical_plant_orm.png-496abaeccf3fdcc7e944793ddd379333.ctex"]
 
 [params]
 

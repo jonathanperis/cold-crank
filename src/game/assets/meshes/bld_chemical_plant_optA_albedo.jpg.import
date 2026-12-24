@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jm5lij4m5173"
-path="res://.godot/imported/bld_chemical_plant_diffuse.jpg-d5e08885086c848cb37a7fcb92910bf3.ctex"
+uid="uid://bbeh2x3kfyj7v"
+path="res://.godot/imported/bld_chemical_plant_optA_albedo.jpg-076ed43f32c9d9840b3384bdb0d6ce2f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "0f28b7f4096e95f839b2b29360a90712"
+"md5": "c245eb622d95f52b5644f7a9f65a0e99"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_chemical_plant_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_chemical_plant_diffuse.jpg-d5e08885086c848cb37a7fcb92910bf3.ctex"]
+source_file="res://assets/meshes/bld_chemical_plant_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_chemical_plant_optA_albedo.jpg-076ed43f32c9d9840b3384bdb0d6ce2f.ctex"]
 
 [params]
 
