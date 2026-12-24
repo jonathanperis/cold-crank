@@ -153,6 +153,12 @@ def build_hero_expedition_core():
     reset_scene()
     tmp_dir = tempfile.mkdtemp(prefix="coldcrank_exp_core_v2_")
     mats = create_bunker_materials(tmp_dir)
+    soot_bore = bpy.data.materials.new("Mat_ExpCore_SootBore")
+    soot_bore.use_nodes = True
+    _bsdf_b = next(n for n in soot_bore.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    _bsdf_b.inputs["Base Color"].default_value = (0.006, 0.006, 0.006, 1.0)
+    _bsdf_b.inputs["Roughness"].default_value = 0.96
+    _bsdf_b.inputs["Metallic"].default_value = 0.02
     b = HeroSceneBuilder("bld_expedition_core")
 
     # ------------------------------------------------------------------
@@ -184,6 +190,12 @@ def build_hero_expedition_core():
     # 8 Radial Massive Sloped Corner Buttresses seated flush on octagon vertices
     for k in range(8):
         _add_radial_buttress(b, f"buttress_{k}", 22.5 + k * 45.0, mats["concrete"], mats["snow"], seed=20 + k * 11)
+
+    # Symmetrical standardized Cold Crank Y=0.880m 12-bolt pipe sockets on open -X / +X octagon bays
+    b.add_trapezoid("pier_socket_L", (-1.76, 0.00, 0.34), (0.36, 0.44), (0.30, 0.36), 0.68, mats["concrete"], shift_top_xy=(0.03, 0.0), bevel=0.016, uv_weight=1.05)
+    b.add_trapezoid("pier_socket_R", (1.76, 0.00, 0.34), (0.36, 0.44), (0.30, 0.36), 0.68, mats["concrete"], shift_top_xy=(-0.03, 0.0), bevel=0.016, uv_weight=1.05)
+    b.add_standard_pipe_socket("pipe_socket_L", (-1.50, 0.00, 0.880), (-1.0, 0.0, 0.0), 0.480, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
+    b.add_standard_pipe_socket("pipe_socket_R", (1.50, 0.00, 0.880), (1.0, 0.0, 0.0), 0.480, mats["pipe"], mats["iron"], mats["pipe"], soot_bore)
 
     # Lower deck perimeter safety railings (open cleanly across rear twin smokestacks)
     b.add_octagonal_railing("rail_lower", (0.0, 0.0), 1.44, 1.53, 0.21, mats["iron"], skip_back_half_x=0.86, uv_weight=0.30)

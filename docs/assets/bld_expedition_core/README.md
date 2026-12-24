@@ -5,11 +5,11 @@
 | **Name** | Expedition Core |
 | **Asset ID** | `bld_expedition_core` (`VisualKind.BuildingExpeditionCore = 20`) |
 | **Category / Tier** | Building · Tier 0 / Starting HQ — Thermal, Housing & Command |
-| **Review Status** | **Approved** (Option A 5-View Final Polish — Green-lit 2026-12-22) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_expedition_core.glb`](../../../src/game/assets/meshes/bld_expedition_core.glb) (`17,982 tris`, `6,059.7 KB` / `5.92 MB` / `6,205,172 bytes`, `StudioHero_bld_expedition_core_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
-| **Projection Alignment** | `front` IoU **`0.9899`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9909`** (`[0.878, 0.877, 0.893]`) · `back` IoU **`0.9899`** (`[1.220, 1.220, 1.220]`) · `left` IoU **`0.9912`** (`[0.832, 0.831, 0.877]`) · `top` IoU **`0.9961`** (`[0.820, 0.820, 0.820]`) (`30.9%` valid atlas surface, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.300, 1.300, 1.300]`) |
+| **Review Status** | **Approved** (Option A 5-View + `Y = 0.880 m` 12-bolt `-X`/`+X` pipe sockets — Green-lit 2026-12-24) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_expedition_core.glb`](../../../src/game/assets/meshes/bld_expedition_core.glb) (`19,290 tris`, `6,215.5 KB` / `6.07 MB` / `6,364,668 bytes`, `StudioHero_bld_expedition_core_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
+| **Projection Alignment** | `front` IoU **`0.9465`** (widened by new `±1.980 m` socket stubs vs. Dec 22 plate) · `right` IoU **`0.9909`** · `back` IoU **`0.9455`** · `left` IoU **`0.9912`** · `top` IoU **`0.9692`** (`29.6%` valid atlas surface, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.300, 1.300, 1.300]`; sockets & piers protected on native Cycles PBR) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
-| **Mesh Bounds** | `pos=(-1.956, 0.000, -2.193)` · `size=(3.912 × 3.020 × 4.283 m)` (strictly grounded at `Y = 0.000`) |
+| **Mesh Bounds** | `pos=(-1.992, 0.000, -2.193)` · `size=(3.984 × 3.020 × 4.283 m)` (strictly grounded at `Y = 0.000`; `±1.980 m` flange mating faces + `12 mm` proud hex bolts) |
 | **Pipeline Scripts** | [`hero_bake_kit.py`](../../../tools/assets/studio/hero_bake_kit.py) · [`hero_bld_expedition_core.py`](../../../tools/assets/studio/hero_bld_expedition_core.py) · [`export_asset_bench.py`](../../../tools/assets/studio/export_asset_bench.py) · [`bake_asset_proj_guides.py`](../../../tools/assets/studio/bake_asset_proj_guides.py) · [`project_multiview_asset.py`](../../../tools/assets/studio/project_multiview_asset.py) (`$0.00` fal.ai spend) |
 | **Anti-Aliasing** | Isolated turntable: `1920×1080` (`960×540`/panel), `4× MSAA + FXAA + 16× Aniso + debanding` |
 | **Master World Style Ref** | [`docs/concepts/01-metropolis-blizzard.jpg`](../../concepts/01-metropolis-blizzard.jpg) |
@@ -68,3 +68,21 @@
 - Chamfered turret and upper octagonal concrete deck feature natural wispy wind-blown snow drifts tucked into seams and ledges (zero oval snow blisters).
 - Clean Godot headless reimport after clearing `src/game/.godot/uid_cache.bin` produced **zero** `Unrecognized UID` / `Can't find file` errors; only the 5 active `bld_expedition_core` assets and 5 `.import` files remain.
 - **Approved (2026-12-22):** Ready to proceed to Asset #3 (`bld_oil_well`).
+
+---
+
+## 5. Connections to Other Buildings
+
+Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png).
+
+`bld_expedition_core` connects to the rest of the starting colony in **two** ways:
+
+1. **Physical Diesel Pipeline Hub (`isPipelineNode: true`, Manhattan `<= 8` tiles, standardized `Y = 0.880 m` 12-bolt sockets):**
+   - Symmetrical `-X` and `+X` sockets via `HeroSceneBuilder.add_standard_pipe_socket()` with outer mating faces at **`X = ±1.980 m`**, **`Z = 0.000`**, **`Y = 0.880 m`** (`r_out = 0.270 m`, 12 proud hex bolts, `r_bore = 0.156 m` inward-normal soot bore, cradled on concrete piers `pier_socket_L`/`pier_socket_R` dead-center between the octagonal buttresses).
+   - Mates **bolt-to-bolt** upstream to `#1 bld_boiler` (`X = -9.42`, `+X` socket) via `bld_heated_pipe` (`-6.68`) ↔ `bld_valve` (`-4.80`) ↔ `bld_pipe` (`-2.92`), and downstream via `bld_pipe` (`+2.92`) to starter consumers like `bld_canteen` (`+5.75`, `0.08 L/s`).
+2. **Starter Thermal Umbrella & Plaza Anchor (`+28°C / 7 tiles` M1, `+42°C / 9 tiles` M2+):**
+   - Houses the opening `16` citizens and warms nearby non-piped `bld_housing` plus plaza traffic (`veh_snowplow`, `cit_worker`, `cit_engineer`) before District Boilers scale up.
+
+**Socket Upgrade Verification (2026-12-24, `$0.00`):**
+- `19,290 tris`, `6.07 MB` (`6,364,668 bytes`), `coverage_pct=29.61%`, `lid_orm_median=[0.1255, 0.92, 0.0075]`, zero orphaned textures.
+- Passes `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=404283 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.345`, `avg_ms=0.291 tick=57`.
