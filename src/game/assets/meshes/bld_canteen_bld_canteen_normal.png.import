@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r7p3whq4c744"
-path="res://.godot/imported/bld_canteen_diffuse.jpg-020fbc7c20998da698919800e4064d60.ctex"
+uid="uid://cwlkffgvp1ooh"
+path="res://.godot/imported/bld_canteen_bld_canteen_normal.png-fabf097456f6700de142366d4c107cdc.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "34ef1e63f3ec77a0eb45e662f17974db"
+"md5": "6f54af7b8b43d9715c3e141edee54580"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_canteen_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_canteen_diffuse.jpg-020fbc7c20998da698919800e4064d60.ctex"]
+source_file="res://assets/meshes/bld_canteen_bld_canteen_normal.png"
+dest_files=["res://.godot/imported/bld_canteen_bld_canteen_normal.png-fabf097456f6700de142366d4c107cdc.ctex"]
 
 [params]
 

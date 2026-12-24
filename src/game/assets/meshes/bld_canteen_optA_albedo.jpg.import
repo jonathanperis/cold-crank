@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c23mrakl5iyj0"
-path="res://.godot/imported/bld_canteen_normal.png-efc4c89631b008d85c9130fd5feff89e.ctex"
+uid="uid://byrpuc1smvidr"
+path="res://.godot/imported/bld_canteen_optA_albedo.jpg-a02107bdf89c3393b7fd7e6e1456d9f6.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "dbcac749fc8ed90e1d30780354de03c8"
+"md5": "7f721780326c31065b1d247812473422"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_canteen_normal.png"
-dest_files=["res://.godot/imported/bld_canteen_normal.png-efc4c89631b008d85c9130fd5feff89e.ctex"]
+source_file="res://assets/meshes/bld_canteen_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_canteen_optA_albedo.jpg-a02107bdf89c3393b7fd7e6e1456d9f6.ctex"]
 
 [params]
 
