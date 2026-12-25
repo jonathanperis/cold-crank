@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://daujyc0huuw4n"
-path="res://.godot/imported/veh_rubble_tractor_texture_diffuse.png-f11089203a11c353dd3fc2145466976d.ctex"
+uid="uid://d07dmp2dsyduj"
+path="res://.godot/imported/veh_rubble_tractor_veh_rubble_tractor_orm.png-2ddd98c914ffb6b7ed072a47592452fe.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "68f4460f4347ae5d317c5937beafc5f6"
+"md5": "3a50b02fb2bd039357d0dece79b40f0c"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_rubble_tractor_texture_diffuse.png"
-dest_files=["res://.godot/imported/veh_rubble_tractor_texture_diffuse.png-f11089203a11c353dd3fc2145466976d.ctex"]
+source_file="res://assets/meshes/veh_rubble_tractor_veh_rubble_tractor_orm.png"
+dest_files=["res://.godot/imported/veh_rubble_tractor_veh_rubble_tractor_orm.png-2ddd98c914ffb6b7ed072a47592452fe.ctex"]
 
 [params]
 
