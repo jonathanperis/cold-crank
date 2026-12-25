@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d1iq2pewixvdv"
-path="res://.godot/imported/bld_bunker_texture_diffuse.png-85fcdc107c81282a5b47bc31e405b469.ctex"
+uid="uid://iml1eptau72d"
+path="res://.godot/imported/bld_bunker_bld_bunker_emit.png-39447e2366cedfd31241f4265ec24136.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "85fe70530ca90732f51b1c449ebe5da0"
+"md5": "dd9d7db22ca2ff3161379156db282ebe"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_bunker_texture_diffuse.png"
-dest_files=["res://.godot/imported/bld_bunker_texture_diffuse.png-85fcdc107c81282a5b47bc31e405b469.ctex"]
+source_file="res://assets/meshes/bld_bunker_bld_bunker_emit.png"
+dest_files=["res://.godot/imported/bld_bunker_bld_bunker_emit.png-39447e2366cedfd31241f4265ec24136.ctex"]
 
 [params]
 

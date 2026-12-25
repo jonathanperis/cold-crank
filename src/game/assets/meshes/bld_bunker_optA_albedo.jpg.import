@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0md18enniqco"
-path="res://.godot/imported/bld_bunker_texture_normal.png-a9cf03807fd91d2867ca4e35b4417353.ctex"
+uid="uid://ca12eu4tbfcq6"
+path="res://.godot/imported/bld_bunker_optA_albedo.jpg-6ac6e316f7830a265f76454a70bad97b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "5cfc0b2e138d715979e07e9ac369d280"
+"md5": "6d0e5e05eba44c2dcfd733df6047f70e"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_bunker_texture_normal.png"
-dest_files=["res://.godot/imported/bld_bunker_texture_normal.png-a9cf03807fd91d2867ca4e35b4417353.ctex"]
+source_file="res://assets/meshes/bld_bunker_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_bunker_optA_albedo.jpg-6ac6e316f7830a265f76454a70bad97b.ctex"]
 
 [params]
 
