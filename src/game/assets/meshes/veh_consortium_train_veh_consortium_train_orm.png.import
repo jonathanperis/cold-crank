@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://deesn70yvxhs0"
-path="res://.godot/imported/veh_consortium_train_texture_metallic-texture_roughness.png-a1179073c2e87dc5260f33f93dbb16c9.ctex"
+uid="uid://cgbk4c75gq15u"
+path="res://.godot/imported/veh_consortium_train_veh_consortium_train_orm.png-2103a4aadf0c5bc02d0424bb1d866253.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "b311c21120475f3b633b74a20f73e693"
+"md5": "db991bbbf1c6dbeb7b07c730b2262113"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_consortium_train_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/veh_consortium_train_texture_metallic-texture_roughness.png-a1179073c2e87dc5260f33f93dbb16c9.ctex"]
+source_file="res://assets/meshes/veh_consortium_train_veh_consortium_train_orm.png"
+dest_files=["res://.godot/imported/veh_consortium_train_veh_consortium_train_orm.png-2103a4aadf0c5bc02d0424bb1d866253.ctex"]
 
 [params]
 
