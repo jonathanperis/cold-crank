@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bsp3so1sfp64l"
-path="res://.godot/imported/bld_rival_outpost_texture_metallic-texture_roughness.png-b9a4c02fc96be81a47c132d9b2d3d161.ctex"
+uid="uid://wrnjf807suk1"
+path="res://.godot/imported/bld_rival_outpost_optA_albedo.jpg-d70583809dfae3ad4805bb6af3d0b127.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4bad756afab451d152698c4a5dc5c51c"
+"md5": "10bc61a4acd77b7561caf4ef91774487"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_rival_outpost_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/bld_rival_outpost_texture_metallic-texture_roughness.png-b9a4c02fc96be81a47c132d9b2d3d161.ctex"]
+source_file="res://assets/meshes/bld_rival_outpost_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_rival_outpost_optA_albedo.jpg-d70583809dfae3ad4805bb6af3d0b127.ctex"]
 
 [params]
 
