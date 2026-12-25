@@ -3498,7 +3498,8 @@ internal static unsafe class SimBridgeNode
                 bool gel = vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                 float stateCode = gel ? 0.75f : (vehs[i].Active == 0 ? 0.50f : (vehs[i].FuelType == FluidType.AdditiveDiesel ? 0.25f : 0.0f));
                 float varSeed = (((uint)vid.Index * 2654435761u) & 255u) / 255f;
-                EmitDetail(ref count, px, 0.0f, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, vehs[i].Active != 0 ? 1f : 0f);
+                float py = kind == (int)VisualKind.VehicleArmoredTrain ? 0.226f : 0.0f;
+                EmitDetail(ref count, px, py, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, vehs[i].Active != 0 ? 1f : 0f);
             }
             CopyScratchToPacked(count, arr);
             return;
@@ -3911,7 +3912,7 @@ internal static unsafe class SimBridgeNode
                     float rot = -tr.RotationStep45 * (MathF.PI / 4f);
                     float aftX = -MathF.Cos(rot), aftZ = MathF.Sin(rot);
                     bool isCons = world.M5UnitKinds.Has(tid) && world.M5UnitKinds.GetRef(tid).Kind == VisualKind.VehicleConsortiumTrain;
-                    float baseY = isCons ? 2.30f : 1.88f;
+                    float baseY = isCons ? 2.30f : 2.16f;
                     for (int k = 0; k < 6; k++)
                     {
                         float p = (t * 0.44f + k * (1f / 6f) + i * 0.23f) % 1.0f;

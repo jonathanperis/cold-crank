@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8e8v2hlf4vd8"
-path="res://.godot/imported/veh_armored_train_texture_metallic-texture_roughness.png-fc610ec7a12c64df3eb06f3ecdcee82d.ctex"
+uid="uid://c8tsdc005ka03"
+path="res://.godot/imported/veh_armored_train_veh_armored_train_emit.png-6327f91532cb62c9a66148dfefd53201.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4c4511b2e33e61a25bc24986c3c347ec"
+"md5": "9ef85a34216a7430df458d1613708486"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_armored_train_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/veh_armored_train_texture_metallic-texture_roughness.png-fc610ec7a12c64df3eb06f3ecdcee82d.ctex"]
+source_file="res://assets/meshes/veh_armored_train_veh_armored_train_emit.png"
+dest_files=["res://.godot/imported/veh_armored_train_veh_armored_train_emit.png-6327f91532cb62c9a66148dfefd53201.ctex"]
 
 [params]
 
