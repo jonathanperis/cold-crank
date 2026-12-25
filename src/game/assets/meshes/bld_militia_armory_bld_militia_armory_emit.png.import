@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://lo7l8hsllbkx"
-path="res://.godot/imported/bld_militia_armory_texture_normal.png-3ce2f63301d41bad6fb5a9be4992522b.ctex"
+uid="uid://dihsr7qjvsc4l"
+path="res://.godot/imported/bld_militia_armory_bld_militia_armory_emit.png-eca3aefad43155f8d1e74dd53209c0af.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f7cd813d371761c3c7a521032c188062"
+"md5": "978d16dfa0e1027239950b0998638554"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_militia_armory_texture_normal.png"
-dest_files=["res://.godot/imported/bld_militia_armory_texture_normal.png-3ce2f63301d41bad6fb5a9be4992522b.ctex"]
+source_file="res://assets/meshes/bld_militia_armory_bld_militia_armory_emit.png"
+dest_files=["res://.godot/imported/bld_militia_armory_bld_militia_armory_emit.png-eca3aefad43155f8d1e74dd53209c0af.ctex"]
 
 [params]
 
