@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cja3qd07vjjlw"
-path="res://.godot/imported/veh_halftrack_texture_metallic-texture_roughness.png-b6ccde357c796f7f08a1a290e20d4b35.ctex"
+uid="uid://b5gw826vceulr"
+path="res://.godot/imported/veh_halftrack_veh_halftrack_normal.png-8e8f84cf38ec2f63f35ef33ba4234433.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "48f9c6e65fe02cd57a3d1751f56da80f"
+"md5": "b1b32a2091378aacad3f08c9c08a9879"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_halftrack_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/veh_halftrack_texture_metallic-texture_roughness.png-b6ccde357c796f7f08a1a290e20d4b35.ctex"]
+source_file="res://assets/meshes/veh_halftrack_veh_halftrack_normal.png"
+dest_files=["res://.godot/imported/veh_halftrack_veh_halftrack_normal.png-8e8f84cf38ec2f63f35ef33ba4234433.ctex"]
 
 [params]
 

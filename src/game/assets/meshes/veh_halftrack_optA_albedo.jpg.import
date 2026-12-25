@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctbnlt8k02ldw"
-path="res://.godot/imported/veh_halftrack_texture_normal.png-cc60fe8061cb2d1bbc028cf3dce07e2b.ctex"
+uid="uid://bkk8d8bxsgsu1"
+path="res://.godot/imported/veh_halftrack_optA_albedo.jpg-11e2ddd6b8c3c59c652ac600233015ff.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "ec1970fbba3725c644ea3999d4131fd6"
+"md5": "f5f32f077663d859e922cf757a2a895b"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_halftrack_texture_normal.png"
-dest_files=["res://.godot/imported/veh_halftrack_texture_normal.png-cc60fe8061cb2d1bbc028cf3dce07e2b.ctex"]
+source_file="res://assets/meshes/veh_halftrack_optA_albedo.jpg"
+dest_files=["res://.godot/imported/veh_halftrack_optA_albedo.jpg-11e2ddd6b8c3c59c652ac600233015ff.ctex"]
 
 [params]
 

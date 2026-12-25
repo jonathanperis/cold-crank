@@ -70,7 +70,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 29 | `veh_snowplow` | Snowplow | **Approved** | [`README.md`](./veh_snowplow/README.md) · [`01`](./veh_snowplow/01_concept_alone.jpg) · [`02`](./veh_snowplow/02_concept_integrated.jpg) · [`03`](./veh_snowplow/03_turnaround_angles.jpg) · [`04`](./veh_snowplow/04_real_render_3d.png) · [`05`](./veh_snowplow/05_connected_3d.png) | [`veh_snowplow_turnaround.jpg`](../concepts/assets/veh_snowplow_turnaround.jpg) |
-| 30 | `veh_halftrack` | Armored Halftrack | Queued | — | [`veh_halftrack_turnaround.jpg`](../concepts/assets/veh_halftrack_turnaround.jpg) |
+| 30 | `veh_halftrack` | Armored Halftrack | **Approved** | [`README.md`](./veh_halftrack/README.md) · [`01`](./veh_halftrack/01_concept_alone.jpg) · [`02`](./veh_halftrack/02_concept_integrated.jpg) · [`03`](./veh_halftrack/03_turnaround_angles.jpg) · [`04`](./veh_halftrack/04_real_render_3d.png) · [`05`](./veh_halftrack/05_connected_3d.png) | [`veh_halftrack_turnaround.jpg`](../concepts/assets/veh_halftrack_turnaround.jpg) |
 | 31 | `veh_rubble_tractor` | Rubble Tractor | Queued | — | [`veh_rubble_tractor_turnaround.jpg`](../concepts/assets/veh_rubble_tractor_turnaround.jpg) |
 | 32 | `veh_nomad_raider` | Nomad Raider | Queued | — | [`veh_nomad_raider_turnaround.jpg`](../concepts/assets/veh_nomad_raider_turnaround.jpg) |
 | 33 | `veh_medium_tank` | Medium Tank | Queued | — | [`veh_medium_tank_turnaround.jpg`](../concepts/assets/veh_medium_tank_turnaround.jpg) |
