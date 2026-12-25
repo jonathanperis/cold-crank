@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://m44rjc8mpp36"
-path="res://.godot/imported/veh_medium_tank_texture_normal.png-f05f71d96a9f8f383905b4042506e8be.ctex"
+uid="uid://btid4vl86ni7a"
+path="res://.godot/imported/veh_medium_tank_veh_medium_tank_emit.png-20ff6afbebefa4828c137f48133e8fda.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a2cfe2c2146934705c61f4bdbed63680"
+"md5": "5db9c4b46101a3ac92ef53b0cb6eb726"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_medium_tank_texture_normal.png"
-dest_files=["res://.godot/imported/veh_medium_tank_texture_normal.png-f05f71d96a9f8f383905b4042506e8be.ctex"]
+source_file="res://assets/meshes/veh_medium_tank_veh_medium_tank_emit.png"
+dest_files=["res://.godot/imported/veh_medium_tank_veh_medium_tank_emit.png-20ff6afbebefa4828c137f48133e8fda.ctex"]
 
 [params]
 

@@ -3941,7 +3941,8 @@ internal static unsafe class SimBridgeNode
                     byte fId = (byte)mkData[i].Faction;
                     float aim = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
-                    EmitDetail(ref count, px, 0.95f, pz, 0.82f, 0.82f, 0.82f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);
+                    float ty = mkData[i].Kind == VisualKind.VehicleMediumTank ? 0.87f : 0.95f;
+                    EmitDetail(ref count, px, ty, pz, 0.82f, 0.82f, 0.82f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);
                 }
                 break;
             }
