@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cfk1vqiui8r87"
-path="res://.godot/imported/bld_train_station_texture_diffuse.png-f96e997d467762315886335105f96217.ctex"
+uid="uid://db05jhabe10sy"
+path="res://.godot/imported/bld_train_station_bld_train_station_normal.png-b762389ca23beaa6329af03782299cce.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "c98ab2c489604ebfe494a45e56228815"
+"md5": "a34cf2779dcc77316677f9ca428d43a4"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_train_station_texture_diffuse.png"
-dest_files=["res://.godot/imported/bld_train_station_texture_diffuse.png-f96e997d467762315886335105f96217.ctex"]
+source_file="res://assets/meshes/bld_train_station_bld_train_station_normal.png"
+dest_files=["res://.godot/imported/bld_train_station_bld_train_station_normal.png-b762389ca23beaa6329af03782299cce.ctex"]
 
 [params]
 
