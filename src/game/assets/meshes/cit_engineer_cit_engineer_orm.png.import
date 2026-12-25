@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csuuauda0a5"
-path="res://.godot/imported/cit_engineer_texture_normal.png-6a68ded43e88d6aa10ee4aadd9a84ece.ctex"
+uid="uid://bnxuimmcifbqy"
+path="res://.godot/imported/cit_engineer_cit_engineer_orm.png-deda4936e9ee665aedd1a8433db5fe9d.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "71a402df698eea8c0f1cd3013c66cda0"
+"md5": "2590a29dca99df0b76a221f6c3d02674"
 }
 
 [deps]
 
-source_file="res://assets/meshes/cit_engineer_texture_normal.png"
-dest_files=["res://.godot/imported/cit_engineer_texture_normal.png-6a68ded43e88d6aa10ee4aadd9a84ece.ctex"]
+source_file="res://assets/meshes/cit_engineer_cit_engineer_orm.png"
+dest_files=["res://.godot/imported/cit_engineer_cit_engineer_orm.png-deda4936e9ee665aedd1a8433db5fe9d.ctex"]
 
 [params]
 
