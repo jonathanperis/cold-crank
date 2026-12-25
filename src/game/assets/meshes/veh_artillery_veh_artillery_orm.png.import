@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bs3e80rc3gcr7"
-path="res://.godot/imported/veh_artillery_texture_metallic-texture_roughness.png-f0068cf57f558624e1f67aceae39987d.ctex"
+uid="uid://bvh2jm4tnuslu"
+path="res://.godot/imported/veh_artillery_veh_artillery_orm.png-4be9a66536f8eb2371dea8a38d26c6ee.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "58c5ea64d81c6ee4ccb7427420dce959"
+"md5": "bcc726fe676d9949900786b2268aea64"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_artillery_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/veh_artillery_texture_metallic-texture_roughness.png-f0068cf57f558624e1f67aceae39987d.ctex"]
+source_file="res://assets/meshes/veh_artillery_veh_artillery_orm.png"
+dest_files=["res://.godot/imported/veh_artillery_veh_artillery_orm.png-4be9a66536f8eb2371dea8a38d26c6ee.ctex"]
 
 [params]
 

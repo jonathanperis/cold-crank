@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fx0bfrg3k4qf"
-path="res://.godot/imported/veh_artillery_texture_diffuse.png-90e1cf1ecedd2c91c0f7e3f58662e895.ctex"
+uid="uid://dkixoh7t86pol"
+path="res://.godot/imported/veh_artillery_optA_albedo.jpg-18a0977e701297d43d72c8c2e4825790.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f9963bae2ad917b8089aac646fb85e5c"
+"md5": "a17d3754235df2614b7fe15a9b59915f"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_artillery_texture_diffuse.png"
-dest_files=["res://.godot/imported/veh_artillery_texture_diffuse.png-90e1cf1ecedd2c91c0f7e3f58662e895.ctex"]
+source_file="res://assets/meshes/veh_artillery_optA_albedo.jpg"
+dest_files=["res://.godot/imported/veh_artillery_optA_albedo.jpg-18a0977e701297d43d72c8c2e4825790.ctex"]
 
 [params]
 
