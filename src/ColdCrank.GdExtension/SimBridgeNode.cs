@@ -3632,8 +3632,9 @@ internal static unsafe class SimBridgeNode
                     float aim = AimAngleToNearestHostile(world, px, pz, wantFaction, baseRot);
                     float ty = partKind == 2 ? 0.88f : 0.90f;
                     float tsc = 0.78f;
-                    float ox = partKind == 2 ? MathF.Cos(baseRot) * -0.58f : 0f;
-                    float oz = partKind == 2 ? -MathF.Sin(baseRot) * -0.58f : 0f;
+                    float aftOffset = partKind == 2 ? -0.58f : -0.64f;
+                    float ox = MathF.Cos(baseRot) * aftOffset;
+                    float oz = -MathF.Sin(baseRot) * aftOffset;
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                     EmitDetail(ref count, px + ox, ty, pz + oz, tsc, tsc, tsc, aim, gel ? 0.75f : (wantFaction == 0 ? 0.25f : 0.0f), 0f, 0.3f, 1f);
                 }

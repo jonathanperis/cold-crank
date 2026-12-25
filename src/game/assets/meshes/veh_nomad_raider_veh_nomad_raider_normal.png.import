@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tq1qeo615ikv"
-path="res://.godot/imported/veh_nomad_raider_texture_metallic-texture_roughness.png-b2f89df44ef252ac9302a90ad743dda1.ctex"
+uid="uid://bqig1f4kec0fd"
+path="res://.godot/imported/veh_nomad_raider_veh_nomad_raider_normal.png-896b4930a4d70939296eba37f3cb607a.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4333835f2340004835ab2390b78d7c87"
+"md5": "5b5c813b77999395301e231a92983a3c"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_nomad_raider_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/veh_nomad_raider_texture_metallic-texture_roughness.png-b2f89df44ef252ac9302a90ad743dda1.ctex"]
+source_file="res://assets/meshes/veh_nomad_raider_veh_nomad_raider_normal.png"
+dest_files=["res://.godot/imported/veh_nomad_raider_veh_nomad_raider_normal.png-896b4930a4d70939296eba37f3cb607a.ctex"]
 
 [params]
 
