@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://blblhdyac6dw3"
-path="res://.godot/imported/bld_barracks_diffuse.jpg-9e9739e238134c6ee997eebe1f7b7130.ctex"
+uid="uid://cdfj3vfukam63"
+path="res://.godot/imported/bld_barracks_bld_barracks_emit.png-3696c2db4a7910f47cbd77646f00924b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e7b459c7e222c49fbadda0f8d3e51c03"
+"md5": "0bdc1abd5d5065df9a1fb0f1b387b24f"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_barracks_diffuse.jpg"
-dest_files=["res://.godot/imported/bld_barracks_diffuse.jpg-9e9739e238134c6ee997eebe1f7b7130.ctex"]
+source_file="res://assets/meshes/bld_barracks_bld_barracks_emit.png"
+dest_files=["res://.godot/imported/bld_barracks_bld_barracks_emit.png-3696c2db4a7910f47cbd77646f00924b.ctex"]
 
 [params]
 
