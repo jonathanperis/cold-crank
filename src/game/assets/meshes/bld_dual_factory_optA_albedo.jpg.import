@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3knmijx52vox"
-path="res://.godot/imported/bld_dual_factory_texture_metallic-texture_roughness.png-639d193be30b6eeaca1fb891500b6a38.ctex"
+uid="uid://dtpje6c6ytuby"
+path="res://.godot/imported/bld_dual_factory_optA_albedo.jpg-484ca7dbabb70e7f36fc06150ae1721b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e8e810a4d3e1a9b1d3f490a9a97fc5e8"
+"md5": "32b0edd015e31376ec2c57af4b247d7b"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_dual_factory_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/bld_dual_factory_texture_metallic-texture_roughness.png-639d193be30b6eeaca1fb891500b6a38.ctex"]
+source_file="res://assets/meshes/bld_dual_factory_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_dual_factory_optA_albedo.jpg-484ca7dbabb70e7f36fc06150ae1721b.ctex"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dc8rajtvl1iaw"
-path="res://.godot/imported/bld_dual_factory_texture_diffuse.png-d5d527e9766b277710fad09c0309ae91.ctex"
+uid="uid://bikitwhp4ce10"
+path="res://.godot/imported/bld_dual_factory_bld_dual_factory_emit.png-ac5423097b694d468a31cea9059de2e5.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a508843acd950aeda0f184035d986f88"
+"md5": "056a81208c82cecf553db259f1a66914"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_dual_factory_texture_diffuse.png"
-dest_files=["res://.godot/imported/bld_dual_factory_texture_diffuse.png-d5d527e9766b277710fad09c0309ae91.ctex"]
+source_file="res://assets/meshes/bld_dual_factory_bld_dual_factory_emit.png"
+dest_files=["res://.godot/imported/bld_dual_factory_bld_dual_factory_emit.png-ac5423097b694d468a31cea9059de2e5.ctex"]
 
 [params]
 
