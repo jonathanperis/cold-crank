@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djf6nh0aykahq"
-path="res://.godot/imported/bld_ruined_texture_normal.png-a4dbaf806f2857d6f8b142153c021cae.ctex"
+uid="uid://b54repdv8ou8g"
+path="res://.godot/imported/bld_ruined_bld_ruined_normal.png-4843b0abf34dda0ba02405a8ec1f6634.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d1a47a2b0e344f8bef8968608426e85f"
+"md5": "8b9a58b95e9011efc4d75b30c2142554"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_ruined_texture_normal.png"
-dest_files=["res://.godot/imported/bld_ruined_texture_normal.png-a4dbaf806f2857d6f8b142153c021cae.ctex"]
+source_file="res://assets/meshes/bld_ruined_bld_ruined_normal.png"
+dest_files=["res://.godot/imported/bld_ruined_bld_ruined_normal.png-4843b0abf34dda0ba02405a8ec1f6634.ctex"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ctsujw2wi68q6"
-path="res://.godot/imported/bld_ruined_texture_diffuse.png-e60305a2694dfdf458fdf5792e192008.ctex"
+uid="uid://dt4lvlufwhkd8"
+path="res://.godot/imported/bld_ruined_optA_albedo.jpg-5384d6e7bafa482cead77724aca6a10b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "353e79b813763d8e49ce6ae98cc90c1f"
+"md5": "12ac061ac1b6fdf660ecf5948790cbb1"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_ruined_texture_diffuse.png"
-dest_files=["res://.godot/imported/bld_ruined_texture_diffuse.png-e60305a2694dfdf458fdf5792e192008.ctex"]
+source_file="res://assets/meshes/bld_ruined_optA_albedo.jpg"
+dest_files=["res://.godot/imported/bld_ruined_optA_albedo.jpg-5384d6e7bafa482cead77724aca6a10b.ctex"]
 
 [params]
 
