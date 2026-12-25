@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dab7bt7rcq53e"
-path="res://.godot/imported/veh_trench_tank_texture_diffuse.png-297e7319e127053d4d130cc6a0455811.ctex"
+uid="uid://cmxlk52cbklic"
+path="res://.godot/imported/veh_trench_tank_veh_trench_tank_normal.png-5ba48c858ff07675e37a7b95de5c1a54.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d70057c808ef112f52be0fdd63b050d5"
+"md5": "bf747907233767b8a10483c6a1e66261"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_trench_tank_texture_diffuse.png"
-dest_files=["res://.godot/imported/veh_trench_tank_texture_diffuse.png-297e7319e127053d4d130cc6a0455811.ctex"]
+source_file="res://assets/meshes/veh_trench_tank_veh_trench_tank_normal.png"
+dest_files=["res://.godot/imported/veh_trench_tank_veh_trench_tank_normal.png-5ba48c858ff07675e37a7b95de5c1a54.ctex"]
 
 [params]
 
