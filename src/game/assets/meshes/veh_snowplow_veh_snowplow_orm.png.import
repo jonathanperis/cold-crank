@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b2po4d5stghr"
-path="res://.godot/imported/veh_snowplow_texture_normal.jpg-8c77fc5c16a4d89d8b4a393443bb4e2c.ctex"
+uid="uid://d2mj2706g0sw2"
+path="res://.godot/imported/veh_snowplow_veh_snowplow_orm.png-509447c1fcdcc34d445e06425740058f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3da4d7d09c84721ccd0991b19226f79b"
+"md5": "65685a50701d03c33f3ddda292959d44"
 }
 
 [deps]
 
-source_file="res://assets/meshes/veh_snowplow_texture_normal.jpg"
-dest_files=["res://.godot/imported/veh_snowplow_texture_normal.jpg-8c77fc5c16a4d89d8b4a393443bb4e2c.ctex"]
+source_file="res://assets/meshes/veh_snowplow_veh_snowplow_orm.png"
+dest_files=["res://.godot/imported/veh_snowplow_veh_snowplow_orm.png-509447c1fcdcc34d445e06425740058f.ctex"]
 
 [params]
 
