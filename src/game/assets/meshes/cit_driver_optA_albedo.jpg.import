@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwfejte34y6ui"
-path="res://.godot/imported/cit_driver_texture_diffuse.png-98990c39950b2759838a88492e50cd36.ctex"
+uid="uid://cttj2ob25f4c5"
+path="res://.godot/imported/cit_driver_optA_albedo.jpg-dc1df27e57976e08bc51141726c09f05.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d49e48540b517c887e0b846131055581"
+"md5": "1aab5504ea34359e2e91097359040efc"
 }
 
 [deps]
 
-source_file="res://assets/meshes/cit_driver_texture_diffuse.png"
-dest_files=["res://.godot/imported/cit_driver_texture_diffuse.png-98990c39950b2759838a88492e50cd36.ctex"]
+source_file="res://assets/meshes/cit_driver_optA_albedo.jpg"
+dest_files=["res://.godot/imported/cit_driver_optA_albedo.jpg-dc1df27e57976e08bc51141726c09f05.ctex"]
 
 [params]
 
