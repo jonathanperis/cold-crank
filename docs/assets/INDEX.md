@@ -83,7 +83,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 
 | # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 38 | `cit_worker` | Worker | Queued | — | [`cit_worker_turnaround.jpg`](../concepts/assets/cit_worker_turnaround.jpg) |
+| 38 | `cit_worker` | Worker | **Approved** | [`README.md`](./cit_worker/README.md) · [`01`](./cit_worker/01_concept_alone.jpg) · [`02`](./cit_worker/02_concept_integrated.jpg) · [`03`](./cit_worker/03_turnaround_angles.jpg) · [`04`](./cit_worker/04_real_render_3d.png) · [`05`](./cit_worker/05_connected_3d.png) | [`cit_worker_turnaround.jpg`](../concepts/assets/cit_worker_turnaround.jpg) |
 | 39 | `cit_engineer` | Engineer | Queued | — | [`cit_engineer_turnaround.jpg`](../concepts/assets/cit_engineer_turnaround.jpg) |
 | 40 | `cit_driver` | Driver | Queued | — | [`cit_driver_turnaround.jpg`](../concepts/assets/cit_driver_turnaround.jpg) |
 | 41 | `cit_soldier` | Soldier | Queued | — | [`cit_soldier_turnaround.jpg`](../concepts/assets/cit_soldier_turnaround.jpg) |
