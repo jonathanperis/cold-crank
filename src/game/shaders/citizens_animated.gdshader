@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform float sim_time = 0.0;
 uniform float blizzard_wind : hint_range(0.0, 1.0) = 0.0;
+uniform float arm_swing_scale = 1.0;
 uniform float use_baked_pbr = 0.0;
 uniform float has_baked_normal = 0.0;
 uniform sampler2D baked_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -48,11 +49,12 @@ void vertex() {
 		pos.x = tx;
 		pos.z = tz;
 
-		// Shoulder-pivot arm swing protecting coat chest & right-hip tool pouch (|x| <= 0.136)
-		if (abs(pos.x) > 0.138 && pos.y < 0.56) {
+		// Shoulder-pivot arm swing protecting coat chest & right-hip tool pouch (|x| <= 0.136);
+		// disabled (arm_swing_scale = 0.0) for two-handed riflemen so steel barrels stay rigid.
+		if (arm_swing_scale > 0.01 && abs(pos.x) > 0.138 && pos.y < 0.56) {
 			float arm_w = smoothstep(0.138, 0.168, abs(pos.x)) * smoothstep(0.56, 0.44, pos.y);
 			float arm_side = pos.x >= 0.0 ? -1.0 : 1.0;
-			float aang = s * arm_side * 0.26 * move_amp * arm_w;
+			float aang = s * arm_side * 0.26 * move_amp * arm_w * arm_swing_scale;
 			float ca = cos(aang);
 			float sa = sin(aang);
 			float dy = pos.y - 0.545;

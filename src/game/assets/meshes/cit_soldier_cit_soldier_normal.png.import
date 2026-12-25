@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brg4kljt5dvd3"
-path="res://.godot/imported/cit_soldier_texture_metallic-texture_roughness.png-6e4f1b1b7e59ea085fd8e259b9bd9d25.ctex"
+uid="uid://cvv2r86mu8rpn"
+path="res://.godot/imported/cit_soldier_cit_soldier_normal.png-14c83c20936f0d56e51254dd51006f02.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a2ca5c99176e23a5f0cf07389616b3bd"
+"md5": "2414a80a3ca473ebadf9cfff1dc63c6e"
 }
 
 [deps]
 
-source_file="res://assets/meshes/cit_soldier_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/cit_soldier_texture_metallic-texture_roughness.png-6e4f1b1b7e59ea085fd8e259b9bd9d25.ctex"]
+source_file="res://assets/meshes/cit_soldier_cit_soldier_normal.png"
+dest_files=["res://.godot/imported/cit_soldier_cit_soldier_normal.png-14c83c20936f0d56e51254dd51006f02.ctex"]
 
 [params]
 

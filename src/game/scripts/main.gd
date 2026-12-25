@@ -478,6 +478,8 @@ func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind:
 			if not is_cit and kind == 5:
 				dup.set_shader_parameter("hospital_roof_fix", 1.0)
 			if is_cit:
+				if kind == 13 or kind == 14:
+					dup.set_shader_parameter("arm_swing_scale", 0.0)
 				_baked_citizen_mats.append(dup)
 			else:
 				_baked_brutalist_mats.append(dup)

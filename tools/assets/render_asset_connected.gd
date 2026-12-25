@@ -184,6 +184,8 @@ func _init() -> void:
 			else:
 				mat.set_shader_parameter("sim_time", 0.0)
 				mat.set_shader_parameter("blizzard_wind", 0.0)
+				if stem == "cit_soldier" or stem == "cit_militia":
+					mat.set_shader_parameter("arm_swing_scale", 0.0)
 
 			if am.get_surface_count() > 0:
 				var sm := am.surface_get_material(0) as StandardMaterial3D
