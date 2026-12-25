@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://birjcwo5dgsea"
-path="res://.godot/imported/bld_ammo_factory_texture_metallic-texture_roughness.png-8027d7fbc830ce4d122aa86a5b66c57b.ctex"
+uid="uid://3x7qq8nekw5x"
+path="res://.godot/imported/bld_ammo_factory_bld_ammo_factory_normal.png-eb344a5f872420bef65ed609c1a13bac.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e20b06230986e1eb437fc08945573f65"
+"md5": "545b8234cb88eba5e37283186745841f"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_ammo_factory_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/bld_ammo_factory_texture_metallic-texture_roughness.png-8027d7fbc830ce4d122aa86a5b66c57b.ctex"]
+source_file="res://assets/meshes/bld_ammo_factory_bld_ammo_factory_normal.png"
+dest_files=["res://.godot/imported/bld_ammo_factory_bld_ammo_factory_normal.png-eb344a5f872420bef65ed609c1a13bac.ctex"]
 
 [params]
 
