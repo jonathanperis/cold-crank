@@ -63,4 +63,4 @@ Beyond the industrial belt, rival **Trench State** border outposts field heavy w
 ## Connected 3D Integration (`05_connected_3d.png`)
 
 - Live Godot 4.7.2 Metal 4.0 defense staging (`ASSET_CONNECTED_OK count=15`): two `veh_trench_tank` hulls with articulated `part_tank_turret` (`scale=0.82`) seated flush at **`Y=0.840 m`** (zero air gap, zero overhang, all 24 hex bolts framing the turret base ring; previously `11.2 cm` floating gap and `6.1 cm` radial overhang at `0.95f`), backed by `bld_rival_outpost` fed by the `bld_heated_pipe` → `bld_valve` → `bld_reserve_tank` diesel spine, `bld_bunker`, and `cit_militia` defenders facing an approaching player `veh_medium_tank` (`Y=0.870 m` flush mount) and `cit_soldier` beside `bld_ruined`.
-- Note: `#46 part_tank_turret` retains its queued Option A slate-grey finish until its own 1-by-1 review slot.
+- Note: `#46 part_tank_turret` is now tone-matched to dark winter slate-gunmetal (`albedo_gain_rgb=[0.45, 0.43, 0.42]`, `B-R=+0.020`, `0 px > 0.85` leak) and `05_connected_3d.png` was refreshed.
