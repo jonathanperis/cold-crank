@@ -15,9 +15,11 @@ public static class SimSaveSerializer
     private const uint Magic = 0x56534343U; // "CCSV" little-endian
     private const uint M5Tag = 0x354D4343U; // "CCM5" trailing footer
     private const uint M8Tag = 0x384D4343U; // "CCM8" trailing footer
+    private const uint W4Tag = 0x34574343U; // "CCW4" Wave 3 state extension
     private const ushort FormatVersionV1 = 1;
     private const ushort FormatVersionV2 = 2;
     private const ushort FormatVersionV3 = 3;
+    private const ushort FormatVersionV4 = 4;
 
     private const byte FeatM1 = 1 << 0;
     private const byte FeatM2 = 1 << 1;
@@ -45,7 +47,7 @@ public static class SimSaveSerializer
         if (world.IsSandboxMode != 0) featureMask |= FeatSandbox;
 
         w.Write(Magic);
-        w.Write(FormatVersionV3);
+        w.Write(FormatVersionV4);
         w.Write(featureMask);
         w.Write(world.Seed);
 
@@ -123,6 +125,80 @@ public static class SimSaveSerializer
             w.Write(world.StreamedFrontierChunks);
         }
 
+        // v4 Wave 3 state extension block (lossless persistence of TerrainKind, game mode, queues, stances, diplomacy cooldowns, etc.)
+        w.Write(W4Tag);
+        w.Write((byte)world.Difficulty);
+        w.Write((byte)world.GameMode);
+        w.Write(world.EnforceTechUnlocks);
+        w.Write(world.EnforceDepositPlacement);
+        w.Write(world.OnboardingStep);
+        w.Write(world.TotalCitizensDied);
+        w.Write(world.TotalTrainCargoDelivered);
+        w.Write(world.PopulationGrowthTimerTicks);
+        w.Write(world.RefugeeConvoyTimerTicks);
+        w.Write(world.WaveDirectorTimerTicks);
+        w.Write(world.EscalationLevel);
+        w.Write(world.NomadAppeasementCount);
+        w.Write(world.NomadCampEntity.Raw);
+        w.Write(world.RadioUltimatumActive);
+        w.Write(world.RadioUltimatumFaction);
+        w.Write(world.RadioUltimatumSecondsLeft);
+        w.Write(world.CoreCollapseSeconds);
+        w.Write(world.QueuedTrainCount);
+        w.Write(world.QueuedTrainStationEntity.Raw);
+        w.Write(world.TrainBuildProgress);
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            WorldChunk ch = chunks[c];
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++) bytePlane[i] = ch.Surface[i].TerrainKind;
+            WriteRleBytes(w, bytePlane);
+        }
+        w.Write(world.Vehicles.Count);
+        for (int i = 0; i < world.Vehicles.Count; i++)
+        {
+            ref readonly VehicleComponent v = ref world.Vehicles.Data[i];
+            w.Write(v.IdleWarmToggle);
+            w.Write(v.VehicleRole);
+            w.Write(v.PurgeGraceSeconds);
+            w.Write(v.CarriedCrude);
+            w.Write(v.CarriedChemicals);
+        }
+        w.Write(world.CombatUnits.Count);
+        for (int i = 0; i < world.CombatUnits.Count; i++)
+        {
+            ref readonly CombatUnitComponent cu = ref world.CombatUnits.Data[i];
+            w.Write((byte)cu.Armor);
+            w.Write((byte)cu.Stance);
+            w.Write(cu.GarrisonCount);
+        }
+        w.Write(world.DualFactories.Count);
+        for (int i = 0; i < world.DualFactories.Count; i++)
+        {
+            ref readonly DualFactoryComponent df = ref world.DualFactories.Data[i];
+            w.Write(df.QueuedUnitKind);
+            w.Write(df.QueueCount);
+        }
+        w.Write(world.ArmoredTrains.Count);
+        for (int i = 0; i < world.ArmoredTrains.Count; i++)
+        {
+            ref readonly ArmoredTrainComponent tr = ref world.ArmoredTrains.Data[i];
+            w.Write(tr.DirX);
+            w.Write(tr.DirY);
+        }
+        w.Write(world.Artilleries.Count);
+        for (int i = 0; i < world.Artilleries.Count; i++)
+        {
+            ref readonly ArtilleryComponent ar = ref world.Artilleries.Data[i];
+            w.Write(ar.FireMissionX);
+            w.Write(ar.FireMissionY);
+            w.Write(ar.HasFireMission);
+        }
+        for (int f = 1; f <= 3; f++)
+        {
+            w.Write(world.FactionDiplomacy[f].CooldownSeconds);
+            w.Write(world.FactionDiplomacy[f].TradeDealsCount);
+        }
+
         w.Flush();
         byte[] payload = ms.ToArray();
         uint crc = ComputeCrc32(payload);
@@ -149,11 +225,11 @@ public static class SimSaveSerializer
         if (magic != Magic) throw new InvalidDataException("Invalid Cold Crank save magic.");
         ushort ver = r.ReadUInt16();
 
-        if (ver == FormatVersionV3)
+        if (ver == FormatVersionV3 || ver == FormatVersionV4)
         {
             if (data.Length < 20)
             {
-                throw new InvalidDataException("Save v3 payload is too short.");
+                throw new InvalidDataException("Save v3/v4 payload is too short.");
             }
             int bodyLen = data.Length - 4;
             uint storedCrc = (uint)data[bodyLen]
@@ -165,7 +241,7 @@ public static class SimSaveSerializer
             {
                 throw new InvalidDataException($"Save CRC32 mismatch: expected 0x{storedCrc:X8}, computed 0x{computedCrc:X8}.");
             }
-            return LoadV2OrV3(r, isV3: true, bodyEndPos: bodyLen);
+            return LoadV2OrV3(r, isV3: true, bodyEndPos: bodyLen, isV4: ver == FormatVersionV4);
         }
         if (ver == FormatVersionV2)
         {
@@ -194,7 +270,7 @@ public static class SimSaveSerializer
         return ~crc;
     }
 
-    private static SimulationWorld LoadV2OrV3(BinaryReader r, bool isV3, long bodyEndPos)
+    private static SimulationWorld LoadV2OrV3(BinaryReader r, bool isV3, long bodyEndPos, bool isV4 = false)
     {
         EnsureRemainingBytes(r, 1 + 8 + 8 + 1 + 8 + 4 + 8);
         byte featureMask = r.ReadByte();
@@ -376,6 +452,98 @@ public static class SimSaveSerializer
             world.MatchOutcome = r.ReadByte();
             world.EndlessContinueAccepted = r.ReadByte();
             world.StreamedFrontierChunks = r.ReadInt32();
+        }
+
+        if (isV4)
+        {
+            EnsureRemainingBytes(r, 4);
+            uint w4 = r.ReadUInt32();
+            if (w4 != W4Tag) throw new InvalidDataException("Missing CCW4 footer tag in v4 save.");
+            EnsureRemainingBytes(r, 2 + 3 + 5 * 4 + 4 + 2 + 8 + 1 + 4 + 4);
+            world.Difficulty = (DifficultyMode)Math.Min(r.ReadByte(), (byte)DifficultyMode.Ironman);
+            world.GameMode = (GameModeKind)Math.Min(r.ReadByte(), (byte)GameModeKind.SandboxMetropolis);
+            world.EnforceTechUnlocks = r.ReadByte();
+            world.EnforceDepositPlacement = r.ReadByte();
+            world.OnboardingStep = r.ReadByte();
+            world.TotalCitizensDied = r.ReadInt32();
+            world.TotalTrainCargoDelivered = ReadFiniteFloat(r);
+            world.PopulationGrowthTimerTicks = r.ReadInt32();
+            world.RefugeeConvoyTimerTicks = r.ReadInt32();
+            world.WaveDirectorTimerTicks = r.ReadInt32();
+            world.EscalationLevel = r.ReadInt32();
+            world.NomadAppeasementCount = r.ReadInt32();
+            world.NomadCampEntity = new EntityId(r.ReadUInt32());
+            world.RadioUltimatumActive = r.ReadByte();
+            world.RadioUltimatumFaction = r.ReadByte();
+            world.RadioUltimatumSecondsLeft = ReadFiniteFloat(r);
+            world.CoreCollapseSeconds = ReadFiniteFloat(r);
+            world.QueuedTrainCount = r.ReadByte();
+            world.QueuedTrainStationEntity = new EntityId(r.ReadUInt32());
+            world.TrainBuildProgress = ReadFiniteFloat(r);
+
+            IReadOnlyList<WorldChunk> loadedChunks = world.Chunks.OrderedChunks;
+            byte[] tPlane = new byte[SimConstants.ChunkCellCount];
+            for (int c = 0; c < loadedChunks.Count; c++)
+            {
+                ReadRleBytes(r, tPlane);
+                WorldChunk ch = loadedChunks[c];
+                for (int i = 0; i < SimConstants.ChunkCellCount; i++) ch.Surface[i].TerrainKind = tPlane[i];
+            }
+            EnsureRemainingBytes(r, 4);
+            int vc = r.ReadInt32();
+            if (vc != world.Vehicles.Count) throw new InvalidDataException("v4 Vehicle count mismatch.");
+            for (int i = 0; i < vc; i++)
+            {
+                ref VehicleComponent v = ref world.Vehicles.Data[i];
+                v.IdleWarmToggle = r.ReadByte();
+                v.VehicleRole = r.ReadByte();
+                v.PurgeGraceSeconds = ReadFiniteFloat(r);
+                v.CarriedCrude = ReadFiniteFloat(r);
+                v.CarriedChemicals = ReadFiniteFloat(r);
+            }
+            EnsureRemainingBytes(r, 4);
+            int cc = r.ReadInt32();
+            if (cc != world.CombatUnits.Count) throw new InvalidDataException("v4 CombatUnit count mismatch.");
+            for (int i = 0; i < cc; i++)
+            {
+                ref CombatUnitComponent cu = ref world.CombatUnits.Data[i];
+                cu.Armor = (ArmorClass)Math.Min(r.ReadByte(), (byte)ArmorClass.Fortified);
+                cu.Stance = (UnitStance)Math.Min(r.ReadByte(), (byte)UnitStance.Retreat);
+                cu.GarrisonCount = r.ReadByte();
+            }
+            EnsureRemainingBytes(r, 4);
+            int dfc = r.ReadInt32();
+            if (dfc != world.DualFactories.Count) throw new InvalidDataException("v4 DualFactory count mismatch.");
+            for (int i = 0; i < dfc; i++)
+            {
+                ref DualFactoryComponent df = ref world.DualFactories.Data[i];
+                df.QueuedUnitKind = r.ReadByte();
+                df.QueueCount = r.ReadByte();
+            }
+            EnsureRemainingBytes(r, 4);
+            int trc = r.ReadInt32();
+            if (trc != world.ArmoredTrains.Count) throw new InvalidDataException("v4 ArmoredTrain count mismatch.");
+            for (int i = 0; i < trc; i++)
+            {
+                ref ArmoredTrainComponent tr = ref world.ArmoredTrains.Data[i];
+                tr.DirX = r.ReadSByte();
+                tr.DirY = r.ReadSByte();
+            }
+            EnsureRemainingBytes(r, 4);
+            int arc = r.ReadInt32();
+            if (arc != world.Artilleries.Count) throw new InvalidDataException("v4 Artillery count mismatch.");
+            for (int i = 0; i < arc; i++)
+            {
+                ref ArtilleryComponent ar = ref world.Artilleries.Data[i];
+                ar.FireMissionX = ReadFiniteFloat(r);
+                ar.FireMissionY = ReadFiniteFloat(r);
+                ar.HasFireMission = r.ReadByte();
+            }
+            for (int f = 1; f <= 3; f++)
+            {
+                world.FactionDiplomacy[f].CooldownSeconds = ReadFiniteFloat(r);
+                world.FactionDiplomacy[f].TradeDealsCount = r.ReadInt32();
+            }
         }
 
         if (isV3 && r.BaseStream.Position != bodyEndPos)

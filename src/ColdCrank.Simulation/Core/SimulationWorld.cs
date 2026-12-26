@@ -63,6 +63,28 @@ public sealed class SimulationWorld
     public byte EndlessContinueAccepted;
     public int StreamedFrontierChunks;
 
+    // Wave 3 game loop, progression, mortality, diplomacy & fleet production queue state
+    public DifficultyMode Difficulty;
+    public GameModeKind GameMode;
+    public byte EnforceTechUnlocks;
+    public byte EnforceDepositPlacement;
+    public byte OnboardingStep;
+    public int TotalCitizensDied;
+    public float TotalTrainCargoDelivered;
+    public int PopulationGrowthTimerTicks;
+    public int RefugeeConvoyTimerTicks;
+    public int WaveDirectorTimerTicks;
+    public int EscalationLevel;
+    public int NomadAppeasementCount;
+    public EntityId NomadCampEntity;
+    public byte RadioUltimatumActive;
+    public byte RadioUltimatumFaction;
+    public float RadioUltimatumSecondsLeft;
+    public float CoreCollapseSeconds;
+    public byte QueuedTrainCount;
+    public EntityId QueuedTrainStationEntity;
+    public float TrainBuildProgress;
+
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly SpatialCollisionGrid CollisionGrid = new();
@@ -384,6 +406,10 @@ public sealed class SimulationWorld
                 {
                     InfiniteFrontierSystem.Step(this);
                 }
+                if (GameMode == GameModeKind.ExpeditionFirstWhiteout)
+                {
+                    StepOnboardingProgress();
+                }
             }
             if ((Clock.Tick % 20) == 0)
             {
@@ -660,6 +686,140 @@ public sealed class SimulationWorld
                         }
                     }
                     break;
+                case SimCommandKind.QueueVehicleProduction:
+                {
+                    EntityId bId = new((uint)cmd.Arg0);
+                    byte unitKind = cmd.Flag0;
+                    if (!Buildings.Has(bId) || Buildings.GetRef(bId).FactionId != 0) break;
+                    if (!BuildingCatalog.GetVehicleProductionSpec(unitKind, out _, out bool reqMil, out bool isTrain)) break;
+                    if (isTrain && Buildings.GetRef(bId).DefId == (ushort)VisualKind.BuildingTrainStation)
+                    {
+                        if (QueuedTrainCount < 3)
+                        {
+                            QueuedTrainStationEntity = bId;
+                            QueuedTrainCount++;
+                        }
+                    }
+                    else if (!isTrain && DualFactories.Has(bId))
+                    {
+                        ref DualFactoryComponent df = ref DualFactories.GetRef(bId);
+                        if (reqMil && df.MilitaryMode == 0)
+                        {
+                            df.IsRetooling = 1;
+                            df.RetoolProgress = 0f;
+                        }
+                        df.QueuedUnitKind = unitKind;
+                        if (df.QueueCount < 5) df.QueueCount++;
+                    }
+                    break;
+                }
+                case SimCommandKind.ToggleVehicleIdleWarm:
+                {
+                    EntityId vId = new((uint)cmd.Arg0);
+                    if (Vehicles.Has(vId))
+                    {
+                        Vehicles.GetRef(vId).IdleWarmToggle = cmd.Flag0 != 0 ? (byte)1 : (byte)0;
+                    }
+                    break;
+                }
+                case SimCommandKind.SetUnitStance:
+                {
+                    if (cmd.Flag0 > (byte)UnitStance.Retreat) break;
+                    UnitStance st = (UnitStance)cmd.Flag0;
+                    Span<CombatUnitComponent> units = CombatUnits.Data;
+                    for (int u = 0; u < units.Length; u++)
+                    {
+                        if (units[u].FactionId == 0 && units[u].IsSelected != 0)
+                        {
+                            units[u].Stance = st;
+                        }
+                    }
+                    break;
+                }
+                case SimCommandKind.OrderUnitFocusTarget:
+                {
+                    EntityId tgt = new((uint)cmd.Arg0);
+                    if (!Entities.IsAlive(tgt)) break;
+                    Span<CombatUnitComponent> units = CombatUnits.Data;
+                    for (int u = 0; u < units.Length; u++)
+                    {
+                        if (units[u].FactionId == 0 && units[u].IsSelected != 0)
+                        {
+                            units[u].TargetEntity = tgt;
+                            if (Transforms.Has(tgt))
+                            {
+                                ref readonly SimTransform2D tt = ref Transforms.GetRef(tgt);
+                                units[u].MoveOrderX = tt.CurrX;
+                                units[u].MoveOrderY = tt.CurrY;
+                                units[u].HasMoveOrder = 1;
+                            }
+                        }
+                    }
+                    break;
+                }
+                case SimCommandKind.OrderArtilleryFireMission:
+                {
+                    float fx = BitConverter.Int32BitsToSingle(cmd.Arg0);
+                    float fy = BitConverter.Int32BitsToSingle(cmd.Arg1);
+                    if (!SimMath.IsFiniteCoord(fx) || !SimMath.IsFiniteCoord(fy)) break;
+                    ReadOnlySpan<EntityId> aEnts = Artilleries.Entities;
+                    for (int ai = 0; ai < aEnts.Length; ai++)
+                    {
+                        EntityId ae = aEnts[ai];
+                        if (CombatUnits.Has(ae) && CombatUnits.GetRef(ae).FactionId == 0)
+                        {
+                            ref ArtilleryComponent art = ref Artilleries.GetRef(ae);
+                            art.FireMissionX = fx;
+                            art.FireMissionY = fy;
+                            art.HasFireMission = 1;
+                        }
+                    }
+                    break;
+                }
+                case SimCommandKind.RespondRadioUltimatum:
+                {
+                    if (RadioUltimatumActive == 0) break;
+                    RadioUltimatumActive = 0;
+                    RadioUltimatumSecondsLeft = 0f;
+                    if (cmd.Flag0 != 0)
+                    {
+                        NomadAppeasementCount++;
+                        M5WarfareAndDiplomacySystem.IssueDiplomacyAction(this, 1, 1);
+                    }
+                    else
+                    {
+                        RivalNomadAISystem.SpawnEscalatedRaidWave(this);
+                    }
+                    break;
+                }
+                case SimCommandKind.AssignBuildingDistrict:
+                {
+                    EntityId be = new((uint)cmd.Arg0);
+                    if (Buildings.Has(be) && cmd.Arg1 >= 0 && cmd.Arg1 < DistrictPolicies.Length)
+                    {
+                        Buildings.GetRef(be).DistrictId = cmd.Arg1;
+                        BuildingRenderVersion++;
+                    }
+                    break;
+                }
+                case SimCommandKind.SetDistrictLogisticsPriority:
+                {
+                    int d = cmd.Arg0;
+                    if (d >= 0 && d < DistrictPolicies.Length && cmd.Flag0 <= 2)
+                    {
+                        DistrictPolicies[d].DefaultLogisticsPriority = (LogisticsPriority)cmd.Flag0;
+                    }
+                    break;
+                }
+                case SimCommandKind.SetDistrictEvacuate:
+                {
+                    int d = cmd.Arg0;
+                    if (d >= 0 && d < DistrictPolicies.Length)
+                    {
+                        DistrictPolicies[d].SecurityState = cmd.Flag0 != 0 ? DistrictSecurityState.Evacuate : DistrictSecurityState.Normal;
+                    }
+                    break;
+                }
             }
         }
 
@@ -980,6 +1140,7 @@ public sealed class SimulationWorld
                     {
                         FactionId = 0, IsMilitarySelectable = 1, MaxHp = 100f, CurrentHp = 100f,
                         AttackDamage = 16f, AttackRange = 16f, AttackCooldown = 0.7f, Ammo = 36f, MaxAmmo = 48f, InCover = 1,
+                        Armor = ArmorClass.Fortified,
                     });
                 }
                 break;
@@ -998,6 +1159,7 @@ public sealed class SimulationWorld
         {
             FactionId = factionId, IsMilitarySelectable = 1, MaxHp = 140f, CurrentHp = 140f,
             AttackDamage = 14f, AttackRange = 15f, AttackCooldown = 0.65f, Ammo = 32f, MaxAmmo = 48f,
+            Armor = ArmorClass.Armored,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
         Chunks.GetOrCreateChunk(cc);
@@ -1014,7 +1176,7 @@ public sealed class SimulationWorld
         });
         CombatUnits.Add(id, new CombatUnitComponent
         {
-            FactionId = 0, IsMilitarySelectable = 0, MaxHp = 110f, CurrentHp = 110f,
+            FactionId = 0, IsMilitarySelectable = 0, MaxHp = 110f, CurrentHp = 110f, Armor = ArmorClass.Armored,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
         Chunks.GetOrCreateChunk(cc);
@@ -1033,6 +1195,7 @@ public sealed class SimulationWorld
         {
             FactionId = 1, IsMilitarySelectable = 0, MaxHp = 75f, CurrentHp = 75f,
             AttackDamage = 10f, AttackRange = 12f, AttackCooldown = 0.9f, Ammo = 24f, MaxAmmo = 24f,
+            Armor = ArmorClass.Light,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
         Chunks.GetOrCreateChunk(cc);
@@ -1161,8 +1324,10 @@ public sealed class SimulationWorld
         SpawnBuilding(-32, 8, (ushort)VisualKind.BuildingMilitiaArmory, districtId: 0);
         EntityId ammoFac = SpawnBuilding(-16, 8, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
         EntityId dualFac = SpawnBuilding(-8, 8, (ushort)VisualKind.BuildingDualFactory, districtId: 0);
-        SpawnBuilding(-38, 0, (ushort)VisualKind.BuildingBunker, districtId: 0);
-        SpawnBuilding(-38, -14, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId bW1 = SpawnBuilding(-38, 0, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(bW1)) CombatUnits.GetRef(bW1).GarrisonCount = 1;
+        EntityId bW2 = SpawnBuilding(-38, -14, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(bW2)) CombatUnits.GetRef(bW2).GarrisonCount = 1;
 
         // Armed Half-Track patrolling west + Rubble Tractor standing by on the open Grand N-S Boulevard edge.
         SpawnHalfTrack(-20f, -3.5f, factionId: 0);
@@ -1239,6 +1404,7 @@ public sealed class SimulationWorld
         {
             FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 220f, CurrentHp = 220f,
             AttackDamage = 26f, AttackRange = 18f, AttackCooldown = 1.4f, Ammo = 24f, MaxAmmo = 32f,
+            Armor = ArmorClass.Armored,
         });
         M5UnitKinds.Add(id, new M5UnitKindComponent
         {
@@ -1262,6 +1428,7 @@ public sealed class SimulationWorld
         {
             FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 130f, CurrentHp = 130f,
             AttackDamage = 0f, AttackRange = 32f, AttackCooldown = 4.0f, Ammo = 18f, MaxAmmo = 24f,
+            Armor = ArmorClass.Armored,
         });
         Artilleries.Add(id, new ArtilleryComponent
         {
@@ -1294,6 +1461,7 @@ public sealed class SimulationWorld
         {
             FactionId = factionId, IsMilitarySelectable = factionId == 0 ? (byte)1 : (byte)0, MaxHp = 360f, CurrentHp = 360f,
             AttackDamage = 24f, AttackRange = 18f, AttackCooldown = 1.2f, Ammo = 48f, MaxAmmo = 60f,
+            Armor = ArmorClass.Fortified,
         });
         ArmoredTrains.Add(id, new ArmoredTrainComponent
         {
@@ -1302,6 +1470,8 @@ public sealed class SimulationWorld
             RailMaxX = maxX,
             RailY = railY,
             Direction = 1,
+            DirX = 1,
+            DirY = 0,
             CargoSteel = 25f,
             CargoDiesel = 40f,
             IsIncendiary = isIncendiary ? (byte)1 : (byte)0,
@@ -1333,26 +1503,32 @@ public sealed class SimulationWorld
         Economy.CommonDieselStored = 160f;
         Economy.AdditiveReservePool = 90f;
 
-        // Player northern armored rail corridor (y = -24, x = -28..24) + Train Station + Player Armored Train.
+        // Player northern armored rail corridor (y = -24, x = -28..24) + Train Station + forward Radar + Player Armored Train.
         LayRailLine(-28, 24, -24, factionId: 0);
         SpawnBuilding(-16, -24, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
+        SpawnBuilding(-24, -29, (ushort)VisualKind.BuildingRadar, districtId: 0, factionId: 0);
         SpawnArmoredTrain(0, -24, -28, 24, factionId: 0, FluidType.AdditiveDiesel, isIncendiary: false);
 
         // Player Tier 3 mobile force: Medium Tank centered on 3.70m x=20 avenue + eastern defensive Bunkers on 8x8 lots + Artillery.
-        SpawnBuilding(24, 8, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
-        SpawnBuilding(24, -8, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
+        EntityId m5b1 = SpawnBuilding(24, 8, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
+        if (CombatUnits.Has(m5b1)) CombatUnits.GetRef(m5b1).GarrisonCount = 1;
+        EntityId m5b2 = SpawnBuilding(24, -8, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
+        if (CombatUnits.Has(m5b2)) CombatUnits.GetRef(m5b2).GarrisonCount = 1;
         EntityId heroTank = SpawnMediumTank(20.5f, 2.0f, factionId: 0);
         Transforms.GetRef(heroTank).RotationStep45 = 4; // Facing west down the south boulevard!
         SpawnArtillery(-12f, -12f, factionId: 0, fireOnRadarBlip: true);
 
-        // Rival #2 — Trench State persistent outpost (east, factionId = 2) + Bunker + Trench Tank!
+        // Rival #2 — Trench State persistent outpost (east, factionId = 2) + supplied Rival Oil Well (no AFK self-surrender!) + Bunker + Trench Tank!
         EntityId trenchOutpost = SpawnBuilding(40, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
         FactionDiplomacy[2].OutpostEntity = trenchOutpost;
+        SpawnBuilding(44, -18, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
         SpawnBuilding(34, -18, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
         EntityId trenchBunker = FindBuildingAtTile(34, -18, 1);
         if (trenchBunker.IsValid && CombatUnits.Has(trenchBunker))
         {
-            CombatUnits.GetRef(trenchBunker).FactionId = 2;
+            ref CombatUnitComponent tbc = ref CombatUnits.GetRef(trenchBunker);
+            tbc.FactionId = 2;
+            tbc.GarrisonCount = 1;
         }
         SpawnMediumTank(30.5f, -12.5f, factionId: 2);
 
@@ -1387,6 +1563,145 @@ public sealed class SimulationWorld
         InfiniteFrontierSystem.StreamFrontierAround(this, 0, 0);
         UpdateThermalGrids();
         ExportSnapshot();
+    }
+
+    public void PopulateMinuteZeroExpeditionScenario(DifficultyMode difficulty = DifficultyMode.Standard)
+    {
+        Difficulty = difficulty;
+        GameMode = GameModeKind.ExpeditionFirstWhiteout;
+        EnforceTechUnlocks = 1;
+        EnforceDepositPlacement = 1;
+        IsSandboxMode = 0;
+        OnboardingStep = 0;
+
+        float resMult = difficulty == DifficultyMode.Standard ? 1.0f : 0.75f;
+        Economy.Steel = 160f * resMult;
+        Economy.CrudeOil = 95f * resMult;
+        Economy.RawFood = 60f * resMult;
+        Economy.Chemicals = 25f * resMult;
+        Economy.Ammo = 30f * resMult;
+        Economy.AdditiveReservePool = 0f;
+
+        // Guarantee accessible Tier 1 & Tier 2 deposit patches around the landing site (no ice ridges in [-12..12]!).
+        Chunks.StampDepositPatchWorld(-16, -8, 3, 2);   // Oil West
+        Chunks.StampDepositPatchWorld(24, -16, 3, 2);   // Oil East
+        Chunks.StampDepositPatchWorld(16, 8, 3, 3);     // Ore SE
+        Chunks.StampDepositPatchWorld(-24, 16, 3, 3);   // Ore SW
+        Chunks.StampDepositPatchWorld(-32, 24, 3, 4);   // Chemical SW
+        for (int z = -12; z <= 12; z++)
+        {
+            for (int x = -12; x <= 12; x++)
+            {
+                (ChunkCoord cc, int lx, int ly) = ChunkManager.WorldToChunk(x, z);
+                WorldChunk ch = Chunks.GetOrCreateChunk(cc);
+                int idx = WorldChunk.CellIndex(lx, ly);
+                if (ch.Surface[idx].TerrainKind == 1) ch.Surface[idx].TerrainKind = 0;
+            }
+        }
+
+        // Compact staging road cross out from the Expedition Core
+        for (int x = -14; x <= 14; x++) SetRoadTile(x, 4, 1);
+        for (int y = -10; y <= 10; y++) SetRoadTile(4, y, 1);
+
+        // Minute-0 Core (sole initial building — zero pre-built industrial diorama!)
+        EntityId core = SpawnBuilding(0, 0, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0, factionId: 0);
+
+        // 45 expedition citizens: 33 Workers, 4 Engineers, 4 Drivers, 4 Soldiers (real single pool!)
+        for (int w = 0; w < 33; w++)
+        {
+            float wx = -4f + ((w % 9) * 1.1f);
+            float wz = 2.6f + ((w / 9) * 1.0f);
+            EntityId cid = SpawnCitizen(wx, wz, CitizenClass.Worker);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (w % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
+        }
+        for (int e = 0; e < 4; e++)
+        {
+            EntityId cid = SpawnCitizen(-2.5f + e * 1.4f, -2.5f, CitizenClass.Engineer);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (e % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
+        }
+        EntityId drv0 = EntityId.None, drv1 = EntityId.None;
+        for (int d = 0; d < 4; d++)
+        {
+            EntityId cid = SpawnCitizen(3.2f + (d * 0.9f), -2.4f, CitizenClass.Driver);
+            if (d == 0) drv0 = cid;
+            if (d == 1) drv1 = cid;
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (d % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
+        }
+        for (int s = 0; s < 4; s++)
+        {
+            EntityId sid = SpawnCitizen(-4.5f + (s * 1.2f), 6.2f, CitizenClass.Soldier);
+            CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+            CombatUnits.Add(sid, new CombatUnitComponent
+            {
+                FactionId = 0, IsMilitarySelectable = 1, MaxHp = 85f, CurrentHp = 85f,
+                AttackDamage = 11f, AttackRange = 12f, AttackCooldown = 0.8f, Ammo = 24f, MaxAmmo = 24f,
+                Armor = ArmorClass.Light,
+            });
+        }
+
+        // Initial fleet: 1 Snowplow + 1 Cargo Half-Track (Common Diesel, Drivers bound!)
+        EntityId plow = SpawnSnowplow(core, 4.5f, 4.5f);
+        Vehicles.GetRef(plow).DriverEntity = drv0;
+        Vehicles.GetRef(plow).IdleWarmToggle = 1;
+        EntityId ht = SpawnHalfTrack(-4.5f, 4.5f, factionId: 0);
+        ref VehicleComponent htv = ref Vehicles.GetRef(ht);
+        htv.FuelType = FluidType.CommonDiesel;
+        htv.DriverEntity = drv1;
+        htv.VehicleRole = 1; // CargoHauler
+        htv.IdleWarmToggle = 1;
+
+        // Zone 1 Perimeter Rivals (Nomad Camp, supplied Trench Outpost, Consortium Rail Corridor)
+        NomadCampEntity = SpawnBuilding(-42, -16, (ushort)VisualKind.BuildingRivalOutpost, districtId: 1, factionId: 1);
+        FactionDiplomacy[1].OutpostEntity = NomadCampEntity;
+        EntityId trenchOp = SpawnBuilding(42, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
+        FactionDiplomacy[2].OutpostEntity = trenchOp;
+        SpawnBuilding(46, -18, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
+        LayRailLine(-30, 24, -36, factionId: 3);
+        SpawnArmoredTrain(-20, -36, -30, 24, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
+
+        // Pre-mark central chunks populated so frontier streaming only expands outside the landing site.
+        for (int cy = -1; cy <= 0; cy++)
+        {
+            for (int cx = -1; cx <= 0; cx++)
+            {
+                Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy)).IsPopulated = 1;
+            }
+        }
+        ClimateAndForecastSystem.EnsureForecastHorizon(Climate, Seed, 0, difficulty == DifficultyMode.Standard ? 0f : -4f);
+        SetAmbientTempInternal(difficulty == DifficultyMode.Standard ? -15f : -19f);
+        PipelineGraph.RefreshTopology(this);
+        UpdateThermalGrids();
+        VisibilityAndRadarSystem.Step(this, 0f);
+        SpatialCollisionSystem.ResolveAll(this);
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
+    }
+
+    private void StepOnboardingProgress()
+    {
+        if (OnboardingStep >= 4) return;
+        bool hasWell = false, hasRef = false, hasBoiler = false, hasHouse = false, hasGh = false, hasCant = false, hasRadar = false, hasValve = false;
+        ReadOnlySpan<EntityId> bEnts = Buildings.Entities;
+        Span<BuildingComponent> bData = Buildings.Data;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            switch ((VisualKind)bData[i].DefId)
+            {
+                case VisualKind.BuildingOilWell: hasWell = true; break;
+                case VisualKind.BuildingRefinery: hasRef = true; break;
+                case VisualKind.BuildingBoiler: hasBoiler = true; break;
+                case VisualKind.BuildingHousing: hasHouse = true; break;
+                case VisualKind.BuildingGreenhouse: hasGh = true; break;
+                case VisualKind.BuildingCanteen: hasCant = true; break;
+                case VisualKind.BuildingRadar: hasRadar = true; break;
+                case VisualKind.BuildingValve: hasValve = true; break;
+            }
+        }
+        if (OnboardingStep == 0 && hasWell && hasRef && hasBoiler) OnboardingStep = 1;
+        if (OnboardingStep == 1 && hasHouse && hasGh && hasCant) OnboardingStep = 2;
+        if (OnboardingStep == 2 && hasRadar && hasValve) OnboardingStep = 3;
+        if (OnboardingStep == 3 && Economy.TotalAdditiveProduced > 0.5f && Milestones.RepelledFirstNomadRaid != 0) OnboardingStep = 4;
     }
 
     private EntityId SpawnSandboxRuin(int tileX, int tileY, ushort originalDefId, int districtId, bool withFire)
@@ -1534,7 +1849,8 @@ public sealed class SimulationWorld
         EntityId radar1 = SpawnBuilding(16, -8, (ushort)VisualKind.BuildingRadar, districtId: 0);
         EntityId hosp1 = SpawnBuilding(24, -8, (ushort)VisualKind.BuildingHospital, districtId: 0);
         EntityId housing3 = SpawnBuilding(32, -8, (ushort)VisualKind.BuildingHousing, districtId: 0);
-        SpawnBuilding(40, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId sb1 = SpawnBuilding(40, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(sb1)) CombatUnits.GetRef(sb1).GarrisonCount = 1;
 
         // ── Row y = 0 ──
         EntityId well5 = SpawnBuilding(-40, 0, (ushort)VisualKind.BuildingOilWell, districtId: 0);
@@ -1562,7 +1878,8 @@ public sealed class SimulationWorld
         EntityId boiler3 = SpawnBuilding(16, 8, (ushort)VisualKind.BuildingBoiler, districtId: 0);
         EntityId housing6 = SpawnBuilding(24, 8, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId housing7 = SpawnBuilding(32, 8, (ushort)VisualKind.BuildingHousing, districtId: 0);
-        SpawnBuilding(40, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId sb2 = SpawnBuilding(40, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(sb2)) CombatUnits.GetRef(sb2).GarrisonCount = 1;
 
         // ── Row y = +16 (Western worker housing + Canteen #2 inside Boiler #2's heat dome!) ──
         EntityId foundry2 = SpawnBuilding(-40, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
@@ -1599,12 +1916,15 @@ public sealed class SimulationWorld
         SpawnBuilding(-8, 35, (ushort)VisualKind.BuildingPipe, districtId: 1);
 
         SpawnSandboxRuin(8, 32, (ushort)VisualKind.BuildingHousing, districtId: 0, withFire: false);
-        SpawnBuilding(16, 32, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId sb3 = SpawnBuilding(16, 32, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(sb3)) CombatUnits.GetRef(sb3).GarrisonCount = 1;
         SpawnBuilding(32, 32, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
 
         // Western Perimeter Bunkers
-        SpawnBuilding(-48, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
-        SpawnBuilding(-48, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        EntityId sb4 = SpawnBuilding(-48, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(sb4)) CombatUnits.GetRef(sb4).GarrisonCount = 1;
+        EntityId sb5 = SpawnBuilding(-48, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        if (CombatUnits.Has(sb5)) CombatUnits.GetRef(sb5).GarrisonCount = 1;
 
         // ── Rival Frontier Outposts (safe standoff range — zero Tick-0 core shelling) ──
         EntityId trenchOutpost = SpawnBuilding(56, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
@@ -1612,7 +1932,9 @@ public sealed class SimulationWorld
         EntityId trenchBunker = SpawnBuilding(50, -16, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
         if (trenchBunker.IsValid && CombatUnits.Has(trenchBunker))
         {
-            CombatUnits.GetRef(trenchBunker).FactionId = 2;
+            ref CombatUnitComponent tbc = ref CombatUnits.GetRef(trenchBunker);
+            tbc.FactionId = 2;
+            tbc.GarrisonCount = 1;
         }
         SpawnMediumTank(50.0f, -8.0f, factionId: 2);
         SpawnMediumTank(52.0f, -20.0f, factionId: 2);
@@ -3231,6 +3553,19 @@ public sealed class SimulationWorld
             h.MixByte(MatchOutcome);
             h.MixByte(EndlessContinueAccepted);
             h.MixInt32(StreamedFrontierChunks);
+            h.MixByte((byte)Difficulty);
+            h.MixByte((byte)GameMode);
+            h.MixByte(EnforceTechUnlocks);
+            h.MixByte(EnforceDepositPlacement);
+            h.MixByte(OnboardingStep);
+            h.MixInt32(TotalCitizensDied);
+            h.MixFloat(TotalTrainCargoDelivered);
+            h.MixInt32(EscalationLevel);
+            h.MixInt32(NomadAppeasementCount);
+            h.MixByte(RadioUltimatumActive);
+            h.MixFloat(RadioUltimatumSecondsLeft);
+            h.MixByte(QueuedTrainCount);
+            h.MixFloat(TrainBuildProgress);
         }
 
         return h.Value;

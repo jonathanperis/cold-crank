@@ -386,17 +386,27 @@ public static class SpatialCollisionSystem
 
     public static bool CanPlaceBuildingAt(SimulationWorld world, int tileX, int tileY, ushort defId)
     {
+        return CheckPlacement(world, tileX, tileY, defId) == PlacementError.Ok;
+    }
+
+    public static PlacementError CheckPlacement(SimulationWorld world, int tileX, int tileY, ushort defId)
+    {
         if (!BuildingCatalog.IsValidBuildingKind(defId))
         {
-            return false;
+            return PlacementError.InvalidBuilding;
         }
 
+        if (!BuildingCatalog.IsBuildingUnlocked(world, defId))
+        {
+            return PlacementError.LockedTier;
+        }
+
+        BuildingDef def = BuildingCatalog.Get((VisualKind)defId);
         if (world.IsM1Enabled)
         {
-            float cost = BuildingCatalog.Get((VisualKind)defId).SteelCost;
-            if (world.Economy.Steel < cost)
+            if (world.Economy.Steel < def.SteelCost)
             {
-                return false;
+                return PlacementError.NeedSteel;
             }
         }
 
@@ -404,6 +414,37 @@ public static class SpatialCollisionSystem
         GetBuildingHalfExtents(defId, out float hwA, out float hdA);
         float cxA = tileX + 0.5f;
         float czA = tileY + 0.5f;
+
+        // Tactical ice ridges block structures and linear infra.
+        int ridgeRadius = aLin ? 0 : 1;
+        for (int oz = -ridgeRadius; oz <= ridgeRadius; oz++)
+        {
+            for (int ox = -ridgeRadius; ox <= ridgeRadius; ox++)
+            {
+                if (world.Chunks.GetSurfaceAt(tileX + ox, tileY + oz).TerrainKind == 1)
+                {
+                    return PlacementError.ImpassableRidge;
+                }
+            }
+        }
+
+        // Deposit binding for Oil Wells & Chemical Plants when enforced (Minute-0 Expedition).
+        if (world.EnforceDepositPlacement != 0 && def.RequiredDeposit != DepositKind.None)
+        {
+            byte needTk = def.RequiredDeposit switch
+            {
+                DepositKind.Oil => 2,
+                DepositKind.Ore => 3,
+                DepositKind.Chemical => 4,
+                _ => 0,
+            };
+            if (needTk != 0 && !world.Chunks.HasDepositInFootprint(tileX, tileY, 2, needTk))
+            {
+                return def.RequiredDeposit == DepositKind.Oil
+                    ? PlacementError.RequiresOilDeposit
+                    : PlacementError.RequiresChemDeposit;
+            }
+        }
 
         // 1. Building-vs-Building Square AABB + minimum grid clearance check
         ReadOnlySpan<EntityId> entities = world.Buildings.Entities;
@@ -420,13 +461,13 @@ public static class SpatialCollisionSystem
             long dy = Math.Abs((long)(int)MathF.Floor(tr.CurrY) - tileY);
             if (railPair)
             {
-                if (defId == otherDef && dx == 0 && dy == 0) return false;
+                if (defId == otherDef && dx == 0 && dy == 0) return PlacementError.BlockedSpace;
                 continue;
             }
             int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 5;
             if (Math.Max(dx, dy) <= minClearance)
             {
-                return false;
+                return PlacementError.BlockedSpace;
             }
 
             if (!aLin && !bLin && otherDef != (ushort)VisualKind.BuildingRailTrack)
@@ -436,7 +477,7 @@ public static class SpatialCollisionSystem
                 float bz = tr.CurrY + 0.5f;
                 if (MathF.Abs(bx - cxA) < (hwA + hwB + 0.50f) && MathF.Abs(bz - czA) < (hdA + hdB + 0.50f))
                 {
-                    return false;
+                    return PlacementError.BlockedSpace;
                 }
             }
         }
@@ -453,7 +494,7 @@ public static class SpatialCollisionSystem
                     {
                         if (ch.Surface[WorldChunk.CellIndex(lx, ly)].RoadTier > 0)
                         {
-                            return false;
+                            return PlacementError.BlockedSpace;
                         }
                     }
                 }
@@ -469,12 +510,12 @@ public static class SpatialCollisionSystem
                 float vr = GetVehicleRadius(world, vid);
                 if (CircleIntersectsAabb(vt.CurrX, vt.CurrY, vr, cxA, czA, hwA, hdA))
                 {
-                    return false;
+                    return PlacementError.BlockedSpace;
                 }
             }
         }
 
-        return true;
+        return PlacementError.Ok;
     }
 
     public static void ResolveAll(SimulationWorld world)

@@ -27,6 +27,8 @@ public struct FactionDiplomacyState
     public int DealsCompleted;
     public int Standing;
     public EntityId OutpostEntity;
+    public float CooldownSeconds;
+    public int TradeDealsCount;
 
     public void MixIntoHash(ref StateHasher h)
     {
@@ -36,6 +38,8 @@ public struct FactionDiplomacyState
         h.MixInt32(DealsCompleted);
         h.MixInt32(Standing);
         h.MixUInt32(OutpostEntity.Raw);
+        h.MixFloat(CooldownSeconds);
+        h.MixInt32(TradeDealsCount);
     }
 }
 
@@ -57,6 +61,8 @@ public struct ArmoredTrainComponent
     public float CargoSteel;
     public float CargoDiesel;
     public byte IsIncendiary;          // 1 for Rail Consortium armored trains
+    public sbyte DirX;                 // 2D rail unit step X (-1, 0, +1)
+    public sbyte DirY;                 // 2D rail unit step Y (-1, 0, +1)
 }
 
 public struct ArtilleryComponent
@@ -69,6 +75,9 @@ public struct ArtilleryComponent
     public float SalvoTimer;
     public int TotalSalvosFired;
     public int TotalBlindBlipSalvos;
+    public float FireMissionX;
+    public float FireMissionY;
+    public byte HasFireMission;
 }
 
 public struct DiplomaticConvoyComponent

@@ -9,6 +9,7 @@ public static class PipelineFluidSystem
 {
     public static void Step(SimulationWorld world, float dt)
     {
+        float moraleMult = CitizenRoutineSystem.GetMoraleProductionMultiplier(world);
         // 1. Oil Wells extract Crude Oil with progressive exhaustion down to ResidualFloorFraction (20%).
         ReadOnlySpan<EntityId> oilEntities = world.OilWells.Entities;
         Span<OilWellComponent> wells = world.OilWells.Data;
@@ -27,6 +28,8 @@ public static class PipelineFluidSystem
             }
 
             b.Flags &= ~BuildingFlags.Understaffed;
+            float integMult = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(b.Band);
+            if (integMult <= 0f) continue;
             float richnessRatio = well.InitialRichness > 0.01f
                 ? well.RemainingRichness / well.InitialRichness
                 : well.ResidualFloorFraction;
@@ -35,8 +38,24 @@ public static class PipelineFluidSystem
                 richnessRatio = well.ResidualFloorFraction;
             }
 
-            float yield = well.BaseYieldPerSecond * richnessRatio * staffRatio * dt;
-            world.Economy.CrudeOil = MathF.Min(800f, world.Economy.CrudeOil + yield);
+            float yield = well.BaseYieldPerSecond * richnessRatio * staffRatio * moraleMult * integMult * dt;
+            if (world.EnforceDepositPlacement != 0)
+            {
+                b.OutputBuffer = MathF.Min(40f, b.OutputBuffer + yield);
+                if ((world.Clock.Tick % 5) == 0 && b.OutputBuffer > 0.01f &&
+                    (world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingRefinery, (ushort)VisualKind.BuildingAdditiveRefinery) ||
+                     HasFluidCarrierNear(world, id, 8f)))
+                {
+                    float room = MathF.Max(0f, 800f - world.Economy.CrudeOil);
+                    float move = MathF.Min(room, b.OutputBuffer);
+                    world.Economy.CrudeOil += move;
+                    b.OutputBuffer -= move;
+                }
+            }
+            else
+            {
+                world.Economy.CrudeOil = MathF.Min(800f, world.Economy.CrudeOil + yield);
+            }
 
             float floorRichness = well.InitialRichness * well.ResidualFloorFraction;
             well.RemainingRichness = MathF.Max(floorRichness, well.RemainingRichness - (yield * 0.03f));
@@ -72,9 +91,11 @@ public static class PipelineFluidSystem
             }
 
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
+            float refInteg = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(buildings[i].Band);
+            if (refInteg <= 0f) continue;
             BuildingDef def = BuildingCatalog.Get(VisualKind.BuildingRefinery);
             float space = res.MaxVolume - res.CurrentVolume;
-            float maxOut = MathF.Min(space, def.DieselProducePerSec * staffRatio * dt);
+            float maxOut = MathF.Min(space, def.DieselProducePerSec * staffRatio * moraleMult * refInteg * dt);
             float crudeNeeded = maxOut * 1.04f;
             if (crudeNeeded > 0f && world.Economy.CrudeOil > 0f)
             {
@@ -112,7 +133,16 @@ public static class PipelineFluidSystem
 
             if (world.DieselReservoirs.Has(id))
             {
-                ref readonly DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
+                ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
+                // Structural Integrity leak penalty (Damaged: 0.05 L/s, Critical: 0.15 L/s).
+                if (b.Band == IntegrityBand.Damaged && res.CurrentVolume > 0f)
+                {
+                    res.CurrentVolume = MathF.Max(0f, res.CurrentVolume - (0.05f * dt));
+                }
+                else if (b.Band == IntegrityBand.Critical && res.CurrentVolume > 0f)
+                {
+                    res.CurrentVolume = MathF.Max(0f, res.CurrentVolume - (0.15f * dt));
+                }
                 if (res.Fluid == FluidType.AdditiveDiesel)
                 {
                     additiveStored += res.CurrentVolume;
@@ -198,8 +228,26 @@ public static class PipelineFluidSystem
                 : plant.ResidualFloorFraction;
             if (richness < plant.ResidualFloorFraction) richness = plant.ResidualFloorFraction;
 
-            float produced = plant.BaseYieldPerSecond * richness * staffRatio * dt;
-            world.Economy.Chemicals = MathF.Min(400f, world.Economy.Chemicals + produced);
+            float chInteg = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(b.Band);
+            if (chInteg <= 0f) continue;
+            float produced = plant.BaseYieldPerSecond * richness * staffRatio * CitizenRoutineSystem.GetMoraleProductionMultiplier(world) * chInteg * dt;
+            if (world.EnforceDepositPlacement != 0)
+            {
+                b.OutputBuffer = MathF.Min(40f, b.OutputBuffer + produced);
+                if ((world.Clock.Tick % 5) == 0 && b.OutputBuffer > 0.01f &&
+                    (world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingAdditiveRefinery, (ushort)VisualKind.BuildingAmmoFactory) ||
+                     HasFluidCarrierNear(world, id, 8f)))
+                {
+                    float room = MathF.Max(0f, 400f - world.Economy.Chemicals);
+                    float move = MathF.Min(room, b.OutputBuffer);
+                    world.Economy.Chemicals += move;
+                    b.OutputBuffer -= move;
+                }
+            }
+            else
+            {
+                world.Economy.Chemicals = MathF.Min(400f, world.Economy.Chemicals + produced);
+            }
             world.Economy.TotalChemicalsProduced += produced;
             float floorRichness = plant.InitialRichness * plant.ResidualFloorFraction;
             plant.RemainingRichness = MathF.Max(floorRichness, plant.RemainingRichness - (produced * 0.04f));
@@ -222,7 +270,9 @@ public static class PipelineFluidSystem
             }
 
             buildings[i].Flags &= ~BuildingFlags.Understaffed;
-            float maxOut = addDef.AdditiveProducePerSec * staffRatio * dt;
+            float addInteg = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(buildings[i].Band);
+            if (addInteg <= 0f) continue;
+            float maxOut = addDef.AdditiveProducePerSec * staffRatio * CitizenRoutineSystem.GetMoraleProductionMultiplier(world) * addInteg * dt;
             float chemNeed = maxOut * 0.45f;
             float crudeNeed = maxOut * 0.65f;
             if (chemNeed <= 0.0001f || world.Economy.Chemicals <= 0.01f || world.Economy.CrudeOil <= 0.01f)
@@ -273,5 +323,26 @@ public static class PipelineFluidSystem
                 }
             }
         }
+    }
+
+    private static bool HasFluidCarrierNear(SimulationWorld world, EntityId buildingId, float radius)
+    {
+        if (!world.Transforms.Has(buildingId)) return false;
+        ref readonly SimTransform2D bt = ref world.Transforms.GetRef(buildingId);
+        float rSq = radius * radius;
+        ReadOnlySpan<EntityId> vEnts = world.Vehicles.Entities;
+        Span<VehicleComponent> vehs = world.Vehicles.Data;
+        for (int i = 0; i < vEnts.Length; i++)
+        {
+            EntityId vid = vEnts[i];
+            if (vehs[i].VehicleRole is not (1 or 2) && !world.ArmoredTrains.Has(vid)) continue;
+            if (world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0) continue;
+            if (!world.Transforms.Has(vid)) continue;
+            ref readonly SimTransform2D vt = ref world.Transforms.GetRef(vid);
+            float dx = vt.CurrX - bt.CurrX;
+            float dy = vt.CurrY - bt.CurrY;
+            if ((dx * dx) + (dy * dy) <= rSq) return true;
+        }
+        return false;
     }
 }

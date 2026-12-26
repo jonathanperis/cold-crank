@@ -22,6 +22,8 @@ public readonly struct BuildingDef
     public readonly float TankCapacity;
     public readonly LogisticsPriority DefaultPriority;
     public readonly bool IsPipelineNode;
+    public readonly byte TechTier;
+    public readonly DepositKind RequiredDeposit;
 
     public BuildingDef(
         VisualKind kind,
@@ -41,7 +43,9 @@ public readonly struct BuildingDef
         byte housingCapacity = 0,
         float tankCapacity = 0f,
         LogisticsPriority defaultPriority = LogisticsPriority.Normal,
-        bool isPipelineNode = false)
+        bool isPipelineNode = false,
+        byte techTier = 1,
+        DepositKind requiredDeposit = DepositKind.None)
     {
         Kind = kind;
         SteelCost = steelCost;
@@ -61,11 +65,69 @@ public readonly struct BuildingDef
         TankCapacity = tankCapacity;
         DefaultPriority = defaultPriority;
         IsPipelineNode = isPipelineNode;
+        TechTier = techTier;
+        RequiredDeposit = requiredDeposit;
     }
 }
 
 public static class BuildingCatalog
 {
+    public static bool IsBuildingUnlocked(Core.SimulationWorld world, ushort defId)
+    {
+        if (world.EnforceTechUnlocks == 0 || world.IsSandboxMode != 0)
+        {
+            return true;
+        }
+        BuildingDef def = Get((VisualKind)defId);
+        if (def.TechTier <= 1) return true;
+
+        bool hasRefinery = false, hasBoiler = false, hasFoundry = false, hasChem = false, hasSchool = false;
+        ReadOnlySpan<Ecs.EntityId> bEnts = world.Buildings.Entities;
+        Span<BuildingComponent> bData = world.Buildings.Data;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if ((bData[i].Flags & BuildingFlags.StarvedOfFuel) != 0) continue;
+            switch ((VisualKind)bData[i].DefId)
+            {
+                case VisualKind.BuildingRefinery: hasRefinery = true; break;
+                case VisualKind.BuildingBoiler: hasBoiler = true; break;
+                case VisualKind.BuildingSteelFoundry: hasFoundry = true; break;
+                case VisualKind.BuildingChemicalPlant: hasChem = true; break;
+                case VisualKind.BuildingTechSchool:
+                case VisualKind.BuildingDrivingCenter:
+                case VisualKind.BuildingBarracks:
+                    hasSchool = true;
+                    break;
+            }
+        }
+        if (def.TechTier == 2)
+        {
+            return (hasRefinery && hasBoiler && hasFoundry) || world.Clock.DayNumber >= 2;
+        }
+        return hasChem && hasSchool;
+    }
+
+    public static bool GetVehicleProductionSpec(byte unitKind, out float steelCost, out bool requiresMilMode, out bool isTrain)
+    {
+        switch ((VisualKind)unitKind)
+        {
+            case VisualKind.VehicleSnowplow:
+                steelCost = 25f; requiresMilMode = false; isTrain = false; return true;
+            case VisualKind.VehicleRubbleTractor:
+                steelCost = 35f; requiresMilMode = false; isTrain = false; return true;
+            case VisualKind.VehicleHalfTrack:
+                steelCost = 45f; requiresMilMode = false; isTrain = false; return true;
+            case VisualKind.VehicleMediumTank:
+                steelCost = 85f; requiresMilMode = true; isTrain = false; return true;
+            case VisualKind.VehicleArtillery:
+                steelCost = 95f; requiresMilMode = true; isTrain = false; return true;
+            case VisualKind.VehicleArmoredTrain:
+                steelCost = 120f; requiresMilMode = false; isTrain = true; return true;
+            default:
+                steelCost = 0f; requiresMilMode = false; isTrain = false; return false;
+        }
+    }
     public static bool IsValidBuildingKind(ushort defId) => (VisualKind)defId is
         VisualKind.BuildingBoiler or
         VisualKind.BuildingHousing or
@@ -119,12 +181,12 @@ public static class BuildingCatalog
         VisualKind.BuildingHospital => new(
             kind, steelCost: 40f, requiredEngineers: 2, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.18f, tankCapacity: 25f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingRadar => new(
             kind, steelCost: 30f, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.15f, tankCapacity: 20f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingBunker => new(
             kind, steelCost: 20f, requiredWorkers: 0, defaultShiftMode: ShiftMode.TwoShifts24h,
@@ -139,7 +201,7 @@ public static class BuildingCatalog
         VisualKind.BuildingOilWell => new(
             kind, steelCost: 15f, requiredWorkers: 2, defaultShiftMode: ShiftMode.TwoShifts24h,
             crudeProducePerSec: 3.2f, tankCapacity: 30f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 1, requiredDeposit: DepositKind.Oil),
 
         VisualKind.BuildingPipe => new(
             kind, steelCost: 2f, defaultShiftMode: ShiftMode.TwoShifts24h,
@@ -171,60 +233,60 @@ public static class BuildingCatalog
         VisualKind.BuildingChemicalPlant => new(
             kind, steelCost: 45f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.28f, chemicalsProducePerSec: 1.4f, tankCapacity: 30f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2, requiredDeposit: DepositKind.Chemical),
 
         VisualKind.BuildingAdditiveRefinery => new(
             kind, steelCost: 50f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.20f, additiveProducePerSec: 2.2f, tankCapacity: 60f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingHeatedPipe => new(
             kind, steelCost: 6f, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.02f, tankCapacity: 4f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingTechSchool => new(
             kind, steelCost: 35f, requiredEngineers: 1, defaultShiftMode: ShiftMode.OneShift12h,
             dieselConsumePerSec: 0.10f, tankCapacity: 15f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingDrivingCenter => new(
             kind, steelCost: 35f, requiredDrivers: 1, defaultShiftMode: ShiftMode.OneShift12h,
             dieselConsumePerSec: 0.14f, tankCapacity: 20f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingBarracks => new(
             kind, steelCost: 35f, requiredWorkers: 1, defaultShiftMode: ShiftMode.OneShift12h,
             dieselConsumePerSec: 0.10f, tankCapacity: 20f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingMilitiaArmory => new(
             kind, steelCost: 20f, defaultShiftMode: ShiftMode.TwoShifts24h,
-            defaultPriority: LogisticsPriority.Normal),
+            defaultPriority: LogisticsPriority.Normal, techTier: 1),
 
         VisualKind.BuildingAmmoFactory => new(
             kind, steelCost: 45f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.22f, tankCapacity: 25f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingDualFactory => new(
             kind, steelCost: 50f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.28f, tankCapacity: 35f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 3),
 
         VisualKind.BuildingTrainStation => new(
             kind, steelCost: 65f, requiredWorkers: 2, requiredDrivers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.30f, tankCapacity: 80f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 3),
 
         VisualKind.BuildingRailTrack => new(
             kind, steelCost: 8f, defaultShiftMode: ShiftMode.TwoShifts24h,
-            defaultPriority: LogisticsPriority.Normal),
+            defaultPriority: LogisticsPriority.Normal, techTier: 3),
 
         VisualKind.BuildingRivalOutpost => new(
             kind, steelCost: 80f, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.25f, tankCapacity: 40f,
-            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true),
+            defaultPriority: LogisticsPriority.Critical, isPipelineNode: true, techTier: 3),
 
         _ => new(kind, steelCost: 15f),
     };

@@ -16,6 +16,7 @@ public struct SurfaceCell
     public byte SpilledDiesel;
     public byte FireIntensity;
     public byte RoadTier;
+    public byte TerrainKind; // 0=Open, 1=IceRidgeImpassable, 2=OilDeposit, 3=OreDeposit, 4=ChemicalDeposit
 }
 
 public struct VisibilityCell

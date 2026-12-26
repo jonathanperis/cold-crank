@@ -20,6 +20,12 @@ public static class RivalNomadAISystem
             SpawnRaidWave(world, -32f, -6f);
         }
 
+        // Escalating Wave Director & timed Nomad Radio Ultimatums (Expedition / M8).
+        if (world.IsM8Enabled && world.IsSandboxMode == 0)
+        {
+            StepWaveDirectorAndUltimatum(world, dt, currentShift);
+        }
+
         // Record SurvivedFirstBlizzard milestone once weather recovers after Severe Blizzard.
         if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0)
         {
@@ -61,25 +67,38 @@ public static class RivalNomadAISystem
 
                 if (v.Active != 0 && v.Fuel > 0.05f && units[i].HasMoveOrder == 0)
                 {
-                    EntityId tgt = FindPriorityRaiderTarget(world, tr.CurrX, tr.CurrY);
-                    if (tgt.IsValid)
+                    // Retreat to Nomad Camp once carrying substantial looted diesel or heavily damaged!
+                    bool shouldRetreat = units[i].LootedDiesel >= 15f || units[i].CurrentHp < units[i].MaxHp * 0.35f;
+                    if (shouldRetreat && world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
                     {
-                        ref readonly SimTransform2D tt = ref world.Transforms.GetRef(tgt);
-                        float dSq = ((tt.CurrX - tr.CurrX) * (tt.CurrX - tr.CurrX)) + ((tt.CurrY - tr.CurrY) * (tt.CurrY - tr.CurrY));
-                        if (dSq > 64f)
+                        ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
+                        units[i].MoveOrderX = ct.CurrX;
+                        units[i].MoveOrderY = ct.CurrY;
+                        units[i].HasMoveOrder = 1;
+                        v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
+                    }
+                    else
+                    {
+                        EntityId tgt = FindPriorityRaiderTarget(world, tr.CurrX, tr.CurrY);
+                        if (tgt.IsValid)
                         {
-                            units[i].MoveOrderX = tt.CurrX - 5f;
-                            units[i].MoveOrderY = tt.CurrY;
-                            units[i].HasMoveOrder = 1;
-                            v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
-                        }
-                        else if (dSq <= 36f && world.DieselReservoirs.Has(tgt))
-                        {
-                            // Physical raiding: siphon a small amount of Diesel!
-                            ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(tgt);
-                            float steal = MathF.Min(dr.CurrentVolume, 1.0f * dt);
-                            dr.CurrentVolume -= steal;
-                            units[i].LootedDiesel += steal;
+                            ref readonly SimTransform2D tt = ref world.Transforms.GetRef(tgt);
+                            float dSq = ((tt.CurrX - tr.CurrX) * (tt.CurrX - tr.CurrX)) + ((tt.CurrY - tr.CurrY) * (tt.CurrY - tr.CurrY));
+                            if (dSq > 64f)
+                            {
+                                units[i].MoveOrderX = tt.CurrX - 5f;
+                                units[i].MoveOrderY = tt.CurrY;
+                                units[i].HasMoveOrder = 1;
+                                v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
+                            }
+                            else if (dSq <= 36f && world.DieselReservoirs.Has(tgt))
+                            {
+                                // Physical raiding: siphon a small amount of Diesel!
+                                ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(tgt);
+                                float steal = MathF.Min(dr.CurrentVolume, 1.0f * dt);
+                                dr.CurrentVolume -= steal;
+                                units[i].LootedDiesel += steal;
+                            }
                         }
                     }
                 }
@@ -93,6 +112,71 @@ public static class RivalNomadAISystem
         {
             world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.NomadRaidIncoming, firstHostileRaw, hostileCount);
         }
+    }
+
+    private static void StepWaveDirectorAndUltimatum(SimulationWorld world, float dt, int currentShift)
+    {
+        if (world.RadioUltimatumActive != 0)
+        {
+            world.RadioUltimatumSecondsLeft -= dt;
+            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.RadioUltimatum, 0, world.RadioUltimatumSecondsLeft);
+            if (world.RadioUltimatumSecondsLeft <= 0f)
+            {
+                world.RadioUltimatumActive = 0;
+                world.RadioUltimatumSecondsLeft = 0f;
+                SpawnEscalatedRaidWave(world);
+            }
+            return;
+        }
+
+        world.WaveDirectorTimerTicks++;
+        if (currentShift >= 2 && world.WaveDirectorTimerTicks >= SimConstants.TicksPerShift * 3)
+        {
+            world.WaveDirectorTimerTicks = 0;
+            world.EscalationLevel = Math.Min(6, world.EscalationLevel + 1);
+            if (M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 1, 0))
+            {
+                if ((world.EscalationLevel % 2) == 1 && world.Economy.Steel >= 15f)
+                {
+                    world.RadioUltimatumActive = 1;
+                    world.RadioUltimatumFaction = 1;
+                    world.RadioUltimatumSecondsLeft = 60f;
+                    world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.RadioUltimatum, 0, 60f);
+                }
+                else
+                {
+                    SpawnEscalatedRaidWave(world);
+                }
+            }
+            // Consortium rail spur expansion when hostile (pushes toward deposits!).
+            if (world.IsM5Enabled && M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 3, 0))
+            {
+                int spurX = 27 + world.EscalationLevel * 2;
+                if (!world.IsOperationalRailAt(spurX, -34))
+                {
+                    world.SpawnBuilding(spurX, -34, (ushort)VisualKind.BuildingRailTrack, districtId: 3, factionId: 3);
+                }
+            }
+        }
+    }
+
+    public static void SpawnEscalatedRaidWave(SimulationWorld world)
+    {
+        float ox = -36f, oz = -10f;
+        if (world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
+        {
+            ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
+            ox = ct.CurrX + 2f;
+            oz = ct.CurrY;
+        }
+        int total = Math.Clamp(2 + world.EscalationLevel + world.NomadAppeasementCount, 2, 6);
+        for (int r = 0; r < total; r++)
+        {
+            FluidType fuel = r < 1 + (world.NomadAppeasementCount / 2) ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
+            world.SpawnNomadRaider(ox - (r % 2) * 2.5f, oz + ((r - total * 0.5f) * 3.0f), fuel);
+        }
+        world.Milestones.FirstRaidSpawned = 1;
+        world.AudioEvents.Emit(AudioCueKind.LocalAlarmSiren, world.Clock.Tick, ox, oz, cooldownTicks: 60);
     }
 
     public static void SpawnRaidWave(SimulationWorld world, float originX, float originZ)

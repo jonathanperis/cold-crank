@@ -112,11 +112,33 @@ public static class InfiniteFrontierSystem
 
     public static void EvaluateMatchOutcome(SimulationWorld world)
     {
-        // Defeat EXCLUSIVELY on total human collapse (never a single building!).
+        // Defeat on total human collapse OR sustained Expedition thermal-population collapse (<5 citizens & 0 heat for 60s).
         if (world.Citizens.Count == 0)
         {
             world.MatchOutcome = OutcomeDefeat;
             return;
+        }
+        if (world.GameMode == GameModeKind.ExpeditionFirstWhiteout)
+        {
+            bool anyActiveHeat = false;
+            Span<HeatEmitterComponent> heaters = world.HeatEmitters.Data;
+            for (int i = 0; i < heaters.Length; i++)
+            {
+                if (heaters[i].Active != 0) { anyActiveHeat = true; break; }
+            }
+            if (world.Citizens.Count < 5 && !anyActiveHeat)
+            {
+                world.CoreCollapseSeconds += SimConstants.FixedDeltaSeconds;
+                if (world.CoreCollapseSeconds >= 60f)
+                {
+                    world.MatchOutcome = OutcomeDefeat;
+                    return;
+                }
+            }
+            else
+            {
+                world.CoreCollapseSeconds = 0f;
+            }
         }
 
         if (world.IsSandboxMode != 0 || world.MatchOutcome == OutcomeVictory || world.EndlessContinueAccepted != 0)

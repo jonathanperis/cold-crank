@@ -9,7 +9,8 @@ public static class ProductionAndThermalSystem
 {
     public static void Step(SimulationWorld world, float dt)
     {
-        // 1. Steel Foundries
+        // 1. Steel Foundries (scaled by Morale & IntegrityBand!)
+        float moraleMult = CitizenRoutineSystem.GetMoraleProductionMultiplier(world);
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
@@ -41,11 +42,13 @@ public static class ProductionAndThermalSystem
                 buildings[i].Flags &= ~BuildingFlags.Understaffed;
                 world.MarkBuildingRenderDirty();
             }
+            float integMult = GetBuildingIntegrityMultiplier(buildings[i].Band);
+            if (integMult <= 0f) continue;
             BuildingDef def = BuildingCatalog.Get(VisualKind.BuildingSteelFoundry);
             const float foundryBufferCap = 60f;
             if (buildings[i].OutputBuffer < foundryBufferCap)
             {
-                float produced = MathF.Min(foundryBufferCap - buildings[i].OutputBuffer, def.SteelProducePerSec * staffRatio * dt);
+                float produced = MathF.Min(foundryBufferCap - buildings[i].OutputBuffer, def.SteelProducePerSec * staffRatio * moraleMult * integMult * dt);
                 buildings[i].OutputBuffer += produced;
             }
         }
@@ -79,9 +82,10 @@ public static class ProductionAndThermalSystem
                         world.MarkBuildingRenderDirty();
                     }
                     const float ghBufferCap = 40f;
-                    if (b.OutputBuffer < ghBufferCap)
+                    float ghInteg = GetBuildingIntegrityMultiplier(b.Band);
+                    if (b.OutputBuffer < ghBufferCap && ghInteg > 0f)
                     {
-                        float grown = 0.45f * staffRatio * dt;
+                        float grown = 0.45f * staffRatio * moraleMult * ghInteg * dt;
                         gh.CropProgress += grown;
                         if (gh.CropProgress >= 1f)
                         {
@@ -131,9 +135,10 @@ public static class ProductionAndThermalSystem
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
             float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);
-            if (fueled && staffRatio > 0.01f && canteen.RawFoodBuffer > 0f && canteen.HotMealsBuffer < canteen.MaxBuffer)
+            float cInteg = GetBuildingIntegrityMultiplier(b.Band);
+            if (fueled && staffRatio > 0.01f && cInteg > 0f && canteen.RawFoodBuffer > 0f && canteen.HotMealsBuffer < canteen.MaxBuffer)
             {
-                float convert = MathF.Min(canteen.RawFoodBuffer, MathF.Min(canteen.MaxBuffer - canteen.HotMealsBuffer, 0.9f * staffRatio * dt));
+                float convert = MathF.Min(canteen.RawFoodBuffer, MathF.Min(canteen.MaxBuffer - canteen.HotMealsBuffer, 0.9f * staffRatio * moraleMult * cInteg * dt));
                 canteen.RawFoodBuffer -= convert;
                 canteen.HotMealsBuffer += convert;
             }
@@ -152,4 +157,11 @@ public static class ProductionAndThermalSystem
         world.Economy.RawFood = totalRawFood;
         world.Economy.HotMeals = totalHotMeals;
     }
+
+    public static float GetBuildingIntegrityMultiplier(IntegrityBand band) => band switch
+    {
+        IntegrityBand.Intact => 1.0f,
+        IntegrityBand.Damaged => 0.70f,
+        _ => 0.0f, // Critical & Ruin halt production until repaired.
+    };
 }
