@@ -107,6 +107,32 @@ func open_title_screen() -> void:
 		main.sim.set_speed(0)
 
 
+func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void:
+	current_seed = seed_val
+	var hud = main.hud_coord
+	hud.title_open = false; hud.system_open = false; hud.diplo_open = false
+	hud.onboarding_dismissed = false
+	if hud.gameplay_root != null: hud.gameplay_root.visible = true
+	if hud.title_overlay != null: hud.title_overlay.visible = false
+	if hud.title_panel != null: hud.title_panel.visible = false
+	if hud.system_panel != null: hud.system_panel.visible = false
+	if hud.outcome_panel != null: hud.outcome_panel.visible = false
+	main.input_ctrl.clear_selection()
+	main.world_renderer.invalidate_render_caches()
+	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
+	if main.sim != null:
+		main.sim.init_expedition_first_whiteout(seed_val, difficulty)
+		main.sim.set_speed(1)
+	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
+	main.world_renderer.refresh_sliding_window()
+	main.world_renderer.refresh_visuals()
+	main.world_renderer.update_surface_texture(true)
+	hud.refresh_hud()
+	var dnames := ["Standard", "Harsh", "Ironman"]
+	var dn: String = dnames[clampi(difficulty, 0, 2)]
+	hud.show_toast("First Whiteout [%s] — Seed %d" % [dn, seed_val])
+
+
 func start_new_expedition(seed_val: int) -> void:
 	current_seed = seed_val
 	var hud = main.hud_coord

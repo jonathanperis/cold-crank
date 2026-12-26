@@ -32,6 +32,7 @@ var smoke_vfx_mat: ShaderMaterial = null
 var fire_vfx_mat: ShaderMaterial = null
 var headlight_mat: ShaderMaterial = null
 var tracer_mmi: MultiMeshInstance3D = null
+var unit_status_bars_mmi: MultiMeshInstance3D = null
 var active_tracers: Array[Dictionary] = []
 var pbr_textures_loaded: int = 0
 
@@ -709,6 +710,41 @@ func _setup_m7_vfx_layers() -> void:
 	tracer_mmi.multimesh = tr_mm
 	archetype_rig.add_child(tracer_mmi)
 
+	if ResourceLoader.exists("res://shaders/unit_status_bar.gdshader"):
+		var bar_sh := load("res://shaders/unit_status_bar.gdshader") as Shader
+		if bar_sh != null:
+			var bar_mat := ShaderMaterial.new()
+			bar_mat.shader = bar_sh
+			var qbar := QuadMesh.new()
+			qbar.size = Vector2(1.42, 0.28)
+			qbar.material = bar_mat
+			var mmbar := MultiMesh.new()
+			mmbar.transform_format = MultiMesh.TRANSFORM_3D
+			mmbar.use_colors = false
+			mmbar.use_custom_data = true
+			mmbar.mesh = qbar
+			unit_status_bars_mmi = MultiMeshInstance3D.new()
+			unit_status_bars_mmi.name = "UnitStatusBarsMmi"
+			unit_status_bars_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			unit_status_bars_mmi.multimesh = mmbar
+			unit_status_bars_mmi.visible = false
+			archetype_rig.add_child(unit_status_bars_mmi)
+
+
+func update_unit_status_bars() -> void:
+	if unit_status_bars_mmi == null or main.sim == null:
+		return
+	var packed: PackedFloat32Array = main.sim.get_unit_status_bars_packed()
+	var n := packed.size() / 7
+	var mm := unit_status_bars_mmi.multimesh
+	if mm.instance_count != n:
+		mm.instance_count = n
+	unit_status_bars_mmi.visible = n > 0
+	for i in range(n):
+		var o := i * 7
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(packed[o], packed[o + 1], packed[o + 2])))
+		mm.set_instance_custom_data(i, Color(packed[o + 3], packed[o + 4], packed[o + 5], packed[o + 6]))
+
 
 func update_combat_tracers(delta: float) -> void:
 	if tracer_mmi == null or main.sim == null:
@@ -941,6 +977,8 @@ func refresh_visuals() -> void:
 
 		if pipe_dirty or bld_dirty:
 			main.urban_dressing.rebuild_pipe_valve_wheels(cached_art_bufs, cached_arch_bufs, last_surface_bytes)
+		if dyn_dirty or selection_dirty:
+			update_unit_status_bars()
 		last_bld_rev = bld_rev
 		last_pipe_rev = pipe_rev
 		last_sim_tick = tick

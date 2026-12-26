@@ -74,6 +74,8 @@ var _active_cat: int = 0
 var _active_build_kind: int = -1
 var _current_steel: float = 999.0
 var _inspect_mode: bool = false
+var _custom_tab: String = ""
+var _unlocked_map: Dictionary = {}
 var _hovered_item: Dictionary = {}
 var _hovered_slot_idx: int = -1
 var _hovered_cat_idx: int = -1
@@ -328,6 +330,8 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	_hover_cost.text = "%.0f STEEL" % cost
 	_hover_cost.add_theme_color_override("font_color", SNOW if can_afford else CORAL.lightened(0.2))
 	_hover_desc.text = ITEM_SPECS.get(kind, "Constructs structure on 8×8 grid")
+	if not bool(_unlocked_map.get(kind, true)):
+		_hover_desc.text += "  [LOCKED — Build prerequisite Tier first]"
 	_hover_card.visible = true
 	_hover_card.reset_size()
 	var card_w := maxf(260.0, _hover_card.size.x)
@@ -343,9 +347,18 @@ func _hide_hover_card() -> void:
 		_hover_card.visible = false
 
 
-func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mode: bool) -> void:
+func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mode: bool, p_unlocked: Dictionary = {}, p_custom_tab: String = "") -> void:
 	var dirty_kind := (p_active_build_kind != _active_build_kind)
 	var dirty_mode := (_inspect_mode != p_inspect_mode)
+	var dirty_tab := (p_custom_tab != _custom_tab)
+	var lock_flip := false
+	for item_d in _active_items:
+		var k: int = item_d["kind"]
+		var prev_u: bool = bool(_unlocked_map.get(k, true))
+		var next_u: bool = bool(p_unlocked.get(k, true)) if not p_unlocked.is_empty() else true
+		if prev_u != next_u:
+			lock_flip = true
+			break
 	var steel_flip := false
 	for item_d in _active_items:
 		var cost: float = float(item_d["cost"])
@@ -355,12 +368,18 @@ func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mo
 	_current_steel = p_steel
 	_active_build_kind = p_active_build_kind
 	_inspect_mode = p_inspect_mode
+	_custom_tab = p_custom_tab
+	if not p_unlocked.is_empty():
+		_unlocked_map = p_unlocked.duplicate()
+	elif not _unlocked_map.is_empty():
+		_unlocked_map.clear()
+		lock_flip = true
 	build_row.visible = false
 	inspect_row.visible = p_inspect_mode
 	if p_inspect_mode:
 		_hide_hover_card()
 		_hovered_cat_idx = -1
-	if dirty_kind or steel_flip or dirty_mode:
+	if dirty_kind or steel_flip or dirty_mode or dirty_tab or lock_flip:
 		queue_redraw()
 
 
@@ -421,7 +440,7 @@ func _draw() -> void:
 		_draw_static_chrome(self)
 
 	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
-	var tab_txt: String = "STRUCTURE INSPECTOR" if _inspect_mode else (String(CAT_TITLES[_active_cat]) if _active_cat < CAT_TITLES.size() else "BUILD")
+	var tab_txt: String = (_custom_tab if not _custom_tab.is_empty() else "STRUCTURE INSPECTOR") if _inspect_mode else (String(CAT_TITLES[_active_cat]) if _active_cat < CAT_TITLES.size() else "BUILD")
 	var tab_col := CYAN if _inspect_mode else AMBER
 
 	# Phase 1: Single batched triangle array for nameplate + all cat/item sockets, borders, pills, LED
@@ -457,8 +476,12 @@ func _draw() -> void:
 			var s_bd := AMBER if is_active else (CYAN if is_hov else Color(0.32, 0.38, 0.46, 0.95))
 			_append_framed_box(pts, cols, ir, s_bg, s_bd, 2.0 if (is_active or is_hov) else 1.0, 2.0)
 			var cost_w := 21.0 if cost >= 10.0 else 15.0
-			_append_quad(pts, cols, Rect2(ir.position.x + 2.0, ir.position.y + 2.0, cost_w, 14.0), Color(0.03, 0.04, 0.06, 0.90) if can_afford else Color(0.36, 0.08, 0.06, 0.92))
-			if si < HOTKEYS.size():
+			var unlocked := bool(_unlocked_map.get(kind, true))
+			_append_quad(pts, cols, Rect2(ir.position.x + 2.0, ir.position.y + 2.0, cost_w, 14.0), Color(0.03, 0.04, 0.06, 0.90) if (can_afford and unlocked) else Color(0.36, 0.08, 0.06, 0.92))
+			if not unlocked:
+				var lk_rect := Rect2(ir.end.x - 29.0, ir.end.y - 16.0, 27.0, 14.0)
+				_append_framed_box(pts, cols, lk_rect, Color(0.24, 0.08, 0.07, 0.96), CORAL * Color(1, 1, 1, 0.85), 1.0, 1.0)
+			elif si < HOTKEYS.size():
 				var hk_rect := Rect2(ir.end.x - 17.0, ir.end.y - 17.0, 15.0, 15.0)
 				_append_framed_box(pts, cols, hk_rect, Color(0.16, 0.12, 0.06, 0.96), BRASS * Color(1, 1, 1, 0.78), 1.0, 1.0)
 
@@ -484,7 +507,8 @@ func _draw() -> void:
 			if itex != null:
 				var ir := _item_rects[si]
 				var can_afford := _current_steel >= float(_active_items[si]["cost"])
-				var tint := Color.WHITE if can_afford else Color(0.75, 0.62, 0.62, 0.85)
+				var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
+				var tint := Color.WHITE if (can_afford and unlocked) else (Color(0.45, 0.45, 0.50, 0.60) if not unlocked else Color(0.75, 0.62, 0.62, 0.85))
 				draw_texture_rect(itex, Rect2(ir.position.x + 4.0, ir.position.y + 4.0, ir.size.x - 8.0, ir.size.y - 8.0), false, tint)
 
 	# Phase 3: All strings batched with single font atlas into 1 draw call
@@ -497,6 +521,9 @@ func _draw() -> void:
 			var cost: float = float(_active_items[si]["cost"])
 			var can_afford := _current_steel >= cost
 			var cost_w := 21.0 if cost >= 10.0 else 15.0
-			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if can_afford else CORAL.lightened(0.25))
-			if si < HOTKEYS.size():
+			var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
+			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
+			if not unlocked:
+				draw_string(f_bold, Vector2(ir.end.x - 29.0, ir.end.y - 5.5), "LOCK", HORIZONTAL_ALIGNMENT_CENTER, 27.0, 9, CORAL.lightened(0.28))
+			elif si < HOTKEYS.size():
 				draw_string(f_bold, Vector2(ir.end.x - 17.0, ir.end.y - 6.0), HOTKEYS[si], HORIZONTAL_ALIGNMENT_CENTER, 15.0, 10, BRASS_HI)

@@ -25,6 +25,7 @@ var last_drag_tile: Vector2i = Vector2i(99999, 99999)
 var box_selecting: bool = false
 var box_civil_mode: bool = false
 var box_start: Vector2 = Vector2.ZERO
+var artillery_target_mode: bool = false
 
 
 func setup(p_main: Node3D, categories: Array[Dictionary]) -> void:
@@ -132,6 +133,9 @@ func handle_unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if hud.system_open:
 					main.session_ctrl.toggle_system_menu()
+				elif artillery_target_mode:
+					artillery_target_mode = false
+					hud.show_toast("Fire mission cancelled.")
 				elif hud.milestones_open:
 					hud.milestones_open = false
 				elif hud.diplo_open:
@@ -190,7 +194,10 @@ func handle_unhandled_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			is_drag_painting = false
-			if build_mode:
+			if artillery_target_mode:
+				artillery_target_mode = false
+				hud.show_toast("Fire mission cancelled.")
+			elif build_mode:
 				build_mode = false
 			elif main.sim.get_selected_combat_count() > 0:
 				var order_pos: Vector3 = main._camera_rig.screen_to_ground_pos(mb.position)
@@ -198,6 +205,12 @@ func handle_unhandled_input(event: InputEvent) -> void:
 			else:
 				clear_selection()
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if artillery_target_mode:
+				var fpos: Vector3 = main._camera_rig.screen_to_ground_pos(mb.position)
+				main.sim.order_artillery_fire_mission(fpos.x, fpos.z)
+				artillery_target_mode = false
+				hud.show_toast("Artillery fire mission ordered.")
+				return
 			if build_mode:
 				var kind: int = get_active_build_item()["kind"]
 				var tile: Vector2i = snap_build_tile(main._camera_rig.screen_to_ground_tile(mb.position), kind)
@@ -210,10 +223,14 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					var is_full_bld: bool = not (kind in [22, 23, 31, 44])
 					var wr = main.world_renderer
 					var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, wr.last_surface_bytes, wr.win_origin_x, wr.win_origin_y) >= 35
-					if on_road or not main.sim.can_place_building(tile.x, tile.y, kind):
-						hud.show_toast("Blocked: overlaps road, vehicle, or building footprint.")
+					if on_road:
+						hud.show_toast("Blocked: overlaps active road.")
 					else:
-						main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
+						var perr: int = main.sim.get_placement_error(tile.x, tile.y, kind)
+						if perr != 0:
+							hud.show_toast(_placement_error_text(perr, float(get_active_build_item()["cost"])))
+						else:
+							main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
 					if kind == 22 or kind == 31:
 						is_drag_painting = true
 						last_drag_tile = tile
@@ -224,6 +241,18 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				box_civil_mode = mb.alt_pressed
 				box_start = mb.position
 				hud.update_box_select_ui(box_start, mb.position, box_civil_mode)
+
+
+func _placement_error_text(code: int, steel_cost: float) -> String:
+	match code:
+		1: return "Need %.0f Steel." % steel_cost
+		2: return "Blocked: overlaps vehicle or building footprint."
+		3: return "Locked Tier: build prerequisite infrastructure first."
+		4: return "Requires Oil Seep deposit."
+		5: return "Requires Chemical Vent deposit."
+		6: return "Blocked: impassable glacial ice ridge."
+		7: return "Invalid building type."
+		_: return "Cannot place structure here."
 
 
 func clear_selection() -> void:
