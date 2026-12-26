@@ -262,6 +262,7 @@ internal static class Program
         world.EnqueueCommand(SimCommand.SetDistrictAlarm(districtId: 1, enabled: true));
         world.StepFixedTicks(300);
 
+        world.EnsureSnapshotCurrent();
         Assert(world.Entities.AliveCount == 1020, "Expected 1020 alive entities (20 boilers + 1000 citizens).");
         Assert(world.Snapshot.RenderCount == 1020, "Expected 1020 render instances.");
         Assert(world.Chunks.ChunkCount >= 4, "Expected at least 4 active chunks.");

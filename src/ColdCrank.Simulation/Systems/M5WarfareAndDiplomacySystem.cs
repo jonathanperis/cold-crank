@@ -192,8 +192,6 @@ public static class M5WarfareAndDiplomacySystem
 
             ref SimTransform2D tr = ref world.Transforms.GetRef(tid);
             ref VehicleComponent v = ref world.Vehicles.GetRef(tid);
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
 
             // Symmetrical Cold Crank check: Common Diesel trains stall in Severe Blizzard (-40C)!
             if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
@@ -258,8 +256,6 @@ public static class M5WarfareAndDiplomacySystem
             }
 
             train.HaltedByBrokenRail = 0;
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
             tr.CurrX = nextX;
             tr.CurrY = railY;
             tr.RotationStep45 = dir >= 0 ? (byte)0 : (byte)4;
@@ -611,8 +607,6 @@ public static class M5WarfareAndDiplomacySystem
             float dist = MathF.Sqrt((dx * dx) + (dy * dy));
             if (dist > 1.2f)
             {
-                tr.PrevX = tr.CurrX;
-                tr.PrevY = tr.CurrY;
                 float step = MathF.Min(dist, v.Speed * dt);
                 world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, conv.TargetX, conv.TargetY, avoidRubble: true, out float ndx, out float ndy);
                 tr.CurrX += ndx * step;

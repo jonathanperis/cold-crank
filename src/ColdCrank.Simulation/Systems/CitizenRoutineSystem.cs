@@ -358,8 +358,6 @@ public static class CitizenRoutineSystem
             }
 
             // Move physically with RoadTier, SnowDepth, Cold, and Hunger speed modifiers.
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
             if (target.IsValid && world.Entities.IsAlive(target) &&
                 rt.Phase is RoutinePhase.CommutingToWork or RoutinePhase.CommutingToCanteen or RoutinePhase.CommutingHome or RoutinePhase.SeekingShelter)
             {
@@ -756,8 +754,6 @@ public static class CitizenRoutineSystem
                 return true;
             }
 
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
             float baseSpeed = cell.RoadTier switch
             {
                 3 => 3.8f,
@@ -827,8 +823,6 @@ public static class CitizenRoutineSystem
                 return false;
             }
 
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
             float baseSpeed = cell.RoadTier switch { 3 => 3.8f, 2 => 3.6f, 1 => 2.8f, _ => 2.0f };
             float snowPenalty = MathF.Max(0.28f, 1f - ((cell.SnowDepth / 255f) * 0.68f));
             float step = MathF.Min(dist, baseSpeed * snowPenalty * dt);
@@ -1032,8 +1026,6 @@ public static class CitizenRoutineSystem
 
         rt.Phase = RoutinePhase.PurgingColdCrank;
         ref readonly SimTransform2D targetTr = ref world.Transforms.GetRef(rt.PurgeTargetEntity);
-        tr.PrevX = tr.CurrX;
-        tr.PrevY = tr.CurrY;
         float dx = targetTr.CurrX - tr.CurrX;
         float dy = targetTr.CurrY - tr.CurrY;
         float dist = MathF.Sqrt((dx * dx) + (dy * dy));

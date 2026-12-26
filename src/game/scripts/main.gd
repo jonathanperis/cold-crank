@@ -223,8 +223,6 @@ const ARTICULATED_GLB_MAP: Dictionary = {
 	2: "part_halftrack_turret",
 	3: "part_raider_turret",
 	4: "part_pipe_segment",
-	7: "part_fire_plume",
-	8: "part_smoke_puff",
 	9: "part_tank_turret",
 }
 
@@ -505,7 +503,6 @@ func _load_m7_pbr_textures() -> void:
 		"concrete_normal_tex": "res://assets/textures/brutalist_concrete_normal.png",
 		"steel_detail_tex": "res://assets/textures/brutalist_steel_detail.png",
 		"steel_normal_tex": "res://assets/textures/brutalist_steel_normal.png",
-		"glass_detail_tex": "res://assets/textures/brutalist_glass_detail.png",
 	}
 	var loaded_all := true
 	for param in paths.keys():
@@ -523,12 +520,7 @@ func _load_m7_pbr_textures() -> void:
 			_brutalist_mat.set_shader_parameter("snow_detail_tex", sdet)
 			_brutalist_mat.set_shader_parameter("has_snow_detail", 1.0)
 			_pbr_textures_loaded += 1
-	if ResourceLoader.exists("res://assets/textures/brutalist_glass_normal.png"):
-		var gnrm := load("res://assets/textures/brutalist_glass_normal.png") as Texture2D
-		if gnrm != null:
-			_brutalist_mat.set_shader_parameter("glass_normal_tex", gnrm)
-			_brutalist_mat.set_shader_parameter("has_glass_normal", 1.0)
-			_pbr_textures_loaded += 1
+	_brutalist_mat.set_shader_parameter("has_glass_normal", 0.0)
 
 	var snow_n := load("res://assets/textures/brutalist_snow_normal.png") as Texture2D
 	var gmat := _ground_mesh.material_override as ShaderMaterial

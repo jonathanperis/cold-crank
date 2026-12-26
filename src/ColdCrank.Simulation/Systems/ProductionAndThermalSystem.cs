@@ -28,11 +28,19 @@ public static class ProductionAndThermalSystem
             float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);
             if (staffRatio <= 0.01f)
             {
-                buildings[i].Flags |= BuildingFlags.Understaffed;
+                if ((buildings[i].Flags & BuildingFlags.Understaffed) == 0)
+                {
+                    buildings[i].Flags |= BuildingFlags.Understaffed;
+                    world.MarkBuildingRenderDirty();
+                }
                 continue;
             }
 
-            buildings[i].Flags &= ~BuildingFlags.Understaffed;
+            if ((buildings[i].Flags & BuildingFlags.Understaffed) != 0)
+            {
+                buildings[i].Flags &= ~BuildingFlags.Understaffed;
+                world.MarkBuildingRenderDirty();
+            }
             BuildingDef def = BuildingCatalog.Get(VisualKind.BuildingSteelFoundry);
             const float foundryBufferCap = 60f;
             if (buildings[i].OutputBuffer < foundryBufferCap)
@@ -65,7 +73,11 @@ public static class ProductionAndThermalSystem
                 float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);
                 if (staffRatio > 0.01f)
                 {
-                    b.Flags &= ~BuildingFlags.Understaffed;
+                    if ((b.Flags & BuildingFlags.Understaffed) != 0)
+                    {
+                        b.Flags &= ~BuildingFlags.Understaffed;
+                        world.MarkBuildingRenderDirty();
+                    }
                     const float ghBufferCap = 40f;
                     if (b.OutputBuffer < ghBufferCap)
                     {
@@ -81,7 +93,11 @@ public static class ProductionAndThermalSystem
                 }
                 else
                 {
-                    b.Flags |= BuildingFlags.Understaffed;
+                    if ((b.Flags & BuildingFlags.Understaffed) == 0)
+                    {
+                        b.Flags |= BuildingFlags.Understaffed;
+                        world.MarkBuildingRenderDirty();
+                    }
                 }
             }
             else

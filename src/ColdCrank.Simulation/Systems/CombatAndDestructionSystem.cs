@@ -27,6 +27,8 @@ public static class CombatAndDestructionSystem
         float pct = b.MaxHp > 0.01f ? b.CurrentHp / b.MaxHp : 0f;
 
         // Trigger Local Alarm on attacked district automatically (docs/08 §4).
+        BuildingFlags prevFlags = b.Flags;
+        IntegrityBand prevBand = b.Band;
         if (b.DistrictId >= 0 && b.DistrictId < world.DistrictPolicies.Length)
         {
             world.DistrictPolicies[b.DistrictId].SecurityState = DistrictSecurityState.LocalAlarm;
@@ -51,6 +53,10 @@ public static class CombatAndDestructionSystem
             b.Band = IntegrityBand.Damaged;
             b.Flags |= BuildingFlags.NeedsRepair;
             world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.BuildingUnderAttack, id.Raw, pct * 100f);
+        }
+        if (b.Flags != prevFlags || b.Band != prevBand)
+        {
+            world.MarkBuildingRenderDirty();
         }
     }
 
@@ -124,6 +130,7 @@ public static class CombatAndDestructionSystem
         world.Milestones.TotalBuildingsDestroyed++;
         world.MarkAllCachesDirty();
         world.AudioEvents.Emit(AudioCueKind.BuildingCollapse, world.Clock.Tick, tx, ty, cooldownTicks: 20);
+        world.CombatVfx.Emit(CombatVfxKind.RuinCollapseDust, tr.CurrX + 0.5f, tr.CurrY + 0.5f, tr.CurrX + 0.5f, tr.CurrY + 0.5f, 2.6f);
 
         // Chemical fire strictly proportional to REAL stored diesel volume (anti-exploit: <8L => ZERO fire!).
         if (dieselVol >= 8f)
@@ -363,6 +370,8 @@ public static class CombatAndDestructionSystem
             world.Economy.Steel -= steelCost;
             b.CurrentHp = MathF.Min(b.MaxHp, b.CurrentHp + (repairRate * dt));
             float pct = b.CurrentHp / b.MaxHp;
+            IntegrityBand prevB = b.Band;
+            BuildingFlags prevF = b.Flags;
             if (pct >= 0.99f)
             {
                 b.Band = IntegrityBand.Intact;
@@ -370,6 +379,7 @@ public static class CombatAndDestructionSystem
             }
             else if (pct >= 0.70f) b.Band = IntegrityBand.Intact;
             else if (pct >= 0.30f) b.Band = IntegrityBand.Damaged;
+            if (b.Band != prevB || b.Flags != prevF) world.MarkBuildingRenderDirty();
         }
 
         // 2. Process Ruins & Blueprints across the 3 destinies.
@@ -518,11 +528,6 @@ public static class CombatAndDestructionSystem
             if (!isBuilding)
             {
                 bool isTrain = world.ArmoredTrains.Has(id);
-                if (!isTrain)
-                {
-                    tr.PrevX = tr.CurrX;
-                    tr.PrevY = tr.CurrY;
-                }
 
                 // Determine rubble cover bonus (55% damage reduction!).
                 SurfaceCell cell = world.Chunks.GetSurfaceAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
