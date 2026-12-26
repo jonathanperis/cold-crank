@@ -2,6 +2,7 @@ using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
 using ColdCrank.Simulation.Data;
 using ColdCrank.Simulation.Ecs;
+using ColdCrank.Simulation.World;
 
 namespace ColdCrank.Simulation.Systems;
 
@@ -42,9 +43,10 @@ public static class PipelineFluidSystem
             if (world.EnforceDepositPlacement != 0)
             {
                 b.OutputBuffer = MathF.Min(40f, b.OutputBuffer + yield);
+                // Strictly physical: push into global crude ONLY when connected via pipes to a Refinery/AdditiveRefinery;
+                // otherwise Cargo Half-Tracks haul b.OutputBuffer physically via CarriedCrude!
                 if ((world.Clock.Tick % 5) == 0 && b.OutputBuffer > 0.01f &&
-                    (world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingRefinery, (ushort)VisualKind.BuildingAdditiveRefinery) ||
-                     HasFluidCarrierNear(world, id, 8f)))
+                    world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingRefinery, (ushort)VisualKind.BuildingAdditiveRefinery))
                 {
                     float room = MathF.Max(0f, 800f - world.Economy.CrudeOil);
                     float move = MathF.Min(room, b.OutputBuffer);
@@ -71,7 +73,7 @@ public static class PipelineFluidSystem
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
         {
-            if (buildings[i].DefId != (ushort)VisualKind.BuildingRefinery)
+            if (buildings[i].FactionId != 0 || buildings[i].DefId != (ushort)VisualKind.BuildingRefinery)
             {
                 continue;
             }
@@ -134,14 +136,28 @@ public static class PipelineFluidSystem
             if (world.DieselReservoirs.Has(id))
             {
                 ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
-                // Structural Integrity leak penalty (Damaged: 0.05 L/s, Critical: 0.15 L/s).
+                // Structural Integrity leak penalty (Damaged: 0.05 L/s, Critical: 0.15 L/s) — logged to TotalDieselConsumed + SpilledDiesel!
+                float leak = 0f;
                 if (b.Band == IntegrityBand.Damaged && res.CurrentVolume > 0f)
                 {
-                    res.CurrentVolume = MathF.Max(0f, res.CurrentVolume - (0.05f * dt));
+                    leak = MathF.Min(res.CurrentVolume, 0.05f * dt);
                 }
                 else if (b.Band == IntegrityBand.Critical && res.CurrentVolume > 0f)
                 {
-                    res.CurrentVolume = MathF.Max(0f, res.CurrentVolume - (0.15f * dt));
+                    leak = MathF.Min(res.CurrentVolume, 0.15f * dt);
+                }
+                if (leak > 0f)
+                {
+                    res.CurrentVolume -= leak;
+                    world.Economy.TotalDieselConsumed += leak;
+                    ref readonly SimTransform2D ltr = ref world.Transforms.GetRef(id);
+                    (ChunkCoord lcc, int llx, int lly) = ChunkManager.WorldToChunk((int)MathF.Floor(ltr.CurrX), (int)MathF.Floor(ltr.CurrY));
+                    if (world.Chunks.TryGetChunk(lcc, out WorldChunk? lch) && lch != null)
+                    {
+                        int lIdx = WorldChunk.CellIndex(llx, lly);
+                        if (lch.Surface[lIdx].SpilledDiesel < 250) lch.Surface[lIdx].SpilledDiesel++;
+                        lch.DirtySurface = true;
+                    }
                 }
                 if (res.Fluid == FluidType.AdditiveDiesel)
                 {
@@ -170,7 +186,7 @@ public static class PipelineFluidSystem
                 {
                     emitter.Active = shouldBeActive;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(id);
-                    world.Chunks.MarkThermalDirtyInRadius((int)tr.CurrX, (int)tr.CurrY, emitter.RadiusTiles);
+                    world.Chunks.MarkThermalDirtyInRadius((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), emitter.RadiusTiles);
                 }
             }
         }
@@ -235,8 +251,7 @@ public static class PipelineFluidSystem
             {
                 b.OutputBuffer = MathF.Min(40f, b.OutputBuffer + produced);
                 if ((world.Clock.Tick % 5) == 0 && b.OutputBuffer > 0.01f &&
-                    (world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingAdditiveRefinery, (ushort)VisualKind.BuildingAmmoFactory) ||
-                     HasFluidCarrierNear(world, id, 8f)))
+                    world.PipelineGraph.IsEntityConnectedToAnyBuildingDef(world, id, (ushort)VisualKind.BuildingAdditiveRefinery, (ushort)VisualKind.BuildingAmmoFactory))
                 {
                     float room = MathF.Max(0f, 400f - world.Economy.Chemicals);
                     float move = MathF.Min(room, b.OutputBuffer);
@@ -259,7 +274,7 @@ public static class PipelineFluidSystem
         BuildingDef addDef = BuildingCatalog.Get(VisualKind.BuildingAdditiveRefinery);
         for (int i = 0; i < bEntities.Length; i++)
         {
-            if (buildings[i].DefId != (ushort)VisualKind.BuildingAdditiveRefinery) continue;
+            if (buildings[i].FactionId != 0 || buildings[i].DefId != (ushort)VisualKind.BuildingAdditiveRefinery) continue;
             EntityId id = bEntities[i];
             bool hasEngineer = !world.ShiftSchedules.Has(id) || world.ShiftSchedules.GetRef(id).PresentEngineers >= 1;
             float staffRatio = GetStaffRatio(world, id);
@@ -273,6 +288,13 @@ public static class PipelineFluidSystem
             float addInteg = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(buildings[i].Band);
             if (addInteg <= 0f) continue;
             float maxOut = addDef.AdditiveProducePerSec * staffRatio * CitizenRoutineSystem.GetMoraleProductionMultiplier(world) * addInteg * dt;
+            if (world.DieselReservoirs.Has(id))
+            {
+                ref readonly DieselReservoir chkRes = ref world.DieselReservoirs.GetRef(id);
+                float room = MathF.Max(0f, chkRes.MaxVolume - chkRes.CurrentVolume);
+                if (room <= 0.001f) continue;
+                maxOut = MathF.Min(maxOut, room);
+            }
             float chemNeed = maxOut * 0.45f;
             float crudeNeed = maxOut * 0.65f;
             if (chemNeed <= 0.0001f || world.Economy.Chemicals <= 0.01f || world.Economy.CrudeOil <= 0.01f)
@@ -288,19 +310,11 @@ public static class PipelineFluidSystem
             world.Economy.CrudeOil -= crudeNeed * factor;
             world.Economy.TotalAdditiveProduced += produced;
             world.Economy.TotalDieselProduced += produced;
-            float spillover = produced;
             if (world.DieselReservoirs.Has(id))
             {
                 ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
                 res.Fluid = FluidType.AdditiveDiesel;
-                float room = MathF.Max(0f, res.MaxVolume - res.CurrentVolume);
-                float localAdd = MathF.Min(room, spillover);
-                res.CurrentVolume += localAdd;
-                spillover -= localAdd;
-            }
-            if (spillover > 0f)
-            {
-                world.Economy.AdditiveReservePool = MathF.Min(320f, world.Economy.AdditiveReservePool + spillover);
+                res.CurrentVolume = MathF.Min(res.MaxVolume, res.CurrentVolume + produced);
             }
         }
 
@@ -313,7 +327,7 @@ public static class PipelineFluidSystem
             {
                 if (pNodes[i].IsGelified == 0) continue;
                 ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pEntities[i]);
-                float localTemp = world.Chunks.GetTemperatureAt((int)tr.CurrX, (int)tr.CurrY, world.AmbientTempC);
+                float localTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
                 float rate = localTemp >= 0f ? 20f : 10f;
                 pNodes[i].ThawProgress += rate * dt;
                 if (pNodes[i].ThawProgress >= 100f)

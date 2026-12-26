@@ -111,6 +111,7 @@ public sealed class SimulationWorld
     }
 
     private readonly List<EntityId> _pendingDestroy = new(32);
+    private readonly List<EntityId> _pendingCollapse = new(16);
 
     // Lazy O(1) dynamically resizing rail lookup cache (invalidated on building spawn/collapse/rebuild/load)
     private long[] _railKeys = new long[4096];
@@ -136,6 +137,28 @@ public sealed class SimulationWorld
         {
             _pendingDestroy.Add(id);
         }
+    }
+
+    public void QueueCollapseBuilding(EntityId id)
+    {
+        if (id.IsValid && !_pendingCollapse.Contains(id))
+        {
+            _pendingCollapse.Add(id);
+        }
+    }
+
+    public void FlushPendingCollapses()
+    {
+        if (_pendingCollapse.Count == 0) return;
+        for (int i = 0; i < _pendingCollapse.Count; i++)
+        {
+            EntityId id = _pendingCollapse[i];
+            if (Buildings.Has(id) && Buildings.GetRef(id).DefId != (ushort)VisualKind.BuildingRuined)
+            {
+                CombatAndDestructionSystem.CollapseBuildingIntoRuin(this, id);
+            }
+        }
+        _pendingCollapse.Clear();
     }
 
     public void FlushPendingDestroys()
@@ -458,8 +481,8 @@ public sealed class SimulationWorld
                     }
                     ushort defId = (ushort)cmd.Float0;
                     int districtId = Math.Clamp(cmd.Arg2 & 0xFFFF, 0, DistrictPolicies.Length - 1);
-                    byte factionId = (byte)((cmd.Arg2 >> 16) & 0xFF);
-                    if (factionId > 3 || !BuildingCatalog.IsValidBuildingKind(defId))
+                    byte factionId = 0; // Player PlaceBuilding always spawns player-owned buildings.
+                    if (!BuildingCatalog.IsPlayerBuildable(defId))
                     {
                         break;
                     }
@@ -471,14 +494,28 @@ public sealed class SimulationWorld
                         }
                         Economy.Steel -= BuildingCatalog.Get((VisualKind)defId).SteelCost;
                     }
-                    SpawnBuilding(cmd.Arg0, cmd.Arg1, defId, districtId, cmd.Flag0, factionId);
+                    EntityId placed = SpawnBuilding(cmd.Arg0, cmd.Arg1, defId, districtId, cmd.Flag0, factionId);
+                    if (IsM1Enabled && defId == (ushort)VisualKind.BuildingReserveTank && EnforceDepositPlacement != 0 && DieselReservoirs.Has(placed))
+                    {
+                        // Anti-exploit: player-built Reserve Tanks start empty in Expedition (no free 140L Diesel print!).
+                        DieselReservoirs.GetRef(placed).CurrentVolume = 0f;
+                    }
                     break;
                 }
 
                 case SimCommandKind.PlaceRoad:
                 {
                     byte roadTier = cmd.Flag0;
-                    if (roadTier > 3)
+                    if (roadTier == 0 || roadTier > 3)
+                    {
+                        break;
+                    }
+                    SurfaceCell existingCell = Chunks.GetSurfaceAt(cmd.Arg0, cmd.Arg1);
+                    if (existingCell.TerrainKind == 1 || existingCell.RoadTier >= roadTier)
+                    {
+                        break;
+                    }
+                    if (SpatialCollisionSystem.IsPointBlockedByBuilding(this, cmd.Arg0 + 0.5f, cmd.Arg1 + 0.5f, 0.25f))
                     {
                         break;
                     }
@@ -593,6 +630,10 @@ public sealed class SimulationWorld
                 {
                     int districtId = cmd.Arg0;
                     bool enabled = cmd.Flag0 != 0;
+                    if (districtId >= 0 && districtId < DistrictPolicies.Length)
+                    {
+                        DistrictPolicies[districtId].SecurityState = enabled ? DistrictSecurityState.LocalAlarm : DistrictSecurityState.Normal;
+                    }
                     Span<BuildingComponent> buildings = Buildings.Data;
                     for (int b = 0; b < buildings.Length; b++)
                     {
@@ -691,25 +732,30 @@ public sealed class SimulationWorld
                     EntityId bId = new((uint)cmd.Arg0);
                     byte unitKind = cmd.Flag0;
                     if (!Buildings.Has(bId) || Buildings.GetRef(bId).FactionId != 0) break;
-                    if (!BuildingCatalog.GetVehicleProductionSpec(unitKind, out _, out bool reqMil, out bool isTrain)) break;
+                    if (!BuildingCatalog.GetVehicleProductionSpec(unitKind, out float steelCost, out bool reqMil, out bool isTrain)) break;
                     if (isTrain && Buildings.GetRef(bId).DefId == (ushort)VisualKind.BuildingTrainStation)
                     {
-                        if (QueuedTrainCount < 3)
+                        if (QueuedTrainCount < 3 && Economy.Steel >= steelCost && BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingTrainStation))
                         {
+                            Economy.Steel -= steelCost;
                             QueuedTrainStationEntity = bId;
                             QueuedTrainCount++;
                         }
                     }
                     else if (!isTrain && DualFactories.Has(bId))
                     {
+                        if (!BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingDualFactory)) break;
+                        if (Economy.Steel < steelCost) break;
                         ref DualFactoryComponent df = ref DualFactories.GetRef(bId);
-                        if (reqMil && df.MilitaryMode == 0)
+                        if (df.TryEnqueue(unitKind))
                         {
-                            df.IsRetooling = 1;
-                            df.RetoolProgress = 0f;
+                            Economy.Steel -= steelCost;
+                            if (reqMil && df.MilitaryMode == 0)
+                            {
+                                df.IsRetooling = 1;
+                                df.RetoolProgress = 0f;
+                            }
                         }
-                        df.QueuedUnitKind = unitKind;
-                        if (df.QueueCount < 5) df.QueueCount++;
                     }
                     break;
                 }
@@ -779,15 +825,19 @@ public sealed class SimulationWorld
                 case SimCommandKind.RespondRadioUltimatum:
                 {
                     if (RadioUltimatumActive == 0) break;
-                    RadioUltimatumActive = 0;
-                    RadioUltimatumSecondsLeft = 0f;
                     if (cmd.Flag0 != 0)
                     {
-                        NomadAppeasementCount++;
-                        M5WarfareAndDiplomacySystem.IssueDiplomacyAction(this, 1, 1);
+                        if (M5WarfareAndDiplomacySystem.IssueDiplomacyAction(this, 1, 1))
+                        {
+                            RadioUltimatumActive = 0;
+                            RadioUltimatumSecondsLeft = 0f;
+                            NomadAppeasementCount++;
+                        }
                     }
                     else
                     {
+                        RadioUltimatumActive = 0;
+                        RadioUltimatumSecondsLeft = 0f;
                         RivalNomadAISystem.SpawnEscalatedRaidWave(this);
                     }
                     break;
@@ -818,6 +868,22 @@ public sealed class SimulationWorld
                     {
                         DistrictPolicies[d].SecurityState = cmd.Flag0 != 0 ? DistrictSecurityState.Evacuate : DistrictSecurityState.Normal;
                     }
+                    break;
+                }
+                case SimCommandKind.DemolishBuilding:
+                {
+                    EntityId be = new((uint)cmd.Arg0);
+                    DemolishBuildingImmediate(be);
+                    break;
+                }
+                case SimCommandKind.GarrisonBunker:
+                {
+                    GarrisonBunkerImmediate(new EntityId((uint)cmd.Arg0));
+                    break;
+                }
+                case SimCommandKind.UngarrisonBunker:
+                {
+                    UngarrisonBunkerImmediate(new EntityId((uint)cmd.Arg0));
                     break;
                 }
             }
@@ -887,6 +953,50 @@ public sealed class SimulationWorld
         ArmoredTrains.Remove(id);
         Artilleries.Remove(id);
         DiplomaticConvoys.Remove(id);
+        // Scrub cross-entity references so v4 save validation & runtime loops never see dangling EntityIds.
+        bool wasCitizen = CitizenRoutines.Count > 0 && !wasBuilding;
+        if (wasBuilding)
+        {
+            Span<CitizenRoutineComponent> rts = CitizenRoutines.Data;
+            for (int i = 0; i < rts.Length; i++)
+            {
+                if (rts[i].HomeEntity == id) rts[i].HomeEntity = EntityId.None;
+                if (rts[i].WorkplaceEntity == id) rts[i].WorkplaceEntity = EntityId.None;
+                if (rts[i].HospitalEntity == id) rts[i].HospitalEntity = EntityId.None;
+                if (rts[i].PurgeTargetEntity == id) { rts[i].PurgeTargetEntity = EntityId.None; rts[i].PurgeProgress = 0f; }
+                if (rts[i].HaulTargetEntity == id) rts[i].HaulTargetEntity = EntityId.None;
+            }
+            for (int f = 0; f < FactionDiplomacy.Length; f++)
+            {
+                if (FactionDiplomacy[f].OutpostEntity == id) FactionDiplomacy[f].OutpostEntity = EntityId.None;
+            }
+            if (NomadCampEntity == id) NomadCampEntity = EntityId.None;
+        }
+        Span<VehicleComponent> vehs = Vehicles.Data;
+        for (int i = 0; i < vehs.Length; i++)
+        {
+            if (vehs[i].DriverEntity == id) vehs[i].DriverEntity = EntityId.None;
+            if (wasBuilding && vehs[i].HomeGarage == id) vehs[i].HomeGarage = EntityId.None;
+        }
+        Span<CombatUnitComponent> cus = CombatUnits.Data;
+        for (int i = 0; i < cus.Length; i++)
+        {
+            if (cus[i].TargetEntity == id) cus[i].TargetEntity = EntityId.None;
+        }
+        Span<TrainingCenterComponent> tcs = TrainingCenters.Data;
+        for (int i = 0; i < tcs.Length; i++)
+        {
+            if (tcs[i].TraineeEntity == id) tcs[i].TraineeEntity = EntityId.None;
+        }
+        if (wasCitizen)
+        {
+            Span<CitizenRoutineComponent> rts = CitizenRoutines.Data;
+            for (int i = 0; i < rts.Length; i++)
+            {
+                if (rts[i].PurgeTargetEntity == id) { rts[i].PurgeTargetEntity = EntityId.None; rts[i].PurgeProgress = 0f; }
+                if (rts[i].HaulTargetEntity == id) rts[i].HaulTargetEntity = EntityId.None;
+            }
+        }
         if (wasBuilding)
         {
             MarkAllCachesDirty();
@@ -910,12 +1020,94 @@ public sealed class SimulationWorld
         }
         if (IsM1Enabled)
         {
-            AttachM1BuildingComponents(id, tileX, tileY, kind);
+            AttachM1BuildingComponents(id, tileX, tileY, kind, isRebuild: true);
+            if (DieselReservoirs.Has(id))
+            {
+                DieselReservoirs.GetRef(id).CurrentVolume = 0f; // Anti-exploit: rebuilt tanks/buildings start empty!
+            }
             if (factionId != 0 && CombatUnits.Has(id))
             {
                 CombatUnits.GetRef(id).FactionId = factionId;
             }
         }
+    }
+
+    public bool DemolishBuildingImmediate(EntityId be)
+    {
+        if (!Buildings.Has(be)) return false;
+        ref readonly BuildingComponent b = ref Buildings.GetRef(be);
+        if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingExpeditionCore) return false;
+        float refund = b.DefId == (ushort)VisualKind.BuildingRuined
+            ? (Rubbles.Has(be) ? Rubbles.GetRef(be).SalvageSteel : 4f)
+            : BuildingCatalog.Get((VisualKind)b.DefId).SteelCost * 0.5f;
+        if (IsM1Enabled) Economy.Steel += refund;
+        if (Transforms.Has(be))
+        {
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(be);
+            (ChunkCoord cc, int lx, int ly) = ChunkManager.WorldToChunk((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
+            if (Chunks.TryGetChunk(cc, out WorldChunk? ch) && ch != null)
+            {
+                ch.Surface[WorldChunk.CellIndex(lx, ly)].RubbleLevel = 0;
+                ch.DirtySurface = true;
+            }
+        }
+        if (b.DefId == (ushort)VisualKind.BuildingBunker && CombatUnits.Has(be))
+        {
+            while (CombatUnits.GetRef(be).GarrisonCount > 0)
+            {
+                if (!UngarrisonBunkerImmediate(be)) break;
+            }
+        }
+        DestroyEntityAndComponents(be);
+        MarkAllCachesDirty();
+        return true;
+    }
+
+    public bool GarrisonBunkerImmediate(EntityId bunkerId)
+    {
+        if (!Buildings.Has(bunkerId) || !CombatUnits.Has(bunkerId)) return false;
+        ref readonly BuildingComponent b = ref Buildings.GetRef(bunkerId);
+        if (b.FactionId != 0 || b.DefId != (ushort)VisualKind.BuildingBunker) return false;
+        ref CombatUnitComponent bu = ref CombatUnits.GetRef(bunkerId);
+        if (bu.GarrisonCount >= 4) return false;
+        ref readonly SimTransform2D bt = ref Transforms.GetRef(bunkerId);
+        EntityId best = EntityId.None;
+        float bestSq = 18f * 18f;
+        ReadOnlySpan<EntityId> cEnts = Citizens.Entities;
+        for (int i = 0; i < cEnts.Length; i++)
+        {
+            EntityId cid = cEnts[i];
+            ref readonly CitizenComponent c = ref Citizens.GetRef(cid);
+            if (c.Class != CitizenClass.Soldier && c.IsMilitia == 0) continue;
+            if (!Transforms.Has(cid)) continue;
+            ref readonly SimTransform2D ct = ref Transforms.GetRef(cid);
+            float dSq = ((ct.CurrX - bt.CurrX) * (ct.CurrX - bt.CurrX)) + ((ct.CurrY - bt.CurrY) * (ct.CurrY - bt.CurrY));
+            if (dSq < bestSq) { bestSq = dSq; best = cid; }
+        }
+        if (!best.IsValid) return false;
+        DestroyEntityAndComponents(best);
+        bu.GarrisonCount++;
+        return true;
+    }
+
+    public bool UngarrisonBunkerImmediate(EntityId bunkerId)
+    {
+        if (!Buildings.Has(bunkerId) || !CombatUnits.Has(bunkerId)) return false;
+        ref readonly BuildingComponent b = ref Buildings.GetRef(bunkerId);
+        if (b.FactionId != 0 || b.DefId != (ushort)VisualKind.BuildingBunker) return false;
+        ref CombatUnitComponent bu = ref CombatUnits.GetRef(bunkerId);
+        if (bu.GarrisonCount == 0) return false;
+        ref readonly SimTransform2D bt = ref Transforms.GetRef(bunkerId);
+        EntityId sid = SpawnCitizen(bt.CurrX + 2.8f, bt.CurrY, CitizenClass.Soldier);
+        CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = bunkerId, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        CombatUnits.Add(sid, new CombatUnitComponent
+        {
+            FactionId = 0, IsMilitarySelectable = 1, MaxHp = 85f, CurrentHp = 85f,
+            AttackDamage = 11f, AttackRange = 12f, AttackCooldown = 0.8f, Ammo = 24f, MaxAmmo = 24f,
+            Armor = ArmorClass.Light,
+        });
+        bu.GarrisonCount--;
+        return true;
     }
 
     public EntityId SpawnBuilding(int tileX, int tileY, ushort defId, int districtId = 0, byte rotationStep45 = 0, byte factionId = 0)
@@ -974,7 +1166,7 @@ public sealed class SimulationWorld
         return id;
     }
 
-    private void AttachM1BuildingComponents(EntityId id, int tileX, int tileY, VisualKind kind)
+    private void AttachM1BuildingComponents(EntityId id, int tileX, int tileY, VisualKind kind, bool isRebuild = false)
     {
         BuildingDef def = BuildingCatalog.Get(kind);
 
@@ -1086,7 +1278,7 @@ public sealed class SimulationWorld
                 });
                 break;
             case VisualKind.BuildingSnowplowGarage:
-                SpawnSnowplow(id, tileX, tileY + 2);
+                if (!isRebuild) SpawnSnowplow(id, tileX, tileY + 2);
                 break;
             case VisualKind.BuildingChemicalPlant:
                 ChemicalPlants.Add(id, new ChemicalPlantComponent
@@ -1650,12 +1842,14 @@ public sealed class SimulationWorld
         htv.VehicleRole = 1; // CargoHauler
         htv.IdleWarmToggle = 1;
 
-        // Zone 1 Perimeter Rivals (Nomad Camp, supplied Trench Outpost, Consortium Rail Corridor)
+        // Zone 1 Perimeter Rivals (supplied Nomad Camp, supplied Trench Outpost + Tank, Consortium Rail Corridor)
         NomadCampEntity = SpawnBuilding(-42, -16, (ushort)VisualKind.BuildingRivalOutpost, districtId: 1, factionId: 1);
         FactionDiplomacy[1].OutpostEntity = NomadCampEntity;
+        SpawnBuilding(-48, -16, (ushort)VisualKind.BuildingOilWell, districtId: 1, factionId: 1);
         EntityId trenchOp = SpawnBuilding(42, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
         FactionDiplomacy[2].OutpostEntity = trenchOp;
         SpawnBuilding(46, -18, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
+        SpawnMediumTank(38f, -20f, factionId: 2);
         LayRailLine(-30, 24, -36, factionId: 3);
         SpawnArmoredTrain(-20, -36, -30, 24, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
 
@@ -1926,9 +2120,10 @@ public sealed class SimulationWorld
         EntityId sb5 = SpawnBuilding(-48, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
         if (CombatUnits.Has(sb5)) CombatUnits.GetRef(sb5).GarrisonCount = 1;
 
-        // ── Rival Frontier Outposts (safe standoff range — zero Tick-0 core shelling) ──
+        // ── Rival Frontier Outposts (supplied with same-faction Oil Wells so truces never starve in 200s!) ──
         EntityId trenchOutpost = SpawnBuilding(56, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
         FactionDiplomacy[2].OutpostEntity = trenchOutpost;
+        SpawnBuilding(62, -20, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
         EntityId trenchBunker = SpawnBuilding(50, -16, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
         if (trenchBunker.IsValid && CombatUnits.Has(trenchBunker))
         {
@@ -1941,6 +2136,7 @@ public sealed class SimulationWorld
 
         EntityId nomadOutpost = SpawnBuilding(-56, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 1, factionId: 1);
         FactionDiplomacy[1].OutpostEntity = nomadOutpost;
+        SpawnBuilding(-62, -20, (ushort)VisualKind.BuildingOilWell, districtId: 1, factionId: 1);
         SpawnNomadRaider(-52.0f, -20.0f, FluidType.AdditiveDiesel);
         SpawnNomadRaider(-52.0f, -26.0f, FluidType.CommonDiesel);
         SpawnNomadRaider(-50.0f, -14.0f, FluidType.AdditiveDiesel);
@@ -2316,8 +2512,8 @@ public sealed class SimulationWorld
         for (int i = 0; i < entities.Length; i++)
         {
             ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
-            long dx = (long)(int)tr.CurrX - tileX;
-            long dy = (long)(int)tr.CurrY - tileY;
+            long dx = (long)(int)MathF.Floor(tr.CurrX) - tileX;
+            long dy = (long)(int)MathF.Floor(tr.CurrY) - tileY;
             long dSq = (dx * dx) + (dy * dy);
             if (dSq < bestDistSq)
             {
@@ -3044,8 +3240,8 @@ public sealed class SimulationWorld
                 }
 
                 ref readonly SimTransform2D tr = ref Transforms.GetRef(emitterEntities[e]);
-                int ex = (int)tr.CurrX;
-                int ey = (int)tr.CurrY;
+                int ex = (int)MathF.Floor(tr.CurrX);
+                int ey = (int)MathF.Floor(tr.CurrY);
                 int r = emitter.RadiusTiles;
 
                 int minX = Math.Max(originX, ex - r);
@@ -3280,6 +3476,7 @@ public sealed class SimulationWorld
                 h.MixByte(s.SpilledDiesel);
                 h.MixByte(s.FireIntensity);
                 h.MixByte(s.RoadTier);
+                h.MixByte(s.TerrainKind);
 
                 h.MixFloat(chunk.Thermal[i]);
 
@@ -3385,28 +3582,54 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(Vehicles.Entities[i].Raw);
                 ref readonly VehicleComponent v = ref Vehicles.Data[i];
+                h.MixUInt32(v.DriverEntity.Raw);
                 h.MixFloat(v.Fuel);
                 h.MixByte(v.Active);
                 h.MixFloat(v.TilesCleared);
+                h.MixByte(v.IdleWarmToggle);
+                h.MixByte(v.VehicleRole);
+                h.MixFloat(v.PurgeGraceSeconds);
+                h.MixFloat(v.CarriedCrude);
+                h.MixFloat(v.CarriedChemicals);
+                h.MixByte((byte)v.FuelType);
+                h.MixFloat(v.TargetX);
+                h.MixFloat(v.TargetY);
+                h.MixByte(v.HasTarget);
+                h.MixFloat(v.IdleSeconds);
             }
             h.MixInt32(CitizenRoutines.Count);
             for (int i = 0; i < CitizenRoutines.Count; i++)
             {
                 h.MixUInt32(CitizenRoutines.Entities[i].Raw);
                 ref readonly CitizenRoutineComponent rc = ref CitizenRoutines.Data[i];
+                h.MixUInt32(rc.HomeEntity.Raw);
+                h.MixUInt32(rc.WorkplaceEntity.Raw);
                 h.MixUInt32(rc.HaulTargetEntity.Raw);
+                h.MixByte((byte)rc.Phase);
+                h.MixByte((byte)rc.ColdState);
+                h.MixFloat(rc.ShiftFatigue);
                 h.MixFloat(rc.CarriedSteel);
                 h.MixFloat(rc.CarriedRawFood);
+                h.MixFloat(rc.CriticalExposureSeconds);
             }
         }
 
         if (IsM2Enabled)
         {
             Climate.MixIntoHash(ref h);
+            for (int fi = 0; fi < Climate.Forecast.Length; fi++)
+            {
+                h.MixInt32(Climate.Forecast[fi].StartShiftIndex);
+                h.MixFloat(Climate.Forecast[fi].TargetTempC);
+                h.MixByte((byte)Climate.Forecast[fi].Tier);
+            }
             Economy.MixM2IntoHash(ref h);
             for (int i = 0; i < DistrictPolicies.Length; i++)
             {
                 h.MixByte((byte)DistrictPolicies[i].BlizzardProtocol);
+                h.MixByte((byte)DistrictPolicies[i].DefaultLogisticsPriority);
+                h.MixByte((byte)DistrictPolicies[i].RuinPolicy);
+                h.MixByte((byte)DistrictPolicies[i].SecurityState);
                 h.MixByte(DistrictPolicies[i].AutoPurgeTriggered);
             }
             h.MixInt32(PipeNodes.Count);
@@ -3493,12 +3716,27 @@ public sealed class SimulationWorld
                 h.MixByte(cu.HasMoveOrder);
                 h.MixUInt32(cu.TargetEntity.Raw);
                 h.MixByte(cu.InCover);
+                h.MixByte((byte)cu.Armor);
+                h.MixByte((byte)cu.Stance);
+                h.MixByte(cu.GarrisonCount);
+                h.MixFloat(cu.MoveOrderX);
+                h.MixFloat(cu.MoveOrderY);
+                h.MixFloat(cu.LootedDiesel);
+                h.MixFloat(cu.CooldownTimer);
             }
             h.MixInt32(DualFactories.Count);
             for (int i = 0; i < DualFactories.Count; i++)
             {
-                h.MixByte(DualFactories.Data[i].MilitaryMode);
-                h.MixFloat(DualFactories.Data[i].RetoolProgress);
+                ref readonly DualFactoryComponent df = ref DualFactories.Data[i];
+                h.MixByte(df.MilitaryMode);
+                h.MixByte(df.IsRetooling);
+                h.MixFloat(df.RetoolProgress);
+                h.MixFloat(df.ProductionProgress);
+                h.MixByte(df.QueuedUnitKind);
+                h.MixByte(df.QueueCount);
+                h.MixByte(df.QueueSlot1);
+                h.MixByte(df.QueueSlot2);
+                h.MixByte(df.QueueSlot3);
             }
         }
 
@@ -3525,6 +3763,10 @@ public sealed class SimulationWorld
                 h.MixByte(trn.HaltedByBrokenRail);
                 h.MixInt32(trn.HaltedRailTileX);
                 h.MixByte((byte)trn.Direction);
+                h.MixByte((byte)trn.DirX);
+                h.MixByte((byte)trn.DirY);
+                h.MixFloat(trn.CargoSteel);
+                h.MixFloat(trn.CargoDiesel);
             }
             h.MixInt32(Artilleries.Count);
             for (int i = 0; i < Artilleries.Count; i++)
@@ -3535,6 +3777,9 @@ public sealed class SimulationWorld
                 h.MixFloat(art.SalvoTimer);
                 h.MixInt32(art.TotalSalvosFired);
                 h.MixInt32(art.TotalBlindBlipSalvos);
+                h.MixFloat(art.FireMissionX);
+                h.MixFloat(art.FireMissionY);
+                h.MixByte(art.HasFireMission);
             }
             h.MixInt32(DiplomaticConvoys.Count);
             for (int i = 0; i < DiplomaticConvoys.Count; i++)
@@ -3547,26 +3792,30 @@ public sealed class SimulationWorld
             }
         }
 
-        if (IsM8Enabled)
-        {
-            h.MixByte(IsSandboxMode);
-            h.MixByte(MatchOutcome);
-            h.MixByte(EndlessContinueAccepted);
-            h.MixInt32(StreamedFrontierChunks);
-            h.MixByte((byte)Difficulty);
-            h.MixByte((byte)GameMode);
-            h.MixByte(EnforceTechUnlocks);
-            h.MixByte(EnforceDepositPlacement);
-            h.MixByte(OnboardingStep);
-            h.MixInt32(TotalCitizensDied);
-            h.MixFloat(TotalTrainCargoDelivered);
-            h.MixInt32(EscalationLevel);
-            h.MixInt32(NomadAppeasementCount);
-            h.MixByte(RadioUltimatumActive);
-            h.MixFloat(RadioUltimatumSecondsLeft);
-            h.MixByte(QueuedTrainCount);
-            h.MixFloat(TrainBuildProgress);
-        }
+        h.MixByte(IsSandboxMode);
+        h.MixByte(MatchOutcome);
+        h.MixByte(EndlessContinueAccepted);
+        h.MixInt32(StreamedFrontierChunks);
+        h.MixByte((byte)Difficulty);
+        h.MixByte((byte)GameMode);
+        h.MixByte(EnforceTechUnlocks);
+        h.MixByte(EnforceDepositPlacement);
+        h.MixByte(OnboardingStep);
+        h.MixInt32(TotalCitizensDied);
+        h.MixFloat(TotalTrainCargoDelivered);
+        h.MixInt32(PopulationGrowthTimerTicks);
+        h.MixInt32(RefugeeConvoyTimerTicks);
+        h.MixInt32(WaveDirectorTimerTicks);
+        h.MixInt32(EscalationLevel);
+        h.MixInt32(NomadAppeasementCount);
+        h.MixUInt32(NomadCampEntity.Raw);
+        h.MixByte(RadioUltimatumActive);
+        h.MixByte(RadioUltimatumFaction);
+        h.MixFloat(RadioUltimatumSecondsLeft);
+        h.MixFloat(CoreCollapseSeconds);
+        h.MixByte(QueuedTrainCount);
+        h.MixUInt32(QueuedTrainStationEntity.Raw);
+        h.MixFloat(TrainBuildProgress);
 
         return h.Value;
     }

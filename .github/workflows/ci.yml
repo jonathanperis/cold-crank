@@ -141,6 +141,7 @@ jobs:
           set -euo pipefail
           curl -sSLf --retry 3 -o "$RUNNER_TEMP/godot.zip" \
             https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           sudo install -m 0755 "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
           godot --version
@@ -153,21 +154,51 @@ jobs:
         shell: bash
         run: bash tools/build-gdextension.sh
 
+      - name: Build & verify SteamOS sniper GLIBC <= 2.31 GDExtension (Linux)
+        if: matrix.os == 'linux'
+        shell: bash
+        run: bash tools/build-gdextension-sniper.sh
+
       - name: Run PE/DLL clean-PATH dependency check (Windows)
         if: matrix.os == 'windows'
         shell: bash
-        run: objdump -p src/game/bin/coldcrank.dll | grep -i "DLL Name"
+        run: |
+          set -euo pipefail
+          DLLS="$(objdump -p src/game/bin/coldcrank.dll | grep -i 'DLL Name:' || true)"
+          echo "$DLLS"
+          if echo "$DLLS" | grep -iE 'libgcc|libstdc\+\+|libwinpthread|libc\+\+'; then
+            echo "ERROR: non-system MinGW runtime DLL leaked into coldcrank.dll!" >&2
+            exit 1
+          fi
 
       - name: Run all 11 Godot headless gates + E2E UI/Input (Linux)
         if: matrix.os == 'linux'
         run: |
           set -euo pipefail
-          godot --headless --path src/game --import
+          IMP_UD="$RUNNER_TEMP/gd_import"
+          mkdir -p "$IMP_UD/data" "$IMP_UD/cfg" "$IMP_UD/cache"
+          XDG_DATA_HOME="$IMP_UD/data" XDG_CONFIG_HOME="$IMP_UD/cfg" XDG_CACHE_HOME="$IMP_UD/cache" \
+            godot --headless --path src/game --import
           for g in verify_m0b_headless.gd verify_m1_headless.gd verify_m2_headless.gd verify_m3_headless.gd verify_m4_headless.gd verify_m5_headless.gd verify_m6_headless.gd verify_m7_headless.gd verify_m8_headless.gd verify_m9_headless.gd verify_e2e_ui_input.gd; do
             UD="$RUNNER_TEMP/gd_$g"
-            mkdir -p "$UD"
-            XDG_DATA_HOME="$UD" godot --headless --path src/game --script "res://scripts/$g"
+            mkdir -p "$UD/data" "$UD/cfg" "$UD/cache"
+            OUT="$(XDG_DATA_HOME="$UD/data" XDG_CONFIG_HOME="$UD/cfg" XDG_CACHE_HOME="$UD/cache" \
+              godot --headless --path src/game --script "res://scripts/$g" 2>&1)"
+            echo "$OUT"
+            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|Unrecognized UID|Can'\''t find file'; then
+              echo "ERROR: Godot gate $g logged script/resource errors!" >&2
+              exit 1
+            fi
           done
+
+      - name: Run non-headless Vulkan Lavapipe telemetry check (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          VK_UD="$RUNNER_TEMP/gd_vk"
+          mkdir -p "$VK_UD/data" "$VK_UD/cfg" "$VK_UD/cache"
+          XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
+            xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3
 
       - name: Stage & validate M9 Steam depot manifest
         shell: bash

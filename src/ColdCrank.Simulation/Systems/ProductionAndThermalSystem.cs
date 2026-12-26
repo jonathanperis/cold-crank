@@ -15,7 +15,7 @@ public static class ProductionAndThermalSystem
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
         {
-            if (buildings[i].DefId != (ushort)VisualKind.BuildingSteelFoundry)
+            if (buildings[i].FactionId != 0 || buildings[i].DefId != (ushort)VisualKind.BuildingSteelFoundry)
             {
                 continue;
             }
@@ -62,10 +62,11 @@ public static class ProductionAndThermalSystem
             EntityId id = gEntities[i];
             ref GreenhouseThermal gh = ref greenhouses[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(id);
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(id);
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
-            float localTemp = world.Chunks.GetTemperatureAt((int)tr.CurrX, (int)tr.CurrY, world.AmbientTempC);
+            float localTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
             bool hasHeat = fueled && localTemp >= -1f;
 
             if (hasHeat)
@@ -132,6 +133,7 @@ public static class ProductionAndThermalSystem
             EntityId id = cEntities[i];
             ref CanteenComponent canteen = ref canteens[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(id);
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
             float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);

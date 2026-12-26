@@ -62,5 +62,4 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	ALPHA = 0.96;
 }

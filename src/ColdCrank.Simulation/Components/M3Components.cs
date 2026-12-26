@@ -64,8 +64,38 @@ public struct DualFactoryComponent
     public byte IsRetooling;
     public float RetoolProgress;   // 0..100
     public float ProductionProgress;
-    public byte QueuedUnitKind;    // VisualKind byte of queued vehicle (0 = auto/none)
-    public byte QueueCount;
+    public byte QueuedUnitKind;    // Front of queue (compat mirror of QueueSlot0)
+    public byte QueueCount;        // 0..4
+    public byte QueueSlot1;
+    public byte QueueSlot2;
+    public byte QueueSlot3;
+
+    public bool TryEnqueue(byte unitKind)
+    {
+        if (QueueCount >= 4) return false;
+        switch (QueueCount)
+        {
+            case 0: QueuedUnitKind = unitKind; break;
+            case 1: QueueSlot1 = unitKind; break;
+            case 2: QueueSlot2 = unitKind; break;
+            case 3: QueueSlot3 = unitKind; break;
+        }
+        QueueCount++;
+        return true;
+    }
+
+    public byte PopFront()
+    {
+        if (QueueCount == 0) return 0;
+        byte front = QueuedUnitKind;
+        QueuedUnitKind = QueueSlot1;
+        QueueSlot1 = QueueSlot2;
+        QueueSlot2 = QueueSlot3;
+        QueueSlot3 = 0;
+        QueueCount--;
+        if (QueueCount == 0) QueuedUnitKind = 0;
+        return front;
+    }
 }
 
 public struct StrategicMilestonesState

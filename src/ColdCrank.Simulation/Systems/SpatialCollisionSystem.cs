@@ -391,7 +391,7 @@ public static class SpatialCollisionSystem
 
     public static PlacementError CheckPlacement(SimulationWorld world, int tileX, int tileY, ushort defId)
     {
-        if (!BuildingCatalog.IsValidBuildingKind(defId))
+        if (!BuildingCatalog.IsPlayerBuildable(defId))
         {
             return PlacementError.InvalidBuilding;
         }
@@ -415,8 +415,8 @@ public static class SpatialCollisionSystem
         float cxA = tileX + 0.5f;
         float czA = tileY + 0.5f;
 
-        // Tactical ice ridges block structures and linear infra.
-        int ridgeRadius = aLin ? 0 : 1;
+        // Tactical ice ridges block structures and linear infra (5x5 buildings check radius 2).
+        int ridgeRadius = aLin ? 0 : 2;
         for (int oz = -ridgeRadius; oz <= ridgeRadius; oz++)
         {
             for (int ox = -ridgeRadius; ox <= ridgeRadius; ox++)
@@ -978,8 +978,13 @@ public static class SpatialCollisionSystem
                             if (grid.SolidDef[si] == (ushort)VisualKind.BuildingTrainStation ||
                                 grid.SolidDef[si] == (ushort)VisualKind.BuildingCanteen)
                             {
-                                entry = grid.BldNodeNext[entry];
-                                continue;
+                                float hdx = ct.CurrX - bx;
+                                float hdz = ct.CurrY - bz;
+                                if ((hdx * hdx) + (hdz * hdz) <= doorSq)
+                                {
+                                    entry = grid.BldNodeNext[entry];
+                                    continue;
+                                }
                             }
                             if (bid == homeEnt || bid == workEnt || bid == hospEnt || bid == purgeEnt || bid == haulEnt)
                             {
@@ -996,6 +1001,13 @@ public static class SpatialCollisionSystem
                         entry = grid.BldNodeNext[entry];
                     }
                 }
+            }
+            // Clamp outdoor citizens out of impassable ice ridges (TerrainKind == 1).
+            if (world.Chunks.GetSurfaceAt((int)MathF.Floor(ct.CurrX), (int)MathF.Floor(ct.CurrY)).TerrainKind == 1 &&
+                world.Chunks.GetSurfaceAt((int)MathF.Floor(ct.PrevX), (int)MathF.Floor(ct.PrevY)).TerrainKind != 1)
+            {
+                ct.CurrX = ct.PrevX;
+                ct.CurrY = ct.PrevY;
             }
         }
     }

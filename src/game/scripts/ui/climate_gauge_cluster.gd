@@ -8,6 +8,7 @@ extends Control
 signal speed_selected(spd: int)
 signal pause_toggled()
 signal play_pressed()
+signal ui_clicked()
 
 var temp_c: float = -18.0
 var _display_temp: float = -18.0
@@ -15,6 +16,7 @@ var is_day: bool = true
 var day_progress: float = 0.25
 var climate_tier: int = 1
 var is_paused: bool = false
+var colorblind_mode: bool = false
 var clock_text: String = "D1 06:00"
 var forecast_temps: PackedFloat32Array = PackedFloat32Array([-20.0, -28.0, -34.0, -45.0])
 var _active_speed: int = 1
@@ -52,11 +54,9 @@ const SNOW := Color(0.92, 0.96, 0.99, 1.0)
 func _ready() -> void:
 	custom_minimum_size = Vector2(480, 128)
 	size = Vector2(480, 128)
-	mouse_filter = Control.MOUSE_FILTER_PASS
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
-		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
-		_semi_font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_bold_font = UiFonts.bold()
+	_semi_font = UiFonts.semi()
 	for name_f: String in ["ico_wx_snow.png", "ico_wx_wind.png", "ico_wx_blizzard.png", "ico_wx_whiteout.png"]:
 		var tex := HudAtlas.get_icon(name_f)
 		if tex != null:
@@ -128,6 +128,7 @@ func _gui_input(event: InputEvent) -> void:
 		for sr in _speed_rects:
 			if (sr["rect"] as Rect2).has_point(pos):
 				var code := int(sr["code"])
+				ui_clicked.emit()
 				if code == -1:
 					play_pressed.emit()
 				elif code == 0:
@@ -136,6 +137,23 @@ func _gui_input(event: InputEvent) -> void:
 					speed_selected.emit(code)
 				accept_event()
 				return
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	for sr in _speed_rects:
+		if (sr["rect"] as Rect2).has_point(at_position):
+			var code := int(sr["code"])
+			match code:
+				-1: return tr("UI_TIP_SPD_PLAY")
+				0: return tr("UI_TIP_SPD_PAUSE")
+				_: return tr("UI_TIP_SPD_MULT") % code
+	if Rect2(86, 88, 308, 36).has_point(at_position):
+		return tr("UI_TIP_FORECAST")
+	if at_position.distance_to(Vector2(240, 45)) <= 40.0:
+		return tr("UI_TIP_CLOCK_DIAL")
+	if at_position.x < 200.0:
+		return tr("UI_TIP_THERMOMETER") % [int(roundf(temp_c)), climate_tier]
+	return ""
 
 
 func set_active_speed(spd: int) -> void:
@@ -262,7 +280,7 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 	ci.draw_polyline(wing_closed, Color(0.02, 0.03, 0.04, 1.0), 2.5)
 	ci.draw_line(Vector2(16, 14), Vector2(464, 14), BEZEL_HI * Color(1, 1, 1, 0.72), 1.5)
 	ci.draw_line(Vector2(16, 76), Vector2(464, 76), BEZEL_DARK, 1.6)
-	for rp in [Vector2(15, 21), Vector2(15, 69), Vector2(465, 21), Vector2(465, 69)]:
+	for rp in [Vector2(15, 21), Vector2(15, 69), Vector2(468, 17), Vector2(465, 69)]:
 		_draw_rivet_on(ci, rp, 2.3)
 
 	ci.draw_rect(Rect2(286, 22, 178, 46), FACE_DARK)
@@ -438,9 +456,9 @@ func _draw() -> void:
 			var tc_col := Color(1.0, 0.46, 0.36) if is_blizz else (CYAN if is_cold else SNOW)
 			draw_string(f_bold, Vector2(sx + 33, 112), "%d°" % int(roundf(tval)), HORIZONTAL_ALIGNMENT_LEFT, 36, 15, tc_col)
 
-	var tcol := Color(1.0, 0.36, 0.28) if temp_c <= -45.0 else (CYAN if temp_c <= -30.0 else SNOW)
+	var tcol := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.36, 0.28)) if temp_c <= -45.0 else (CYAN if temp_c <= -30.0 else SNOW)
 	draw_string(f_bold, Vector2(78, 43), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 116, 29, tcol)
 	var pause_alpha := 0.65 + 0.35 * sin(_pulse_t * 5.0)
 	var st_col := Color(AMBER.r, AMBER.g, AMBER.b, pause_alpha) if is_paused else Color(0.76, 0.84, 0.91)
-	var status_txt := "PAUSED · %s" % clock_text if is_paused else clock_text
-	draw_string(f_bold, Vector2(78, 66), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 116, 11, st_col)
+	var status_txt := "%s · %s" % [tr("UI_PAUSED"), clock_text] if is_paused else clock_text
+	draw_string(f_bold, Vector2(78, 66), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 116, 12, st_col)

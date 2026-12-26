@@ -198,15 +198,26 @@ public static class M5WarfareAndDiplomacySystem
             ref SimTransform2D tr = ref world.Transforms.GetRef(tid);
             ref VehicleComponent v = ref world.Vehicles.GetRef(tid);
 
-            // Symmetrical Cold Crank check: Common Diesel trains stall in Severe Blizzard (-40C)!
-            if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
+            // Symmetrical Cold Crank check with IdleWarmToggle & PurgeGraceSeconds respected!
+            v.PurgeGraceSeconds = MathF.Max(0f, v.PurgeGraceSeconds - dt);
+            if (v.FuelType == FluidType.CommonDiesel && v.PurgeGraceSeconds <= 0f)
             {
-                v.IdleSeconds += dt;
-                if (v.IdleSeconds >= 5f)
+                bool gelCond = (v.IdleWarmToggle == 0 && tier >= ThermalTier.IntenseCold && world.AmbientTempC <= -25f) ||
+                               (v.IdleWarmToggle != 0 && tier >= ThermalTier.SevereBlizzard);
+                if (gelCond)
                 {
-                    v.EngineState = ColdCrankState.Gelified;
-                    v.Active = 0;
-                    continue;
+                    v.IdleSeconds += dt;
+                    if (v.IdleSeconds >= 5f)
+                    {
+                        v.EngineState = ColdCrankState.Gelified;
+                        v.Active = 0;
+                        continue;
+                    }
+                }
+                else
+                {
+                    v.IdleSeconds = MathF.Max(0f, v.IdleSeconds - dt);
+                    if (v.Fuel > 0.1f) { v.EngineState = ColdCrankState.Running; v.Active = 1; }
                 }
             }
             else if (v.Fuel > 0.1f)
@@ -288,6 +299,22 @@ public static class M5WarfareAndDiplomacySystem
                 }
             }
 
+            // If at a vertical dead-end (no intact rail ahead and none behind-corner), auto-reverse cleanly instead of falsely flagging sabotage!
+            if (!IsOperationalRailAt(world, checkTileX, checkTileY) && dirY != 0)
+            {
+                int oppY = -(int)dirY;
+                if (IsOperationalRailAt(world, curTx, curTy + oppY))
+                {
+                    train.DirX = 0;
+                    train.DirY = (sbyte)oppY;
+                    dirX = 0f;
+                    dirY = oppY;
+                    nextY = tr.CurrY + dirY * v.Speed * dt;
+                    checkTileX = curTx;
+                    checkTileY = (int)MathF.Floor(nextY + (dirY * 0.65f));
+                }
+            }
+
             // Check rail continuity BEFORE advancing (both player and Consortium trains halt on broken rails!).
             if (!IsOperationalRailAt(world, checkTileX, checkTileY))
             {
@@ -313,7 +340,8 @@ public static class M5WarfareAndDiplomacySystem
 
             train.HaltedByBrokenRail = 0;
             tr.CurrX = nextX;
-            tr.CurrY = dirY == 0 ? railY : nextY;
+            tr.CurrY = nextY; // Never snap parallel horizontal branches back to initial RailY!
+            if (dirX != 0f) train.Direction = dirX > 0f ? (sbyte)1 : (sbyte)-1;
             tr.RotationStep45 = SimMath.QuantizeDirection8(dirX, dirY);
             v.Fuel = MathF.Max(0f, v.Fuel - (0.06f * dt));
 
@@ -333,20 +361,22 @@ public static class M5WarfareAndDiplomacySystem
                 {
                     if (HasHostileNear(world, train.FactionId, tr.CurrX, tr.CurrY, 16f))
                     {
-                        SpawnIncendiaryFire(world, (int)MathF.Floor(tr.CurrX + 2f), train.RailY + 2);
+                        SpawnIncendiaryFire(world, (int)MathF.Floor(tr.CurrX + 2f), (int)MathF.Floor(tr.CurrY) + 2);
                     }
                 }
             }
 
-            // Reverse shuttle direction cleanly at corridor ends.
-            if (tr.CurrX >= train.RailMaxX - 0.5f)
+            // Reverse shuttle direction cleanly at corridor ends (sync both Direction and DirX).
+            if (dirY == 0 && tr.CurrX >= train.RailMaxX - 0.5f)
             {
                 train.Direction = -1;
+                train.DirX = -1;
                 world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
             }
-            else if (tr.CurrX <= train.RailMinX + 0.5f)
+            else if (dirY == 0 && tr.CurrX <= train.RailMinX + 0.5f)
             {
                 train.Direction = 1;
+                train.DirX = 1;
                 world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
             }
         }
@@ -471,7 +501,7 @@ public static class M5WarfareAndDiplomacySystem
                     tu.CurrentHp = MathF.Max(0f, tu.CurrentHp - (tu.InCover != 0 ? 18f : 34f));
                     if (tu.CurrentHp <= 0f && world.Buildings.Has(ue))
                     {
-                        CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, ue);
+                        world.QueueCollapseBuilding(ue);
                     }
                     else if (tu.CurrentHp <= 0f && !world.Buildings.Has(ue))
                     {
@@ -481,12 +511,18 @@ public static class M5WarfareAndDiplomacySystem
                         }
                         else if (world.Citizens.Has(ue))
                         {
-                            bool hasFreeBed = world.Hospitals.Count > 0 && world.Economy.HospitalizedCount < world.Hospitals.Count * 8;
-                            float evacChance = hasFreeBed ? 0.65f : 0.25f;
-                            if (!world.IsM8Enabled || world.SimRng.NextFloat01() < evacChance)
+                            EntityId evacHosp = CombatAndDestructionSystem.FindOperationalHospitalBed(world);
+                            if (evacHosp.IsValid && world.SimRng.NextFloat01() < 0.65f)
                             {
                                 world.Citizens.GetRef(ue).Health = 45f;
                                 tu.CurrentHp = tu.MaxHp * 0.35f;
+                                if (world.CitizenRoutines.Has(ue))
+                                {
+                                    ref CitizenRoutineComponent crt = ref world.CitizenRoutines.GetRef(ue);
+                                    crt.Phase = RoutinePhase.Hospitalized;
+                                    crt.HospitalEntity = evacHosp;
+                                    world.Hospitals.GetRef(evacHosp).OccupiedBeds++;
+                                }
                                 continue;
                             }
                             world.TotalCitizensDied++;
@@ -496,6 +532,7 @@ public static class M5WarfareAndDiplomacySystem
                     }
                 }
             }
+            world.FlushPendingCollapses();
             world.FlushPendingDestroys();
 
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
@@ -577,8 +614,9 @@ public static class M5WarfareAndDiplomacySystem
         if (world.FactionDiplomacy[factionId].CooldownSeconds > 0f) return false;
         switch (actionKind)
         {
-            case 1: // Nomad Tribute: 25 REAL reservoir Diesel + 15 Steel -> physical convoy -> 180s Truce
+            case 1: // Nomad Tribute: escalating real reservoir Diesel (25 -> 35 -> 45L) + 15 Steel -> physical convoy
             {
+                float needDsl = MathF.Min(45f, 25f + (world.FactionDiplomacy[1].DealsCompleted * 10f));
                 if (world.Economy.Steel < 15f) return false;
                 float resAvail = 0f;
                 ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
@@ -589,9 +627,9 @@ public static class M5WarfareAndDiplomacySystem
                     if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
                     if (world.DieselReservoirs.Has(bEnts[i])) resAvail += world.DieselReservoirs.GetRef(bEnts[i]).CurrentVolume;
                 }
-                if (resAvail + world.Economy.AdditiveReservePool < 25f) return false;
+                if (resAvail + world.Economy.AdditiveReservePool < needDsl) return false;
                 world.Economy.Steel -= 15f;
-                float needDsl = 25f;
+                float origNeed = needDsl;
                 for (int i = 0; i < bEnts.Length && needDsl > 0.001f; i++)
                 {
                     ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
@@ -607,11 +645,18 @@ public static class M5WarfareAndDiplomacySystem
                 {
                     world.Economy.AdditiveReservePool = MathF.Max(0f, world.Economy.AdditiveReservePool - needDsl);
                 }
-                SpawnDiplomaticConvoy(world, RivalFactionId.Nomads, 1, 15f, 25f, 0f, -40f, -10f);
+                float ntx = -40f, nty = -10f;
+                EntityId nomadOp = world.FactionDiplomacy[1].OutpostEntity.IsValid ? world.FactionDiplomacy[1].OutpostEntity : world.NomadCampEntity;
+                if (nomadOp.IsValid && world.Transforms.Has(nomadOp))
+                {
+                    ntx = world.Transforms.GetRef(nomadOp).CurrX;
+                    nty = world.Transforms.GetRef(nomadOp).CurrY;
+                }
+                SpawnDiplomaticConvoy(world, RivalFactionId.Nomads, 1, 15f, origNeed, 0f, ntx, nty);
                 world.FactionDiplomacy[1].CooldownSeconds = 120f;
                 return true;
             }
-            case 2: // Trench Winter Truce: 20 Chemicals + 20 Steel -> physical convoy -> 180s Truce
+            case 2: // Trench Winter Truce: 20 Chemicals + 20 Steel -> physical convoy (diminishing truce 180->135->90s)
             {
                 if (world.Economy.Chemicals < 20f || world.Economy.Steel < 20f) return false;
                 world.Economy.Chemicals -= 20f;
@@ -627,11 +672,22 @@ public static class M5WarfareAndDiplomacySystem
                 world.FactionDiplomacy[2].CooldownSeconds = 120f;
                 return true;
             }
-            case 3: // Consortium Rail Trade: 30 Steel -> physical convoy -> 180s Trade + (+25 Chem, +20 Oil)
+            case 3: // Consortium Rail Trade: 30 Steel -> physical convoy to nearest faction-3 Station/Rail
             {
                 if (world.Economy.Steel < 30f) return false;
                 world.Economy.Steel -= 30f;
-                SpawnDiplomaticConvoy(world, RivalFactionId.RailConsortium, 3, 30f, 0f, 0f, -4f, -30f);
+                float ctx = -4f, cty = -34f;
+                float bestSq = float.MaxValue;
+                ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+                for (int i = 0; i < bEnts.Length; i++)
+                {
+                    ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
+                    if (bc.FactionId != 3 || bc.DefId is not ((ushort)VisualKind.BuildingTrainStation or (ushort)VisualKind.BuildingRailTrack)) continue;
+                    ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEnts[i]);
+                    float dSq = (bt.CurrX * bt.CurrX) + ((bt.CurrY + 10f) * (bt.CurrY + 10f));
+                    if (dSq < bestSq) { bestSq = dSq; ctx = bt.CurrX; cty = bt.CurrY; }
+                }
+                SpawnDiplomaticConvoy(world, RivalFactionId.RailConsortium, 3, 30f, 0f, 0f, ctx, cty);
                 world.FactionDiplomacy[3].CooldownSeconds = 120f;
                 return true;
             }
@@ -685,6 +741,12 @@ public static class M5WarfareAndDiplomacySystem
             EntityId cid = cEntities[i];
             ref DiplomaticConvoyComponent conv = ref world.DiplomaticConvoys.GetRef(cid);
             if (!world.Transforms.Has(cid) || !world.Vehicles.Has(cid)) continue;
+            if (world.CombatUnits.Has(cid) && world.CombatUnits.GetRef(cid).CurrentHp <= 0f)
+            {
+                world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.OutpostInterdicted, cid.Raw, (float)conv.TargetFaction);
+                world.DestroyEntityAndComponents(cid);
+                continue;
+            }
 
             ref SimTransform2D tr = ref world.Transforms.GetRef(cid);
             ref VehicleComponent v = ref world.Vehicles.GetRef(cid);
@@ -707,7 +769,7 @@ public static class M5WarfareAndDiplomacySystem
             ref FactionDiplomacyState d = ref world.FactionDiplomacy[fi];
             d.DealsCompleted++;
             d.Standing += 25;
-            d.TruceRemainingSeconds = 180f;
+            d.TruceRemainingSeconds = conv.ActionKind == 2 ? MathF.Max(90f, 180f - ((d.DealsCompleted - 1) * 45f)) : 180f;
             d.Status = conv.ActionKind == 3 ? DiplomacyStatus.Trade : DiplomacyStatus.Truce;
             if (conv.ActionKind == 3)
             {
@@ -739,15 +801,17 @@ public static class M5WarfareAndDiplomacySystem
                 ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(opId);
                 // Active rival supply: Trench Outpost refuels (+0.35 L/s) while an intact same-faction Oil Well exists within 28 tiles!
                 ref readonly SimTransform2D ot = ref world.Transforms.GetRef(opId);
-                if ((world.Clock.Tick % 5) == 0 && HasSuppliedFactionOilWellNear(world, buildings[i].FactionId, ot.CurrX, ot.CurrY, 28f))
+                if ((world.Clock.Tick % 5) == 0 && HasSuppliedFactionOilWellNear(world, buildings[i].FactionId, ot.CurrX, ot.CurrY, 24f))
                 {
                     dr.CurrentVolume = MathF.Min(dr.MaxVolume, dr.CurrentVolume + (0.35f * dt * 5f));
                 }
                 dr.CurrentVolume = MathF.Max(0f, dr.CurrentVolume - (0.20f * dt));
                 bool starved = dr.CurrentVolume <= 1.0f;
                 bool weakened = buildings[i].CurrentHp <= buildings[i].MaxHp * 0.35f;
-                bool playerPresent = HasFriendlyCombatNear(world, opId, 16f);
-                if ((starved || weakened) && playerPresent)
+                if ((starved || weakened) &&
+                    AreFactionsHostile(world, 0, buildings[i].FactionId) &&
+                    HasFriendlyCombatNear(world, opId, 12f) &&
+                    !HasHostileDefendersNear(world, buildings[i].FactionId, opId, 14f))
                 {
                     CaptureOutpostIntact(world, opId);
                 }
@@ -763,8 +827,26 @@ public static class M5WarfareAndDiplomacySystem
         for (int i = 0; i < bEnts.Length; i++)
         {
             if (buildings[i].FactionId != factionId || buildings[i].DefId != (ushort)VisualKind.BuildingOilWell) continue;
+            if (buildings[i].CurrentHp <= buildings[i].MaxHp * 0.30f || (buildings[i].Flags & BuildingFlags.StarvedOfFuel) != 0) continue;
             ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEnts[i]);
             if (((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y)) <= rSq) return true;
+        }
+        return false;
+    }
+
+    private static bool HasHostileDefendersNear(SimulationWorld world, byte factionId, EntityId opId, float range)
+    {
+        ref readonly SimTransform2D ot = ref world.Transforms.GetRef(opId);
+        float rSq = range * range;
+        ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        for (int i = 0; i < uEntities.Length; i++)
+        {
+            if (uEntities[i].Raw == opId.Raw) continue;
+            if (units[i].FactionId != factionId || units[i].CurrentHp <= 0f) continue;
+            ref readonly SimTransform2D ut = ref world.Transforms.GetRef(uEntities[i]);
+            float dSq = ((ut.CurrX - ot.CurrX) * (ut.CurrX - ot.CurrX)) + ((ut.CurrY - ot.CurrY) * (ut.CurrY - ot.CurrY));
+            if (dSq <= rSq) return true;
         }
         return false;
     }
@@ -790,8 +872,12 @@ public static class M5WarfareAndDiplomacySystem
         if (!world.Buildings.Has(outpostId)) return false;
         ref readonly BuildingComponent ob = ref world.Buildings.GetRef(outpostId);
         if (ob.FactionId == 0 || ob.DefId == (ushort)VisualKind.BuildingRuined) return false;
+        if (!AreFactionsHostile(world, 0, ob.FactionId)) return false;
         bool starved = world.DieselReservoirs.Has(outpostId) && world.DieselReservoirs.GetRef(outpostId).CurrentVolume <= 1.0f;
-        return starved || HasFriendlyCombatNear(world, outpostId, 16f);
+        bool weakened = ob.CurrentHp <= ob.MaxHp * 0.35f;
+        return (starved || weakened)
+            && HasFriendlyCombatNear(world, outpostId, 12f)
+            && !HasHostileDefendersNear(world, ob.FactionId, outpostId, 14f);
     }
 
     public static bool CaptureOutpostIntact(SimulationWorld world, EntityId outpostId)

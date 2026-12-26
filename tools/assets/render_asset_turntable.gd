@@ -154,7 +154,6 @@ func _init() -> void:
 			"concrete_normal_tex": "res://assets/textures/brutalist_concrete_normal.png",
 			"steel_detail_tex": "res://assets/textures/brutalist_steel_detail.png",
 			"steel_normal_tex": "res://assets/textures/brutalist_steel_normal.png",
-			"glass_detail_tex": "res://assets/textures/brutalist_glass_detail.png",
 		}
 		var ok_all := true
 		for p in tex_map.keys():
@@ -167,15 +166,8 @@ func _init() -> void:
 		if ResourceLoader.exists("res://assets/textures/brutalist_snow_detail.png"):
 			mat.set_shader_parameter("snow_detail_tex", load("res://assets/textures/brutalist_snow_detail.png"))
 			mat.set_shader_parameter("has_snow_detail", 1.0)
-		if ResourceLoader.exists("res://assets/textures/brutalist_glass_normal.png"):
-			mat.set_shader_parameter("glass_normal_tex", load("res://assets/textures/brutalist_glass_normal.png"))
-			mat.set_shader_parameter("has_glass_normal", 1.0)
 		mat.set_shader_parameter("day_blend", 0.85)
 		mat.set_shader_parameter("snow_intensity", 0.72)
-		if _stem == "bld_greenhouse":
-			mat.set_shader_parameter("greenhouse_glow", 1.0)
-		if _stem == "bld_hospital":
-			mat.set_shader_parameter("hospital_roof_fix", 1.0)
 	else:
 		mat.set_shader_parameter("sim_time", 0.0)
 		mat.set_shader_parameter("blizzard_wind", 0.0)

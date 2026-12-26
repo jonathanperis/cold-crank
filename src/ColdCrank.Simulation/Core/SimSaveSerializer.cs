@@ -177,6 +177,9 @@ public static class SimSaveSerializer
             ref readonly DualFactoryComponent df = ref world.DualFactories.Data[i];
             w.Write(df.QueuedUnitKind);
             w.Write(df.QueueCount);
+            w.Write(df.QueueSlot1);
+            w.Write(df.QueueSlot2);
+            w.Write(df.QueueSlot3);
         }
         w.Write(world.ArmoredTrains.Count);
         for (int i = 0; i < world.ArmoredTrains.Count; i++)
@@ -197,6 +200,12 @@ public static class SimSaveSerializer
         {
             w.Write(world.FactionDiplomacy[f].CooldownSeconds);
             w.Write(world.FactionDiplomacy[f].TradeDealsCount);
+        }
+        // v4 CriticalExposureSeconds persistence (zero save-scum mortality reset!)
+        w.Write(world.CitizenRoutines.Count);
+        for (int i = 0; i < world.CitizenRoutines.Count; i++)
+        {
+            w.Write(world.CitizenRoutines.Data[i].CriticalExposureSeconds);
         }
 
         w.Flush();
@@ -354,7 +363,7 @@ public static class SimSaveSerializer
             EnsureRemainingBytes(r, isV3 ? 17 : 16);
             int cx = r.ReadInt32();
             int cy = r.ReadInt32();
-            if (Math.Abs((long)cx) > 100_000 || Math.Abs((long)cy) > 100_000)
+            if (cx == int.MinValue || cy == int.MinValue || Math.Abs((long)cx) > 16384 || Math.Abs((long)cy) > 16384)
             {
                 throw new InvalidDataException($"ChunkCoord out of range: ({cx},{cy}).");
             }
@@ -381,6 +390,7 @@ public static class SimSaveSerializer
             ReadRleBytes(r, pRoad);
             for (int i = 0; i < SimConstants.ChunkCellCount; i++)
             {
+                if (pRoad[i] > 3) throw new InvalidDataException($"Invalid RoadTier {pRoad[i]}.");
                 ch.Surface[i] = new SurfaceCell
                 {
                     SnowDepth = pSnow[i],
@@ -413,7 +423,7 @@ public static class SimSaveSerializer
         {
             EnsureRemainingBytes(r, 4);
             int fLen = r.ReadInt32();
-            if (fLen < 0 || fLen > 64)
+            if (fLen < 0 || fLen > 12)
             {
                 throw new InvalidDataException($"Invalid Forecast length {fLen}.");
             }
@@ -449,8 +459,11 @@ public static class SimSaveSerializer
             EnsureRemainingBytes(r, 4 + 1 + 1 + 4);
             uint tag = r.ReadUInt32();
             if (tag != M8Tag) throw new InvalidDataException("Missing CCM8 footer tag in save.");
-            world.MatchOutcome = r.ReadByte();
-            world.EndlessContinueAccepted = r.ReadByte();
+            byte outcome = r.ReadByte();
+            byte endless = r.ReadByte();
+            if (outcome > 2 || endless > 1) throw new InvalidDataException("Invalid M8 match outcome/endless flag.");
+            world.MatchOutcome = outcome;
+            world.EndlessContinueAccepted = endless;
             world.StreamedFrontierChunks = r.ReadInt32();
         }
 
@@ -459,19 +472,27 @@ public static class SimSaveSerializer
             EnsureRemainingBytes(r, 4);
             uint w4 = r.ReadUInt32();
             if (w4 != W4Tag) throw new InvalidDataException("Missing CCW4 footer tag in v4 save.");
-            EnsureRemainingBytes(r, 2 + 3 + 5 * 4 + 4 + 2 + 8 + 1 + 4 + 4);
-            world.Difficulty = (DifficultyMode)Math.Min(r.ReadByte(), (byte)DifficultyMode.Ironman);
-            world.GameMode = (GameModeKind)Math.Min(r.ReadByte(), (byte)GameModeKind.SandboxMetropolis);
+            EnsureRemainingBytes(r, 56);
+            byte diffRaw = r.ReadByte();
+            byte modeRaw = r.ReadByte();
+            if (diffRaw > (byte)DifficultyMode.Ironman || modeRaw > (byte)GameModeKind.SandboxMetropolis)
+                throw new InvalidDataException($"Invalid v4 Difficulty ({diffRaw}) or GameMode ({modeRaw}).");
+            world.Difficulty = (DifficultyMode)diffRaw;
+            world.GameMode = (GameModeKind)modeRaw;
             world.EnforceTechUnlocks = r.ReadByte();
             world.EnforceDepositPlacement = r.ReadByte();
             world.OnboardingStep = r.ReadByte();
             world.TotalCitizensDied = r.ReadInt32();
+            if (world.TotalCitizensDied < 0) throw new InvalidDataException("Negative TotalCitizensDied.");
             world.TotalTrainCargoDelivered = ReadFiniteFloat(r);
             world.PopulationGrowthTimerTicks = r.ReadInt32();
             world.RefugeeConvoyTimerTicks = r.ReadInt32();
             world.WaveDirectorTimerTicks = r.ReadInt32();
             world.EscalationLevel = r.ReadInt32();
             world.NomadAppeasementCount = r.ReadInt32();
+            if (world.PopulationGrowthTimerTicks < 0 || world.RefugeeConvoyTimerTicks < 0 ||
+                world.WaveDirectorTimerTicks < 0 || world.EscalationLevel < 0 || world.NomadAppeasementCount < 0)
+                throw new InvalidDataException("Negative v4 director timer/counter.");
             world.NomadCampEntity = new EntityId(r.ReadUInt32());
             world.RadioUltimatumActive = r.ReadByte();
             world.RadioUltimatumFaction = r.ReadByte();
@@ -487,11 +508,16 @@ public static class SimSaveSerializer
             {
                 ReadRleBytes(r, tPlane);
                 WorldChunk ch = loadedChunks[c];
-                for (int i = 0; i < SimConstants.ChunkCellCount; i++) ch.Surface[i].TerrainKind = tPlane[i];
+                for (int i = 0; i < SimConstants.ChunkCellCount; i++)
+                {
+                    if (tPlane[i] > 4) throw new InvalidDataException($"Invalid TerrainKind {tPlane[i]}.");
+                    ch.Surface[i].TerrainKind = tPlane[i];
+                }
             }
             EnsureRemainingBytes(r, 4);
             int vc = r.ReadInt32();
             if (vc != world.Vehicles.Count) throw new InvalidDataException("v4 Vehicle count mismatch.");
+            EnsureRemainingBytes(r, (long)vc * 14L);
             for (int i = 0; i < vc; i++)
             {
                 ref VehicleComponent v = ref world.Vehicles.Data[i];
@@ -504,51 +530,76 @@ public static class SimSaveSerializer
             EnsureRemainingBytes(r, 4);
             int cc = r.ReadInt32();
             if (cc != world.CombatUnits.Count) throw new InvalidDataException("v4 CombatUnit count mismatch.");
+            EnsureRemainingBytes(r, (long)cc * 3L);
             for (int i = 0; i < cc; i++)
             {
                 ref CombatUnitComponent cu = ref world.CombatUnits.Data[i];
-                cu.Armor = (ArmorClass)Math.Min(r.ReadByte(), (byte)ArmorClass.Fortified);
-                cu.Stance = (UnitStance)Math.Min(r.ReadByte(), (byte)UnitStance.Retreat);
+                byte ar = r.ReadByte();
+                byte st = r.ReadByte();
+                if (ar > (byte)ArmorClass.Fortified || st > (byte)UnitStance.Retreat)
+                    throw new InvalidDataException($"Invalid Armor ({ar}) or Stance ({st}).");
+                cu.Armor = (ArmorClass)ar;
+                cu.Stance = (UnitStance)st;
                 cu.GarrisonCount = r.ReadByte();
             }
             EnsureRemainingBytes(r, 4);
             int dfc = r.ReadInt32();
             if (dfc != world.DualFactories.Count) throw new InvalidDataException("v4 DualFactory count mismatch.");
+            EnsureRemainingBytes(r, (long)dfc * 5L);
             for (int i = 0; i < dfc; i++)
             {
                 ref DualFactoryComponent df = ref world.DualFactories.Data[i];
                 df.QueuedUnitKind = r.ReadByte();
                 df.QueueCount = r.ReadByte();
+                if (df.QueueCount > 4) throw new InvalidDataException($"Invalid DualFactory QueueCount {df.QueueCount}.");
+                df.QueueSlot1 = r.ReadByte();
+                df.QueueSlot2 = r.ReadByte();
+                df.QueueSlot3 = r.ReadByte();
             }
             EnsureRemainingBytes(r, 4);
             int trc = r.ReadInt32();
             if (trc != world.ArmoredTrains.Count) throw new InvalidDataException("v4 ArmoredTrain count mismatch.");
+            EnsureRemainingBytes(r, (long)trc * 2L);
             for (int i = 0; i < trc; i++)
             {
                 ref ArmoredTrainComponent tr = ref world.ArmoredTrains.Data[i];
-                tr.DirX = r.ReadSByte();
-                tr.DirY = r.ReadSByte();
+                sbyte dx = r.ReadSByte();
+                sbyte dy = r.ReadSByte();
+                if (dx < -1 || dx > 1 || dy < -1 || dy > 1)
+                    throw new InvalidDataException($"Invalid ArmoredTrain Dir ({dx},{dy}).");
+                tr.DirX = dx;
+                tr.DirY = dy;
             }
             EnsureRemainingBytes(r, 4);
             int arc = r.ReadInt32();
             if (arc != world.Artilleries.Count) throw new InvalidDataException("v4 Artillery count mismatch.");
+            EnsureRemainingBytes(r, (long)arc * 9L);
             for (int i = 0; i < arc; i++)
             {
                 ref ArtilleryComponent ar = ref world.Artilleries.Data[i];
-                ar.FireMissionX = ReadFiniteFloat(r);
-                ar.FireMissionY = ReadFiniteFloat(r);
+                ar.FireMissionX = ReadFiniteCoord(r);
+                ar.FireMissionY = ReadFiniteCoord(r);
                 ar.HasFireMission = r.ReadByte();
             }
+            EnsureRemainingBytes(r, 24);
             for (int f = 1; f <= 3; f++)
             {
                 world.FactionDiplomacy[f].CooldownSeconds = ReadFiniteFloat(r);
                 world.FactionDiplomacy[f].TradeDealsCount = r.ReadInt32();
             }
+            EnsureRemainingBytes(r, 4);
+            int crc = r.ReadInt32();
+            if (crc != world.CitizenRoutines.Count) throw new InvalidDataException("v4 CitizenRoutine count mismatch.");
+            EnsureRemainingBytes(r, (long)crc * 4L);
+            for (int i = 0; i < crc; i++)
+            {
+                world.CitizenRoutines.Data[i].CriticalExposureSeconds = MathF.Max(0f, ReadFiniteFloat(r));
+            }
         }
 
-        if (isV3 && r.BaseStream.Position != bodyEndPos)
+        if (r.BaseStream.Position != bodyEndPos)
         {
-            throw new InvalidDataException($"Trailing unexpected bytes in v3 save: pos={r.BaseStream.Position}, end={bodyEndPos}.");
+            throw new InvalidDataException($"Trailing unexpected bytes in save: pos={r.BaseStream.Position}, end={bodyEndPos}.");
         }
 
         ValidateCrossPoolInvariants(world);
@@ -613,19 +664,25 @@ public static class SimSaveSerializer
         {
             int cx = r.ReadInt32();
             int cy = r.ReadInt32();
-            WorldChunk ch = world.Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy));
-            _ = r.ReadUInt16();
-            _ = r.ReadUInt16();
-            _ = r.ReadUInt16();
+            if (cx == int.MinValue || cy == int.MinValue || Math.Abs((long)cx) > 16384 || Math.Abs((long)cy) > 16384)
+            {
+                throw new InvalidDataException($"Invalid v1 ChunkCoord ({cx},{cy}).");
+            }
+            ushort oil = r.ReadUInt16();
+            ushort ore = r.ReadUInt16();
+            ushort chem = r.ReadUInt16();
+            WorldChunk ch = world.Chunks.GetOrCreateChunkWithDeposits(new ChunkCoord(cx, cy), oil, ore, chem);
             for (int i = 0; i < SimConstants.ChunkCellCount; i++)
             {
+                byte sSnow = r.ReadByte(), sRub = r.ReadByte(), sDsl = r.ReadByte(), sFire = r.ReadByte(), sRoad = r.ReadByte();
+                if (sRoad > 3) throw new InvalidDataException($"Invalid v1 RoadTier {sRoad}.");
                 ch.Surface[i] = new SurfaceCell
                 {
-                    SnowDepth = r.ReadByte(),
-                    RubbleLevel = r.ReadByte(),
-                    SpilledDiesel = r.ReadByte(),
-                    FireIntensity = r.ReadByte(),
-                    RoadTier = r.ReadByte(),
+                    SnowDepth = sSnow,
+                    RubbleLevel = sRub,
+                    SpilledDiesel = sDsl,
+                    FireIntensity = sFire,
+                    RoadTier = sRoad,
                 };
             }
             for (int i = 0; i < SimConstants.ChunkCellCount; i++)
@@ -706,6 +763,11 @@ public static class SimSaveSerializer
             }
         }
 
+        if (r.BaseStream.Position != r.BaseStream.Length)
+        {
+            throw new InvalidDataException($"Trailing unexpected bytes in v1 save: pos={r.BaseStream.Position}, len={r.BaseStream.Length}.");
+        }
+        ValidateCrossPoolInvariants(world);
         world.MarkAllCachesDirty();
         world.ExportSnapshot();
         return world;
@@ -1156,6 +1218,8 @@ public static class SimSaveSerializer
         e.CommonDieselStored = ReadFiniteFloat(r); e.AdditiveDieselStored = ReadFiniteFloat(r);
         e.RawFood = ReadFiniteFloat(r); e.HotMeals = ReadFiniteFloat(r);
         e.Chemicals = ReadFiniteFloat(r); e.AdditiveReservePool = ReadFiniteFloat(r);
+        if (e.Steel < 0f || e.CrudeOil < 0f || e.RawFood < 0f || e.Chemicals < 0f || e.AdditiveReservePool < 0f)
+            throw new InvalidDataException("Negative economy stockpile in save.");
         e.TotalDieselProduced = ReadFiniteFloat(r); e.TotalDieselConsumed = ReadFiniteFloat(r);
         e.TotalSteelProduced = ReadFiniteFloat(r); e.TotalChemicalsProduced = ReadFiniteFloat(r);
         e.TotalAdditiveProduced = ReadFiniteFloat(r);
@@ -1322,10 +1386,14 @@ public static class SimSaveSerializer
         };
         for (int f = 0; f < 4; f++)
         {
+            byte fac = r.ReadByte();
+            byte st = r.ReadByte();
+            if (fac > 3 || st > (byte)DiplomacyStatus.Subjugated)
+                throw new InvalidDataException($"Invalid FactionDiplomacy ({fac},{st}).");
             world.FactionDiplomacy[f] = new FactionDiplomacyState
             {
-                Faction = (RivalFactionId)r.ReadByte(),
-                Status = (DiplomacyStatus)r.ReadByte(),
+                Faction = (RivalFactionId)fac,
+                Status = (DiplomacyStatus)st,
                 TruceRemainingSeconds = ReadFiniteFloat(r),
                 DealsCompleted = r.ReadInt32(),
                 Standing = r.ReadInt32(),
@@ -1598,7 +1666,7 @@ public static class SimSaveSerializer
     private static float ReadFiniteCoord(BinaryReader r)
     {
         float v = ReadFiniteFloat(r);
-        if (MathF.Abs(v) > 1_000_000f)
+        if (MathF.Abs(v) > 500_000f)
         {
             throw new InvalidDataException($"Coordinate out of bounds: {v}.");
         }
@@ -1644,6 +1712,7 @@ public static class SimSaveSerializer
         RequireBuilding(world, world.OilWells, "OilWells");
         RequireBuilding(world, world.PipeNodes, "PipeNodes");
         RequireBuilding(world, world.Valves, "Valves");
+        RequireBuilding(world, world.DieselReservoirs, "DieselReservoirs");
         RequireBuilding(world, world.Housings, "Housings");
         RequireBuilding(world, world.Hospitals, "Hospitals");
         RequireBuilding(world, world.TrainingCenters, "TrainingCenters");
@@ -1653,6 +1722,33 @@ public static class SimSaveSerializer
         RequireBuilding(world, world.ChemicalPlants, "ChemicalPlants");
         RequireBuilding(world, world.DualFactories, "DualFactories");
         RequireBuilding(world, world.Rubbles, "Rubbles");
+        RequireTransform(world, world.CitizenProfiles, "CitizenProfiles");
+        RequireTransform(world, world.M5UnitKinds, "M5UnitKinds");
+
+        // Validate cross-entity target references (either None or alive).
+        ReadOnlySpan<EntityId> rtEnts = world.CitizenRoutines.Entities;
+        for (int i = 0; i < rtEnts.Length; i++)
+        {
+            ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(rtEnts[i]);
+            if (rt.HomeEntity.IsValid && !world.Entities.IsAlive(rt.HomeEntity))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HomeEntity {rt.HomeEntity}.");
+            if (rt.WorkplaceEntity.IsValid && !world.Entities.IsAlive(rt.WorkplaceEntity))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead WorkplaceEntity {rt.WorkplaceEntity}.");
+        }
+        ReadOnlySpan<EntityId> vEnts = world.Vehicles.Entities;
+        for (int i = 0; i < vEnts.Length; i++)
+        {
+            ref readonly VehicleComponent v = ref world.Vehicles.GetRef(vEnts[i]);
+            if (v.DriverEntity.IsValid && !world.Entities.IsAlive(v.DriverEntity))
+                throw new InvalidDataException($"Vehicle {vEnts[i]} dead DriverEntity {v.DriverEntity}.");
+        }
+        ReadOnlySpan<EntityId> cuEnts = world.CombatUnits.Entities;
+        for (int i = 0; i < cuEnts.Length; i++)
+        {
+            ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(cuEnts[i]);
+            if (cu.TargetEntity.IsValid && !world.Entities.IsAlive(cu.TargetEntity))
+                throw new InvalidDataException($"CombatUnit {cuEnts[i]} dead TargetEntity {cu.TargetEntity}.");
+        }
     }
 
     private static void ReadPool<T>(BinaryReader r, SimulationWorld world, ComponentPool<T> pool, int minRecordBytes, ReadItem<T> read) where T : unmanaged
@@ -1670,6 +1766,10 @@ public static class SimSaveSerializer
             if (!world.Entities.IsAlive(id))
             {
                 throw new InvalidDataException($"Pool entry references non-alive EntityId {id}.");
+            }
+            if (pool.Has(id))
+            {
+                throw new InvalidDataException($"Duplicate EntityId {id} in pool.");
             }
             T val = read(r);
             pool.Add(id, in val);

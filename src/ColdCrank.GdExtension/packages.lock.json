@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net11.0": {
+      "Csharpc.Sdk": {
+        "type": "Direct",
+        "requested": "[0.2.1-alpha, )",
+        "resolved": "0.2.1-alpha",
+        "contentHash": "PxHO8RQE4hzw1fHd3SMtQapGXinY86dSM4cTIT9SHt2xyak042Ohs59JAN5cLxiPvsmCH+0gV4GERmm/ej5QiA=="
+      },
+      "coldcrank.simulation": {
+        "type": "Project"
+      }
+    },
+    "net11.0/linux-x64": {},
+    "net11.0/osx-arm64": {},
+    "net11.0/win-x64": {}
+  }
+}

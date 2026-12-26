@@ -36,12 +36,27 @@ func _process(_delta: float) -> bool:
 		_fail("Main scene missing _audio controller.")
 		return true
 
-	# 1. Verify all 14 procedural 1940s WAV files loaded cleanly
+	# 1. Verify all 32 studio 44.1 kHz WAV files (14 canonical + 12 RR + 2 UI + 4 bar-aligned OST stems) loaded cleanly
 	var sample_count: int = audio.get_loaded_sample_count()
 	if sample_count != 14:
-		_fail("Expected 14 loaded WAV audio samples, got %d." % sample_count)
+		_fail("Expected 14 canonical WAV audio samples, got %d." % sample_count)
 		return true
-	print("PASS m9_audio_bank samples=%d" % sample_count)
+	var ext_count: int = audio.get_extended_audio_count()
+	if ext_count != 18:
+		_fail("Expected 18 extended WAV audio assets (12 RR + 2 UI + 4 OST), got %d." % ext_count)
+		return true
+	var ost_len: float = -1.0
+	for stem in audio._ost_streams.keys():
+		var st := audio._ost_streams[stem] as AudioStream
+		if st == null:
+			_fail("Missing OST stem: " + str(stem))
+			return true
+		var l := st.get_length()
+		if absf(l - 8.0) > 0.01 or (ost_len > 0.0 and absf(l - ost_len) > 0.001):
+			_fail("OST stem %s length mismatch: %.4fs (expected 8.000s equal across all 4 stems)." % [str(stem), l])
+			return true
+		ost_len = l
+	print("PASS m9_audio_bank samples=%d extended=%d total=%d ost_len=%.3fs" % [sample_count, ext_count, sample_count + ext_count, ost_len])
 
 	# 2. Exercise volume controls, blizzard crossfade, and cues 1..12 headless-safely
 	audio.set_volumes(-16.0, 0.85, 1.0)

@@ -54,7 +54,7 @@ var _blizzard_level: float = 0.0
 var _climate_tier: int = 1
 var _combat_active: bool = false
 var _zoom_t: float = 0.25
-var _master_db: float = -10.0
+var _master_db: float = -14.0
 var _ambience_scale: float = 1.0
 var _sfx_scale: float = 1.0
 var _music_scale: float = 0.55
@@ -64,7 +64,10 @@ var _amb_bus_idx: int = -1
 var _sfx_bus_idx: int = -1
 var _ui_bus_idx: int = -1
 var _music_bus_idx: int = -1
-var _pause_lpf: AudioEffectLowPassFilter = null
+var _pause_lpf_amb: AudioEffectLowPassFilter = null
+var _pause_lpf_sfx: AudioEffectLowPassFilter = null
+var _pause_lpf_mus: AudioEffectLowPassFilter = null
+var _cur_lpf_hz: float = 20500.0
 var _listener_pos: Vector3 = Vector3.ZERO
 
 var _amb_streams: Dictionary = {}
@@ -122,7 +125,8 @@ func _ready() -> void:
 			mp.stream = st
 		add_child(mp)
 		if st != null:
-			mp.volume_db = -60.0
+			var init_g := float(_ost_gains.get(stem, 0.0))
+			mp.volume_db = clampf(linear_to_db(maxf(0.0001, init_g * _music_scale * 0.48)), -60.0, 0.0)
 			mp.play()
 		_ost_players[stem] = mp
 
@@ -151,9 +155,17 @@ func _ensure_audio_buses() -> void:
 	_ui_bus_idx = _ensure_bus(BUS_UI)
 	_music_bus_idx = _ensure_bus(BUS_MUSIC)
 	if _amb_bus_idx >= 0 and AudioServer.get_bus_effect_count(_amb_bus_idx) == 0:
-		_pause_lpf = AudioEffectLowPassFilter.new()
-		_pause_lpf.cutoff_hz = 20500.0
-		AudioServer.add_bus_effect(_amb_bus_idx, _pause_lpf)
+		_pause_lpf_amb = AudioEffectLowPassFilter.new()
+		_pause_lpf_amb.cutoff_hz = 20500.0
+		AudioServer.add_bus_effect(_amb_bus_idx, _pause_lpf_amb)
+	if _sfx_bus_idx >= 0 and AudioServer.get_bus_effect_count(_sfx_bus_idx) == 0:
+		_pause_lpf_sfx = AudioEffectLowPassFilter.new()
+		_pause_lpf_sfx.cutoff_hz = 20500.0
+		AudioServer.add_bus_effect(_sfx_bus_idx, _pause_lpf_sfx)
+	if _music_bus_idx >= 0 and AudioServer.get_bus_effect_count(_music_bus_idx) == 0:
+		_pause_lpf_mus = AudioEffectLowPassFilter.new()
+		_pause_lpf_mus.cutoff_hz = 20500.0
+		AudioServer.add_bus_effect(_music_bus_idx, _pause_lpf_mus)
 
 
 func _ensure_bus(bus_name: String) -> int:
@@ -279,6 +291,7 @@ func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float, musi
 func trigger_ui_confirm() -> void:
 	if _is_headless or _ui_player == null or _ui_confirm == null: return
 	_ui_player.stream = _ui_confirm
+	_ui_player.pitch_scale = 1.0
 	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.65)), -60.0, 0.0)
 	_ui_player.play()
 
@@ -286,6 +299,7 @@ func trigger_ui_confirm() -> void:
 func trigger_ui_error() -> void:
 	if _is_headless or _ui_player == null or _ui_error == null: return
 	_ui_player.stream = _ui_error
+	_ui_player.pitch_scale = 1.0
 	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.72)), -60.0, 0.0)
 	_ui_player.play()
 
@@ -362,7 +376,7 @@ func _play_3d_now(cue_kind: int, world_x: float, world_z: float, intensity: floa
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
-	if not _delayed_cues.is_empty():
+	if not _paused and not _delayed_cues.is_empty():
 		var rem: Array[Dictionary] = []
 		for dc in _delayed_cues:
 			dc["t"] = float(dc["t"]) - delta
@@ -372,8 +386,16 @@ func _process(delta: float) -> void:
 				rem.append(dc)
 		_delayed_cues = rem
 
-	# Smooth crossfade across 4 adaptive industrial OST stems
-	var target_calm := 1.0 if (_climate_tier <= 1 and not _combat_active) else 0.15
+	# Smooth pause LPF ramp (~0.18s) across Ambience, SFX & Music (zero 1-frame snap pop).
+	var tgt_lpf := 750.0 if _paused else 20500.0
+	if absf(tgt_lpf - _cur_lpf_hz) > 5.0:
+		_cur_lpf_hz = lerpf(_cur_lpf_hz, tgt_lpf, minf(1.0, delta * 14.0))
+		if _pause_lpf_amb != null: _pause_lpf_amb.cutoff_hz = _cur_lpf_hz
+		if _pause_lpf_sfx != null: _pause_lpf_sfx.cutoff_hz = _cur_lpf_hz
+		if _pause_lpf_mus != null: _pause_lpf_mus.cutoff_hz = _cur_lpf_hz
+
+	# Smooth crossfade across 4 bar-aligned adaptive industrial OST stems (no calm mud during combat/whiteout).
+	var target_calm := 1.0 if (_climate_tier <= 1 and not _combat_active) else 0.0
 	var target_blizz := 0.85 if (_climate_tier >= 2 and _climate_tier <= 3 and not _combat_active) else 0.0
 	var target_combat := 0.90 if _combat_active else 0.0
 	var target_whiteout := 1.0 if _climate_tier >= 4 else 0.0
@@ -402,14 +424,17 @@ func _apply_ambience_mix() -> void:
 	if _amb_bus_idx >= 0:
 		var duck_db := -6.0 if _paused else (-4.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 		AudioServer.set_bus_volume_db(_amb_bus_idx, duck_db)
-	if _pause_lpf != null:
-		_pause_lpf.cutoff_hz = 750.0 if _paused else 20500.0
 	if _sfx_bus_idx >= 0:
 		AudioServer.set_bus_volume_db(_sfx_bus_idx, 0.0)
 	if _ui_bus_idx >= 0:
 		AudioServer.set_bus_volume_db(_ui_bus_idx, 0.0)
 	if _music_bus_idx >= 0:
 		AudioServer.set_bus_volume_db(_music_bus_idx, -2.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
+	# Immediately push Music volume slider updates to every converged OST player!
+	for stem in _ost_players.keys():
+		var mp: AudioStreamPlayer = _ost_players[stem]
+		var g := float(_ost_gains.get(stem, 0.0))
+		mp.volume_db = clampf(linear_to_db(maxf(0.0001, g * _music_scale * 0.48)), -60.0, 0.0)
 
 	var wind_zoom := lerpf(0.75, 1.25, _zoom_t)
 	var city_zoom := lerpf(1.20, 0.55, _zoom_t)

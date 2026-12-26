@@ -6,6 +6,7 @@ extends Control
 
 signal pan_requested(world_pos: Vector2)
 signal overlay_requested(mode: int)
+signal ui_clicked()
 
 var sweep_angle: float = 0.0
 var radar_range: float = 96.0
@@ -40,12 +41,12 @@ const RED := Color(0.94, 0.24, 0.16, 1.0)
 const EMERALD := Color(0.36, 0.88, 0.56, 1.0)
 const ICE := Color(0.68, 0.88, 1.0, 1.0)
 
-const OVERLAY_NAMES := {
-	1: "HEAT MAP",
-	2: "DIESEL GRID",
-	3: "SNOW DEPTH",
-	4: "RADAR COV.",
-	5: "DISTRICTS",
+const OVERLAY_KEYS := {
+	1: "UI_OVL_NAME_HEAT",
+	2: "UI_OVL_NAME_DIESEL",
+	3: "UI_OVL_NAME_SNOW",
+	4: "UI_OVL_NAME_RADAR",
+	5: "UI_OVL_NAME_DIST",
 }
 const OVERLAY_COLORS := {
 	1: AMBER,
@@ -60,8 +61,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(212, 244)
 	size = Vector2(212, 244)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
-		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
+	_bold_font = UiFonts.bold()
 	_cache_overlay_styleboxes()
 	_build_overlay_collar()
 	_chrome_baked = HudAtlas.make_chrome_bake_layer(self, size, _draw_static_chrome) != null
@@ -99,23 +99,26 @@ func _build_overlay_collar() -> void:
 	add_child(row)
 
 	var tips := {
-		1: "F1 — Thermal Heat Map",
-		2: "F2 — Diesel Pipeline Flow",
-		3: "F3 — Snow Accumulation",
-		4: "F4 — Radar Coverage",
-		5: "F5 — District Sectors",
+		1: "UI_OVERLAY_HEAT",
+		2: "UI_OVERLAY_DIESEL",
+		3: "UI_OVERLAY_SNOW",
+		4: "UI_OVERLAY_RADAR",
+		5: "UI_OVERLAY_DIST",
 	}
 	for fm in [1, 2, 3, 4, 5]:
 		var btn := Button.new()
 		btn.text = "F%d" % fm
-		btn.tooltip_text = tips[fm]
+		btn.tooltip_text = tr(tips[fm])
 		btn.custom_minimum_size = Vector2(36, 26)
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
 		if _bold_font != null:
 			btn.add_theme_font_override("font", _bold_font)
 		btn.add_theme_font_size_override("font_size", 12)
 		var cap_mode: int = fm
-		btn.pressed.connect(func(): overlay_requested.emit(cap_mode))
+		btn.pressed.connect(func():
+			ui_clicked.emit()
+			overlay_requested.emit(cap_mode)
+		)
 		row.add_child(btn)
 		_f_btns[fm] = btn
 	_refresh_overlay_btns()
@@ -189,7 +192,11 @@ func _emit_pan(local_pos: Vector2) -> void:
 	var rel := (local_pos - c) / maxf(rad, 1.0)
 	if rel.length() > 1.0:
 		rel = rel.normalized()
-	pan_requested.emit(_drag_anchor_world + rel * radar_range)
+	# Rotate screen-relative CRT vector by cam_yaw_rad so clicking matches rotated blips & camera forward.
+	var cs := cos(-cam_yaw_rad)
+	var sn := sin(-cam_yaw_rad)
+	var world_rel := Vector2(rel.x * cs - rel.y * sn, rel.x * sn + rel.y * cs)
+	pan_requested.emit(_drag_anchor_world + world_rel * radar_range)
 
 
 static func _draw_rivet_on(ci: CanvasItem, p: Vector2, r: float = 2.8) -> void:
@@ -250,7 +257,7 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 	for rp in [
 		Vector2(16, 52), Vector2(size.x - 16, 52),
 		Vector2(16, size.y - 16), Vector2(size.x - 16, size.y - 16),
-		Vector2(106, 49), Vector2(106, size.y - 10),
+		Vector2(106, 45),
 		Vector2(10, 138), Vector2(size.x - 10, 138),
 	]:
 		_draw_rivet_on(ci, rp, 2.7)
@@ -324,8 +331,11 @@ func _draw() -> void:
 		cols.append(wc); cols.append(wc); cols.append(wc)
 
 	var hpulse := 0.72 + 0.28 * sin(_pulse_t * 6.0)
+	var cy_cos := cos(cam_yaw_rad)
+	var cy_sin := sin(cam_yaw_rad)
 	for b in blips:
-		var rel := (Vector2(b.x, b.y) - cam_world) / radar_range
+		var rel_w := (Vector2(b.x, b.y) - cam_world) / radar_range
+		var rel := Vector2(rel_w.x * cy_cos - rel_w.y * cy_sin, rel_w.x * cy_sin + rel_w.y * cy_cos)
 		if rel.length() > 0.92:
 			continue
 		var bp := c + rel * rad
@@ -356,28 +366,23 @@ func _draw() -> void:
 			idx[ii] = ii
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
-	# Sweep lead line + yaw-aligned viewport frustum reticle
+	# Sweep lead line + screen-aligned camera viewport frustum reticle (blips rotate with camera yaw)
 	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
 	var rw := 14.0
 	var rh := 9.0
 	var bsz := 5.0
-	var cy_cos := cos(cam_yaw_rad)
-	var cy_sin := sin(cam_yaw_rad)
 	var ret_pts := PackedVector2Array()
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
-			var off_l := Vector2(sx * rw, sy * rh)
-			var dx_l := Vector2(-sx * bsz, 0.0)
-			var dy_l := Vector2(0.0, -sy * bsz)
-			var corner := c + Vector2(off_l.x * cy_cos - off_l.y * cy_sin, off_l.x * cy_sin + off_l.y * cy_cos)
-			var px_e := c + Vector2((off_l.x + dx_l.x) * cy_cos - (off_l.y + dx_l.y) * cy_sin, (off_l.x + dx_l.x) * cy_sin + (off_l.y + dx_l.y) * cy_cos)
-			var py_e := c + Vector2((off_l.x + dy_l.x) * cy_cos - (off_l.y + dy_l.y) * cy_sin, (off_l.x + dy_l.x) * cy_sin + (off_l.y + dy_l.y) * cy_cos)
+			var corner := c + Vector2(sx * rw, sy * rh)
+			var px_e := corner + Vector2(-sx * bsz, 0.0)
+			var py_e := corner + Vector2(0.0, -sy * bsz)
 			ret_pts.append(corner); ret_pts.append(px_e)
 			ret_pts.append(corner); ret_pts.append(py_e)
 	draw_multiline(ret_pts, Color(0.90, 0.98, 1.0, 0.85), 1.4)
 
-	if active_overlay > 0 and OVERLAY_NAMES.has(active_overlay):
+	if active_overlay > 0 and OVERLAY_KEYS.has(active_overlay):
 		var ocol: Color = OVERLAY_COLORS[active_overlay]
 		draw_rect(Rect2(44, 219, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
 		draw_rect(Rect2(44, 219, 124, 18), ocol, false, 1.2)
-		draw_string(f_bold, Vector2(46, 232), OVERLAY_NAMES[active_overlay], HORIZONTAL_ALIGNMENT_CENTER, 120, 11, ocol.lightened(0.25))
+		draw_string(f_bold, Vector2(46, 232), tr(OVERLAY_KEYS[active_overlay]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, ocol.lightened(0.25))

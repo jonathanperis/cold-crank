@@ -284,12 +284,36 @@ internal static unsafe class GdApi
         PackedByteArrayIndexConst = (delegate* unmanaged[Cdecl]<void*, long, byte*>)Proc(getProc, "packed_byte_array_operator_index_const\0"u8);
         PackedFloat32ArrayIndex = (delegate* unmanaged[Cdecl]<void*, long, float*>)Proc(getProc, "packed_float32_array_operator_index\0"u8);
 
-        return PackedByteArrayResize != null
+        bool ok = PackedByteArrayResize != null
             && PackedByteArraySize != null
             && PackedFloat32ArrayResize != null
             && PackedByteArrayIndex != null
             && PackedByteArrayIndexConst != null
             && PackedFloat32ArrayIndex != null;
+        if (!ok)
+        {
+            ClearLoadedPointers();
+        }
+        return ok;
+    }
+
+    private static void ClearLoadedPointers()
+    {
+        PrintError = null;
+        StringNameNewWithUtf8Chars = null;
+        StringNewWithUtf8Chars = null;
+        StringNewWithUtf8CharsAndLen = null;
+        VariantNewNil = null;
+        VariantDestroy = null;
+        VariantGetType = null;
+        PackedByteArrayCtor = null;
+        PackedFloat32ArrayCtor = null;
+        PackedByteArrayResize = null;
+        PackedByteArraySize = null;
+        PackedFloat32ArrayResize = null;
+        PackedByteArrayIndex = null;
+        PackedByteArrayIndexConst = null;
+        PackedFloat32ArrayIndex = null;
     }
 
     private static void* Proc(delegate* unmanaged[Cdecl]<byte*, void*> getProc, ReadOnlySpan<byte> utf8NullTerm)
@@ -310,17 +334,41 @@ internal static unsafe class GdApi
 
     public static void LogError(string message)
     {
+        LogErrorSafe(message, "ColdCrankSimBridge error\0"u8);
+    }
+
+    public static void LogErrorSafe(string? message, ReadOnlySpan<byte> fallbackAsciiNullTerm)
+    {
         if (PrintError == null) return;
-        string safe = message ?? "unknown error";
-        int n = System.Text.Encoding.UTF8.GetByteCount(safe);
-        byte[] buf = new byte[n + 1];
-        System.Text.Encoding.UTF8.GetBytes(safe, buf);
-        buf[n] = 0;
-        fixed (byte* pMsg = buf)
-        fixed (byte* pFn = "ColdCrankSimBridge\0"u8)
-        fixed (byte* pFile = "SimBridgeNode.cs\0"u8)
+        try
         {
-            PrintError(pMsg, pFn, pFile, 0, 1);
+            string safe = message ?? "unknown error";
+            int n = System.Text.Encoding.UTF8.GetByteCount(safe);
+            byte[] buf = new byte[n + 1];
+            System.Text.Encoding.UTF8.GetBytes(safe, buf);
+            buf[n] = 0;
+            fixed (byte* pMsg = buf)
+            fixed (byte* pFn = "ColdCrankSimBridge\0"u8)
+            fixed (byte* pFile = "SimBridgeNode.cs\0"u8)
+            {
+                PrintError(pMsg, pFn, pFile, 0, 1);
+            }
+        }
+        catch
+        {
+            // Zero-alloc ASCII literal fallback so no exception can ever escape [UnmanagedCallersOnly].
+            try
+            {
+                fixed (byte* pMsg = fallbackAsciiNullTerm)
+                fixed (byte* pFn = "ColdCrankSimBridge\0"u8)
+                fixed (byte* pFile = "SimBridgeNode.cs\0"u8)
+                {
+                    PrintError(pMsg, pFn, pFile, 0, 1);
+                }
+            }
+            catch
+            {
+            }
         }
     }
 
@@ -365,12 +413,14 @@ internal static unsafe class GdApi
 
     public static void SetReturnNil(GdVariant* rReturn)
     {
+        if (rReturn == null) return;
         VariantDestroy(rReturn);
         VariantNewNil(rReturn);
     }
 
     public static void SetReturnBool(GdVariant* rReturn, bool value)
     {
+        if (rReturn == null) return;
         VariantDestroy(rReturn);
         byte v = value ? (byte)1 : (byte)0;
         VariantFromBool(rReturn, &v);
@@ -378,6 +428,7 @@ internal static unsafe class GdApi
 
     public static void SetReturnInt(GdVariant* rReturn, long value)
     {
+        if (rReturn == null) return;
         VariantDestroy(rReturn);
         long v = value;
         VariantFromInt(rReturn, &v);
@@ -385,6 +436,7 @@ internal static unsafe class GdApi
 
     public static void SetReturnFloat(GdVariant* rReturn, double value)
     {
+        if (rReturn == null) return;
         VariantDestroy(rReturn);
         double v = value;
         VariantFromFloat(rReturn, &v);
@@ -392,6 +444,7 @@ internal static unsafe class GdApi
 
     public static void SetReturnStringUtf8(GdVariant* rReturn, ReadOnlySpan<byte> utf8NullTerm)
     {
+        if (rReturn == null) return;
         VariantDestroy(rReturn);
         GdString str = default;
         NewString(&str, utf8NullTerm);
@@ -401,6 +454,7 @@ internal static unsafe class GdApi
 
     public static void SetReturnStringPtrUtf8(GdString* rRet, ReadOnlySpan<byte> utf8NullTerm)
     {
+        if (rRet == null) return;
         DestroyString(rRet);
         NewString(rRet, utf8NullTerm);
     }
@@ -531,6 +585,7 @@ internal static unsafe class GdApi
 
     public static long GetPackedByteArraySize(GdPackedByteArray* arr)
     {
+        if (arr == null) return 0;
         long ret = 0;
         PackedByteArraySize(arr, null, &ret, 0);
         return ret;

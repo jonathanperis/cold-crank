@@ -26,6 +26,8 @@ Scope:
 - tools/*.sh (excluding tools/assets/)
 - README.md
 - CONTRIBUTING.md
+- AGENTS.md
+- .agents/
 - docs/13-technical-architecture-ecs.md
 
 SPDX-License-Identifier: MIT OR Apache-2.0
@@ -37,7 +39,7 @@ Contributions to the Core Engine Source Code are governed by CONTRIBUTING.md.
 All original non-code creative works and the studio asset-production pipeline
 — including 3D meshes (.glb), PBR textures, UI artwork, concept art, turnaround
 sheets, asset dossiers, audio files (.wav), game design/lore documents, and
-scripts under tools/assets/ — are Proprietary / All Rights Reserved by
+scripts under tools/assets/ (including build_locales.py) — are Proprietary / All Rights Reserved by
 Jonathan Peris, with explicit permission granted for non-commercial Modding,
 Steam Workshop creation, and Streaming / Content Creation.
 

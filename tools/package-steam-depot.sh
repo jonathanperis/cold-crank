@@ -92,19 +92,55 @@ if [[ -n "${STEAM_APP_ID:-}" && "${STEAM_APP_ID}" != "480" ]]; then
   printf "%s\n" "$STEAM_APP_ID" > "$STAGE_DIR/steam_appid.txt"
 fi
 
+if [[ "$RID" == "linux-x64" ]] && [[ "$RELEASE_MODE" -eq 1 ]] && command -v readelf >/dev/null 2>&1; then
+  RELR_COUNT="$(readelf -d "$LIB_PATH" | grep -c 'RELR' || true)"
+  if [[ "$RELR_COUNT" -ne 0 ]]; then
+    echo "ERROR: --release rejected DT_RELR in $LIB_PATH (count=$RELR_COUNT)" >&2
+    exit 1
+  fi
+  HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]' || true)"
+  if [[ -n "$HIGH_GLIBC" ]]; then
+    echo "ERROR: --release rejected symbols exceeding GLIBC_2.31 in $LIB_PATH" >&2
+    echo "$HIGH_GLIBC" >&2
+    exit 1
+  fi
+fi
+
 EXPORTED=0
 TEMPLATE_LINUX="$HOME/.local/share/godot/export_templates/4.7.2.stable/linux_release.x86_64"
 if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TEMPLATE_LINUX" ]]; then
   echo "Exporting real Linux/SteamOS release binary..."
   godot --headless --path "$ROOT/src/game" --export-release "Linux/SteamOS (linux-x64)" "$STAGE_DIR/coldcrank.x86_64"
   if [[ -x "$STAGE_DIR/coldcrank.x86_64" ]]; then
-    timeout 30 "$STAGE_DIR/coldcrank.x86_64" --headless --quit >/dev/null 2>&1 || {
+    SMOKE_UD="$(mktemp -d)"
+    mkdir -p "$SMOKE_UD/data" "$SMOKE_UD/cfg" "$SMOKE_UD/cache"
+    SMOKE_OUT="$(XDG_DATA_HOME="$SMOKE_UD/data" XDG_CONFIG_HOME="$SMOKE_UD/cfg" XDG_CACHE_HOME="$SMOKE_UD/cache" timeout 30 "$STAGE_DIR/coldcrank.x86_64" --headless --quit-after 5 2>&1)" || {
+      echo "$SMOKE_OUT" >&2
+      rm -rf "$SMOKE_UD"
       echo "ERROR: exported Linux binary smoke test failed!" >&2
       exit 1
     }
+    if echo "$SMOKE_OUT" | grep -E 'FATAL|SCRIPT ERROR'; then
+      echo "$SMOKE_OUT" >&2
+      rm -rf "$SMOKE_UD"
+      echo "ERROR: exported Linux binary logged FATAL/SCRIPT ERROR!" >&2
+      exit 1
+    fi
+    SMOKE_LOG="$(find "$SMOKE_UD" -name 'coldcrank.log' | head -n 1 || true)"
+    if [[ -z "$SMOKE_LOG" ]] || ! grep -q "Initialized ColdCrankSimBridge" "$SMOKE_LOG"; then
+      echo "$SMOKE_OUT" >&2
+      rm -rf "$SMOKE_UD"
+      echo "ERROR: exported Linux binary did not confirm ColdCrankSimBridge initialization!" >&2
+      exit 1
+    fi
+    rm -rf "$SMOKE_UD"
     EXPORTED=1
-    echo "LINUX_EXPORT_SMOKE_OK path=$STAGE_DIR/coldcrank.x86_64"
+    echo "LINUX_EXPORT_SMOKE_OK path=$STAGE_DIR/coldcrank.x86_64 bridge=verified"
   fi
+fi
+if [[ "$RELEASE_MODE" -eq 1 && "$RID" == "linux-x64" && "$EXPORTED" -ne 1 ]]; then
+  echo "ERROR: --release requires a verified Linux binary export (EXPORTED=1)." >&2
+  exit 1
 fi
 
 NATIVE_BYTES="$(wc -c < "$LIB_PATH" | tr -d ' ')"

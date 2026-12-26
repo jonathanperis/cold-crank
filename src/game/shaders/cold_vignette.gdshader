@@ -34,7 +34,7 @@ float fbm(vec2 p) {
 void fragment() {
 	vec2 p = (UV - 0.5) * vec2(1.14, 1.0);
 	float dist = length(p) * 1.46;
-	if (dist < 0.54 && frost_intensity <= 0.01) {
+	if (dist < 0.52) {
 		COLOR = vec4(0.0);
 	} else {
 		// Subtle cold dark-slate cinematic vignette

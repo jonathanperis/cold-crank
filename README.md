@@ -4,8 +4,8 @@
 
 > **Current Status:** Complete end-to-end vertical slice & hardened production architecture (`M0a → M9` + Studio Overhaul Waves 1–5):
 > - **Simulation & Parity:** **`48/48` deterministic tests** passing byte-for-byte on **`dotnet == csharpc 0.2.1-alpha`** (LLVM 18 AOT, zero runtime Mono/.NET dependency, zero reflection).
-> - **Godot Client (`4.7.2-stable`):** **`11/11` headless gates** (`m0b → m9` + real UI/Input E2E gate), `6`-controller modular client (`main.gd` = `245` LOC), **`~336 MB` VRAM** (`BC7/BC5` + Meshoptimizer LODs + shadow proxies), **`~135` total draw calls** (`46` batched HUD draws), **`0` paused FFI uploads**.
-> - **Assets & Audio (`$0.00` pipeline):** **`47` runtime `.glb` hero/modular meshes** (`49` documented studio dossiers in [`docs/assets/INDEX.md`](docs/assets/INDEX.md), built via Blender `5.3.0` + Option A 5-view projection), **`32` deterministic `44.1 kHz` WAVs** (multi-variation 3D mechanical foley, pause LPF, 4-stem adaptive industrial OST).
+> - **Godot Client (`4.7.2-stable`):** **`11/11` headless gates** (`m0b → m9` + real `push_input` UI/Input E2E gate), `6`-controller modular client (`main.gd` = `251` LOC), **`~336 MB` VRAM** (`BC7/BC5` + Meshoptimizer LODs + shadow proxies), **`~135` total draw calls** (`46` batched HUD draws), **`0` paused FFI uploads**, SteamOS sniper cross-link (`GLIBC_2.28`, `relr=0`).
+> - **Assets & Audio (`$0.00` pipeline):** **`47` runtime `.glb` hero/modular meshes** (`49` documented studio dossiers in [`docs/assets/INDEX.md`](docs/assets/INDEX.md); `part_fire_plume`/`part_smoke_puff` archived as shader-replaced VFX), **`7`× `1024px` DXT5/RGTC_RG PBR detail maps**, **`32` deterministic `44.1 kHz` WAVs** (Butterworth-filtered mechanical foley, pause LPF, exact `8.000s` circular 4-stem adaptive industrial OST).
 > - **UX, Accessibility & Packaging:** Live Title Screen with **3 modes** (*Expedition — First Whiteout*, *Skirmish — Frontier*, *Sandbox Metropolis*) + **3 difficulties** (*Standard / Harsh / Ironman*), 4-step onboarding checklist, Selected-Unit Command Dock, 3D HP/Ammo/Fuel unit pips, true 2-way Fog of War, 4 locales (`en`, `pt_BR`, `es`, `de`), DejaVu Sans fallback font chain, Steam Deck / Gamepad bindings, UI scale (`100%–150%`), colorblind palette toggle, atomic CRC-verified `CCSV` v4 saves, dynamic `NativeLibrary.TryLoad` Steamworks bindings (zero Spacewar `480` fallback), and real Linux/SteamOS `--export-release` staging.
 
 ---
@@ -42,6 +42,14 @@ bash tools/package-steam-depot.sh --skip-build
 ```
 
 For Steam Linux Runtime 3.0 (`sniper`, `GLIBC <= 2.31`) verification notes, see [`tools/build-gdextension-sniper.sh`](tools/build-gdextension-sniper.sh).
+
+### Known External Release Boundaries
+
+The following items depend on external hardware, licensing, or commercial accounts outside this `$0.00` Linux build environment and are intentionally disclosed rather than simulated:
+- **OST Instrumentation:** Current `44.1 kHz` 4-stem adaptive soundtrack is deterministically synthesized via NumPy Butterworth/additive DSP (no live recorded cello/brass session yet).
+- **Steamworks SDK & Cloud I/O:** Dynamic `NativeLibrary.TryLoad` bindings for `libsteam_api` are wired cleanly with offline `user://` fallbacks; no commercial Steam AppID, depot upload, or live `ISteamRemoteStorage` Cloud test has been run yet (Spacewar `480` is rejected in `--release`).
+- **Platform Binaries & Signing:** Linux/SteamOS (`linux-x64`, `GLIBC_2.28`, `relr=0`) is built and smoke-tested locally; `win-x64` PE clean-PATH checks and `osx-arm64` Apple Developer ID signing/notarization run on GitHub Actions CI runners when triggered.
+- **GPU & Human Playtesting:** Visual/VRAM telemetry runs locally on Vulkan Lavapipe; native Apple M1 / Steam Deck RDNA2 frame-time sweeps and external human playtesting remain pre-launch tasks.
 
 ---
 

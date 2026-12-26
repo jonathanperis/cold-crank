@@ -367,25 +367,32 @@ public sealed class NavigationGrid
         }
     }
 
-    private void ProjectSubGoal(int fx, int fy, ref int gx, ref int gy, bool isVehicle)
+    private void ProjectSubGoal(SimulationWorld world, int fx, int fy, ref int gx, ref int gy, bool isVehicle)
     {
         int dx = gx - fx;
         int dy = gy - fy;
         int maxComp = Math.Max(Math.Abs(dx), Math.Abs(dy));
         if (maxComp <= WindowRadius - 2) return;
         float scale = (float)(WindowRadius - 4) / maxComp;
-        int sgx = fx + (int)MathF.Round(dx * scale);
-        int sgy = fy + (int)MathF.Round(dy * scale);
+        // Quantize projected sub-goals to 4-tile grid so moving citizens share LRU flow slots instead of thrashing.
+        int sgx = (fx + (int)MathF.Round(dx * scale)) & ~3;
+        int sgy = (fy + (int)MathF.Round(dy * scale)) & ~3;
         byte blockBit = isVehicle ? (byte)2 : (byte)1;
-        if ((GetBlockerFlag(sgx, sgy) & blockBit) != 0)
+        bool IsSubGoalBlocked(int px, int py)
         {
-            for (int r = 1; r <= 2; r++)
+            if ((GetBlockerFlag(px, py) & blockBit) != 0) return true;
+            var s = world.Chunks.GetSurfaceAt(px, py);
+            return s.TerrainKind == 1 || (isVehicle && s.RubbleLevel >= 120);
+        }
+        if (IsSubGoalBlocked(sgx, sgy))
+        {
+            for (int r = 1; r <= 3; r++)
             {
                 for (int oy = -r; oy <= r; oy++)
                 {
                     for (int ox = -r; ox <= r; ox++)
                     {
-                        if ((GetBlockerFlag(sgx + ox, sgy + oy) & blockBit) == 0)
+                        if (!IsSubGoalBlocked(sgx + ox, sgy + oy))
                         {
                             gx = sgx + ox;
                             gy = sgy + oy;
@@ -420,7 +427,7 @@ public sealed class NavigationGrid
         int gx = (int)MathF.Floor(tgtX);
         int gy = (int)MathF.Floor(tgtY);
         EnsureBlockers(world);
-        ProjectSubGoal(fx, fy, ref gx, ref gy, isVehicle: false);
+        ProjectSubGoal(world, fx, fy, ref gx, ref gy, isVehicle: false);
         int lx = fx - gx + WindowRadius;
         int ly = fy - gy + WindowRadius;
         if ((uint)lx >= WindowSize || (uint)ly >= WindowSize)
@@ -435,11 +442,11 @@ public sealed class NavigationGrid
         byte dir = dirs[(ly * WindowSize) + lx];
         if (dir == 0)
         {
-            // Adjacent-cell fallback (r=1..2) when standing inside a multi-tile building footprint:
+            // Adjacent-cell fallback (r=1..3) when standing inside a standard 5x5 building footprint:
             // pick the valid exit cell closest to the goal (never blindly picking NW backwards!).
             int bestOx = 0, bestOy = 0;
             int bestDistSq = int.MaxValue;
-            for (int r = 1; r <= 2 && bestDistSq == int.MaxValue; r++)
+            for (int r = 1; r <= 3 && bestDistSq == int.MaxValue; r++)
             {
                 for (int oy = -r; oy <= r; oy++)
                 {
@@ -666,7 +673,7 @@ public sealed class NavigationGrid
         int gx = (int)MathF.Floor(tgtX);
         int gy = (int)MathF.Floor(tgtY);
         EnsureBlockers(world);
-        ProjectSubGoal(sx, sy, ref gx, ref gy, isVehicle: true);
+        ProjectSubGoal(world, sx, sy, ref gx, ref gy, isVehicle: true);
         int glx = gx - sx + WindowRadius;
         int gly = gy - sy + WindowRadius;
         if ((uint)glx >= WindowSize || (uint)gly >= WindowSize)

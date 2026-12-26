@@ -47,21 +47,7 @@ func _process(delta: float) -> void:
 		_dragging_yaw = false
 		return
 	var ctrl_held := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)
-	var pan := Vector2.ZERO
-	if not ctrl_held:
-		if Input.is_action_pressed("cam_pan_up"):
-			pan.y -= 1.0
-		if Input.is_action_pressed("cam_pan_down"):
-			pan.y += 1.0
-		if Input.is_action_pressed("cam_pan_left"):
-			pan.x -= 1.0
-		if Input.is_action_pressed("cam_pan_right"):
-			pan.x += 1.0
-	# Analog stick fine scaling for Steam Deck / Gamepad
-	var jx := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-	var jy := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
-	if absf(jx) > 0.22 or absf(jy) > 0.22:
-		pan += Vector2(jx, jy)
+	var pan := Vector2.ZERO if ctrl_held else Input.get_vector("cam_pan_left", "cam_pan_right", "cam_pan_up", "cam_pan_down")
 
 	if pan.length_squared() == 0.0 and edge_pan_enabled and not _dragging_yaw:
 		var vp := get_viewport()
@@ -79,13 +65,14 @@ func _process(delta: float) -> void:
 					pan.y += 1.0
 
 	if pan.length_squared() > 0.0:
-		pan = pan.normalized()
+		if pan.length() > 1.0:
+			pan = pan.normalized()
 		var scale_factor := lerpf(0.65, 2.2, zoom_t)
 		var right := Vector3(cos(yaw_rad), 0.0, -sin(yaw_rad))
 		var forward := Vector3(sin(yaw_rad), 0.0, cos(yaw_rad))
 		position += (right * pan.x + forward * pan.y) * pan_speed * scale_factor * delta
-		position.x = clampf(position.x, -world_bound, world_bound)
-		position.z = clampf(position.z, -world_bound, world_bound)
+	position.x = clampf(position.x, -world_bound, world_bound)
+	position.z = clampf(position.z, -world_bound, world_bound)
 
 	var yaw_delta := 0.0
 	if Input.is_action_pressed("cam_yaw_left"):

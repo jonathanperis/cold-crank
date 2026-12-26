@@ -5,11 +5,9 @@ uniform float day_blend : hint_range(0.0, 1.0) = 1.0;
 uniform float snow_intensity : hint_range(0.0, 1.0) = 0.78;
 uniform float has_pbr_maps = 0.0;
 uniform float has_snow_detail = 0.0;
-uniform float has_glass_normal = 0.0;
 uniform float use_baked_pbr = 0.0;
 uniform float has_baked_normal = 0.0;
 uniform float has_baked_orm = 0.0;
-uniform float studio_hero_pbr = 0.0;
 uniform float has_baked_emission = 0.0;
 uniform float sim_time = 0.0;
 uniform float pumpjack_anim = 0.0;
@@ -19,13 +17,11 @@ uniform vec2 surface_origin = vec2(-64.0, -64.0);
 uniform float surface_span = 128.0;
 uniform sampler2D surface_tex : filter_linear, repeat_disable;
 
-uniform sampler2D concrete_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D concrete_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D steel_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D steel_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D glass_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D glass_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D snow_detail_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D steel_detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D steel_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D snow_detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D baked_albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D baked_normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D baked_orm_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -200,16 +196,11 @@ void fragment() {
 		ROUGHNESS = 0.30;
 		METALLIC = 0.20;
 	} else if (mat_cls <= 0.73) {
-		// MAT_GLASS: Frosted cold industrial wired glazing / dark unlit windows / greenhouse glass.
-		vec3 gd_rgb = vec3(0.18, 0.24, 0.30);
-		float gd_rough = 0.24;
-		if (has_pbr_maps > 0.5) {
-			vec4 gd = use_real_uv ? texture(glass_detail_tex, v_uv * 1.4) : sample_triplanar(glass_detail_tex, v_world_pos, n_abs, 0.45);
-			gd_rgb = gd.rgb;
-			gd_rough = gd.a;
-		}
+		// MAT_GLASS: Frosted cold industrial wired glazing / dark unlit windows / greenhouse glass (procedural frost grain, zero dead glass texture).
+		float frost_g = fract(sin(dot(floor(v_world_pos.xz * 6.0 + v_world_pos.y * 4.0), vec2(12.9898, 78.233))) * 43758.5453);
+		vec3 gd_rgb = mix(vec3(0.14, 0.20, 0.27), vec3(0.24, 0.30, 0.36), frost_g);
+		float gd_rough = mix(0.20, 0.34, frost_g);
 		vec3 glass_col = mix(lin_base, gd_rgb, 0.65) * mix(0.65, 1.0, ao);
-		// Subtle warm interior greenhouse/hall spill when operational!
 		bool warm_green = lin_base.g > lin_base.r * 1.15;
 		if (warm_green && !is_starved && !is_gelified) {
 			EMISSION = vec3(0.32, 0.38, 0.22) * mix(0.95, 0.42, day_blend);
@@ -218,17 +209,11 @@ void fragment() {
 		ROUGHNESS = clamp(gd_rough, 0.14, 0.88);
 		METALLIC = 0.42;
 		SPECULAR = 0.75;
-		if (has_glass_normal > 0.5 && use_real_uv) {
-			NORMAL_MAP = texture(glass_normal_tex, v_uv * 1.4).rgb;
-			NORMAL_MAP_DEPTH = 0.72;
-		}
 	} else if (mat_cls <= 0.86) {
 		// MAT_STEEL: Heavy riveted gunmetal iron, pipes, armor & crawler tracks (true tangent-space normal!).
 		vec4 sd = use_real_uv ? texture(steel_detail_tex, v_uv) : sample_triplanar(steel_detail_tex, v_world_pos, n_abs, 0.35);
-		vec3 n_sample = use_real_uv ? texture(steel_normal_tex, v_uv).rgb : sample_triplanar(steel_normal_tex, v_world_pos, n_abs, 0.35).rgb;
 		vec3 mod_val = mix(vec3(0.45), vec3(1.50), sd.rgb);
 		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0));
-		// Edge wear highlights bare brushed steel along sharp ridges (no cartoon outlines!)
 		col = mix(col, min(vec3(1.0), col * 1.45 + vec3(0.04, 0.045, 0.05)), edge_wear * 0.34);
 		col = mix(col, col * vec3(0.55, 0.40, 0.33), dmg_ratio * 0.60);
 		if (is_gelified) col = mix(col, frost_col * 0.70, 0.40);
@@ -238,7 +223,7 @@ void fragment() {
 		ROUGHNESS = mix(clamp(sd.a - edge_wear * 0.18, 0.22, 0.94), 0.90, snow_mask);
 		METALLIC = mix(0.72, 0.03, snow_mask);
 		if (has_pbr_maps > 0.5 && use_real_uv) {
-			NORMAL_MAP = n_sample;
+			NORMAL_MAP = texture(steel_normal_tex, v_uv).rgb;
 			NORMAL_MAP_DEPTH = mix(1.05, 0.18, snow_mask);
 		}
 	} else if (mat_cls <= 0.95) {
@@ -257,10 +242,8 @@ void fragment() {
 	} else {
 		// MAT_CONC: Board-formed poured brutalist concrete / sandbags / masonry (true tangent-space normal!).
 		vec4 cd = use_real_uv ? texture(concrete_detail_tex, v_uv) : sample_triplanar(concrete_detail_tex, v_world_pos, n_abs, 0.32);
-		vec3 n_sample = use_real_uv ? texture(concrete_normal_tex, v_uv).rgb : sample_triplanar(concrete_normal_tex, v_world_pos, n_abs, 0.32).rgb;
 		vec3 mod_val = mix(vec3(0.45), vec3(1.50), cd.rgb);
 		vec3 col = clamp(lin_base * mod_val, vec3(0.0), vec3(1.0));
-		// Subtle chipped pale concrete highlight along sharp corners
 		col = mix(col, min(vec3(1.0), col * 1.24 + vec3(0.03)), edge_wear * 0.26);
 		col = mix(col, col * vec3(0.46, 0.41, 0.38), dmg_ratio * 0.65);
 		if (is_gelified) col = mix(col, frost_col * 0.65, 0.30);
@@ -270,7 +253,7 @@ void fragment() {
 		ROUGHNESS = mix(clamp(cd.a, 0.65, 0.98), 0.94, snow_mask);
 		METALLIC = mix(0.05, 0.01, snow_mask);
 		if (has_pbr_maps > 0.5 && use_real_uv) {
-			NORMAL_MAP = n_sample;
+			NORMAL_MAP = texture(concrete_normal_tex, v_uv).rgb;
 			NORMAL_MAP_DEPTH = mix(1.15, 0.20, snow_mask);
 		}
 	}

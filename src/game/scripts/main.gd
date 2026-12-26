@@ -204,11 +204,12 @@ func _process(delta: float) -> void:
 		world_renderer.update_surface_texture()
 
 	if input_ctrl.overlay_mode != 0:
-		world_renderer.overlay_timer += delta
-		if world_renderer.overlay_dirty or world_renderer.overlay_timer >= 0.25:
-			world_renderer.overlay_timer = 0.0
-			world_renderer.overlay_dirty = false
-			world_renderer.update_overlay_texture(input_ctrl.overlay_mode)
+		if sim.get_speed() > 0 or world_renderer.overlay_dirty:
+			world_renderer.overlay_timer += delta
+			if world_renderer.overlay_dirty or world_renderer.overlay_timer >= 0.25:
+				world_renderer.overlay_timer = 0.0
+				world_renderer.overlay_dirty = false
+				world_renderer.update_overlay_texture(input_ctrl.overlay_mode)
 
 	atmosphere.update_lighting_and_atmosphere(delta, hud_coord.alert_pulse_t)
 	atmosphere.update_audio_and_fire_lights(delta)
@@ -220,6 +221,7 @@ func _process(delta: float) -> void:
 	world_renderer.update_ghost_preview()
 	hud_coord.tick_hud(delta)
 	session_ctrl.tick_autosave(delta)
+	sim.tick_platform_callbacks()
 
 
 func _input(event: InputEvent) -> void:
