@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b13db67eroci8"
-path="res://.godot/imported/bld_driving_center_texture_normal.png-8f84dba724c846408d0728eaab6dcc7d.ctex"
+uid="uid://dwcd64sve4da8"
+path="res://.godot/imported/part_smoke_puff_optA_albedo.jpg-0e5864fe2574a034159024a7e905d5a3.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "6ae6cbb04d1efeca4307e8a1850c993e"
+"md5": "9d55a07e150af9fb8ac70b1243a5e85d"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_driving_center_texture_normal.png"
-dest_files=["res://.godot/imported/bld_driving_center_texture_normal.png-8f84dba724c846408d0728eaab6dcc7d.ctex"]
+source_file="res://assets/meshes/part_smoke_puff_optA_albedo.jpg"
+dest_files=["res://.godot/imported/part_smoke_puff_optA_albedo.jpg-0e5864fe2574a034159024a7e905d5a3.ctex"]
 
 [params]
 

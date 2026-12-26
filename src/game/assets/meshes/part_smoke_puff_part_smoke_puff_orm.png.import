@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dn8nv0a62rgdx"
-path="res://.godot/imported/bld_driving_center_texture_metallic-texture_roughness.png-9d483d1de880649292e9ec4fd015c954.ctex"
+uid="uid://n4svny8rcf06"
+path="res://.godot/imported/part_smoke_puff_part_smoke_puff_orm.png-4f2e4370faa8f230075d347c40d39845.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "67768d867d3682bac252d0229efdfbc2"
+"md5": "6778a9d3d0b0caff2f7203145a7a9cb7"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_driving_center_texture_metallic-texture_roughness.png"
-dest_files=["res://.godot/imported/bld_driving_center_texture_metallic-texture_roughness.png-9d483d1de880649292e9ec4fd015c954.ctex"]
+source_file="res://assets/meshes/part_smoke_puff_part_smoke_puff_orm.png"
+dest_files=["res://.godot/imported/part_smoke_puff_part_smoke_puff_orm.png-4f2e4370faa8f230075d347c40d39845.ctex"]
 
 [params]
 

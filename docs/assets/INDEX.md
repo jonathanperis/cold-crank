@@ -99,13 +99,13 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | 46 | `part_tank_turret` | Tank Turret | **Approved** | [`README.md`](./part_tank_turret/README.md) · [`01`](./part_tank_turret/01_concept_alone.jpg) · [`02`](./part_tank_turret/02_concept_integrated.jpg) · [`03`](./part_tank_turret/03_turnaround_angles.jpg) · [`04`](./part_tank_turret/04_real_render_3d.png) · [`05`](./part_tank_turret/05_connected_3d.png) | [`part_tank_turret_turnaround.jpg`](../concepts/assets/part_tank_turret_turnaround.jpg) |
 | 47 | `part_pipe_segment` | Pipe Segment | **Approved** | [`README.md`](./part_pipe_segment/README.md) · [`01`](./part_pipe_segment/01_concept_alone.jpg) · [`02`](./part_pipe_segment/02_concept_integrated.jpg) · [`03`](./part_pipe_segment/03_turnaround_angles.jpg) · [`04`](./part_pipe_segment/04_real_render_3d.png) · [`05`](./part_pipe_segment/05_connected_3d.png) | [`part_pipe_segment_turnaround.jpg`](../concepts/assets/part_pipe_segment_turnaround.jpg) |
 | 48 | `part_fire_plume` | Fire Plume | **Approved** | [`README.md`](./part_fire_plume/README.md) · [`01`](./part_fire_plume/01_concept_alone.jpg) · [`02`](./part_fire_plume/02_concept_integrated.jpg) · [`03`](./part_fire_plume/03_turnaround_angles.jpg) · [`04`](./part_fire_plume/04_real_render_3d.png) · [`05`](./part_fire_plume/05_connected_3d.png) | [`part_fire_plume_turnaround.jpg`](../concepts/assets/part_fire_plume_turnaround.jpg) |
-| 49 | `part_smoke_puff` | Smoke Puff | Queued | — | [`part_smoke_puff_turnaround.jpg`](../concepts/assets/part_smoke_puff_turnaround.jpg) |
+| 49 | `part_smoke_puff` | Smoke Puff | **Approved** | [`README.md`](./part_smoke_puff/README.md) · [`01`](./part_smoke_puff/01_concept_alone.jpg) · [`02`](./part_smoke_puff/02_concept_integrated.jpg) · [`03`](./part_smoke_puff/03_turnaround_angles.jpg) · [`04`](./part_smoke_puff/04_real_render_3d.png) · [`05`](./part_smoke_puff/05_connected_3d.png) | [`part_smoke_puff_turnaround.jpg`](../concepts/assets/part_smoke_puff_turnaround.jpg) |
 
 ---
 
 ## Summary Counts
 
 - **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
-- **Approved:** `9` (`bld_boiler`, `bld_expedition_core`, `bld_oil_well`, `bld_refinery`, `bld_pipe`, `bld_heated_pipe`, `bld_valve`, `bld_reserve_tank`, `bld_housing`)
+- **Approved:** `49` (all 49 assets approved and verified)
 - **In Review:** `0`
-- **Queued:** `40`
+- **Queued:** `0`

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cxd62t83uucsn"
-path="res://.godot/imported/bld_tech_school_texture_normal.png-152d6b40111cf826152668844b5c3a9e.ctex"
+uid="uid://bonbacq7xuawb"
+path="res://.godot/imported/part_smoke_puff_part_smoke_puff_normal.png-e431a08a22e62381143d9f8be16b2474.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "286274e41df349a623129748ac023d7d"
+"md5": "473c22dad59febe8267143c113868c9b"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_tech_school_texture_normal.png"
-dest_files=["res://.godot/imported/bld_tech_school_texture_normal.png-152d6b40111cf826152668844b5c3a9e.ctex"]
+source_file="res://assets/meshes/part_smoke_puff_part_smoke_puff_normal.png"
+dest_files=["res://.godot/imported/part_smoke_puff_part_smoke_puff_normal.png-e431a08a22e62381143d9f8be16b2474.ctex"]
 
 [params]
 
