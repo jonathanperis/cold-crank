@@ -3571,7 +3571,8 @@ internal static unsafe class SimBridgeNode
             for (int s = sBegin; s < sEnd; s++)
             {
                 float cx = x0 + 0.5f + dir * (s + 0.5f);
-                EmitDetail(ref count, cx, 2.28f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
+                // saddle grounded at Y=0, pipe centerline at +0.232m -> 2.280m coaxial with risers/elbows
+                EmitDetail(ref count, cx, 2.048f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
             }
         }
         else if (z0 != z1)
@@ -3584,7 +3585,8 @@ internal static unsafe class SimBridgeNode
             for (int s = sBegin; s < sEnd; s++)
             {
                 float cz = z0 + 0.5f + dir * (s + 0.5f);
-                EmitDetail(ref count, x0 + 0.5f, 2.28f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
+                // saddle grounded at Y=0, pipe centerline at +0.232m -> 2.280m coaxial with risers/elbows
+                EmitDetail(ref count, x0 + 0.5f, 2.048f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
             }
         }
     }

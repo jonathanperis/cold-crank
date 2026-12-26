@@ -1466,12 +1466,12 @@ func _setup_urban_dressing() -> void:
 	st_ps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_append_st_box(st_ps, Vector3(0.0, 0.14, -0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
 	_append_st_box(st_ps, Vector3(0.0, 0.14, 0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
-	_append_st_box(st_ps, Vector3(0.0, 1.18, -0.28), Vector3(0.11, 2.08, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
-	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.28), Vector3(0.11, 2.08, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 1.09, -0.28), Vector3(0.11, 1.92, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 1.09, 0.28), Vector3(0.11, 1.92, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
 	_append_st_box(st_ps, Vector3(0.0, 0.82, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 1.56, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 1.18, 0.0), Vector3(0.055, 0.84, 0.055), Color(0.055, 0.068, 0.085, 0.80), 0.80, 0.0)
-	_append_st_box(st_ps, Vector3(0.0, 2.12, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.046, 0.058, 0.072, 0.80), 0.86)
+	_append_st_box(st_ps, Vector3(0.0, 1.48, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.15, 0.0), Vector3(0.055, 0.72, 0.055), Color(0.055, 0.068, 0.085, 0.80), 0.80, 0.0)
+	_append_st_box(st_ps, Vector3(0.0, 1.99, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.046, 0.058, 0.072, 0.80), 0.86)
 	st_ps.generate_normals()
 	var ps_mesh := st_ps.commit()
 	ps_mesh.surface_set_material(0, _brutalist_mat)
@@ -1743,7 +1743,7 @@ func _rebuild_pipe_valve_wheels() -> void:
 	for i in range(cnt):
 		var o := i * 16
 		var wx: float = pbuf[o + 3]
-		var wy: float = pbuf[o + 7] + 0.01
+		var wy: float = pbuf[o + 7] + 0.232
 		var wz: float = pbuf[o + 11]
 		var along_x := absf(pbuf[o]) > 0.5
 		var yaw := 0.0 if along_x else PI * 0.5
