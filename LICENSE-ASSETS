@@ -1,27 +1,37 @@
-Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+All Rights Reserved — With Modding, Steam Workshop & Content Creation Permission
 
-Copyright (c) 2026 Jonathan Peris
+Copyright (c) 2026 Jonathan Peris. All rights reserved.
 
-All original non-code creative assets in Cold Crank are licensed under the
-Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License.
+All original non-code creative works and studio asset pipeline tooling in Cold Crank
+are proprietary and may NOT be redistributed, resold, sublicensed, or used to train
+commercial derivative games without prior written permission, EXCEPT for the
+explicit permissions granted below:
 
-Canonical full legal text:
-https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Permitted Uses:
+1. Modding & Steam Workshop: You may inspect, reference, modify, and share
+   non-commercial mods, localization packs, balance tweaks, and Steam Workshop
+   items intended exclusively for Cold Crank (requiring a legitimate copy of the
+   game). Do not redistribute standalone asset packs outside Cold Crank.
+2. Streaming, Video & Press Coverage: You may capture, broadcast, review, and
+   monetize gameplay videos, livestreams, screenshots, and articles featuring
+   Cold Crank across YouTube, Twitch, Steam, social platforms, and press outlets.
+3. Attribution: Credit "Cold Crank by Jonathan Peris" when sharing mods,
+   guides, or community content.
 
-Summary of terms (human-readable; the legal code controls):
-- Share — copy and redistribute the material in any medium or format.
-- Adapt — remix, transform, and build upon the material.
-- Attribution — You must give appropriate credit, provide a link to the license,
-  and indicate if changes were made.
-- NonCommercial — You may not use the material for commercial purposes.
-- ShareAlike — If you remix, transform, or build upon the material, you must
-  distribute your contributions under the same license as the original.
+Restrictions:
+- No commercial resale, standalone asset redistribution, or porting of 3D
+  models (.glb), PBR textures, UI artwork, concept art, turnarounds, dossiers,
+  audio (.wav), or tools/assets/ pipeline scripts into other games, engines, or
+  products.
+- No use of Cold Crank trademarks, logos, or original IP to imply official
+  endorsement without written permission.
 
 Covered directories and files:
 - src/game/assets/ (excluding third-party fonts under src/game/assets/fonts/,
-  which are covered by src/game/assets/fonts/OFL.txt)
+  covered by OFL.txt and DejaVu-LICENSE.txt)
+- tools/assets/
 - docs/assets/
 - docs/concepts/
 - docs/01-*.md through docs/12-*.md
 
-SPDX-License-Identifier: CC-BY-NC-SA-4.0
+SPDX-License-Identifier: LicenseRef-ColdCrank-AllRightsReserved-Modding

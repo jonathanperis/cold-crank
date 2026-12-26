@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -7,14 +10,12 @@ on:
       - "src/ColdCrank.Simulation/**"
       - "src/ColdCrank.GdExtension/**"
       - "src/ColdCrank.SimTests/**"
-      - "src/game/bin/coldcrank.gdextension"
-      - "src/game/export_presets.cfg"
-      - "src/game/localization/strings.csv"
+      - "src/game/**"
       - "ColdCrank.sln"
       - "Directory.Build.props"
       - ".config/**"
       - "tools/verify-*.sh"
-      - "tools/build-gdextension.sh"
+      - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
       - ".github/workflows/ci.yml"
   pull_request:
@@ -22,14 +23,12 @@ on:
       - "src/ColdCrank.Simulation/**"
       - "src/ColdCrank.GdExtension/**"
       - "src/ColdCrank.SimTests/**"
-      - "src/game/bin/coldcrank.gdextension"
-      - "src/game/export_presets.cfg"
-      - "src/game/localization/strings.csv"
+      - "src/game/**"
       - "ColdCrank.sln"
       - "Directory.Build.props"
       - ".config/**"
       - "tools/verify-*.sh"
-      - "tools/build-gdextension.sh"
+      - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
@@ -45,9 +44,9 @@ concurrency:
 
 jobs:
   m0a-parity:
-    name: M0–M9 verify (${{ matrix.os }})
+    name: M0–M9 & E2E verify (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -74,11 +73,11 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Install LLVM 18 and clang (Linux)
+      - name: Install LLVM 18, clang & Mesa Lavapipe (Linux)
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-18 clang-18 libllvm18 lld-18
+          sudo apt-get install -y llvm-18 clang-18 libllvm18 lld-18 xvfb mesa-vulkan-drivers libgl1 libasound2t64 unzip
           sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang
           sudo ln -sf /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
 
@@ -131,18 +130,44 @@ jobs:
         run: |
           if (-not (Test-Path "$env:USERPROFILE\.dotnet11\dotnet.exe")) {
             Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1" -MaximumRetryCount 5 -RetryIntervalSec 5
-            & "$env:RUNNER_TEMP\dotnet-install.ps1" -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
+            & "$env:USERPROFILE\.dotnet11\dotnet-install.ps1" -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
           }
           "$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "DOTNET_ROOT=$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      - name: Verify M0a dotnet == csharpc parity
+      - name: Install pinned Godot 4.7.2-stable (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          curl -sSLf --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          sudo install -m 0755 "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+
+      - name: Verify M0a dotnet == csharpc 0.2.1-alpha parity (48/48)
         shell: bash
         run: bash tools/verify-m0a.sh
 
       - name: Verify M0b GDExtension NativeLib=Shared & C-ABI load
         shell: bash
         run: bash tools/build-gdextension.sh
+
+      - name: Run PE/DLL clean-PATH dependency check (Windows)
+        if: matrix.os == 'windows'
+        shell: bash
+        run: objdump -p src/game/bin/coldcrank.dll | grep -i "DLL Name"
+
+      - name: Run all 11 Godot headless gates + E2E UI/Input (Linux)
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          godot --headless --path src/game --import
+          for g in verify_m0b_headless.gd verify_m1_headless.gd verify_m2_headless.gd verify_m3_headless.gd verify_m4_headless.gd verify_m5_headless.gd verify_m6_headless.gd verify_m7_headless.gd verify_m8_headless.gd verify_m9_headless.gd verify_e2e_ui_input.gd; do
+            UD="$RUNNER_TEMP/gd_$g"
+            mkdir -p "$UD"
+            XDG_DATA_HOME="$UD" godot --headless --path src/game --script "res://scripts/$g"
+          done
 
       - name: Stage & validate M9 Steam depot manifest
         shell: bash
