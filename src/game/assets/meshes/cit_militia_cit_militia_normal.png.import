@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cgnd3ny74eheo"
-path="res://.godot/imported/cit_militia_texture_normal.png-a8cbb42e22270fb9e8aa7f01ff65a5e7.ctex"
+uid="uid://dlbkj8br3qwvf"
+path="res://.godot/imported/cit_militia_cit_militia_normal.png-8147f0058f56ebeebf97ea24948d6eca.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2dc6c3f77d46bdcb99c589f2b6d3e999"
+"md5": "72da73afbaca76ee5efe293d94320654"
 }
 
 [deps]
 
-source_file="res://assets/meshes/cit_militia_texture_normal.png"
-dest_files=["res://.godot/imported/cit_militia_texture_normal.png-a8cbb42e22270fb9e8aa7f01ff65a5e7.ctex"]
+source_file="res://assets/meshes/cit_militia_cit_militia_normal.png"
+dest_files=["res://.godot/imported/cit_militia_cit_militia_normal.png-8147f0058f56ebeebf97ea24948d6eca.ctex"]
 
 [params]
 
