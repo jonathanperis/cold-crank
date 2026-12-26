@@ -25,8 +25,6 @@ public static class SnowplowVehicleSystem
             }
             ref VehicleComponent v = ref vehicles[i];
             ref SimTransform2D tr = ref world.Transforms.GetRef(id);
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
 
             // Check home garage driver staffing & fuel resupply.
             bool hasDriver = true;

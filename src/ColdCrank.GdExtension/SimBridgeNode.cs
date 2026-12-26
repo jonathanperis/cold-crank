@@ -12,6 +12,14 @@ using ColdCrank.Simulation.World;
 
 namespace ColdCrank.GdExtension;
 
+internal struct CachedPipeEdge
+{
+    public EntityId EntA;
+    public EntityId EntB;
+    public int X0, Z0, Ex, Ez, X1, Z1;
+    public byte TrimStart, TrimEnd;
+}
+
 internal sealed class SimBridgeState
 {
     public SimulationWorld World = new(0xC01DCAFE12345678UL);
@@ -21,6 +29,35 @@ internal sealed class SimBridgeState
     public int[] PipeParent = new int[256];
     public int[] PipeBestDist = new int[256];
     public bool Faulted;
+
+    // Cached Prim's MST pipe geometry (client-only, rebuilt only on topology / render-rev change)
+    public readonly List<CachedPipeEdge> PipeEdges = new(128);
+    public int PipeEdgeTopoVer = -1;
+    public int PipeEdgeNodeCount = -1;
+    public float[] PipeBufCache = [];
+    public int PipeBufCount;
+    public int PipeBufTopoVer = -1;
+    public int PipeBufRenderVer = -1;
+    public int PipeBufNodeCount = -1;
+
+    // Smooth visual yaw/walk caches (client-only, NEVER mixed into ComputeStateHash())
+    public readonly Dictionary<uint, float> EntityYaw = new(128);
+    public readonly Dictionary<uint, float> EntityMoveAmp = new(128);
+    public readonly Dictionary<uint, float> TurretYaw = new(32);
+
+    public void ClearClientVisualCaches()
+    {
+        PipeEdges.Clear();
+        PipeEdgeTopoVer = -1;
+        PipeEdgeNodeCount = -1;
+        PipeBufCount = 0;
+        PipeBufTopoVer = -1;
+        PipeBufRenderVer = -1;
+        PipeBufNodeCount = -1;
+        EntityYaw.Clear();
+        EntityMoveAmp.Clear();
+        TurretYaw.Clear();
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -138,6 +175,13 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetActiveDepositsSummary = 81;
     private const int MethodAcceptEndlessContinue = 82;
     private const int MethodInitSandboxMetropolis = 83;
+
+    // Wave 2A dirty render revisions, raw numeric citizen vitals & screen-space RTS selection
+    private const int MethodGetRenderRevisions = 84;
+    private const int MethodGetCitizenVitals = 85;
+    private const int MethodClearCombatSelection = 86;
+    private const int MethodGetSelectableUnitsPacked = 87;
+    private const int MethodSelectUnitsPacked = 88;
 
 
     public static void RegisterClass()
@@ -352,6 +396,15 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "min_tile_y\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "width\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "height\0"u8);
+
+        RegisterMethod(&className, "get_render_revisions\0"u8, MethodGetRenderRevisions, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_citizen_vitals\0"u8, MethodGetCitizenVitals, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+        RegisterMethod(&className, "clear_combat_selection\0"u8, MethodClearCombatSelection, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_selectable_units_packed\0"u8, MethodGetSelectableUnitsPacked, true, GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone,
+            GdConstants.VariantBool, GdConstants.ArgMetaNone, "civil_mode\0"u8);
+        RegisterMethod(&className, "select_units_packed\0"u8, MethodSelectUnitsPacked, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone, "raw_ids\0"u8);
 
         GdApi.DestroyStringName(&className);
         s_registered = true;
@@ -1014,6 +1067,7 @@ internal static unsafe class SimBridgeNode
                 }
                 state.World = new SimulationWorld(seed, enableM5: true);
                 state.World.PopulateM5FrontierWarScenario();
+                state.ClearClientVisualCaches();
                 GdApi.SetReturnNil(rReturn);
                 break;
             }
@@ -1060,6 +1114,7 @@ internal static unsafe class SimBridgeNode
                 }
                 state.World = new SimulationWorld(seed, enableM8: true);
                 state.World.PopulateM8InfiniteFrontierScenario();
+                state.ClearClientVisualCaches();
                 GdApi.SetReturnNil(rReturn);
                 break;
             }
@@ -1099,6 +1154,7 @@ internal static unsafe class SimBridgeNode
                 }
                 state.World = new SimulationWorld(seed, enableM8: true);
                 state.World.PopulateSandboxMetropolisScenario();
+                state.ClearClientVisualCaches();
                 GdApi.SetReturnNil(rReturn);
                 break;
             }
@@ -1362,6 +1418,41 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
+            case MethodGetRenderRevisions:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillRenderRevisions(state, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodGetCitizenVitals:
+            {
+                if (!RequireInt(args, argCount, 0, rError, out long cvRaw)) return;
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillCitizenVitals(state, (uint)cvRaw, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodClearCombatSelection:
+                ClearCombatSelection(state.World);
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodGetSelectableUnitsPacked:
+            {
+                if (!RequireBool(args, argCount, 0, rError, out bool suCiv)) return;
+                GdPackedByteArray arr = default;
+                GdApi.PackedByteArrayCtor(&arr, null);
+                try { FillSelectableUnitsPacked(state, suCiv, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedByteArray(rReturn, &arr); }
+                finally { GdApi.PackedByteArrayDtor(&arr); }
+                break;
+            }
+            case MethodSelectUnitsPacked:
+                if (!RequireBytes(args, argCount, 0, rError, out byte[] selBytes)) return;
+                GdApi.SetReturnInt(rReturn, SelectUnitsPacked(state.World, selBytes));
+                break;
+
             default:
                 if (rError != null) rError->Error = GdConstants.CallErrorInvalidMethod;
                 break;
@@ -1504,6 +1595,7 @@ internal static unsafe class SimBridgeNode
                 ulong seed = args != null ? (ulong)(*(long*)args[0]) : 0x1337C01DC2A4UL;
                 state.World = new SimulationWorld(seed, enableM5: true);
                 state.World.PopulateM5FrontierWarScenario();
+                state.ClearClientVisualCaches();
                 break;
             }
             case MethodIssueDiplomacyAction:
@@ -1533,6 +1625,7 @@ internal static unsafe class SimBridgeNode
                 ulong seed = args != null ? (ulong)(*(long*)args[0]) : 0x1337C01DC2A4UL;
                 state.World = new SimulationWorld(seed, enableM8: true);
                 state.World.PopulateM8InfiniteFrontierScenario();
+                state.ClearClientVisualCaches();
                 break;
             }
             case MethodStreamFrontierAround:
@@ -1558,6 +1651,7 @@ internal static unsafe class SimBridgeNode
                 ulong seed = args != null ? (ulong)(*(long*)args[0]) : 0xC01DC2A45A4DB07UL;
                 state.World = new SimulationWorld(seed, enableM8: true);
                 state.World.PopulateSandboxMetropolisScenario();
+                state.ClearClientVisualCaches();
                 break;
             }
             case MethodGetForecastString:
@@ -1753,6 +1847,28 @@ internal static unsafe class SimBridgeNode
                     (int)(*(long*)args[3]),
                     (GdPackedByteArray*)rRet);
                 break;
+            case MethodGetRenderRevisions:
+                if (rRet == null) return;
+                FillRenderRevisions(state, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetCitizenVitals:
+                if (args == null || rRet == null) return;
+                FillCitizenVitals(state, (uint)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodClearCombatSelection:
+                ClearCombatSelection(state.World);
+                break;
+            case MethodGetSelectableUnitsPacked:
+                if (args == null || rRet == null) return;
+                FillSelectableUnitsPacked(state, (*(byte*)args[0]) != 0, (GdPackedByteArray*)rRet);
+                break;
+            case MethodSelectUnitsPacked:
+            {
+                if (args == null || rRet == null) return;
+                byte[] selBytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0]);
+                *(long*)rRet = SelectUnitsPacked(state.World, selBytes);
+                break;
+            }
         }
         }
         catch (Exception ex)
@@ -1827,12 +1943,18 @@ internal static unsafe class SimBridgeNode
             case MethodGetBuildingMultiMeshBuffer:
             case MethodGetCitizenMultiMeshBuffer:
             case MethodGetVehicleMultiMeshBuffer:
+            case MethodGetRenderRevisions:
+            case MethodGetCitizenVitals:
                 GdApi.ResizePackedFloat32((GdPackedFloat32Array*)rRet, 0);
                 break;
             case MethodSavePortableBytes:
             case MethodGetOverlayRgba8:
             case MethodGetSurfaceRgba8:
+            case MethodGetSelectableUnitsPacked:
                 GdApi.ResizePackedByte((GdPackedByteArray*)rRet, 0);
+                break;
+            case MethodSelectUnitsPacked:
+                *(long*)rRet = 0L;
                 break;
         }
     }
@@ -1949,6 +2071,7 @@ internal static unsafe class SimBridgeNode
         world.StepRealTime(0.0);
         world.ExportSnapshot();
         state.World = world;
+        state.ClearClientVisualCaches();
     }
 
     private static void InitM0aParityScenario(SimBridgeState state)
@@ -1978,6 +2101,7 @@ internal static unsafe class SimBridgeNode
         world.StepFixedTicks(300);
 
         state.World = world;
+        state.ClearClientVisualCaches();
     }
 
     private static void InitM1StarterCity(SimBridgeState state, ulong seed)
@@ -1985,6 +2109,7 @@ internal static unsafe class SimBridgeNode
         SimulationWorld world = new(seed, enableM1: true);
         world.PopulateM1StarterCity();
         state.World = world;
+        state.ClearClientVisualCaches();
     }
 
     private static void InitM2BlizzardCity(SimBridgeState state, ulong seed)
@@ -1992,6 +2117,7 @@ internal static unsafe class SimBridgeNode
         SimulationWorld world = new(seed, enableM2: true);
         world.PopulateM2BlizzardScenario();
         state.World = world;
+        state.ClearClientVisualCaches();
     }
 
     private static void InitM3SliceCity(SimBridgeState state, ulong seed)
@@ -1999,6 +2125,7 @@ internal static unsafe class SimBridgeNode
         SimulationWorld world = new(seed, enableM3: true);
         world.PopulateM3FullSliceScenario();
         state.World = world;
+        state.ClearClientVisualCaches();
     }
 
     private static void CycleDistrictRuinPolicy(SimBridgeState state, int districtId)
@@ -2086,6 +2213,7 @@ internal static unsafe class SimBridgeNode
             SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(bytes);
             loaded.ExportSnapshot();
             state.World = loaded;
+            state.ClearClientVisualCaches();
             state.Faulted = false;
             return true;
         }
@@ -3037,6 +3165,7 @@ internal static unsafe class SimBridgeNode
     private static void FillBuildingMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         SimulationWorld world = state.World;
+        world.EnsureSnapshotCurrent();
         int count = world.Buildings.Count;
         int totalFloats = count * 16;
         if (!GdApi.ResizePackedFloat32(arr, totalFloats) || totalFloats == 0)
@@ -3137,6 +3266,7 @@ internal static unsafe class SimBridgeNode
     private static void FillCitizenMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         SimulationWorld world = state.World;
+        world.EnsureSnapshotCurrent();
         int count = world.Citizens.Count;
         int totalFloats = count * 16;
         if (!GdApi.ResizePackedFloat32(arr, totalFloats) || totalFloats == 0)
@@ -3188,6 +3318,7 @@ internal static unsafe class SimBridgeNode
     private static void FillVehicleMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         SimulationWorld world = state.World;
+        world.EnsureSnapshotCurrent();
         int count = world.Vehicles.Count;
         int totalFloats = count * 16;
         if (!GdApi.ResizePackedFloat32(arr, totalFloats) || totalFloats == 0)
@@ -3742,6 +3873,136 @@ internal static unsafe class SimBridgeNode
         return 0.0f;
     }
 
+    private static float SmoothAngle(Dictionary<uint, float> cache, uint key, float targetRad, float maxStep = 0.24f)
+    {
+        if (!cache.TryGetValue(key, out float cur))
+        {
+            cache[key] = targetRad;
+            return targetRad;
+        }
+        float diff = targetRad - cur;
+        while (diff > MathF.PI) diff -= MathF.PI * 2f;
+        while (diff < -MathF.PI) diff += MathF.PI * 2f;
+        float next = MathF.Abs(diff) <= maxStep ? targetRad : cur + MathF.Sign(diff) * maxStep;
+        cache[key] = next;
+        return next;
+    }
+
+    private static void FillRenderRevisions(SimBridgeState state, GdPackedFloat32Array* arr)
+    {
+        if (!GdApi.ResizePackedFloat32(arr, 5)) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        SimulationWorld w = state.World;
+        dst[0] = w.BuildingRenderVersion;
+        dst[1] = w.PipeRenderVersion;
+        dst[2] = w.SurfaceRenderVersion;
+        dst[3] = (float)w.Clock.Tick;
+        dst[4] = (float)w.Clock.Speed;
+    }
+
+    private static void FillCitizenVitals(SimBridgeState state, uint entityRaw, GdPackedFloat32Array* arr)
+    {
+        EntityId id = new(entityRaw);
+        if (entityRaw == 0 || !state.World.Entities.IsAlive(id) || !state.World.Citizens.Has(id))
+        {
+            GdApi.ResizePackedFloat32(arr, 0);
+            return;
+        }
+        if (!GdApi.ResizePackedFloat32(arr, 7)) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        ref readonly CitizenComponent c = ref state.World.Citizens.GetRef(id);
+        float fatigue = 0f;
+        int coldStage = 0;
+        int phase = 0;
+        if (state.World.CitizenRoutines.Has(id))
+        {
+            ref readonly CitizenRoutineComponent rt = ref state.World.CitizenRoutines.GetRef(id);
+            fatigue = rt.ShiftFatigue;
+            coldStage = (int)rt.ColdState;
+            phase = (int)rt.Phase;
+        }
+        dst[0] = c.BodyTemp;
+        dst[1] = c.Health;
+        dst[2] = c.Hunger;
+        dst[3] = c.Morale;
+        dst[4] = fatigue;
+        dst[5] = coldStage;
+        dst[6] = phase;
+    }
+
+    private static void ClearCombatSelection(SimulationWorld world)
+    {
+        Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        for (int i = 0; i < units.Length; i++)
+        {
+            if (units[i].FactionId == 0) units[i].IsSelected = 0;
+        }
+    }
+
+    private static void FillSelectableUnitsPacked(SimBridgeState state, bool civilMode, GdPackedByteArray* arr)
+    {
+        SimulationWorld world = state.World;
+        int cap = world.CombatUnits.Count;
+        if (cap <= 0)
+        {
+            GdApi.ResizePackedByte(arr, 0);
+            return;
+        }
+        byte[] tmp = new byte[cap * 12];
+        int n = 0;
+        float alpha = world.Clock.InterpolationAlpha;
+        ReadOnlySpan<EntityId> ents = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        for (int i = 0; i < ents.Length; i++)
+        {
+            if (units[i].FactionId != 0 || units[i].CurrentHp <= 0f || world.Buildings.Has(ents[i])) continue;
+            bool matchClass = civilMode ? units[i].IsMilitarySelectable == 0 : units[i].IsMilitarySelectable != 0;
+            if (!matchClass) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(ents[i]);
+            float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
+            float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
+            int o = n * 12;
+            BitConverter.TryWriteBytes(tmp.AsSpan(o, 4), ents[i].Raw);
+            BitConverter.TryWriteBytes(tmp.AsSpan(o + 4, 4), px);
+            BitConverter.TryWriteBytes(tmp.AsSpan(o + 8, 4), pz);
+            n++;
+        }
+        int totalBytes = n * 12;
+        if (!GdApi.ResizePackedByte(arr, totalBytes) || totalBytes == 0) return;
+        byte* dst = GdApi.PackedByteArrayIndex(arr, 0);
+        if (dst == null) return;
+        fixed (byte* src = tmp)
+        {
+            Buffer.MemoryCopy(src, dst, totalBytes, totalBytes);
+        }
+    }
+
+    private static long SelectUnitsPacked(SimulationWorld world, byte[] rawIds)
+    {
+        ClearCombatSelection(world);
+        if (rawIds.Length < 4) return 0;
+        int count = rawIds.Length / 4;
+        long selected = 0;
+        for (int i = 0; i < count; i++)
+        {
+            uint raw = BitConverter.ToUInt32(rawIds, i * 4);
+            EntityId id = new(raw);
+            if (!world.Entities.IsAlive(id) || !world.CombatUnits.Has(id)) continue;
+            ref CombatUnitComponent cu = ref world.CombatUnits.GetRef(id);
+            if (cu.FactionId == 0 && cu.CurrentHp > 0f)
+            {
+                if (cu.IsSelected == 0)
+                {
+                    cu.IsSelected = 1;
+                    selected++;
+                }
+            }
+        }
+        return selected;
+    }
+
     private static void FillArchetypeMultiMesh(SimBridgeState state, int visualKind, GdPackedFloat32Array* arr)
     {
         SimulationWorld world = state.World;
@@ -3771,15 +4032,18 @@ internal static unsafe class SimBridgeNode
                 float dx = tr.CurrX - tr.PrevX;
                 float dz = tr.CurrY - tr.PrevY;
                 float moveSq = (dx * dx) + (dz * dz);
-                float rotRad = moveSq > 0.0001f ? MathF.Atan2(dx, dz) : 0f; // citizens face +Z!
+                float targetYaw = state.EntityYaw.TryGetValue(cid.Raw, out float prevYaw) ? prevYaw : 0f;
+                if (moveSq > 0.0001f)
+                {
+                    targetYaw = MathF.Atan2(dx, dz); // citizens face +Z; keep last heading when stopped!
+                }
+                float rotRad = SmoothAngle(state.EntityYaw, cid.Raw, targetYaw, 0.35f);
+                float targetAmp = moveSq > 0.0001f ? Math.Clamp(MathF.Sqrt(moveSq) / 0.35f, 0.25f, 1.0f) : 0.0f;
+                float prevAmp = state.EntityMoveAmp.TryGetValue(cid.Raw, out float pa) ? pa : targetAmp;
+                float moving = prevAmp + ((targetAmp - prevAmp) * 0.35f);
+                state.EntityMoveAmp[cid.Raw] = moving;
                 float stateCode = cits[i].BodyTemp < 33f ? 1.0f : (cits[i].Class == CitizenClass.Engineer ? 0.25f : 0.0f);
                 float varSeed = (((uint)cid.Index * 2654435761u) & 255u) / 255f;
-                float moving = 1.0f;
-                if (world.CitizenRoutines.Has(cid))
-                {
-                    RoutinePhase ph = world.CitizenRoutines.GetRef(cid).Phase;
-                    moving = ph is RoutinePhase.AtHome or RoutinePhase.Hospitalized ? 0.0f : 1.0f;
-                }
                 EmitDetail(state, ref count, px, 0.0f, pz, 0.88f, 0.88f, 0.88f, rotRad, stateCode, 0f, varSeed, moving);
             }
             CopyScratchToPacked(state, count, arr);
@@ -3811,7 +4075,8 @@ internal static unsafe class SimBridgeNode
                 ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
                 float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                 float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
-                float rotRad = -tr.RotationStep45 * (MathF.PI / 4f);
+                float targetRot = -tr.RotationStep45 * (MathF.PI / 4f);
+                float rotRad = SmoothAngle(state.EntityYaw, vid.Raw, targetRot, 0.18f);
                 bool gel = vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                 float stateCode = gel ? 0.75f : (vehs[i].Active == 0 ? 0.50f : (vehs[i].FuelType == FluidType.AdditiveDiesel ? 0.25f : 0.0f));
                 float varSeed = (((uint)vid.Index * 2654435761u) & 255u) / 255f;
@@ -3822,7 +4087,7 @@ internal static unsafe class SimBridgeNode
             return;
         }
 
-        // 3. Sculpted Buildings (exact DefId match)
+        // 3. Sculpted Buildings (exact DefId match; custom.a encodes faction ID for roof markings!)
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
@@ -3839,7 +4104,14 @@ internal static unsafe class SimBridgeNode
                 _ => 0.0f,
             };
             float varSeed = (((uint)bid.Index * 2654435761u) & 255u) / 255f;
-            EmitDetail(state, ref count, tr.CurrX + 0.5f, 0.0f, tr.CurrY + 0.5f, 1f, 1f, 1f, rotRad, stateCode, dmg, varSeed, 1f);
+            float factionCode = buildings[i].FactionId switch
+            {
+                1 => 0.33f, // Nomads
+                2 => 0.66f, // Trench States
+                3 => 1.0f,  // Rail Consortium
+                _ => 0.0f,  // Player
+            };
+            EmitDetail(state, ref count, tr.CurrX + 0.5f, 0.0f, tr.CurrY + 0.5f, 1f, 1f, 1f, rotRad, stateCode, dmg, varSeed, factionCode);
         }
         CopyScratchToPacked(state, count, arr);
     }
@@ -3949,7 +4221,8 @@ internal static unsafe class SimBridgeNode
                     float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
-                    float aim = AimAngleToNearestHostile(world, px, pz, wantFaction, baseRot);
+                    float aimTarget = AimAngleToNearestHostile(world, px, pz, wantFaction, baseRot);
+                    float aim = SmoothAngle(state.TurretYaw, vid.Raw, aimTarget, 0.16f);
                     float ty = partKind == 2 ? 0.88f : 0.90f;
                     float tsc = 0.78f;
                     float aftOffset = partKind == 2 ? -0.58f : -0.64f;
@@ -3961,115 +4234,163 @@ internal static unsafe class SimBridgeNode
                 break;
             }
 
-            case 4: // Orthogonal 90-degree Grounded Pipe Trestles (Prim MST, 1.0m modular unit spans, ZERO diagonals!)
+            case 4: // Orthogonal 90-degree Grounded Pipe Trestles (cached Prim MST, rebuilt ONLY on topology/render-rev change!)
             {
                 ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
-                Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
                 int n = pEntities.Length;
                 if (n < 2) break;
-                if (state.PipeVisited.Length < n)
+
+                if (state.PipeBufTopoVer == world.BuildingTopologyVersion
+                    && state.PipeBufRenderVer == world.PipeRenderVersion
+                    && state.PipeBufNodeCount == n)
                 {
-                    state.PipeVisited = new byte[n * 2];
-                    state.PipeParent = new int[n * 2];
-                    state.PipeBestDist = new int[n * 2];
-                }
-                for (int i = 0; i < n; i++)
-                {
-                    state.PipeVisited[i] = 0;
-                    state.PipeParent[i] = -1;
-                    state.PipeBestDist[i] = int.MaxValue;
+                    int cachedFloats = state.PipeBufCount * 16;
+                    if (!GdApi.ResizePackedFloat32(arr, cachedFloats) || cachedFloats == 0) return;
+                    float* dstCached = GdApi.PackedFloat32ArrayIndex(arr, 0);
+                    if (dstCached == null) return;
+                    fixed (float* srcCached = state.PipeBufCache)
+                    {
+                        Buffer.MemoryCopy(srcCached, dstCached, (long)cachedFloats * sizeof(float), (long)cachedFloats * sizeof(float));
+                    }
+                    return;
                 }
 
-                ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-                for (int iter = 0; iter < n; iter++)
+                if (state.PipeEdgeTopoVer != world.BuildingTopologyVersion || state.PipeEdgeNodeCount != n)
                 {
-                    int u = -1;
-                    int best = int.MaxValue;
+                    state.PipeEdges.Clear();
+                    if (state.PipeVisited.Length < n)
+                    {
+                        state.PipeVisited = new byte[n * 2];
+                        state.PipeParent = new int[n * 2];
+                        state.PipeBestDist = new int[n * 2];
+                    }
                     for (int i = 0; i < n; i++)
                     {
-                        if (state.PipeVisited[i] == 0 && state.PipeBestDist[i] < best)
-                        {
-                            best = state.PipeBestDist[i];
-                            u = i;
-                        }
+                        state.PipeVisited[i] = 0;
+                        state.PipeParent[i] = -1;
+                        state.PipeBestDist[i] = int.MaxValue;
                     }
-                    if (u < 0)
+
+                    ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+                    for (int iter = 0; iter < n; iter++)
                     {
+                        int u = -1;
+                        int best = int.MaxValue;
                         for (int i = 0; i < n; i++)
                         {
-                            if (state.PipeVisited[i] == 0) { u = i; break; }
-                        }
-                        if (u < 0) break;
-                    }
-                    state.PipeVisited[u] = 1;
-                    ref readonly SimTransform2D tu = ref world.Transforms.GetRef(pEntities[u]);
-                    int ux = (int)tu.CurrX, uy = (int)tu.CurrY;
-
-                    int pIdx = state.PipeParent[u];
-                    if (pIdx >= 0)
-                    {
-                        ref readonly SimTransform2D tp = ref world.Transforms.GetRef(pEntities[pIdx]);
-                        int x0 = (int)tp.CurrX, z0 = (int)tp.CurrY;
-                        int x1 = ux, z1 = uy;
-                        bool closedA = world.Valves.Has(pEntities[pIdx]) && world.Valves.GetRef(pEntities[pIdx]).IsOpen == 0;
-                        bool closedB = world.Valves.Has(pEntities[u]) && world.Valves.GetRef(pEntities[u]).IsOpen == 0;
-                        float sc = (closedA || closedB) ? 1.0f
-                            : (pNodes[pIdx].IsGelified != 0 || pNodes[u].IsGelified != 0) ? 0.75f
-                            : (pNodes[pIdx].CurrentFluid == FluidType.AdditiveDiesel || pNodes[u].CurrentFluid == FluidType.AdditiveDiesel) ? 0.25f : 0.0f;
-
-                        // Pick elbow (x1,z0) vs (x0,z1) farthest from any non-pipe building center so pipes hug alleys!
-                        bool xFirst = true;
-                        if (x0 != x1 && z0 != z1)
-                        {
-                            float minA = float.MaxValue, minB = float.MaxValue;
-                            for (int bi = 0; bi < bEntities.Length; bi++)
+                            if (state.PipeVisited[i] == 0 && state.PipeBestDist[i] < best)
                             {
-                                EntityId bid = bEntities[bi];
-                                if (bid == pEntities[pIdx] || bid == pEntities[u]) continue;
-                                if (world.PipeNodes.Has(bid)) continue;
-                                ref readonly SimTransform2D tb = ref world.Transforms.GetRef(bid);
-                                float bx = tb.CurrX, bz = tb.CurrY;
-                                float da = ((x1 - bx) * (x1 - bx)) + ((z0 - bz) * (z0 - bz));
-                                float db = ((x0 - bx) * (x0 - bx)) + ((z1 - bz) * (z1 - bz));
-                                if (da < minA) minA = da;
-                                if (db < minB) minB = db;
+                                best = state.PipeBestDist[i];
+                                u = i;
                             }
-                            xFirst = minA >= minB;
+                        }
+                        if (u < 0)
+                        {
+                            for (int i = 0; i < n; i++)
+                            {
+                                if (state.PipeVisited[i] == 0) { u = i; break; }
+                            }
+                            if (u < 0) break;
+                        }
+                        state.PipeVisited[u] = 1;
+                        ref readonly SimTransform2D tu = ref world.Transforms.GetRef(pEntities[u]);
+                        int ux = (int)tu.CurrX, uy = (int)tu.CurrY;
+
+                        int pIdx = state.PipeParent[u];
+                        if (pIdx >= 0)
+                        {
+                            ref readonly SimTransform2D tp = ref world.Transforms.GetRef(pEntities[pIdx]);
+                            int x0 = (int)tp.CurrX, z0 = (int)tp.CurrY;
+                            int x1 = ux, z1 = uy;
+                            bool xFirst = true;
+                            if (x0 != x1 && z0 != z1)
+                            {
+                                float minA = float.MaxValue, minB = float.MaxValue;
+                                for (int bi = 0; bi < bEntities.Length; bi++)
+                                {
+                                    EntityId bid = bEntities[bi];
+                                    if (bid == pEntities[pIdx] || bid == pEntities[u]) continue;
+                                    if (world.PipeNodes.Has(bid)) continue;
+                                    ref readonly SimTransform2D tb = ref world.Transforms.GetRef(bid);
+                                    float bx = tb.CurrX, bz = tb.CurrY;
+                                    float da = ((x1 - bx) * (x1 - bx)) + ((z0 - bz) * (z0 - bz));
+                                    float db = ((x0 - bx) * (x0 - bx)) + ((z1 - bz) * (z1 - bz));
+                                    if (da < minA) minA = da;
+                                    if (db < minB) minB = db;
+                                }
+                                xFirst = minA >= minB;
+                            }
+
+                            int ex = xFirst ? x1 : x0;
+                            int ez = xFirst ? z0 : z1;
+                            byte trimStart = (world.Buildings.Has(pEntities[pIdx]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[pIdx]).DefId)) ? (byte)1 : (byte)0;
+                            byte trimEnd = (world.Buildings.Has(pEntities[u]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[u]).DefId)) ? (byte)1 : (byte)0;
+                            state.PipeEdges.Add(new CachedPipeEdge
+                            {
+                                EntA = pEntities[pIdx], EntB = pEntities[u],
+                                X0 = x0, Z0 = z0, Ex = ex, Ez = ez, X1 = x1, Z1 = z1,
+                                TrimStart = trimStart, TrimEnd = trimEnd,
+                            });
                         }
 
-                        int ex = xFirst ? x1 : x0;
-                        int ez = xFirst ? z0 : z1;
-                        bool trimStartNode = world.Buildings.Has(pEntities[pIdx]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[pIdx]).DefId);
-                        bool trimEndNode = world.Buildings.Has(pEntities[u]) && !IsPipeOrValveDef(world.Buildings.GetRef(pEntities[u]).DefId);
-                        bool seg1 = (x0 != ex || z0 != ez);
-                        bool seg2 = (ex != x1 || ez != z1);
-                        if (seg1 && seg2)
+                        for (int v = 0; v < n; v++)
                         {
-                            EmitOrthogonalPipeRun(state, ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: false);
-                            EmitOrthogonalPipeRun(state, ref count, ex, ez, x1, z1, sc, trimStart: false, trimEnd: trimEndNode);
-                        }
-                        else if (seg1)
-                        {
-                            EmitOrthogonalPipeRun(state, ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
-                        }
-                        else
-                        {
-                            EmitOrthogonalPipeRun(state, ref count, ex, ez, x1, z1, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
+                            if (state.PipeVisited[v] != 0) continue;
+                            ref readonly SimTransform2D tv = ref world.Transforms.GetRef(pEntities[v]);
+                            int distM = Math.Abs(ux - (int)tv.CurrX) + Math.Abs(uy - (int)tv.CurrY);
+                            if (distM > 0 && distM <= 8 && distM < state.PipeBestDist[v])
+                            {
+                                state.PipeBestDist[v] = distM;
+                                state.PipeParent[v] = u;
+                            }
                         }
                     }
 
-                    for (int v = 0; v < n; v++)
+                    state.PipeEdgeTopoVer = world.BuildingTopologyVersion;
+                    state.PipeEdgeNodeCount = n;
+                }
+
+                for (int ei = 0; ei < state.PipeEdges.Count; ei++)
+                {
+                    CachedPipeEdge edge = state.PipeEdges[ei];
+                    if (!world.PipeNodes.Has(edge.EntA) || !world.PipeNodes.Has(edge.EntB)) continue;
+                    ref readonly PipeNodeComponent pnA = ref world.PipeNodes.GetRef(edge.EntA);
+                    ref readonly PipeNodeComponent pnB = ref world.PipeNodes.GetRef(edge.EntB);
+                    bool closedA = world.Valves.Has(edge.EntA) && world.Valves.GetRef(edge.EntA).IsOpen == 0;
+                    bool closedB = world.Valves.Has(edge.EntB) && world.Valves.GetRef(edge.EntB).IsOpen == 0;
+                    float sc = (closedA || closedB) ? 1.0f
+                        : (pnA.IsGelified != 0 || pnB.IsGelified != 0) ? 0.75f
+                        : (pnA.CurrentFluid == FluidType.AdditiveDiesel || pnB.CurrentFluid == FluidType.AdditiveDiesel) ? 0.25f : 0.0f;
+                    bool seg1 = (edge.X0 != edge.Ex || edge.Z0 != edge.Ez);
+                    bool seg2 = (edge.Ex != edge.X1 || edge.Ez != edge.Z1);
+                    if (seg1 && seg2)
                     {
-                        if (state.PipeVisited[v] != 0) continue;
-                        ref readonly SimTransform2D tv = ref world.Transforms.GetRef(pEntities[v]);
-                        int distM = Math.Abs(ux - (int)tv.CurrX) + Math.Abs(uy - (int)tv.CurrY);
-                        if (distM > 0 && distM <= 8 && distM < state.PipeBestDist[v])
-                        {
-                            state.PipeBestDist[v] = distM;
-                            state.PipeParent[v] = u;
-                        }
+                        EmitOrthogonalPipeRun(state, ref count, edge.X0, edge.Z0, edge.Ex, edge.Ez, sc, trimStart: edge.TrimStart != 0, trimEnd: false);
+                        EmitOrthogonalPipeRun(state, ref count, edge.Ex, edge.Ez, edge.X1, edge.Z1, sc, trimStart: false, trimEnd: edge.TrimEnd != 0);
+                    }
+                    else if (seg1)
+                    {
+                        EmitOrthogonalPipeRun(state, ref count, edge.X0, edge.Z0, edge.Ex, edge.Ez, sc, trimStart: edge.TrimStart != 0, trimEnd: edge.TrimEnd != 0);
+                    }
+                    else
+                    {
+                        EmitOrthogonalPipeRun(state, ref count, edge.Ex, edge.Ez, edge.X1, edge.Z1, sc, trimStart: edge.TrimStart != 0, trimEnd: edge.TrimEnd != 0);
                     }
                 }
+
+                int totalFloats = count * 16;
+                if (state.PipeBufCache.Length < totalFloats)
+                {
+                    state.PipeBufCache = new float[Math.Max(totalFloats, 1024)];
+                }
+                if (totalFloats > 0)
+                {
+                    Array.Copy(state.DetailScratch, state.PipeBufCache, totalFloats);
+                }
+                state.PipeBufCount = count;
+                state.PipeBufTopoVer = world.BuildingTopologyVersion;
+                state.PipeBufRenderVer = world.PipeRenderVersion;
+                state.PipeBufNodeCount = n;
                 break;
             }
 
@@ -4241,6 +4562,62 @@ internal static unsafe class SimBridgeNode
                         EmitDetail(state, ref count, px + aftX * (1.1f + p * 3.4f) + p * 2.2f, baseY + p * 4.2f, pz + aftZ * (1.1f + p * 3.4f) - p * 1.0f, s, s, s, 0f, p < 0.22f ? 0.75f : 0f, 0.88f, seed, fade);
                     }
                 }
+                // Snowplow snow-spray plumes, active diesel exhaust wisps, and Cold Crank sputtering cough puffs.
+                ReadOnlySpan<EntityId> vehEntities = world.Vehicles.Entities;
+                Span<VehicleComponent> vehData = world.Vehicles.Data;
+                for (int i = 0; i < vehEntities.Length; i++)
+                {
+                    EntityId vid = vehEntities[i];
+                    if (world.ArmoredTrains.Has(vid) || !world.Transforms.Has(vid)) continue;
+                    ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                    float dx = tr.CurrX - tr.PrevX;
+                    float dy = tr.CurrY - tr.PrevY;
+                    bool moving = (dx * dx + dy * dy) > 0.0001f;
+                    float px = tr.PrevX + (dx * alpha);
+                    float pz = tr.PrevY + (dy * alpha);
+                    float rot = -tr.RotationStep45 * (MathF.PI / 4f);
+                    float fwdX = MathF.Cos(rot), fwdZ = -MathF.Sin(rot);
+                    float rightX = -fwdZ, rightZ = fwdX;
+                    ColdCrankState eng = vehData[i].EngineState;
+                    bool isPlow = !world.M5UnitKinds.Has(vid) && !world.CombatUnits.Has(vid);
+
+                    if (eng is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                    {
+                        for (int k = 0; k < 2; k++)
+                        {
+                            float p = (t * 0.52f + k * 0.5f + i * 0.31f) % 1.0f;
+                            float pulse = (p < 0.32f || (p > 0.55f && p < 0.78f)) ? 1f : 0.25f;
+                            float s = 0.24f + p * 0.55f;
+                            float fade = MathF.Min(1f, p / 0.12f) * MathF.Min(1f, (1f - p) / 0.32f) * 0.68f * pulse;
+                            float seed = ((i * 59 + k * 97) & 255) / 255f;
+                            EmitDetail(state, ref count, px - fwdX * 0.65f + p * 0.9f, 1.05f + p * 1.45f, pz - fwdZ * 0.65f - p * 0.3f, s, s, s, 0f, 0f, 0.74f, seed, fade);
+                        }
+                    }
+                    else
+                    {
+                        if (vehData[i].Active != 0 || moving)
+                        {
+                            float p = (t * 0.60f + i * 0.19f) % 1.0f;
+                            float s = 0.20f + p * 0.42f;
+                            float fade = MathF.Min(1f, p / 0.15f) * MathF.Min(1f, (1f - p) / 0.35f) * 0.34f;
+                            float seed = ((i * 29 + 11) & 255) / 255f;
+                            EmitDetail(state, ref count, px - fwdX * 0.78f + p * 1.1f, 1.15f + p * 1.35f, pz - fwdZ * 0.78f - p * 0.4f, s, s, s, 0f, 0f, 0.56f, seed, fade);
+                        }
+                        if (isPlow && moving)
+                        {
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                float p = (t * 1.05f + (side > 0 ? 0.5f : 0f) + i * 0.17f) % 1.0f;
+                                float s = 0.36f + p * 0.68f;
+                                float fade = MathF.Min(1f, p / 0.10f) * MathF.Min(1f, (1f - p) / 0.35f) * 0.55f;
+                                float seed = ((i * 61 + (side + 2) * 19) & 255) / 255f;
+                                float sx = px + fwdX * 1.15f + rightX * side * (0.72f + p * 0.95f);
+                                float sz = pz + fwdZ * 1.15f + rightZ * side * (0.72f + p * 0.95f);
+                                EmitDetail(state, ref count, sx, 0.32f + p * 0.92f, sz, s, s * 0.85f, s, 0f, 0f, 0.08f, seed, fade);
+                            }
+                        }
+                    }
+                }
                 break;
             }
 
@@ -4259,7 +4636,8 @@ internal static unsafe class SimBridgeNode
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
                     byte fId = (byte)mkData[i].Faction;
-                    float aim = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
+                    float aimTarget = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
+                    float aim = SmoothAngle(state.TurretYaw, vid.Raw, aimTarget, 0.14f);
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                     float ty = mkData[i].Kind == VisualKind.VehicleMediumTank ? 0.87f : 0.84f;
                     EmitDetail(state, ref count, px, ty, pz, 0.82f, 0.82f, 0.82f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);

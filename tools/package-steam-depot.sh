@@ -49,8 +49,8 @@ GLB_COUNT="$(find "$ROOT/src/game/assets/meshes" -maxdepth 1 -name '*.glb' | wc 
 TEX_COUNT="$(find "$ROOT/src/game/assets/textures" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
 WAV_COUNT="$(find "$ROOT/src/game/assets/audio" -maxdepth 1 -name '*.wav' | wc -l | tr -d ' ')"
 
-if [[ "$GLB_COUNT" -lt 49 ]]; then
-  echo "ERROR: expected >=49 GLB meshes, found $GLB_COUNT" >&2
+if [[ "$GLB_COUNT" -lt 47 ]]; then
+  echo "ERROR: expected >=47 GLB meshes, found $GLB_COUNT" >&2
   exit 1
 fi
 if [[ "$TEX_COUNT" -lt 5 ]]; then

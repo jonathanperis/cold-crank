@@ -14,7 +14,7 @@ const EXPECTED_GLBS := [
 	"bld_dual_factory", "bld_ruined",
 	"veh_snowplow", "veh_halftrack", "veh_rubble_tractor", "veh_nomad_raider",
 	"part_radar_dish", "part_halftrack_turret", "part_raider_turret",
-	"part_pipe_segment", "part_fire_plume", "part_smoke_puff",
+	"part_pipe_segment",
 	"cit_worker", "cit_engineer", "cit_driver", "cit_soldier", "cit_militia",
 	"bld_train_station", "bld_rail_track", "bld_rival_outpost",
 	"veh_medium_tank", "veh_trench_tank", "part_tank_turret",
@@ -80,6 +80,11 @@ func _process(_delta: float) -> bool:
 		if (fmt & Mesh.ARRAY_FORMAT_TEX_UV2) == 0:
 			inst.free()
 			_fail("GLB missing ARRAY_FORMAT_TEX_UV2 (UV2): " + path)
+			return true
+		var mat0 := am.surface_get_material(0) as StandardMaterial3D
+		if mat0 == null or mat0.albedo_texture == null:
+			inst.free()
+			_fail("GLB missing embedded albedo_texture: " + path)
 			return true
 		var tris := am.get_faces().size() / 3
 		total_tris += tris

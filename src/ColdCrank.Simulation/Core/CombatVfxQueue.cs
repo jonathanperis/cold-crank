@@ -7,6 +7,7 @@ public enum CombatVfxKind : byte
     TankShell = 2,
     ArtilleryExplosion = 3,
     IncendiaryBurst = 4,
+    RuinCollapseDust = 5,
 }
 
 public struct CombatVfxEvent

@@ -70,7 +70,23 @@ public sealed class SimulationWorld
     public int BuildingTopologyVersion { get; private set; }
     public int SurfaceCostVersion { get; private set; }
     public int NavTopologyVersion => BuildingTopologyVersion + SurfaceCostVersion;
+    public int BuildingRenderVersion { get; private set; }
+    public int PipeRenderVersion { get; private set; }
+    public int SurfaceRenderVersion { get; private set; }
+    private bool _snapshotDirty = true;
     private bool _snowNavDirty;
+
+    public void MarkBuildingRenderDirty() => BuildingRenderVersion++;
+    public void MarkPipeRenderDirty() => PipeRenderVersion++;
+    public void MarkSurfaceRenderDirty() => SurfaceRenderVersion++;
+
+    public void EnsureSnapshotCurrent()
+    {
+        if (_snapshotDirty)
+        {
+            ExportSnapshot();
+        }
+    }
 
     private readonly List<EntityId> _pendingDestroy = new(32);
 
@@ -89,6 +105,7 @@ public sealed class SimulationWorld
     public void MarkSnowNavDirty()
     {
         _snowNavDirty = true;
+        SurfaceRenderVersion++;
     }
 
     public void QueueDestroyEntity(EntityId id)
@@ -121,10 +138,13 @@ public sealed class SimulationWorld
     internal void MarkAllCachesDirty()
     {
         BuildingTopologyVersion++;
+        BuildingRenderVersion++;
+        PipeRenderVersion++;
         _railDirty = true;
         PipelineGraph.MarkTopologyDirty();
         CollisionGrid.InvalidateBuildings();
         Navigation.Invalidate();
+        _snapshotDirty = true;
     }
 
     private static int HashRailTile(long key, int mask)
@@ -300,8 +320,6 @@ public sealed class SimulationWorld
         {
             StepFixedTick();
         }
-
-        ExportSnapshot();
     }
 
     public void StepFixedTicks(int count)
@@ -315,6 +333,21 @@ public sealed class SimulationWorld
     public void StepFixedTick()
     {
         ProcessPendingCommands();
+        // Sync Prev -> Curr once at tick start for all dynamic entities so 10 Hz interpolation is exact even when stopped/idle.
+        ReadOnlySpan<EntityId> syncCit = Citizens.Entities;
+        for (int i = 0; i < syncCit.Length; i++)
+        {
+            ref SimTransform2D tr = ref Transforms.GetRef(syncCit[i]);
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
+        }
+        ReadOnlySpan<EntityId> syncVeh = Vehicles.Entities;
+        for (int i = 0; i < syncVeh.Length; i++)
+        {
+            ref SimTransform2D tr = ref Transforms.GetRef(syncVeh[i]);
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
+        }
         Clock.AdvanceOneTick();
         UpdateClimateAndSnow();
         UpdateThermalGrids();
@@ -369,7 +402,7 @@ public sealed class SimulationWorld
         {
             UpdateCitizens();
         }
-        ExportSnapshot();
+        _snapshotDirty = true;
     }
 
     private void ProcessPendingCommands()
@@ -443,6 +476,8 @@ public sealed class SimulationWorld
                     {
                         Valves.GetRef(ve).IsOpen = cmd.Flag0;
                         PipelineGraph.MarkGroupsDirty();
+                        BuildingRenderVersion++;
+                        PipeRenderVersion++;
                     }
                     break;
                 }
@@ -453,6 +488,7 @@ public sealed class SimulationWorld
                     if (ShiftSchedules.Has(be) && cmd.Flag0 is >= 1 and <= 3)
                     {
                         ShiftSchedules.GetRef(be).Mode = (ShiftMode)cmd.Flag0;
+                        BuildingRenderVersion++;
                     }
                     break;
                 }
@@ -464,6 +500,8 @@ public sealed class SimulationWorld
                     {
                         Valves.GetRef(ve).InjectedFluid = cmd.Flag0 != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
                         PipelineGraph.MarkGroupsDirty();
+                        BuildingRenderVersion++;
+                        PipeRenderVersion++;
                     }
                     break;
                 }
@@ -544,6 +582,7 @@ public sealed class SimulationWorld
                             }
                         }
                     }
+                    BuildingRenderVersion++;
                     break;
                 }
 
@@ -553,6 +592,8 @@ public sealed class SimulationWorld
                     if (Valves.Has(ve) && cmd.Flag0 <= (byte)LogisticsPriority.Critical)
                     {
                         Valves.GetRef(ve).Priority = (LogisticsPriority)cmd.Flag0;
+                        BuildingRenderVersion++;
+                        PipeRenderVersion++;
                     }
                     break;
                 }
@@ -643,7 +684,9 @@ public sealed class SimulationWorld
             }
         }
 
-        ExportSnapshot();
+        BuildingRenderVersion++;
+        PipeRenderVersion++;
+        _snapshotDirty = true;
     }
 
     public bool DestroyEntityAndComponents(EntityId id)
@@ -1921,6 +1964,7 @@ public sealed class SimulationWorld
             chunk.Surface[idx].SnowDepth = 0;
         }
         chunk.DirtySurface = true;
+        SurfaceRenderVersion++;
         BumpNavTopologyVersion();
     }
 
@@ -2730,9 +2774,6 @@ public sealed class SimulationWorld
             ref SimTransform2D tr = ref Transforms.GetRef(id);
             ref CitizenComponent citizen = ref citizens[i];
 
-            tr.PrevX = tr.CurrX;
-            tr.PrevY = tr.CurrY;
-
             float nx = tr.CurrX + (citizen.VelX * dt);
             float ny = tr.CurrY + (citizen.VelY * dt);
 
@@ -2789,6 +2830,7 @@ public sealed class SimulationWorld
 
     public void ExportSnapshot()
     {
+        _snapshotDirty = false;
         ReadOnlySpan<EntityId> bEntities = Buildings.Entities;
         Span<BuildingComponent> buildings = Buildings.Data;
         ReadOnlySpan<EntityId> cEntities = Citizens.Entities;
@@ -2886,6 +2928,7 @@ public sealed class SimulationWorld
 
     public ulong ComputeStateHash()
     {
+        EnsureSnapshotCurrent();
         StateHasher h = StateHasher.Create();
         h.MixInt64(Clock.Tick);
         h.MixByte((byte)Clock.Speed);

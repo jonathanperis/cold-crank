@@ -70,8 +70,6 @@ public static class HospitalAndTrainingSystem
             // Move physically to Hospital.
             ref readonly SimTransform2D ht = ref world.Transforms.GetRef(hid);
             ref SimTransform2D ct = ref world.Transforms.GetRef(cid);
-            ct.PrevX = ct.CurrX;
-            ct.PrevY = ct.CurrY;
             float dx = ht.CurrX - ct.CurrX;
             float dy = ht.CurrY - ct.CurrY;
             float dist = MathF.Sqrt((dx * dx) + (dy * dy));
@@ -227,8 +225,6 @@ public static class HospitalAndTrainingSystem
             // Walk trainee into training center.
             ref readonly SimTransform2D bt = ref world.Transforms.GetRef(tid);
             ref SimTransform2D ct = ref world.Transforms.GetRef(tc.TraineeEntity);
-            ct.PrevX = ct.CurrX;
-            ct.PrevY = ct.CurrY;
             float dx = bt.CurrX - ct.CurrX;
             float dy = bt.CurrY - ct.CurrY;
             float dist = MathF.Sqrt((dx * dx) + (dy * dy));

@@ -1020,11 +1020,15 @@ public sealed class PipelineNetworkGraph
         int gelifiedCount = 0;
         uint firstGelifiedRaw = 0;
         bool anyGelChanged = false;
+        bool anyPipeVisChanged = false;
+        bool anyBldVisChanged = false;
         for (int i = 0; i < n; i++)
         {
             EntityId e = pipeEntities[i];
             int g = _groupIdByNode[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(e);
+            FluidType prevFluid = pipeNodes[i].CurrentFluid;
+            BuildingFlags prevFlags = b.Flags;
             FluidType fluid = _groupAdditive[g] != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
             bool hasRes = world.DieselReservoirs.Has(e);
             bool hasAdditiveRes = hasRes
@@ -1035,6 +1039,7 @@ public sealed class PipelineNetworkGraph
                 fluid = FluidType.AdditiveDiesel;
             }
             pipeNodes[i].CurrentFluid = fluid;
+            if (fluid != prevFluid) anyPipeVisChanged = true;
 
             float tileTemp = world.Chunks.GetTemperatureAt(_nodeX[i], _nodeY[i], world.AmbientTempC);
             bool isHeatedProtected = pipeNodes[i].IsHeated != 0 &&
@@ -1103,12 +1108,17 @@ public sealed class PipelineNetworkGraph
 
             if (res.CurrentVolume <= 0.001f) b.Flags |= BuildingFlags.StarvedOfFuel;
             else b.Flags &= ~BuildingFlags.StarvedOfFuel;
+            if (b.Flags != prevFlags) anyBldVisChanged = true;
         }
 
         if (anyGelChanged)
         {
             _groupsDirty = true;
+            anyPipeVisChanged = true;
+            anyBldVisChanged = true;
         }
+        if (anyPipeVisChanged) world.MarkPipeRenderDirty();
+        if (anyBldVisChanged) world.MarkBuildingRenderDirty();
 
         world.Economy.GelifiedPipesCount = gelifiedCount;
         if (gelifiedCount > 0)
