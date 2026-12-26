@@ -310,7 +310,7 @@ def _gen_ost_stem(kind: str) -> np.ndarray:
         pulse = 0.64 + 0.36 * np.sin(t * math.tau * 0.25)
         return _circular_loop((pad * 0.74 + howl) * pulse * 0.66, OST_SAMPLES, fade_s)
     elif kind == "combat":
-        # Phase-aligned 8-bar D1-D1-F1-D1 ostinato (exact D1 seam match + circular wrap!)
+        # Phase-aligned 8-bar D2-D2-F2-D2 ostinato (exact D2 seam match + circular wrap!)
         beat = (t * 2.0) % 1.0
         step = (t * 0.5).astype(int) % 4
         notes = np.array([73.42, 73.42, 87.31, 73.42])

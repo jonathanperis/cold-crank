@@ -3,8 +3,8 @@ Cold Crank uses a commercial-ready dual licensing model by file category:
 1. Core Engine Source Code — Dual-Licensed under MIT OR Apache-2.0
 ----------------------------------------------------------------
 Unless otherwise stated, the simulation core, GDExtension bridge, Godot client
-scripts, shaders, scenes, localization tables, build scripts, and non-asset
-tooling are dual-licensed under either of:
+scripts, shaders, scenes, build scripts, and non-asset tooling are dual-licensed
+under either of:
 
 - Apache License, Version 2.0 (LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
 - MIT License (LICENSE-MIT or https://opensource.org/licenses/MIT)
@@ -20,7 +20,6 @@ Scope:
 - src/game/scripts/
 - src/game/shaders/
 - src/game/scenes/
-- src/game/localization/
 - src/game/project.godot
 - src/game/export_presets.cfg
 - tools/*.sh (excluding tools/assets/)
@@ -47,6 +46,8 @@ See LICENSE-ASSETS for full terms and permitted uses.
 
 Scope:
 - src/game/assets/ (excluding third-party fonts noted below)
+- src/game/localization/strings.csv
+- src/game/localization/*.translation
 - tools/assets/
 - docs/assets/
 - docs/concepts/

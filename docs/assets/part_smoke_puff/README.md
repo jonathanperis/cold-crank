@@ -2,7 +2,7 @@
 
 - **Asset #:** 49 / 49 (**seventh part / final asset — 49 / 49 complete**)
 - **Status:** **Approved Dossier · Archived Runtime VFX** (`.glb` pruned from `src/game/assets/meshes/` in Wave 2A; replaced at runtime by volumetric billboard quads using `vfx_smoke.gdshader` — `47` runtime `.glb`s validated by `verify_m4_headless.gd`)
-- **Articulated Slot:** `ARTICULATED_GLB_MAP[8] = "part_smoke_puff"` (`src/game/scripts/main.gd:418-419` replaces `pk == 8` in live gameplay with M7 volumetric billboard quads; `.glb` remains validated by `verify_m4_headless.gd`)
+- **Status:** **Archived (Shader-Replaced VFX)** — historical Option A 5-view sculpt/dossier preserved; live runtime `.glb` pruned in Wave 2A and replaced by M7 volumetric billboard quads inside `WorldRenderer`.
 - **Orientation:** `-Y` Front · `+Y` Back · `Y = 0.000` grounded base (`1.471 × 0.977 × 0.728 m`)
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 
@@ -18,7 +18,7 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
   2. Active/critical industrial smokestacks (boilers `2×12`, refineries `12`, foundries/dual/ammo/additive/core/critical `8` puffs, with ember glow on boilers, foundries, dual factories, and refineries).
   3. Delicate white-blue exhaust steam wisps on boilers, canteens, greenhouses, and refineries (`3` wisps each).
   4. Running `ArmoredTrains` / `VehicleConsortiumTrain` stacks (`6` puffs per active locomotive).
-- In live Godot gameplay (`src/game/scripts/main.gd:418-419`), `pk == 8` is swapped at runtime for animated M7 volumetric billboard quads.
+- In live Godot gameplay (`WorldRenderer`), `pk == 8` is rendered as animated M7 volumetric billboard quads; the historical `.glb` is archived and no longer shipped in `src/game/assets/meshes/`.
 
 ## Simulation Specifications (from C# Source)
 
@@ -29,14 +29,14 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 | Stack Puffs | `12` (boiler×2, refinery) · `8` (foundry/dual/ammo/addRef/core/crit) | `SimBridgeNode.cs:3863-3881` |
 | Steam Wisps | `3` wisps (boiler, canteen, greenhouse, refinery) | `SimBridgeNode.cs:3885-3900` |
 | Train Exhaust | `6` puffs/active train (`baseY = 2.58` Consortium / `2.16` Armored) | `SimBridgeNode.cs:3903-3926` |
-| Runtime Replacement | M7 volumetric billboard quads | `main.gd:418-419` |
+| Runtime Replacement | M7 volumetric billboard quads | `WorldRenderer` (archived `.glb`) |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_smoke_puff.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
 - **Builder Script:** [`tools/assets/studio/hero_part_smoke_puff.py`](../../../tools/assets/studio/hero_part_smoke_puff.py)
-- **Live Mesh:** `src/game/assets/meshes/part_smoke_puff.glb` (`966,996` bytes / `944.3 KB` / `0.92 MB`, `5,500` tris)
+- **Archived Source Sculpt (pruned from runtime `src/game/assets/meshes/`):** `part_smoke_puff.glb` (`966,996` bytes / `944.3 KB` / `0.92 MB`, `5,500` tris at approval)
 - **Material & Attributes:** `StudioHero_part_smoke_puff_optA` · `POSITION, NORMAL, TEXCOORD_0, TEXCOORD_1, TANGENT, COLOR_0`
 - **Bounds (Godot Y-up, m):** `min=(-0.709, 0.000, -0.320)` · `max=(0.762, 0.977, 0.408)` · `size=(1.471, 0.977, 0.728)`
 - **Sculpt Details:** 39 overlapping Blender `BALL` metaballs (`mb.resolution=0.036`, `raw_tris=6,908` → collapse-decimated to `5,500 tris` + Laplacian `Smooth` modifier) eliminating internal air holes and faceted polygons.
@@ -52,7 +52,7 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` opposite-side check)
   - `ASSET_CONNECTED_OK count=22` on `05_connected_3d.png` (twin `bld_boiler` smokestacks + `#48 part_fire_plume` rising soot plume along the `Y = 0.880 m` heating spine)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok`, `sim_time=0.350`, `avg_ms=0.267 tick=57`
+  - Historical approval gate (`M4_GODOT_VERIFY_OK` pre-Wave 2A pruning): `glbs=49 total_tris=487149 channels=COLOR+UV+UV2` (current runtime gate: `glbs=47 total_tris=478117`).
 
 ## Visual Audit (`04_real_render_3d.png`, `05_connected_3d.png` & `yaw=180°` vs. Concepts)
 

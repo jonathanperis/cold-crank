@@ -18,6 +18,7 @@ Run with: blender --background --python-exit-code 1 --python tools/assets/studio
 import argparse
 import os
 import sys
+import tempfile
 import bpy
 import bmesh
 from mathutils import Vector
@@ -25,7 +26,7 @@ from mathutils.bvhtree import BVHTree
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 MESH_DIR = os.path.join(REPO_ROOT, "src", "game", "assets", "meshes")
-DEFAULT_BACKUP = "/Users/jonathanperis/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/brain/dfdf1874-9479-4f1e-ba64-018b5cb81d1c/scratch/glb_backup_enhanced"
+DEFAULT_BACKUP = os.path.join(tempfile.gettempdir(), "coldcrank_glb_backup_enhanced")
 
 PROCEDURAL_SKIP = {
     "bld_pipe", "bld_heated_pipe", "bld_rail_track",

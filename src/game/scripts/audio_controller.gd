@@ -149,6 +149,24 @@ func _ready() -> void:
 	_apply_ambience_mix()
 
 
+func _exit_tree() -> void:
+	if _amb_bus_idx >= 0 and _pause_lpf_amb != null:
+		for i in range(AudioServer.get_bus_effect_count(_amb_bus_idx) - 1, -1, -1):
+			if AudioServer.get_bus_effect(_amb_bus_idx, i) == _pause_lpf_amb:
+				AudioServer.remove_bus_effect(_amb_bus_idx, i)
+	if _sfx_bus_idx >= 0 and _pause_lpf_sfx != null:
+		for i in range(AudioServer.get_bus_effect_count(_sfx_bus_idx) - 1, -1, -1):
+			if AudioServer.get_bus_effect(_sfx_bus_idx, i) == _pause_lpf_sfx:
+				AudioServer.remove_bus_effect(_sfx_bus_idx, i)
+	if _music_bus_idx >= 0 and _pause_lpf_mus != null:
+		for i in range(AudioServer.get_bus_effect_count(_music_bus_idx) - 1, -1, -1):
+			if AudioServer.get_bus_effect(_music_bus_idx, i) == _pause_lpf_mus:
+				AudioServer.remove_bus_effect(_music_bus_idx, i)
+	_pause_lpf_amb = null
+	_pause_lpf_sfx = null
+	_pause_lpf_mus = null
+
+
 func _ensure_audio_buses() -> void:
 	_amb_bus_idx = _ensure_bus(BUS_AMBIENCE)
 	_sfx_bus_idx = _ensure_bus(BUS_SFX)

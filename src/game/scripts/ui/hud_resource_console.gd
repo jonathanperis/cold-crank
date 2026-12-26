@@ -73,7 +73,7 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
 	if eco.size() < 19:
 		return
 	_last_eco = eco
-	var add_tot: float = eco[3] + (eco[24] if eco.size() >= 25 else 0.0)
+	var add_tot: float = eco[3] # Show physical tank Additive Diesel only (zero phantom reserve pool)
 	var chm: float = eco[19] if eco.size() >= 25 else 0.0
 	var chm_tr: int = _trend_dir(eco[20]) if eco.size() >= 25 else 0
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
@@ -99,7 +99,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 	if _last_eco.size() < 19:
 		return _last_extra_tip
 	var eco := _last_eco
-	var add_tot: float = eco[3] + (eco[24] if eco.size() >= 25 else 0.0)
+	var add_tot: float = eco[3] # Show physical tank Additive Diesel only (zero phantom reserve pool)
 	var chm: float = eco[19] if eco.size() >= 25 else 0.0
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var crude: float = eco[1]

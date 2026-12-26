@@ -111,6 +111,12 @@ func _build_overlay_collar() -> void:
 		btn.tooltip_text = tr(tips[fm])
 		btn.custom_minimum_size = Vector2(36, 26)
 		btn.focus_mode = Control.FOCUS_ALL
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		fsb.border_color = AMBER
+		fsb.set_border_width_all(2)
+		fsb.set_corner_radius_all(3)
+		btn.add_theme_stylebox_override("focus", fsb)
 		if _bold_font != null:
 			btn.add_theme_font_override("font", _bold_font)
 		btn.add_theme_font_size_override("font_size", 12)
@@ -289,10 +295,6 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 		ci.draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.025, 0.035, 0.15), 1.0)
 		scan_y += 3.0
 
-	ci.draw_string(f_bold, c + Vector2(-6, -rad + 15), "N", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS)
-	ci.draw_string(f_bold, c + Vector2(rad - 14, 4), "E", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
-	ci.draw_string(f_bold, c + Vector2(-6, rad - 8), "S", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
-	ci.draw_string(f_bold, c + Vector2(-rad + 4, 4), "W", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
 	ci.draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.92, 0.98, 1.0, 0.18), 3.2)
 
 
@@ -348,12 +350,14 @@ func _draw() -> void:
 			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(hcol.r, hcol.g, hcol.b, 0.36 * hpulse))
 			_append_diamond(pts, cols, bp, 3.8, hcol)
 		elif kind == 4:
-			# Radar-only unconfirmed contact echo (amber-red pulsing diamond ring)
-			_append_diamond(pts, cols, bp, 6.8 * hpulse, Color(1.0, 0.42, 0.16, 0.55 * hpulse))
+			# Radar-only unconfirmed contact echo (Okabe-Ito sky ring in CB mode)
+			var ecol := Color(0.34, 0.71, 0.91, 0.72 * hpulse) if colorblind_mode else Color(1.0, 0.42, 0.16, 0.55 * hpulse)
+			_append_diamond(pts, cols, bp, 6.8 * hpulse, ecol)
 			_append_diamond(pts, cols, bp, 3.6 * hpulse, BG_CRT_EDGE)
 		elif kind == 2:
-			_append_diamond(pts, cols, bp, 7.0, Color(1.0, 0.44, 0.08, 0.42))
-			_append_diamond(pts, cols, bp, 3.3, Color(1.0, 0.62, 0.18, 0.98))
+			var fcol := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else Color(1.0, 0.62, 0.18, 0.98)
+			_append_diamond(pts, cols, bp, 7.0, Color(fcol.r, fcol.g, fcol.b, 0.42))
+			_append_diamond(pts, cols, bp, 3.3, fcol)
 		else:
 			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 4.0), Vector2(10.4, 8.0)), Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
 			_append_quad(pts, cols, Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
@@ -366,7 +370,12 @@ func _draw() -> void:
 			idx[ii] = ii
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
-	# Sweep lead line + screen-aligned camera viewport frustum reticle (blips rotate with camera yaw)
+	# Sweep lead line + rotating N/E/S/W compass markers aligned with cam_yaw_rad
+	var card_r := rad - 11.0
+	for card in [["N", 0.0, -1.0, 1.0], ["E", 1.0, 0.0, 0.78], ["S", 0.0, 1.0, 0.78], ["W", -1.0, 0.0, 0.78]]:
+		var cw := Vector2(card[1], card[2])
+		var cr := Vector2(cw.x * cy_cos - cw.y * cy_sin, cw.x * cy_sin + cw.y * cy_cos) * card_r
+		draw_string(f_bold, c + cr + Vector2(-6.0, 4.0), String(card[0]), HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, float(card[3])))
 	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
 	var rw := 14.0
 	var rh := 9.0

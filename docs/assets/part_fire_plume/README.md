@@ -2,7 +2,7 @@
 
 - **Asset #:** 48 / 49 (**sixth part / first VFX mesh — 1 remaining**)
 - **Status:** **Approved Dossier · Archived Runtime VFX** (`.glb` pruned from `src/game/assets/meshes/` in Wave 2A; replaced at runtime by volumetric billboard quads using `vfx_fire.gdshader` — `47` runtime `.glb`s validated by `verify_m4_headless.gd`)
-- **Articulated Slot:** `ARTICULATED_GLB_MAP[7] = "part_fire_plume"` (`src/game/scripts/main.gd:418-419` replaces `pk == 7` in live gameplay with M7 volumetric billboard quads using `vfx_fire.gdshader`; `.glb` remains validated by `verify_m4_headless.gd`)
+- **Status:** **Archived (Shader-Replaced VFX)** — historical Option A 5-view sculpt/dossier preserved; live runtime `.glb` pruned in Wave 2A and replaced by M7 volumetric billboard quads (`vfx_fire.gdshader`) inside `WorldRenderer`.
 - **Orientation:** `-Y` Front · `+Y` Back · `Y = 0.000` grounded molten base (`1.186 × 1.606 × 0.876 m`)
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 
@@ -14,7 +14,7 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 
 - Serves as the canonical chemical fire plume 3D asset reference and M4 asset-gate mesh (`part_fire_plume.glb`, `<= 8,000 tris`).
 - Emitted in pairs per active `ChemicalFires` entity by `SimBridgeNode.cs:3809-3821` (`case 7`), scaled by `Math.Clamp(fires[i].RadiusTiles * 0.85f, 1.35f, 3.0f)`.
-- In live Godot gameplay (`src/game/scripts/main.gd:418-419`), `pk == 7` is swapped at runtime for animated M7 volumetric billboard quads (`vfx_fire.gdshader`).
+- In live Godot gameplay (`WorldRenderer`), `pk == 7` is rendered as animated M7 volumetric billboard quads (`vfx_fire.gdshader`); the historical `.glb` is archived and no longer shipped in `src/game/assets/meshes/`.
 
 ## Simulation Specifications (from C# Source)
 
@@ -23,14 +23,14 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 | Articulated Kind ID | `partKind = 7` (`ARTICULATED_GLB_MAP[7]`) | `SimBridgeNode.cs:3809`, `main.gd:417-419` |
 | Scale Formula | `s = Math.Clamp(RadiusTiles * 0.85f, 1.35f, 3.0f)` | `SimBridgeNode.cs:3816` |
 | Pairing & Offsets | Primary `(s×1.15, s×1.45)` + secondary `(s×0.72, s×0.95)` offset | `SimBridgeNode.cs:3818-3819` |
-| Runtime Replacement | M7 volumetric billboard quads (`vfx_fire.gdshader`) | `main.gd:418-419` |
+| Runtime Replacement | M7 volumetric billboard quads (`vfx_fire.gdshader`) | `WorldRenderer` (archived `.glb`) |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | Glowing golden-amber core, non-emissive charred soot tips | `hero_part_fire_plume.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
 - **Builder Script:** [`tools/assets/studio/hero_part_fire_plume.py`](../../../tools/assets/studio/hero_part_fire_plume.py)
-- **Live Mesh:** `src/game/assets/meshes/part_fire_plume.glb` (`2,199,644` bytes / `2,148.1 KB` / `2.10 MB`, `3,532` tris)
+- **Archived Source Sculpt (pruned from runtime `src/game/assets/meshes/`):** `part_fire_plume.glb` (`2,199,644` bytes / `2,148.1 KB` / `2.10 MB`, `3,532` tris at approval)
 - **Material & Attributes:** `StudioHero_part_fire_plume_optA` · `POSITION, NORMAL, TEXCOORD_0, TEXCOORD_1, TANGENT, COLOR_0`
 - **Bounds (Godot Y-up, m):** `min=(-0.572, 0.000, -0.445)` · `max=(0.614, 1.606, 0.431)` · `size=(1.186, 1.606, 0.876)`
 - **UV Guide Bake:** `2048×2048` UV pos/nrm `valid_pct=80.5%` (`uv_utilization=70.0%`)
@@ -45,7 +45,7 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png` (paired chemical fire + ruin blaze along the `Y = 0.880 m` `bld_refinery` → `bld_chemical_plant` → `bld_reserve_tank` spine, zero `#49` usage)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok`, `sim_time=0.346`, `avg_ms=0.276 tick=57`
+  - Historical approval gate (`M4_GODOT_VERIFY_OK` pre-Wave 2A pruning): `glbs=49 total_tris=487149 channels=COLOR+UV+UV2` (current runtime gate: `glbs=47 total_tris=478117`).
 
 ## Visual Audit (`04_real_render_3d.png`, `05_connected_3d.png` & `yaw=180°` vs. Concepts)
 

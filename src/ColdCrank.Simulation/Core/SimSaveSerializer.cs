@@ -226,6 +226,10 @@ public static class SimSaveSerializer
         {
             throw new InvalidDataException("Save payload is too short.");
         }
+        if (data.Length > 16 * 1024 * 1024)
+        {
+            throw new InvalidDataException($"Save payload exceeds 16 MB limit ({data.Length} bytes).");
+        }
 
         using MemoryStream ms = new(data, writable: false);
         using BinaryReader r = new(ms);
@@ -1726,14 +1730,34 @@ public static class SimSaveSerializer
         RequireTransform(world, world.M5UnitKinds, "M5UnitKinds");
 
         // Validate cross-entity target references (either None or alive).
+        if (world.NomadCampEntity.IsValid && !world.Entities.IsAlive(world.NomadCampEntity))
+            throw new InvalidDataException($"Dead NomadCampEntity {world.NomadCampEntity}.");
+        if (world.QueuedTrainStationEntity.IsValid && !world.Entities.IsAlive(world.QueuedTrainStationEntity))
+            throw new InvalidDataException($"Dead QueuedTrainStationEntity {world.QueuedTrainStationEntity}.");
+        if (world.QueuedTrainCount > 3)
+            throw new InvalidDataException($"Invalid QueuedTrainCount {world.QueuedTrainCount}.");
+        for (int f = 0; f < world.FactionDiplomacy.Length; f++)
+        {
+            EntityId oe = world.FactionDiplomacy[f].OutpostEntity;
+            if (oe.IsValid && !world.Entities.IsAlive(oe))
+                throw new InvalidDataException($"FactionDiplomacy[{f}] dead OutpostEntity {oe}.");
+        }
         ReadOnlySpan<EntityId> rtEnts = world.CitizenRoutines.Entities;
         for (int i = 0; i < rtEnts.Length; i++)
         {
             ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(rtEnts[i]);
+            if (rt.Phase > RoutinePhase.Garrisoned)
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} invalid Phase {rt.Phase}.");
             if (rt.HomeEntity.IsValid && !world.Entities.IsAlive(rt.HomeEntity))
                 throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HomeEntity {rt.HomeEntity}.");
             if (rt.WorkplaceEntity.IsValid && !world.Entities.IsAlive(rt.WorkplaceEntity))
                 throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead WorkplaceEntity {rt.WorkplaceEntity}.");
+            if (rt.HospitalEntity.IsValid && !world.Entities.IsAlive(rt.HospitalEntity))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HospitalEntity {rt.HospitalEntity}.");
+            if (rt.PurgeTargetEntity.IsValid && !world.Entities.IsAlive(rt.PurgeTargetEntity))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead PurgeTargetEntity {rt.PurgeTargetEntity}.");
+            if (rt.HaulTargetEntity.IsValid && !world.Entities.IsAlive(rt.HaulTargetEntity))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HaulTargetEntity {rt.HaulTargetEntity}.");
         }
         ReadOnlySpan<EntityId> vEnts = world.Vehicles.Entities;
         for (int i = 0; i < vEnts.Length; i++)
@@ -1741,6 +1765,15 @@ public static class SimSaveSerializer
             ref readonly VehicleComponent v = ref world.Vehicles.GetRef(vEnts[i]);
             if (v.DriverEntity.IsValid && !world.Entities.IsAlive(v.DriverEntity))
                 throw new InvalidDataException($"Vehicle {vEnts[i]} dead DriverEntity {v.DriverEntity}.");
+            if (v.HomeGarage.IsValid && !world.Entities.IsAlive(v.HomeGarage))
+                throw new InvalidDataException($"Vehicle {vEnts[i]} dead HomeGarage {v.HomeGarage}.");
+        }
+        ReadOnlySpan<EntityId> tcEnts = world.TrainingCenters.Entities;
+        for (int i = 0; i < tcEnts.Length; i++)
+        {
+            EntityId te = world.TrainingCenters.GetRef(tcEnts[i]).TraineeEntity;
+            if (te.IsValid && !world.Entities.IsAlive(te))
+                throw new InvalidDataException($"TrainingCenter {tcEnts[i]} dead TraineeEntity {te}.");
         }
         ReadOnlySpan<EntityId> cuEnts = world.CombatUnits.Entities;
         for (int i = 0; i < cuEnts.Length; i++)

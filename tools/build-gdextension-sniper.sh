@@ -11,14 +11,15 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
-docker image inspect debian:11 >/dev/null 2>&1 || docker pull debian:11
+SNIPER_IMAGE="debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9"
+docker image inspect "$SNIPER_IMAGE" >/dev/null 2>&1 || docker pull "$SNIPER_IMAGE"
 
 SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-/tmp/coldcrank-debian11-sysroot}"
 if [[ ! -f "$SYSROOT/usr/include/stdio.h" || ! -f "$SYSROOT/lib/x86_64-linux-gnu/libc.so.6" ]]; then
   echo "[sniper] Extracting Debian 11 (GLIBC 2.31) sysroot -> $SYSROOT ..."
   rm -rf "$SYSROOT"
   mkdir -p "$SYSROOT"
-  CID="$(docker create debian:11 bash -c '
+  CID="$(docker create "$SNIPER_IMAGE" bash -c '
     set -euo pipefail
     printf "deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n" > /etc/apt/sources.list
     apt-get -o Acquire::Check-Valid-Until=false update -qq
@@ -84,7 +85,7 @@ PY
 fi
 
 echo "[sniper] Verifying sysroot GLIBC baseline..."
-docker run --rm debian:11 bash -c 'ldd --version | head -n 1'
+docker run --rm "$SNIPER_IMAGE" bash -c 'ldd --version | head -n 1'
 
 # Cross-link using Debian 11 sysroot + libgcc_s + pthread + dl with zero DT_RELR and strict GLIBC <= 2.31 gate!
 export CSHARPC_SYSROOT="$SYSROOT"
@@ -126,5 +127,5 @@ clang-18 -O1 --sysroot="$SYSROOT" \
 docker run --rm \
   -v "$ROOT/src/game/bin/libcoldcrank.so:/test/libcoldcrank.so:ro" \
   -v "$TMP_DIR/dlopen_sniper:/test/dlopen_sniper:ro" \
-  debian:11 /test/dlopen_sniper /test/libcoldcrank.so
+  "$SNIPER_IMAGE" /test/dlopen_sniper /test/libcoldcrank.so
 echo "SNIPER_BUILD_VERIFIED_OK"

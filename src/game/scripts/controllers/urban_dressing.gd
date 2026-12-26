@@ -507,7 +507,10 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		return
 	var pbuf: PackedFloat32Array = cached_art_bufs.get(4, PackedFloat32Array())
 	var cnt := pbuf.size() / 16
-	var sig := cnt
+	var origin_x: int = main.world_renderer.win_origin_x
+	var origin_y: int = main.world_renderer.win_origin_y
+	var surf_rev: int = hash(surface_bytes)
+	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ surf_rev
 	for i in range(0, mini(cnt, 24)):
 		sig = sig * 31 + int(roundf(pbuf[i * 16 + 12] * 4.0))
 	if sig == _last_pipe_sig:
@@ -523,8 +526,6 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var o := i * 16
 		span_keys[Vector2i(int(roundf(pbuf[o + 3] * 2.0)), int(roundf(pbuf[o + 11] * 2.0)))] = true
 
-	var origin_x: int = main.world_renderer.win_origin_x
-	var origin_y: int = main.world_renderer.win_origin_y
 	for i in range(cnt):
 		var o := i * 16
 		var wx: float = pbuf[o + 3]; var wy: float = pbuf[o + 7] + 0.232; var wz: float = pbuf[o + 11]
@@ -536,17 +537,17 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var has_next := span_keys.has(ck + step)
 		var has_perp := span_keys.has(ck + Vector2i(1, 1)) or span_keys.has(ck + Vector2i(-1, 1)) or span_keys.has(ck + Vector2i(1, -1)) or span_keys.has(ck + Vector2i(-1, -1))
 		var is_elbow := (i > 0 and absf(absf(pbuf[(i - 1) * 16]) - absf(pbuf[o])) > 0.5)
-		if pipe_riser_mmi != null and not has_perp:
-			if not has_prev and riser_xfs.size() < 96:
+		if pipe_riser_mmi != null:
+			if not has_prev and riser_xfs.size() < 192:
 				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46))))
-			if not has_next and riser_xfs.size() < 96:
+			if not has_next and riser_xfs.size() < 192:
 				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, 0.46))))
-		if pipe_elbow_mmi != null and (is_elbow or has_perp) and elbow_xfs.size() < 48:
+		if pipe_elbow_mmi != null and (is_elbow or has_perp) and elbow_xfs.size() < 96:
 			elbow_xfs.append(Transform3D(Basis.IDENTITY, Vector3(wx, 0.0, wz)))
-		if (is_elbow or (i % 14) == 6) and wheel_xfs.size() < 20:
+		if (is_elbow or (i % 14) == 6) and wheel_xfs.size() < 24:
 			wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + (Vector3(0.0, 0.0, 0.30) if along_x else Vector3(0.30, 0.0, 0.0))))
 			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 1.0))
-		if pipe_stanchion_mmi != null and stanch_xfs.size() < 120:
+		if pipe_stanchion_mmi != null and stanch_xfs.size() < 256:
 			if road_at_world(wx, wz, surface_bytes, origin_x, origin_y) < 35:
 				var prev_r := road_at_world(wx - (1.0 if along_x else 0.0), wz - (0.0 if along_x else 1.0), surface_bytes, origin_x, origin_y) >= 35
 				var next_r := road_at_world(wx + (1.0 if along_x else 0.0), wz + (0.0 if along_x else 1.0), surface_bytes, origin_x, origin_y) >= 35

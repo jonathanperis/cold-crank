@@ -136,7 +136,15 @@ public static class CitizenRoutineSystem
                 }
             }
 
-            // Skip normal routine for citizens currently hospitalized or training in M2.
+            // Skip normal routine for citizens currently hospitalized, training, or garrisoned inside a bunker.
+            if (rt.Phase == RoutinePhase.Garrisoned)
+            {
+                cit.BodyTemp = MathF.Min(37f, cit.BodyTemp + (0.12f * dt));
+                cit.Hunger = MathF.Min(90f, cit.Hunger + (0.025f * dt));
+                rt.ColdState = cit.BodyTemp >= 35.5f ? ColdStage.Comfortable : ColdStage.Cold;
+                moraleSum += cit.Morale;
+                continue;
+            }
             if (isM2 && rt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training)
             {
                 if (rt.ColdState >= ColdStage.Freezing) hypothermiaCount++;

@@ -127,6 +127,7 @@ public static class PipelineFluidSystem
         {
             EntityId id = bEntities[i];
             ref BuildingComponent b = ref buildings[i];
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
             bool starved = (b.Flags & BuildingFlags.StarvedOfFuel) != 0;
             if (starved)
             {
@@ -337,26 +338,5 @@ public static class PipelineFluidSystem
                 }
             }
         }
-    }
-
-    private static bool HasFluidCarrierNear(SimulationWorld world, EntityId buildingId, float radius)
-    {
-        if (!world.Transforms.Has(buildingId)) return false;
-        ref readonly SimTransform2D bt = ref world.Transforms.GetRef(buildingId);
-        float rSq = radius * radius;
-        ReadOnlySpan<EntityId> vEnts = world.Vehicles.Entities;
-        Span<VehicleComponent> vehs = world.Vehicles.Data;
-        for (int i = 0; i < vEnts.Length; i++)
-        {
-            EntityId vid = vEnts[i];
-            if (vehs[i].VehicleRole is not (1 or 2) && !world.ArmoredTrains.Has(vid)) continue;
-            if (world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0) continue;
-            if (!world.Transforms.Has(vid)) continue;
-            ref readonly SimTransform2D vt = ref world.Transforms.GetRef(vid);
-            float dx = vt.CurrX - bt.CurrX;
-            float dy = vt.CurrY - bt.CurrY;
-            if ((dx * dx) + (dy * dy) <= rSq) return true;
-        }
-        return false;
     }
 }

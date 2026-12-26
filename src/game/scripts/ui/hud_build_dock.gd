@@ -275,8 +275,8 @@ func _compute_layout_rects() -> void:
 		_item_rects.append(Rect2(x, 29.0, 56.0, 58.0))
 		x += 60.0
 	x += 10.0
-	_demolish_rect = Rect2(x, 30.0, 56.0, 26.0)
-	_cancel_rect = Rect2(x, 60.0, 56.0, 26.0)
+	_demolish_rect = Rect2(x - 6.0, 30.0, 68.0, 26.0)
+	_cancel_rect = Rect2(x - 6.0, 60.0, 68.0, 26.0)
 
 
 func populate_items(cat_idx: int) -> void:
@@ -587,7 +587,7 @@ func _draw() -> void:
 			var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
 			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
 			if not unlocked:
-				draw_string(f_bold, Vector2(ir.end.x - 29.0, ir.end.y - 5.5), "LOCK", HORIZONTAL_ALIGNMENT_CENTER, 27.0, 9, CORAL.lightened(0.28))
+				draw_string(f_bold, Vector2(ir.end.x - 31.0, ir.end.y - 5.5), tr("UI_DOCK_LOCK"), HORIZONTAL_ALIGNMENT_CENTER, 29.0, 9, CORAL.lightened(0.28))
 			elif si < HOTKEYS.size():
 				draw_string(f_bold, Vector2(ir.end.x - 17.0, ir.end.y - 6.0), HOTKEYS[si], HORIZONTAL_ALIGNMENT_CENTER, 15.0, 10, BRASS_HI)
 		draw_string(f_bold, Vector2(_demolish_rect.position.x, _demolish_rect.position.y + 17.0), tr("UI_DEMOLISH_BTN").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, _demolish_rect.size.x, 10, CORAL.lightened(0.28))

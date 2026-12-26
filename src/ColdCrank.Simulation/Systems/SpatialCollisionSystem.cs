@@ -225,6 +225,11 @@ public sealed class SpatialCollisionGrid
             if (world.CitizenRoutines.Has(cid))
             {
                 ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(cid);
+                if (rt.Phase == RoutinePhase.Garrisoned)
+                {
+                    CitOutdoor[i] = 0;
+                    continue;
+                }
                 EntityId anchor = rt.Phase switch
                 {
                     RoutinePhase.AtHome => rt.HomeEntity,
@@ -607,6 +612,13 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges.
+            int vtx = (int)MathF.Floor(vt.CurrX);
+            int vtz = (int)MathF.Floor(vt.CurrY);
+            if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+            {
+                ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+            }
         }
 
         // Pass 2: Vehicle-vs-Vehicle Circle-vs-Circle (2 symmetric relaxation passes via spatial hash)
@@ -699,6 +711,13 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges.
+            int vtx = (int)MathF.Floor(vt.CurrX);
+            int vtz = (int)MathF.Floor(vt.CurrY);
+            if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+            {
+                ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+            }
         }
 
         // Rebuild vehicle grid with final vehicle positions for Pass 3b citizen deflection.
@@ -763,7 +782,8 @@ public static class SpatialCollisionSystem
                             float bx = grid.SolidCx[si];
                             float bz = grid.SolidCz[si];
                             if (bid == homeEnt || bid == workEnt || bid == hospEnt || bid == purgeEnt || bid == haulEnt ||
-                                grid.SolidDef[si] == (ushort)VisualKind.BuildingCanteen)
+                                grid.SolidDef[si] == (ushort)VisualKind.BuildingCanteen ||
+                                grid.SolidDef[si] == (ushort)VisualKind.BuildingTrainStation)
                             {
                                 float hdx = ct.CurrX - bx;
                                 float hdz = ct.CurrY - bz;

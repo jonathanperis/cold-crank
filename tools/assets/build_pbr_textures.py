@@ -8,11 +8,11 @@ Ports Super Mango Whimsy's mathematical toroidal seamless baking helpers
 (+X right, +Y up, +Z out).
 
 If Nano Banana 3 raw source plates exist under `docs/concepts/raw/materials/`:
-  - nb_<mat>_albedo.jpg  (for mat in concrete, steel, snow, glass, road)
+  - nb_<mat>_albedo.jpg  (for mat in concrete, steel, snow, road)
   - nb_<mat>_depth.jpg   (optional pixel-aligned grayscale height/depth plate)
 they are seamlessly tiled, crevice-AO shaded, upsampled to 2048x2048, and
 converted into calibrated RGBA detail + multi-scale OpenGL normal maps.
-Otherwise, deterministic 2048x2048 brutalist synthesis produces the full 9-map
+Otherwise, deterministic 2048x2048 brutalist synthesis produces the full 7-map
 suite under `src/game/assets/textures/`:
   - brutalist_concrete_detail.png  (RGBA: board-formed poured concrete + A=roughness)
   - brutalist_concrete_normal.png  (RGB: OpenGL tangent-space normal)
@@ -360,42 +360,6 @@ def build_snow() -> None:
     normal_01 = height_to_multiscale_normal(height, ((0.8, 0.35), (2.4, 0.38), (5.5, 0.27)), 7.2).astype(np.float32) / 255.0
     _save_rgba("brutalist_snow_detail.png", rgb, rough)
     _save_rgba("brutalist_snow_normal.png", normal_01, height)
-
-
-def build_glass() -> None:
-    nb_rgb, nb_dep = _load_nb_pair("glass")
-    if nb_rgb is not None:
-        rgb = apply_subtle_crevice_ao(nb_rgb, nb_dep, 0.10, 0.55, 0.09)
-        rough = np.clip(0.14 + (1.0 - nb_dep) * 0.70, 0.14, 0.84)
-        _save_rgba("brutalist_glass_detail.png", rgb, rough)
-        _save_rgb_u8("brutalist_glass_normal.png", height_to_multiscale_normal(nb_dep, ((0.5, 0.55), (1.4, 0.30), (3.0, 0.15)), 8.5))
-        return
-
-    y, x = np.mgrid[0:SIZE, 0:SIZE]
-    u = x / SIZE
-    v = y / SIZE
-    frost = _fbm_tile(SIZE, [(6, 0.40), (16, 0.35), (32, 0.25)], 401)
-    pu = (u * 4.0) % 1.0
-    pv = (v * 4.0) % 1.0
-    frame = np.maximum(
-        np.exp(-((np.minimum(pu, 1.0 - pu)) / 0.025) ** 2),
-        np.exp(-((np.minimum(pv, 1.0 - pv)) / 0.025) ** 2),
-    )
-    edge_dist = np.minimum(np.minimum(pu, 1.0 - pu), np.minimum(pv, 1.0 - pv))
-    rim_frost = np.clip((0.18 - edge_dist) / 0.18, 0.0, 1.0) * (0.55 + 0.45 * frost)
-    wire = np.maximum(
-        np.exp(-((np.abs(((u * 16.0 + v * 16.0) % 1.0) - 0.5)) / 0.028) ** 2),
-        np.exp(-((np.abs(((u * 16.0 - v * 16.0) % 1.0) - 0.5)) / 0.028) ** 2),
-    ) * 0.28
-
-    base_r = np.clip(0.18 + rim_frost * 0.36 + frost * 0.08 - frame * 0.12 - wire * 0.06, 0.03, 0.85)
-    base_g = np.clip(0.24 + rim_frost * 0.40 + frost * 0.10 - frame * 0.15 - wire * 0.07, 0.04, 0.88)
-    base_b = np.clip(0.30 + rim_frost * 0.44 + frost * 0.11 - frame * 0.17 - wire * 0.08, 0.05, 0.92)
-    rgb = np.stack([base_r, base_g, base_b], axis=-1)
-    rough = np.clip(0.18 + rim_frost * 0.62 + frost * 0.16 + frame * 0.45, 0.10, 0.94)
-    glass_h = np.clip(0.45 + frame * 0.45 + wire * 0.22 + rim_frost * 0.08, 0.0, 1.0)
-    _save_rgba("brutalist_glass_detail.png", rgb, rough)
-    _save_rgb_u8("brutalist_glass_normal.png", height_to_multiscale_normal(glass_h, ((0.5, 0.60), (1.4, 0.40)), 9.5))
 
 
 def build_road() -> None:

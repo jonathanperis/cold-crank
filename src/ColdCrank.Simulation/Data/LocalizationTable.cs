@@ -259,6 +259,23 @@ public static class LocalizationTable
         ["SIM_ALERT_CONSORTIUM_TRAIN"] = "Consortium train",
         ["SIM_ALERT_OUTPOST_CAPTURE"] = "Outpost captured",
         ["SIM_ALERT_CONVOY_ARRIVED"] = "Convoy delivered",
+        ["SIM_ZONE_CORE"] = "Zone 0 · Core",
+        ["SIM_ZONE_BELT"] = "Zone 1 · Industrial Belt",
+        ["SIM_ZONE_FRONTIER"] = "Zone 2+ · Deep Frontier",
+        ["SIM_DEP_OIL"] = "Oil",
+        ["SIM_DEP_ORE"] = "Ore",
+        ["SIM_DEP_CHEM"] = "Chem",
+        ["SIM_DIST_BLD"] = "bld",
+        ["SIM_DIST_PRIO"] = "Prio",
+        ["SIM_DIST_RUIN"] = "Ruin",
+        ["SIM_DIST_BLIZZ"] = "Blizz",
+        ["SIM_DIST_SEC"] = "Sec",
+        ["SIM_SQ_SQUAD"] = "Squad",
+        ["SIM_SQ_HP"] = "HP",
+        ["SIM_SQ_AMMO"] = "Ammo",
+        ["SIM_SQ_FUEL"] = "Fuel",
+        ["SIM_SQ_WARM"] = "WARM",
+        ["SIM_SQ_OFF"] = "OFF",
     };
 
     private static readonly Dictionary<string, string> s_overrides = new(StringComparer.Ordinal);
@@ -284,8 +301,17 @@ public static class LocalizationTable
             return 0;
         }
 
-        s_overrides.Clear();
-        string text = Encoding.UTF8.GetString(utf8Bytes);
+        string text;
+        try
+        {
+            text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(utf8Bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return 0;
+        }
+
+        Dictionary<string, string> staged = new(StringComparer.Ordinal);
         int applied = 0;
         int start = 0;
         while (start < text.Length && applied < s_defaults.Count)
@@ -343,8 +369,8 @@ public static class LocalizationTable
                             }
                             if (clean.Length > 0)
                             {
-                                bool isNew = !s_overrides.ContainsKey(key);
-                                s_overrides[key] = clean.ToString();
+                                bool isNew = !staged.ContainsKey(key);
+                                staged[key] = clean.ToString();
                                 if (isNew) applied++;
                             }
                         }
@@ -355,6 +381,14 @@ public static class LocalizationTable
             start = nl >= 0 ? nl + 1 : text.Length;
         }
 
+        if (staged.Count > 0)
+        {
+            s_overrides.Clear();
+            foreach (KeyValuePair<string, string> kv in staged)
+            {
+                s_overrides[kv.Key] = kv.Value;
+            }
+        }
         return applied;
     }
 }

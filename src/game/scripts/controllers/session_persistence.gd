@@ -26,6 +26,7 @@ const ALL_ACH_IDS := [
 
 var main: Node3D = null
 var current_seed: int = 0x1337C01DC2A4
+var faulted: bool = false
 var _autosave_accum: float = 0.0
 var _autosave_cursor: int = 0
 var _last_ach_text: String = ""
@@ -161,7 +162,12 @@ func load_settings() -> void:
 		hud.sync_settings_widgets()
 		return
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
+	var s_len := 0
+	var s_fa := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if s_fa != null:
+		s_len = s_fa.get_length()
+		s_fa.close()
+	if s_len > 256 * 1024 or cfg.load(SETTINGS_PATH) != OK:
 		if FileAccess.file_exists(SETTINGS_PATH + ".bak") and cfg.load(SETTINGS_PATH + ".bak") == OK:
 			log_event("WARN: recovered settings.cfg from .bak")
 		else:
@@ -193,6 +199,12 @@ func _load_achievements_local() -> void:
 	_local_achievements.clear()
 	if not FileAccess.file_exists(ACH_PATH):
 		return
+	var a_fa := FileAccess.open(ACH_PATH, FileAccess.READ)
+	if a_fa != null:
+		var alen := a_fa.get_length()
+		a_fa.close()
+		if alen > 256 * 1024:
+			return
 	var cfg := ConfigFile.new()
 	if cfg.load(ACH_PATH) == OK or (FileAccess.file_exists(ACH_PATH + ".bak") and cfg.load(ACH_PATH + ".bak") == OK):
 		if cfg.has_section("unlocked"):
@@ -236,7 +248,7 @@ func toggle_system_menu() -> void:
 
 
 func tick_autosave(delta: float) -> void:
-	if main.sim == null or main.hud_coord.title_open or main.hud_coord.system_open:
+	if faulted or main.sim == null or main.hud_coord.title_open or main.hud_coord.system_open:
 		return
 	if main.sim.get_speed() <= 0:
 		return
@@ -254,7 +266,10 @@ func get_slot_meta_label(slot_idx: int) -> String:
 		return tr("UI_SLOT_EMPTY") % slot_idx
 	var fa := FileAccess.open(meta_path, FileAccess.READ)
 	if fa == null:
-		return "Slot %d" % slot_idx
+		return tr("UI_SLOT_FALLBACK") % slot_idx
+	if fa.get_length() > 64 * 1024:
+		fa.close()
+		return tr("UI_SLOT_FALLBACK") % slot_idx
 	var parsed = JSON.parse_string(fa.get_as_text())
 	fa.close()
 	if parsed is Dictionary:
@@ -264,7 +279,7 @@ func get_slot_meta_label(slot_idx: int) -> String:
 			int(parsed.get("bytes", 0)) / 1024,
 			str(parsed.get("seed", "")),
 		]
-	return "Slot %d (slot_%d.ccsv)" % [slot_idx, slot_idx]
+	return tr("UI_SLOT_FALLBACK") % slot_idx
 
 
 func _write_atomic_save(target_path: String, label: String) -> bool:
@@ -323,15 +338,19 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 func save_slot(slot_idx: int) -> bool:
 	if main.sim == null or slot_idx < 1 or slot_idx > 3:
 		return false
+	if main.sim.has_method("get_difficulty") and main.sim.get_difficulty() == 2:
+		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+		return false
 	var ok := _write_atomic_save("user://saves/slot_%d.ccsv" % slot_idx, "slot_%d" % slot_idx)
 	if ok:
 		var fa := FileAccess.open("user://saves/slot_%d.ccsv" % slot_idx, FileAccess.READ)
 		var sz := fa.get_length() if fa != null else 0
 		if fa != null: fa.close()
-		main.hud_coord.show_toast("Saved Slot %d (%d KB)" % [slot_idx, sz / 1024])
+		main.hud_coord.show_toast(tr("UI_SAVE_OK") % [slot_idx, sz / 1024])
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
 	else:
-		main.hud_coord.show_toast("Save write error.")
+		main.hud_coord.show_toast(tr("UI_SAVE_ERR"))
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 	return ok
 
@@ -369,6 +388,7 @@ func _reset_client_after_load() -> void:
 	if hud.system_panel != null: hud.system_panel.visible = false
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
 	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
+	if hud.confirm_overlay != null: hud.confirm_overlay.visible = false
 	main.input_ctrl.cancel_drag_and_box()
 	main.input_ctrl.build_mode = false
 	main.input_ctrl.overlay_mode = 0
@@ -392,7 +412,7 @@ func _load_save_path(path: String, label: String) -> bool:
 	if main.sim == null:
 		return false
 	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
-		main.hud_coord.show_toast("%s empty." % label)
+		main.hud_coord.show_toast(tr("UI_SAVE_EMPTY") % label)
 		return false
 	var ok := _try_load_file(path)
 	var used_bak := false
@@ -401,11 +421,11 @@ func _load_save_path(path: String, label: String) -> bool:
 		used_bak = ok
 	if ok:
 		_reset_client_after_load()
-		main.hud_coord.show_toast("Loaded %s%s." % [label, " (backup)" if used_bak else ""])
+		main.hud_coord.show_toast((tr("UI_SAVE_LOADED_BAK") if used_bak else tr("UI_SAVE_LOADED")) % label)
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
 		log_event("Loaded %s (backup=%s seed=%d)" % [label, str(used_bak), current_seed])
 	else:
-		main.hud_coord.show_toast("Invalid save file.")
+		main.hud_coord.show_toast(tr("UI_SAVE_INVALID"))
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 	return ok
 
@@ -413,7 +433,11 @@ func _load_save_path(path: String, label: String) -> bool:
 func load_slot(slot_idx: int) -> bool:
 	if slot_idx < 1 or slot_idx > 3:
 		return false
-	return _load_save_path("user://saves/slot_%d.ccsv" % slot_idx, "Slot %d" % slot_idx)
+	if main.sim != null and main.sim.has_method("get_difficulty") and main.sim.get_difficulty() == 2:
+		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+		return false
+	return _load_save_path("user://saves/slot_%d.ccsv" % slot_idx, "%s %d" % [tr("UI_SLOT_WORD"), slot_idx])
 
 
 func load_latest_autosave() -> bool:
@@ -421,16 +445,17 @@ func load_latest_autosave() -> bool:
 	var best_time := -1
 	for i in range(1, AUTOSAVE_SLOTS + 1):
 		var p := "user://saves/autosave_%d.ccsv" % i
-		if not FileAccess.file_exists(p):
+		var check_p := p if FileAccess.file_exists(p) else (p + ".bak" if FileAccess.file_exists(p + ".bak") else "")
+		if check_p.is_empty():
 			continue
-		var t := FileAccess.get_modified_time(p)
+		var t := FileAccess.get_modified_time(check_p)
 		if t >= best_time:
 			best_time = t
 			best_path = p
 	if best_path.is_empty():
-		main.hud_coord.show_toast("No autosave found.")
+		main.hud_coord.show_toast(tr("UI_SAVE_NO_AUTO"))
 		return false
-	return _load_save_path(best_path, "Autosave")
+	return _load_save_path(best_path, tr("UI_AUTOSAVE_WORD"))
 
 
 func open_title_screen() -> void:
@@ -474,9 +499,9 @@ func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
 	hud.refresh_hud()
-	var dnames := ["Standard", "Harsh", "Ironman"]
+	var dnames := [tr("UI_DIFF_STD_NAME"), tr("UI_DIFF_HARSH_NAME"), tr("UI_DIFF_IRON_NAME")]
 	var dn: String = dnames[clampi(difficulty, 0, 2)]
-	hud.show_toast("First Whiteout [%s] — Seed %d" % [dn, seed_val])
+	hud.show_toast(tr("UI_TOAST_FW_START") % [dn, seed_val])
 	log_event("Started First Whiteout diff=%s seed=%d" % [dn, seed_val])
 
 
@@ -504,7 +529,7 @@ func start_new_expedition(seed_val: int) -> void:
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
 	hud.refresh_hud()
-	hud.show_toast("Expedition started (Seed %d)" % seed_val)
+	hud.show_toast(tr("UI_TOAST_EXP_START") % seed_val)
 
 
 func start_sandbox_metropolis(seed_val: int) -> void:

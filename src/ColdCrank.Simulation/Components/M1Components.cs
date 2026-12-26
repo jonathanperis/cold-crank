@@ -24,6 +24,7 @@ public enum RoutinePhase : byte
     PurgingColdCrank = 9,
     Training = 10,
     HaulingCargo = 11,
+    Garrisoned = 12,
 }
 
 public enum ColdStage : byte

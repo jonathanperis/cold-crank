@@ -13,6 +13,7 @@ var _wait_frames: int = 0
 var _saved_hash: String = ""
 var _orig_cam_pos: Vector3 = Vector3.ZERO
 var _en_sys_title: String = ""
+var _paused_ffi_u0: int = 0
 var _layout_idx: int = 0
 const LAYOUTS := [
 	[1280, 720, 1.0],
@@ -63,7 +64,7 @@ func _push_mouse_move(pos: Vector2, rel: Vector2 = Vector2.ZERO) -> void:
 
 
 func _click_control_center(ctrl: Control) -> void:
-	var c := ctrl.get_global_rect().get_center()
+	var c := root.get_final_transform() * ctrl.get_global_rect().get_center()
 	_push_mouse_move(c)
 	_push_mouse_btn(c, MOUSE_BUTTON_LEFT, true)
 	_push_mouse_btn(c, MOUSE_BUTTON_LEFT, false)
@@ -79,6 +80,7 @@ func _init() -> void:
 		return
 	_scene = packed.instantiate()
 	_scene.skip_auto_init = false
+	root.size = Vector2i(1280, 720)
 	root.add_child(_scene)
 
 
@@ -99,6 +101,8 @@ func _check_layout_no_overlap(label: String) -> bool:
 		["diplo_panel", hud.diplo_panel],
 		["alert_col", hud.alert_col],
 		["voices_btn", hud.voices_btn],
+		["toast_label", hud.toast_label],
+		["ultimatum_panel", hud.ultimatum_panel],
 	]
 	var rects: Array[Array] = []
 	for pair in named:
@@ -231,15 +235,26 @@ func _process(_delta: float) -> bool:
 			if _scene.input_ctrl.box_selecting:
 				_fail("System modal scrim failed to block click-through.")
 				return true
-			# Verify settings.cfg written automatically when toggling colorblind button in System UI
+			# Wait 2 frames for System modal layout pass at 1280x720 before real button click
+			_phase = 31
+			_wait_frames = 2
+			return false
+		31:
+			# Verify settings.cfg written automatically by real click on Colorblind button in System UI
 			if FileAccess.file_exists("user://settings.cfg"):
 				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
-			hud.set_colorblind_mode(true)
-			_scene.session_ctrl.save_settings()
-			if not FileAccess.file_exists("user://settings.cfg"):
-				_fail("settings.cfg was not created.")
+			var cb_btn: Button = hud._cb_btn
+			if cb_btn == null:
+				_fail("Colorblind button missing in System UI.")
 				return true
-			hud.set_colorblind_mode(false)
+			_click_control_center(cb_btn)
+			if not hud.colorblind_mode or not FileAccess.file_exists("user://settings.cfg"):
+				_fail("Clicking colorblind button did not enable mode and auto-save settings.cfg (cb=%s rect=%s vp=%s)." % [str(hud.colorblind_mode), str(cb_btn.get_global_rect()), str(root.size)])
+				return true
+			_click_control_center(cb_btn)
+			if hud.colorblind_mode:
+				_fail("Second click on colorblind button did not restore mode to false.")
+				return true
 			_en_sys_title = hud.menu_btn.text
 			# Save state before mutating camera/ticks/overlay
 			_saved_hash = sim.get_state_hash_hex()
@@ -289,6 +304,42 @@ func _process(_delta: float) -> bool:
 				_fail("English restore mismatch after 4-locale round-trip.")
 				return true
 			print("PASS e2e_4_locale_rendered_widgets")
+			# Check German (longest strings) with onboarding, right drawers & toast visible
+			_scene.apply_locale("de")
+			hud.onboarding_dismissed = false
+			hud.milestones_open = true
+			hud.diplo_open = true
+			_scene.input_ctrl.overlay_mode = 1
+			hud.show_toast(tr("UI_TOAST_ULT_REFUSED"))
+			root.size = Vector2i(1280, 720)
+			root.content_scale_factor = 1.0
+			hud.ui_scale = 1.0
+			hud.relayout_hud()
+			hud.refresh_hud()
+			_phase = 7
+			_wait_frames = 2
+			return false
+		7:
+			if not _check_layout_no_overlap("de_1280x720@1.00_drawers"):
+				return true
+			print("PASS e2e_de_locale_drawer_layout")
+			_scene.apply_locale("en")
+			_scene.input_ctrl.set_speed(0)
+			_phase = 8
+			_wait_frames = 2
+			return false
+		8:
+			_paused_ffi_u0 = _scene.world_renderer.debug_ffi_uploads
+			_phase = 9
+			_wait_frames = 5
+			return false
+		9:
+			var u1: int = _scene.world_renderer.debug_ffi_uploads
+			if u1 != _paused_ffi_u0:
+				_fail("Paused FFI uploads incremented from %d to %d over 5 frames." % [_paused_ffi_u0, u1])
+				return true
+			print("PASS e2e_paused_zero_ffi_uploads delta=0")
+			_scene.input_ctrl.set_speed(1)
 			_phase = 5
 			_wait_frames = 2
 			return false

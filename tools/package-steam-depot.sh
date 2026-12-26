@@ -18,8 +18,8 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
 fi
 
 if [[ "$RELEASE_MODE" -eq 1 ]]; then
-  if [[ -z "${STEAM_APP_ID:-}" || "${STEAM_APP_ID}" == "480" ]]; then
-    echo "ERROR: --release requires a real STEAM_APP_ID (Spacewar 480 or empty is forbidden)." >&2
+  if [[ ! "${STEAM_APP_ID:-}" =~ ^[1-9][0-9]*$ || "${STEAM_APP_ID}" == "480" ]]; then
+    echo "ERROR: --release requires a real numeric STEAM_APP_ID (Spacewar 480, empty, or non-numeric is forbidden)." >&2
     exit 1
   fi
 fi
@@ -74,6 +74,7 @@ if [[ "$WAV_COUNT" -lt 14 ]]; then
 fi
 
 STAGE_DIR="$ROOT/artifacts/steam-depot/$RID"
+rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/licenses"
 cp -f "$LIB_PATH" "$STAGE_DIR/bin/$LIB_NAME"
 cp -f "$GDEXT_FILE" "$STAGE_DIR/bin/coldcrank.gdextension"
@@ -86,13 +87,17 @@ for ff in OFL.txt DejaVu-LICENSE.txt; do
   [[ -f "$ROOT/src/game/assets/fonts/$ff" ]] && cp -f "$ROOT/src/game/assets/fonts/$ff" "$STAGE_DIR/licenses/$ff"
 done
 
-# Never ship Spacewar 480 steam_appid.txt!
+# Never ship Spacewar 480 or any dev steam_appid.txt in --release depots!
 rm -f "$STAGE_DIR/steam_appid.txt"
-if [[ -n "${STEAM_APP_ID:-}" && "${STEAM_APP_ID}" != "480" ]]; then
+if [[ "$RELEASE_MODE" -eq 0 && -n "${STEAM_APP_ID:-}" && "${STEAM_APP_ID}" != "480" ]]; then
   printf "%s\n" "$STEAM_APP_ID" > "$STAGE_DIR/steam_appid.txt"
 fi
 
-if [[ "$RID" == "linux-x64" ]] && [[ "$RELEASE_MODE" -eq 1 ]] && command -v readelf >/dev/null 2>&1; then
+if [[ "$RID" == "linux-x64" ]] && [[ "$RELEASE_MODE" -eq 1 ]]; then
+  if ! command -v readelf >/dev/null 2>&1; then
+    echo "ERROR: --release requires readelf to verify ELF portability (DT_RELR / GLIBC <= 2.31)." >&2
+    exit 1
+  fi
   RELR_COUNT="$(readelf -d "$LIB_PATH" | grep -c 'RELR' || true)"
   if [[ "$RELR_COUNT" -ne 0 ]]; then
     echo "ERROR: --release rejected DT_RELR in $LIB_PATH (count=$RELR_COUNT)" >&2
@@ -120,11 +125,22 @@ if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TE
       echo "ERROR: exported Linux binary smoke test failed!" >&2
       exit 1
     }
-    if echo "$SMOKE_OUT" | grep -E 'FATAL|SCRIPT ERROR'; then
+    if echo "$SMOKE_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
       echo "$SMOKE_OUT" >&2
       rm -rf "$SMOKE_UD"
-      echo "ERROR: exported Linux binary logged FATAL/SCRIPT ERROR!" >&2
+      echo "ERROR: exported Linux binary logged script/resource/FATAL errors!" >&2
       exit 1
+    fi
+    if [[ -f "$STAGE_DIR/coldcrank.pck" ]]; then
+      python3 - "$STAGE_DIR/coldcrank.pck" <<'PY'
+import re, sys
+data = open(sys.argv[1], "rb").read()
+hits = sorted(set(m.decode("ascii", "ignore") for m in re.findall(rb"verify_(?:m[0-9]b?|e2e)[A-Za-z0-9_]*\.gd", data)))
+if hits:
+    print("ERROR: test script leaked into PCK:", hits, file=sys.stderr)
+    sys.exit(1)
+print("PCK_EXCLUDE_VERIFY_OK hits=0")
+PY
     fi
     SMOKE_LOG="$(find "$SMOKE_UD" -name 'coldcrank.log' | head -n 1 || true)"
     if [[ -z "$SMOKE_LOG" ]] || ! grep -q "Initialized ColdCrankSimBridge" "$SMOKE_LOG"; then

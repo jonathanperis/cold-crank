@@ -308,7 +308,7 @@ public sealed class SimulationWorld
         _simRng = new FixedRng(FixedRng.SplitMix64(seed ^ 0xA5A55A5A3C3CC3C3UL));
         for (int i = 0; i < DistrictPolicies.Length; i++)
         {
-            DistrictPolicies[i] = new DistrictPolicy { DistrictId = i };
+            DistrictPolicies[i] = new DistrictPolicy { DistrictId = i, DefaultLogisticsPriority = LogisticsPriority.Normal };
         }
         for (int f = 0; f < FactionDiplomacy.Length; f++)
         {
@@ -988,6 +988,12 @@ public sealed class SimulationWorld
         {
             if (tcs[i].TraineeEntity == id) tcs[i].TraineeEntity = EntityId.None;
         }
+        if (QueuedTrainStationEntity == id)
+        {
+            QueuedTrainStationEntity = EntityId.None;
+            QueuedTrainCount = 0;
+            TrainBuildProgress = 0f;
+        }
         if (wasCitizen)
         {
             Span<CitizenRoutineComponent> rts = CitizenRoutines.Data;
@@ -1058,6 +1064,16 @@ public sealed class SimulationWorld
                 if (!UngarrisonBunkerImmediate(be)) break;
             }
         }
+        if (DualFactories.Has(be) && IsM1Enabled)
+        {
+            ref readonly DualFactoryComponent dfc = ref DualFactories.GetRef(be);
+            float qRefund = 0f;
+            if (dfc.QueueCount > 0 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueuedUnitKind, out float s0, out _, out _)) qRefund += s0 * 0.5f;
+            if (dfc.QueueCount > 1 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot1, out float s1, out _, out _)) qRefund += s1 * 0.5f;
+            if (dfc.QueueCount > 2 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot2, out float s2, out _, out _)) qRefund += s2 * 0.5f;
+            if (dfc.QueueCount > 3 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot3, out float s3, out _, out _)) qRefund += s3 * 0.5f;
+            Economy.Steel += qRefund;
+        }
         DestroyEntityAndComponents(be);
         MarkAllCachesDirty();
         return true;
@@ -1077,6 +1093,7 @@ public sealed class SimulationWorld
         for (int i = 0; i < cEnts.Length; i++)
         {
             EntityId cid = cEnts[i];
+            if (CitizenRoutines.Has(cid) && CitizenRoutines.GetRef(cid).Phase == RoutinePhase.Garrisoned) continue;
             ref readonly CitizenComponent c = ref Citizens.GetRef(cid);
             if (c.Class != CitizenClass.Soldier && c.IsMilitia == 0) continue;
             if (!Transforms.Has(cid)) continue;
@@ -1085,7 +1102,16 @@ public sealed class SimulationWorld
             if (dSq < bestSq) { bestSq = dSq; best = cid; }
         }
         if (!best.IsValid) return false;
-        DestroyEntityAndComponents(best);
+        // Park the real entity inside the bunker (preserves HP, Temp, Hunger, Morale, Class, IsMilitia, Ammo, Profile).
+        if (!CitizenRoutines.Has(best))
+        {
+            CitizenRoutines.Add(best, new CitizenRoutineComponent { HomeEntity = bunkerId, AssignedShift = ShiftPhase.Day });
+        }
+        ref CitizenRoutineComponent rt = ref CitizenRoutines.GetRef(best);
+        rt.Phase = RoutinePhase.Garrisoned;
+        rt.WorkplaceEntity = bunkerId;
+        ref SimTransform2D gtr = ref Transforms.GetRef(best);
+        gtr.CurrX = bt.CurrX; gtr.CurrY = bt.CurrY; gtr.PrevX = bt.CurrX; gtr.PrevY = bt.CurrY;
         bu.GarrisonCount++;
         return true;
     }
@@ -1098,6 +1124,27 @@ public sealed class SimulationWorld
         ref CombatUnitComponent bu = ref CombatUnits.GetRef(bunkerId);
         if (bu.GarrisonCount == 0) return false;
         ref readonly SimTransform2D bt = ref Transforms.GetRef(bunkerId);
+        // Release parked citizen entity first so no HP/ammo/class cheat occurs.
+        ReadOnlySpan<EntityId> rtEnts = CitizenRoutines.Entities;
+        for (int i = 0; i < rtEnts.Length; i++)
+        {
+            EntityId cid = rtEnts[i];
+            ref CitizenRoutineComponent rt = ref CitizenRoutines.GetRef(cid);
+            if (rt.Phase == RoutinePhase.Garrisoned && rt.WorkplaceEntity == bunkerId)
+            {
+                rt.Phase = RoutinePhase.AtHome;
+                rt.WorkplaceEntity = EntityId.None;
+                if (Transforms.Has(cid))
+                {
+                    ref SimTransform2D ctr = ref Transforms.GetRef(cid);
+                    ctr.CurrX = bt.CurrX + 2.8f; ctr.CurrY = bt.CurrY;
+                    ctr.PrevX = ctr.CurrX; ctr.PrevY = ctr.CurrY;
+                }
+                bu.GarrisonCount--;
+                return true;
+            }
+        }
+        // Fallback only for pre-seeded Sandbox bunkers that started with GarrisonCount > 0 and no parked entity.
         EntityId sid = SpawnCitizen(bt.CurrX + 2.8f, bt.CurrY, CitizenClass.Soldier);
         CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = bunkerId, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
         CombatUnits.Add(sid, new CombatUnitComponent
@@ -1766,7 +1813,12 @@ public sealed class SimulationWorld
         IsSandboxMode = 0;
         OnboardingStep = 0;
 
-        float resMult = difficulty == DifficultyMode.Standard ? 1.0f : 0.75f;
+        float resMult = difficulty switch
+        {
+            DifficultyMode.Standard => 1.0f,
+            DifficultyMode.Harsh => 0.75f,
+            _ => 0.65f, // Ironman
+        };
         Economy.Steel = 160f * resMult;
         Economy.CrudeOil = 95f * resMult;
         Economy.RawFood = 60f * resMult;
@@ -1798,30 +1850,32 @@ public sealed class SimulationWorld
         // Minute-0 Core (sole initial building — zero pre-built industrial diorama!)
         EntityId core = SpawnBuilding(0, 0, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0, factionId: 0);
 
-        // 45 expedition citizens: 33 Workers, 4 Engineers, 4 Drivers, 4 Soldiers (real single pool!)
+        // 45 expedition citizens arranged in a clean outer apron arc around the Core (clear of doorway headlights!)
         for (int w = 0; w < 33; w++)
         {
-            float wx = -4f + ((w % 9) * 1.1f);
-            float wz = 2.6f + ((w / 9) * 1.0f);
+            float row = (w / 11);
+            float col = (w % 11) - 5.0f;
+            float wx = col * 1.45f;
+            float wz = 5.4f + (row * 1.35f) + (MathF.Abs(col) * 0.25f);
             EntityId cid = SpawnCitizen(wx, wz, CitizenClass.Worker);
             CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (w % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
         }
         for (int e = 0; e < 4; e++)
         {
-            EntityId cid = SpawnCitizen(-2.5f + e * 1.4f, -2.5f, CitizenClass.Engineer);
+            EntityId cid = SpawnCitizen(-3.2f + e * 2.1f, -5.0f, CitizenClass.Engineer);
             CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (e % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
         }
         EntityId drv0 = EntityId.None, drv1 = EntityId.None;
         for (int d = 0; d < 4; d++)
         {
-            EntityId cid = SpawnCitizen(3.2f + (d * 0.9f), -2.4f, CitizenClass.Driver);
+            EntityId cid = SpawnCitizen(5.6f + (d * 1.1f), -2.2f + (d * 1.2f), CitizenClass.Driver);
             if (d == 0) drv0 = cid;
             if (d == 1) drv1 = cid;
             CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = (d % 2 == 0) ? ShiftPhase.Day : ShiftPhase.Night, Phase = RoutinePhase.AtHome });
         }
         for (int s = 0; s < 4; s++)
         {
-            EntityId sid = SpawnCitizen(-4.5f + (s * 1.2f), 6.2f, CitizenClass.Soldier);
+            EntityId sid = SpawnCitizen(-5.8f - (s * 0.4f), -1.8f + (s * 1.5f), CitizenClass.Soldier);
             CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
             CombatUnits.Add(sid, new CombatUnitComponent
             {
@@ -1861,8 +1915,14 @@ public sealed class SimulationWorld
                 Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy)).IsPopulated = 1;
             }
         }
-        ClimateAndForecastSystem.EnsureForecastHorizon(Climate, Seed, 0, difficulty == DifficultyMode.Standard ? 0f : -4f);
-        SetAmbientTempInternal(difficulty == DifficultyMode.Standard ? -15f : -19f);
+        float tempOff = difficulty switch
+        {
+            DifficultyMode.Standard => 0f,
+            DifficultyMode.Harsh => -4f,
+            _ => -6f,
+        };
+        ClimateAndForecastSystem.EnsureForecastHorizon(Climate, Seed, 0, tempOff);
+        SetAmbientTempInternal(-15f + tempOff);
         PipelineGraph.RefreshTopology(this);
         UpdateThermalGrids();
         VisibilityAndRadarSystem.Step(this, 0f);
@@ -1874,7 +1934,7 @@ public sealed class SimulationWorld
     private void StepOnboardingProgress()
     {
         if (OnboardingStep >= 4) return;
-        bool hasWell = false, hasRef = false, hasBoiler = false, hasHouse = false, hasGh = false, hasCant = false, hasRadar = false, hasValve = false;
+        bool hasWell = false, hasRef = false, hasBoiler = false, hasFoundry = false, hasHouse = false, hasGh = false, hasCant = false, hasRadar = false, hasValve = false;
         ReadOnlySpan<EntityId> bEnts = Buildings.Entities;
         Span<BuildingComponent> bData = Buildings.Data;
         for (int i = 0; i < bEnts.Length; i++)
@@ -1885,6 +1945,7 @@ public sealed class SimulationWorld
                 case VisualKind.BuildingOilWell: hasWell = true; break;
                 case VisualKind.BuildingRefinery: hasRef = true; break;
                 case VisualKind.BuildingBoiler: hasBoiler = true; break;
+                case VisualKind.BuildingSteelFoundry: hasFoundry = true; break;
                 case VisualKind.BuildingHousing: hasHouse = true; break;
                 case VisualKind.BuildingGreenhouse: hasGh = true; break;
                 case VisualKind.BuildingCanteen: hasCant = true; break;
@@ -1892,7 +1953,7 @@ public sealed class SimulationWorld
                 case VisualKind.BuildingValve: hasValve = true; break;
             }
         }
-        if (OnboardingStep == 0 && hasWell && hasRef && hasBoiler) OnboardingStep = 1;
+        if (OnboardingStep == 0 && hasWell && hasRef && hasBoiler && hasFoundry) OnboardingStep = 1;
         if (OnboardingStep == 1 && hasHouse && hasGh && hasCant) OnboardingStep = 2;
         if (OnboardingStep == 2 && hasRadar && hasValve) OnboardingStep = 3;
         if (OnboardingStep == 3 && Economy.TotalAdditiveProduced > 0.5f && Milestones.RepelledFirstNomadRaid != 0) OnboardingStep = 4;
@@ -1953,7 +2014,7 @@ public sealed class SimulationWorld
         Economy.CrudeOil = 360f;
         Economy.RawFood = 180f;
         Economy.Chemicals = 240f;
-        Economy.AdditiveReservePool = 260f;
+        Economy.AdditiveReservePool = 0f; // Physical Additive lives inside ReserveTanks/AdditiveRefineries (zero phantom pool).
         Economy.Ammo = 180f;
         DistrictPolicies[0].BlizzardProtocol = BlizzardProtocol.AutoInjectAdditive;
         // Opening Cold-War armed standoff truce (~4.3 days @ 1x) before frontier tensions go hot.
@@ -2143,22 +2204,22 @@ public sealed class SimulationWorld
 
         // ── All 9 Vehicle & Train Archetypes Alive (articulated turrets #44/#45/#46) ──
         // Note: BuildingSnowplowGarage spawns 1 starter snowplow per garage (garage1 & garage2 = 2 plows!).
-        if (Vehicles.Count > 0)
-        {
-            EntityId plow1 = Vehicles.Entities[0];
-            ref SimTransform2D p1tr = ref Transforms.GetRef(plow1);
-            p1tr.PrevX = 0.5f; p1tr.PrevY = -3.5f; p1tr.CurrX = 0.5f; p1tr.CurrY = -3.5f;
-            p1tr.RotationStep45 = 0;
-        }
+        // Note: Vehicles.Entities[0] is the northern ArmoredTrain! Match plow1 by HomeGarage == garage1.
         for (int vi = 0; vi < Vehicles.Count; vi++)
         {
             EntityId vid = Vehicles.Entities[vi];
-            if (Vehicles.Data[vi].HomeGarage == garage2)
+            if (ArmoredTrains.Has(vid)) continue;
+            if (Vehicles.Data[vi].HomeGarage == garage1)
+            {
+                ref SimTransform2D p1tr = ref Transforms.GetRef(vid);
+                p1tr.PrevX = 0.5f; p1tr.PrevY = -3.5f; p1tr.CurrX = 0.5f; p1tr.CurrY = -3.5f;
+                p1tr.RotationStep45 = 0;
+            }
+            else if (Vehicles.Data[vi].HomeGarage == garage2)
             {
                 ref SimTransform2D p2tr = ref Transforms.GetRef(vid);
                 p2tr.PrevX = 20.5f; p2tr.PrevY = 4.5f; p2tr.CurrX = 20.5f; p2tr.CurrY = 4.5f;
                 p2tr.RotationStep45 = 6;
-                break;
             }
         }
 
@@ -2399,11 +2460,11 @@ public sealed class SimulationWorld
         }
         string zName = zone switch
         {
-            WorldZone.Zone0Core => "Zone 0 · Core",
-            WorldZone.Zone1IndustrialBelt => "Zone 1 · Industrial Belt",
-            _ => "Zone 2+ · Deep Frontier",
+            WorldZone.Zone0Core => LocalizationTable.Get("SIM_ZONE_CORE"),
+            WorldZone.Zone1IndustrialBelt => LocalizationTable.Get("SIM_ZONE_BELT"),
+            _ => LocalizationTable.Get("SIM_ZONE_FRONTIER"),
         };
-        return $"{zName} ({cc.X},{cc.Y}) | Oil {oil} · Ore {ore} · Chem {chem}";
+        return $"{zName} ({cc.X},{cc.Y}) | {LocalizationTable.Get("SIM_DEP_OIL")} {oil} · {LocalizationTable.Get("SIM_DEP_ORE")} {ore} · {LocalizationTable.Get("SIM_DEP_CHEM")} {chem}";
     }
 
     public string BuildDiplomacySummary()
@@ -2556,12 +2617,17 @@ public sealed class SimulationWorld
         EntityId garage = SpawnBuilding(-8, -16, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
 
         // Position starter Snowplow prominently at Grand Boulevard intersection heading east.
-        if (Vehicles.Count > 0)
+        for (int vi = 0; vi < Vehicles.Count; vi++)
         {
-            EntityId plowId = Vehicles.Entities[0];
-            ref SimTransform2D ptr = ref Transforms.GetRef(plowId);
-            ptr.PrevX = 0.5f; ptr.PrevY = -3.5f; ptr.CurrX = 0.5f; ptr.CurrY = -3.5f;
-            ptr.RotationStep45 = 0;
+            EntityId plowId = Vehicles.Entities[vi];
+            if (ArmoredTrains.Has(plowId)) continue;
+            if (Vehicles.Data[vi].HomeGarage == garage)
+            {
+                ref SimTransform2D ptr = ref Transforms.GetRef(plowId);
+                ptr.PrevX = 0.5f; ptr.PrevY = -3.5f; ptr.CurrX = 0.5f; ptr.CurrY = -3.5f;
+                ptr.RotationStep45 = 0;
+                break;
+            }
         }
 
         // Housing blocks snapped to symmetric 8x8 lots inside Boiler's warm thermal core
@@ -2992,12 +3058,17 @@ public sealed class SimulationWorld
         EntityId garage = SpawnBuilding(-8, -16, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
 
         // Position starter Snowplow prominently at Grand Boulevard intersection heading east.
-        if (Vehicles.Count > 0)
+        for (int vi = 0; vi < Vehicles.Count; vi++)
         {
-            EntityId plowId = Vehicles.Entities[0];
-            ref SimTransform2D ptr = ref Transforms.GetRef(plowId);
-            ptr.PrevX = 0.5f; ptr.PrevY = -3.5f; ptr.CurrX = 0.5f; ptr.CurrY = -3.5f;
-            ptr.RotationStep45 = 0;
+            EntityId plowId = Vehicles.Entities[vi];
+            if (ArmoredTrains.Has(plowId)) continue;
+            if (Vehicles.Data[vi].HomeGarage == garage)
+            {
+                ref SimTransform2D ptr = ref Transforms.GetRef(plowId);
+                ptr.PrevX = 0.5f; ptr.PrevY = -3.5f; ptr.CurrX = 0.5f; ptr.CurrY = -3.5f;
+                ptr.RotationStep45 = 0;
+                break;
+            }
         }
 
         // Tier 2 Structures (M2) snapped to exact 8x8 square lots!

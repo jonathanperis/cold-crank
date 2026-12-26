@@ -43,6 +43,13 @@ static func get_icon(filename: String) -> Texture2D:
 	return fb
 
 
+static func clear_cache() -> void:
+	_cache.clear()
+	_regions.clear()
+	_atlas_tex = null
+	_initialized = false
+
+
 static func make_chrome_bake_layer(parent: Control, sz: Vector2, draw_cb: Callable) -> Control:
 	if DisplayServer.get_name() == "headless":
 		return null

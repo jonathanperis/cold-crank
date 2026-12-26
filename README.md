@@ -3,10 +3,12 @@
 **Dieselpunk Arctic City Builder & Real-Time Strategy** — 100% original IP inspired by brutalist 1920s–1950s industrial engineering: riveted steel, heavy concrete, diesel logistics, deep snow, and black smoke.
 
 > **Current Status:** Complete end-to-end vertical slice & hardened production architecture (`M0a → M9` + Studio Overhaul Waves 1–5):
-> - **Simulation & Parity:** **`48/48` deterministic tests** passing byte-for-byte on **`dotnet == csharpc 0.2.1-alpha`** (LLVM 18 AOT, zero runtime Mono/.NET dependency, zero reflection).
-> - **Godot Client (`4.7.2-stable`):** **`11/11` headless gates** (`m0b → m9` + real `push_input` UI/Input E2E gate), `6`-controller modular client (`main.gd` = `251` LOC), **`~336 MB` VRAM** (`BC7/BC5` + Meshoptimizer LODs + shadow proxies), **`~135` total draw calls** (`46` batched HUD draws), **`0` paused FFI uploads**, SteamOS sniper cross-link (`GLIBC_2.28`, `relr=0`).
-> - **Assets & Audio (`$0.00` pipeline):** **`47` runtime `.glb` hero/modular meshes** (`49` documented studio dossiers in [`docs/assets/INDEX.md`](docs/assets/INDEX.md); `part_fire_plume`/`part_smoke_puff` archived as shader-replaced VFX), **`7`× `1024px` DXT5/RGTC_RG PBR detail maps**, **`32` deterministic `44.1 kHz` WAVs** (Butterworth-filtered mechanical foley, pause LPF, exact `8.000s` circular 4-stem adaptive industrial OST).
-> - **UX, Accessibility & Packaging:** Live Title Screen with **3 modes** (*Expedition — First Whiteout*, *Skirmish — Frontier*, *Sandbox Metropolis*) + **3 difficulties** (*Standard / Harsh / Ironman*), 4-step onboarding checklist, Selected-Unit Command Dock, 3D HP/Ammo/Fuel unit pips, true 2-way Fog of War, 4 locales (`en`, `pt_BR`, `es`, `de`), DejaVu Sans fallback font chain, Steam Deck / Gamepad bindings, UI scale (`100%–150%`), colorblind palette toggle, atomic CRC-verified `CCSV` v4 saves, dynamic `NativeLibrary.TryLoad` Steamworks bindings (zero Spacewar `480` fallback), and real Linux/SteamOS `--export-release` staging.
+> - **Simulation & Parity:** **`49/49` deterministic tests** passing byte-for-byte on **`dotnet == csharpc 0.2.1-alpha`** (LLVM 18 AOT, zero runtime Mono/.NET dependency, zero reflection; `1,105,296` B native test runner).
+> - **Godot Client (`4.7.2-stable`):** **`11/11` headless gates** (`m0b → m9` + real `push_input` UI/Input E2E gate), `6`-controller modular client (`main.gd` = `251` LOC), **`347.2 MB` VRAM** (`BC7/BC5` + Meshoptimizer LODs + shadow proxies), **`141` total draw calls** (`252,366` primitives, Vulkan Lavapipe), **`0` paused FFI uploads**, SteamOS sniper cross-link (`1,408,880` B, `GLIBC_2.28`, `relr=0`).
+> - **Assets & Audio (`$0.00` pipeline):** **`47` runtime `.glb` hero/modular meshes** (`478,117` tris; `49` documented studio dossiers in [`docs/assets/INDEX.md`](docs/assets/INDEX.md): `47` Approved + `2` Archived shader-replaced VFX), **`7`× `1024px` DXT5/RGTC_RG PBR detail maps**, **`32` deterministic `44.1 kHz` WAVs** (Butterworth-filtered mechanical foley, pause LPF, exact `8.000s` circular 4-stem adaptive industrial OST).
+> - **UX, Accessibility & Packaging:** Live Title Screen with **3 modes** (*Expedition — First Whiteout*, *Skirmish — Frontier*, *Sandbox Metropolis*) + **3 difficulties** (*Standard / Harsh / Ironman*), 4-step onboarding checklist, Selected-Unit Command Dock, 3D HP/Ammo/Fuel unit pips, true 2-way Fog of War, **`530` keys × 4 locales** (`en`, `pt_BR`, `es`, `de`), DejaVu Sans fallback font chain, Steam Deck / Gamepad bindings, UI scale (`100%–150%`), colorblind palette toggle, atomic CRC-verified `CCSV` v4 saves, dynamic `NativeLibrary.TryLoad` Steamworks bindings (zero Spacewar `480` fallback), and real Linux/SteamOS `--export-release` staging.
+>
+> *Docs language note:* `docs/01`–`docs/12` are preserved historical PT-BR design baselines; `README.md`, `docs/13-technical-architecture-ecs.md`, `docs/assets/`, code, UI copy, and commits are canonical English.
 
 ---
 
@@ -22,7 +24,7 @@
 ## Build & Verify (Linux / macOS / Windows)
 
 ```bash
-# 1. Deterministic C# simulation parity (dotnet == csharpc 0.2.1-alpha, 48/48 tests)
+# 1. Deterministic C# simulation parity (dotnet == csharpc 0.2.1-alpha, 49/49 tests)
 bash tools/verify-m0a.sh
 
 # 2. Native GDExtension shared library + C-ABI dlopen & ELF portability audit

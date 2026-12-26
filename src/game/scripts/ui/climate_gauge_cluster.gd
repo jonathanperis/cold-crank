@@ -295,9 +295,12 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 	ci.draw_arc(tc, tr_r + 3.4, deg_to_rad(198.0), deg_to_rad(322.0), 18, BEZEL_HI, 1.6)
 	ci.draw_circle(tc, tr_r + 0.4, FACE_DARK)
 	ci.draw_circle(tc, tr_r - 1.2, GUNMETAL)
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(135.0), deg_to_rad(245.0), 16, AMBER, 3.4)
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(245.0), deg_to_rad(335.0), 12, CYAN, 3.4)
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(335.0), deg_to_rad(405.0), 10, RED, 3.4)
+	var hot_col := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED
+	var mild_col := Color(0.34, 0.71, 0.91, 1.0) if colorblind_mode else CYAN
+	var warm_col := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else AMBER
+	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(135.0), deg_to_rad(245.0), 16, warm_col, 3.4)
+	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(245.0), deg_to_rad(335.0), 12, mild_col, 3.4)
+	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(335.0), deg_to_rad(405.0), 10, hot_col, 3.4)
 	for i in range(13):
 		var ang := deg_to_rad(135.0 + float(i) * 22.5)
 		var inner := tr_r - (9.8 if i % 2 == 0 else 7.4)
@@ -355,13 +358,16 @@ func _draw() -> void:
 	# missing-forecast slashes, thermometer needle/pivot, clock hand/pivot)
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
+	var cb_hot := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED
+	var cb_mild := Color(0.34, 0.71, 0.91, 1.0) if colorblind_mode else CYAN
+	var cb_warm := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else AMBER
 	var cold_norm := clampf((-_display_temp - 5.0) / 60.0, 0.0, 1.0)
 	var lit_cells := int(roundf((1.0 - cold_norm) * 10.0))
 	for si in range(10):
 		var sx := 84.0 + float(si) * 10.5
 		var cell_col := Color(0.11, 0.14, 0.18, 1.0)
 		if si < maxi(1, lit_cells):
-			cell_col = RED if si < 2 else (CYAN if si < 5 else AMBER)
+			cell_col = cb_hot if si < 2 else (cb_mild if si < 5 else cb_warm)
 		_append_quad(pts, cols, Rect2(sx, 48, 8.5, 6.2), cell_col)
 
 	for sr in _speed_rects:
@@ -388,14 +394,16 @@ func _draw() -> void:
 			_append_line_quad(pts, cols, Vector2(sx + 10, 114), Vector2(sx + 22, 98), 1.4, Color(0.32, 0.38, 0.46, 0.42))
 			_append_line_quad(pts, cols, Vector2(sx + 20, 114), Vector2(sx + 32, 98), 1.4, Color(0.32, 0.38, 0.46, 0.42))
 		elif forecast_temps[si] <= -35.0:
-			_append_framed_box(pts, cols, Rect2(sx + 2, 91, s_w - 4, 29), Color(0.42, 0.08, 0.06, 0.42), Color(0.95, 0.28, 0.20, 0.88), 1.3, 1.3)
+			var f_bg := Color(0.36, 0.16, 0.0, 0.46) if colorblind_mode else Color(0.42, 0.08, 0.06, 0.42)
+			var f_bd := Color(0.84, 0.37, 0.0, 0.92) if colorblind_mode else Color(0.95, 0.28, 0.20, 0.88)
+			_append_framed_box(pts, cols, Rect2(sx + 2, 91, s_w - 4, 29), f_bg, f_bd, 1.3, 1.3)
 
 	var tc := Vector2(40, 45)
 	var tr_r := 26.0
 	var nang := deg_to_rad(135.0 + cold_norm * 270.0)
 	var n_dir := Vector2(cos(nang), sin(nang))
 	_append_line_quad(pts, cols, tc - n_dir * 4.8 + Vector2(1, 1.2), tc + n_dir * (tr_r - 5.8) + Vector2(1, 1.2), 3.0, Color(0, 0, 0, 0.7))
-	_append_line_quad(pts, cols, tc - n_dir * 4.8, tc + n_dir * (tr_r - 5.8), 2.6, RED if cold_norm > 0.55 else AMBER)
+	_append_line_quad(pts, cols, tc - n_dir * 4.8, tc + n_dir * (tr_r - 5.8), 2.6, cb_hot if cold_norm > 0.55 else cb_warm)
 	_append_disc(pts, cols, tc, 4.6, 12, BRASS)
 	_append_disc(pts, cols, tc, 2.2, 8, BRASS_HI)
 
@@ -453,7 +461,7 @@ func _draw() -> void:
 			var tval := forecast_temps[si]
 			var is_blizz := tval <= -35.0
 			var is_cold := tval <= -25.0
-			var tc_col := Color(1.0, 0.46, 0.36) if is_blizz else (CYAN if is_cold else SNOW)
+			var tc_col := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.46, 0.36)) if is_blizz else (cb_mild if is_cold else SNOW)
 			draw_string(f_bold, Vector2(sx + 33, 112), "%d°" % int(roundf(tval)), HORIZONTAL_ALIGNMENT_LEFT, 36, 15, tc_col)
 
 	var tcol := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.36, 0.28)) if temp_c <= -45.0 else (CYAN if temp_c <= -30.0 else SNOW)
