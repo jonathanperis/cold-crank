@@ -11,8 +11,22 @@ var title_overlay: Control = null
 var title_panel: PanelContainer = null
 var seed_input: LineEdit = null
 var title_open: bool = false
+var system_overlay: ColorRect = null
 var system_panel: PanelContainer = null
 var system_open: bool = false
+var confirm_overlay: ColorRect = null
+var confirm_label: Label = null
+var _confirm_callback: Callable = Callable()
+var ui_scale: float = 1.0
+var colorblind_mode: bool = false
+var overlay_legend_panel: PanelContainer = null
+var overlay_legend_label: Label = null
+var _catalog_costs_synced: bool = false
+var _alert_targets: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+var _locale_labels: Dictionary = {}
+var _locale_btns: Dictionary = {}
+var _title_mode_btns: Array[Button] = []
+var _alert_tag_labels: Array[Label] = []
 var outcome_panel: PanelContainer = null
 var outcome_title: Label = null
 var outcome_continue_btn: Button = null
@@ -205,6 +219,14 @@ func _make_modal_header(title_txt: String, title_col: Color, on_close: Callable,
 	return wrap
 
 
+func _attach_fallback_font(base: Font) -> Font:
+	if base is FontFile and ResourceLoader.exists("res://assets/fonts/DejaVuSans.ttf"):
+		var fb := load("res://assets/fonts/DejaVuSans.ttf") as Font
+		if fb != null and not (base as FontFile).fallbacks.has(fb):
+			(base as FontFile).fallbacks = [fb]
+	return base
+
+
 func _build_hud() -> void:
 	var vig_layer := CanvasLayer.new(); vig_layer.name = "VignetteLayer"; vig_layer.layer = 0; main.add_child(vig_layer)
 	if ResourceLoader.exists("res://shaders/cold_vignette.gdshader"):
@@ -218,8 +240,10 @@ func _build_hud() -> void:
 		vig_layer.add_child(vig_rect)
 
 	hud_layer = CanvasLayer.new(); hud_layer.name = "HudLayer"; hud_layer.layer = 1; main.add_child(hud_layer)
-	var font_semi: Font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf") else null
-	var font_bold: Font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf") else null
+	var font_semi: Font = _attach_fallback_font(load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font) if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf") else null
+	var font_bold: Font = _attach_fallback_font(load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font) if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf") else null
+	if OS.has_feature("steamos") or OS.get_environment("SteamDeck") == "1":
+		ui_scale = 1.25
 	var hud_theme := _build_hud_theme(font_semi, font_bold)
 
 	gameplay_root = Control.new()
@@ -285,6 +309,7 @@ func _build_hud() -> void:
 		gameplay_root.add_child(gauge_cluster)
 
 	var tr_panel := PanelContainer.new()
+	tr_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 16, 10, 6))
 	tr_panel.anchor_left = 1.0; tr_panel.anchor_right = 1.0
 	tr_panel.offset_left = -366; tr_panel.offset_right = -8; tr_panel.offset_top = 6; tr_panel.offset_bottom = 44
@@ -314,7 +339,7 @@ func _build_hud() -> void:
 	cit_vbox.add_child(_make_modal_header("CITIZEN DOSSIER", main.AMBER, main.input_ctrl.clear_selection, font_bold))
 	var bars_grid := GridContainer.new(); bars_grid.columns = 2; bars_grid.add_theme_constant_override("h_separation", 10); bars_grid.add_theme_constant_override("v_separation", 4); cit_vbox.add_child(bars_grid)
 	cit_bars.clear()
-	for bspec in [["temp", "TEMP", main.CYAN], ["health", "HEALTH", Color(0.36, 0.88, 0.62)], ["hunger", "HUNGER", main.AMBER], ["morale", "MORALE", Color(0.95, 0.78, 0.34)]]:
+	for bspec in [["temp", "TEMP", main.CYAN], ["health", "HEALTH", Color(0.36, 0.88, 0.62)], ["hunger", tr("UI_CIT_SATIETY"), main.AMBER], ["morale", "MORALE", Color(0.95, 0.78, 0.34)]]:
 		var bv := VBoxContainer.new(); bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bv.add_theme_constant_override("separation", 2)
 		var bh := HBoxContainer.new()
 		var bl := Label.new(); bl.text = bspec[1]; bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bl.add_theme_font_size_override("font_size", 10); bl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.88)); bh.add_child(bl)
@@ -337,18 +362,28 @@ func _build_hud() -> void:
 	alert_col.anchor_left = 1.0; alert_col.anchor_right = 1.0
 	alert_col.offset_left = -74; alert_col.offset_right = -8; alert_col.offset_top = 56; alert_col.offset_bottom = 320
 	alert_col.add_theme_constant_override("separation", 10); gameplay_root.add_child(alert_col)
-	alert_badges.clear(); alert_wrappers.clear()
+	alert_badges.clear(); alert_wrappers.clear(); _alert_tag_labels.clear()
+	var badge_idx := 0
 	for aspec in [
 		["alert_badge_red.png", "ico_alert_coldcrank.png", tr("UI_ALERT_TAG_CRANK"), main.RED],
 		["alert_badge_red.png", "ico_alert_raid.png", tr("UI_ALERT_TAG_RAID"), main.RED],
 		["alert_badge_amber.png", "ico_alert_fuel.png", tr("UI_ALERT_TAG_FUEL"), main.AMBER],
 	]:
 		var aw := VBoxContainer.new(); aw.add_theme_constant_override("separation", 2); aw.alignment = BoxContainer.ALIGNMENT_CENTER; aw.visible = false
-		var ab := Button.new(); ab.custom_minimum_size = Vector2(62, 62); ab.focus_mode = Control.FOCUS_NONE
+		var ab := Button.new(); ab.custom_minimum_size = Vector2(62, 62); ab.focus_mode = Control.FOCUS_ALL
 		var bg_sb := StyleBoxTexture.new(); bg_sb.texture = HudAtlas.get_icon(aspec[0])
 		ab.add_theme_stylebox_override("normal", bg_sb); ab.add_theme_stylebox_override("hover", bg_sb); ab.add_theme_stylebox_override("pressed", bg_sb)
 		ab.icon = HudAtlas.get_icon(aspec[1]); ab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER; ab.expand_icon = true
-		ab.pressed.connect(main.input_ctrl.jump_to_first_alert); aw.add_child(ab)
+		var cap_bi: int = badge_idx
+		ab.pressed.connect(func():
+			var tpos: Vector2 = _alert_targets[cap_bi]
+			if tpos.length_squared() > 0.01:
+				main.input_ctrl.jump_to_world_pos(tpos.x, tpos.y)
+			else:
+				main.input_ctrl.jump_to_first_alert()
+		)
+		badge_idx += 1
+		aw.add_child(ab)
 		var tag_p := PanelContainer.new(); var tsb := StyleBoxFlat.new()
 		tsb.bg_color = Color(0.05, 0.06, 0.08, 0.94); tsb.border_color = aspec[3]; tsb.set_border_width_all(1); tsb.set_corner_radius_all(2)
 		tsb.content_margin_left = 2; tsb.content_margin_right = 2; tsb.content_margin_top = 1; tsb.content_margin_bottom = 1
@@ -357,7 +392,7 @@ func _build_hud() -> void:
 		if font_bold != null: tag_l.add_theme_font_override("font", font_bold)
 		tag_l.add_theme_font_size_override("font_size", 9); tag_l.add_theme_color_override("font_color", (aspec[3] as Color).lightened(0.35))
 		tag_p.add_child(tag_l); aw.add_child(tag_p); alert_col.add_child(aw)
-		alert_badges.append(ab); alert_wrappers.append(aw)
+		alert_badges.append(ab); alert_wrappers.append(aw); _alert_tag_labels.append(tag_l)
 
 	milestones_panel = PanelContainer.new(); milestones_panel.add_theme_stylebox_override("panel", metal_amber_sb)
 	milestones_panel.anchor_left = 1.0; milestones_panel.anchor_right = 1.0
@@ -440,64 +475,133 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	dbliz.pressed.connect(func(): main.sim.toggle_district_blizzard_policy(active_district); main.world_renderer.overlay_dirty = true; refresh_hud()); dbtns.add_child(dbliz)
 	var dalrm := Button.new(); dalrm.text = "Alarm"; dalrm.add_theme_font_size_override("font_size", 11); _apply_accent_btn(dalrm, main.AMBER, 0.20, 6, 4)
 	dalrm.pressed.connect(func(): main.input_ctrl.local_alarm_on = not main.input_ctrl.local_alarm_on; main.sim.toggle_district_alarm(active_district, main.input_ctrl.local_alarm_on); main.world_renderer.overlay_dirty = true); dbtns.add_child(dalrm)
+	overlay_legend_panel = PanelContainer.new()
+	overlay_legend_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var leg_sb := StyleBoxFlat.new()
+	leg_sb.bg_color = Color(0.05, 0.065, 0.085, 0.94)
+	leg_sb.border_color = main.CYAN
+	leg_sb.set_border_width_all(1); leg_sb.border_width_left = 3; leg_sb.set_corner_radius_all(2)
+	leg_sb.content_margin_left = 12; leg_sb.content_margin_right = 12; leg_sb.content_margin_top = 6; leg_sb.content_margin_bottom = 6
+	overlay_legend_panel.add_theme_stylebox_override("panel", leg_sb)
+	overlay_legend_panel.anchor_top = 1.0; overlay_legend_panel.anchor_bottom = 1.0
+	overlay_legend_panel.offset_left = 228; overlay_legend_panel.offset_right = 528; overlay_legend_panel.offset_top = -152; overlay_legend_panel.offset_bottom = -114
+	overlay_legend_panel.visible = false; gameplay_root.add_child(overlay_legend_panel)
+	overlay_legend_label = Label.new(); overlay_legend_label.add_theme_font_size_override("font_size", 11); overlay_legend_label.add_theme_color_override("font_color", main.SNOW_TEXT)
+	overlay_legend_panel.add_child(overlay_legend_label)
+
 	var devac := Button.new(); devac.text = "Evacuate"; devac.add_theme_font_size_override("font_size", 11); _apply_accent_btn(devac, main.RED, 0.20, 6, 4)
 	devac.pressed.connect(func(): main.sim.toggle_district_evacuate(active_district); refresh_hud()); dbtns.add_child(devac)
 
 
+func request_confirm(message: String, on_yes: Callable) -> void:
+	if confirm_overlay == null:
+		on_yes.call()
+		return
+	confirm_label.text = message
+	_confirm_callback = on_yes
+	confirm_overlay.visible = true
+
+
 func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font) -> void:
+	system_overlay = ColorRect.new(); system_overlay.name = "SystemModalScrim"
+	system_overlay.color = Color(0.01, 0.02, 0.03, 0.62)
+	system_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	system_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	system_overlay.visible = false; hud_layer.add_child(system_overlay)
+
 	system_panel = PanelContainer.new(); system_panel.theme = hud_theme; system_panel.add_theme_stylebox_override("panel", sys_style)
 	system_panel.anchor_left = 0.5; system_panel.anchor_right = 0.5; system_panel.anchor_top = 0.5; system_panel.anchor_bottom = 0.5
-	system_panel.offset_left = -275; system_panel.offset_right = 275; system_panel.offset_top = -286; system_panel.offset_bottom = 204
-	system_panel.visible = false; hud_layer.add_child(system_panel)
-	var sys_vbox := VBoxContainer.new(); sys_vbox.add_theme_constant_override("separation", 8); system_panel.add_child(sys_vbox)
+	system_panel.offset_left = -285; system_panel.offset_right = 285; system_panel.offset_top = -316; system_panel.offset_bottom = 260
+	system_panel.visible = false; system_overlay.add_child(system_panel)
+	var sys_vbox := VBoxContainer.new(); sys_vbox.add_theme_constant_override("separation", 6); system_panel.add_child(sys_vbox)
 	var sys_hdr := HBoxContainer.new(); sys_hdr.add_theme_constant_override("separation", 6); sys_vbox.add_child(sys_hdr)
 	var sys_title := Label.new(); sys_title.text = tr("UI_SYS_TITLE"); sys_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if font_bold != null: sys_title.add_theme_font_override("font", font_bold)
 	sys_title.add_theme_font_size_override("font_size", 19); sys_title.add_theme_color_override("font_color", main.AMBER); sys_hdr.add_child(sys_title)
+	_locale_labels["UI_SYS_TITLE"] = sys_title
 	var resume_btn := Button.new(); resume_btn.text = tr("UI_SYS_RESUME"); _apply_accent_btn(resume_btn, main.AMBER, 0.22); resume_btn.pressed.connect(main.session_ctrl.toggle_system_menu); sys_hdr.add_child(resume_btn)
+	_locale_btns["UI_SYS_RESUME"] = resume_btn
 	var sandbox_sys_btn := Button.new(); sandbox_sys_btn.text = tr("UI_BTN_SANDBOX"); _apply_accent_btn(sandbox_sys_btn, main.CYAN, 0.20)
-	sandbox_sys_btn.pressed.connect(func(): system_open = false; system_panel.visible = false; main.session_ctrl.start_sandbox_metropolis(main.session_ctrl.current_seed))
+	_locale_btns["UI_BTN_SANDBOX"] = sandbox_sys_btn
+	sandbox_sys_btn.pressed.connect(func(): request_confirm("Switch to Sandbox Metropolis?", func(): system_open = false; system_panel.visible = false; system_overlay.visible = false; main.session_ctrl.start_sandbox_metropolis(main.session_ctrl.current_seed)))
 	sys_hdr.add_child(sandbox_sys_btn)
 	var new_seed_btn := Button.new(); new_seed_btn.text = tr("UI_BTN_NEW_SEED"); _apply_metal_btn(new_seed_btn)
-	new_seed_btn.pressed.connect(func(): system_open = false; main.session_ctrl.open_title_screen()); sys_hdr.add_child(new_seed_btn)
+	_locale_btns["UI_BTN_NEW_SEED"] = new_seed_btn
+	new_seed_btn.pressed.connect(func(): request_confirm("Return to Title Screen? Unsaved progress will be lost.", func(): system_open = false; main.session_ctrl.open_title_screen())); sys_hdr.add_child(new_seed_btn)
 	var sys_rule := ColorRect.new(); sys_rule.color = Color(0.76, 0.59, 0.29, 0.65); sys_rule.custom_minimum_size = Vector2(0, 1); sys_vbox.add_child(sys_rule)
 
 	var saves_lbl := Label.new(); saves_lbl.text = tr("UI_SYS_SAVES"); saves_lbl.add_theme_font_size_override("font_size", 12); saves_lbl.add_theme_color_override("font_color", main.CYAN); sys_vbox.add_child(saves_lbl)
+	_locale_labels["UI_SYS_SAVES"] = saves_lbl
 	for slot in [1, 2, 3]:
 		var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 8); sys_vbox.add_child(srow)
 		var slbl := Label.new(); slbl.text = "Slot %d (slot_%d.ccsv)" % [slot, slot]; slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; slbl.add_theme_font_size_override("font_size", 12); slbl.add_theme_color_override("font_color", main.SNOW_TEXT); srow.add_child(slbl)
 		var cs: int = slot
-		var sb := Button.new(); sb.text = "%s %d" % [tr("UI_SYS_SAVE_SLOT"), slot]; _apply_metal_btn(sb); sb.pressed.connect(func(): main.session_ctrl.save_slot(cs)); srow.add_child(sb)
-		var lb := Button.new(); lb.text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), slot]; _apply_accent_btn(lb, main.CYAN, 0.16); lb.pressed.connect(func(): main.session_ctrl.load_slot(cs)); srow.add_child(lb)
+		var sb := Button.new(); sb.text = "%s %d" % [tr("UI_SYS_SAVE_SLOT"), slot]; _apply_metal_btn(sb); sb.pressed.connect(func():
+			if FileAccess.file_exists("user://saves/slot_%d.ccsv" % cs):
+				request_confirm("Overwrite Save Slot %d?" % cs, func(): main.session_ctrl.save_slot(cs))
+			else:
+				main.session_ctrl.save_slot(cs)
+		); srow.add_child(sb)
+		var lb := Button.new(); lb.text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), slot]; _apply_accent_btn(lb, main.CYAN, 0.16); lb.pressed.connect(func():
+			request_confirm("Load Slot %d? Current unsaved progress will be lost." % cs, func(): main.session_ctrl.load_slot(cs))
+		); srow.add_child(lb)
 
 	var aud_lbl := Label.new(); aud_lbl.text = tr("UI_SYS_AUDIO"); aud_lbl.add_theme_font_size_override("font_size", 12); aud_lbl.add_theme_color_override("font_color", main.CYAN); sys_vbox.add_child(aud_lbl)
+	_locale_labels["UI_SYS_AUDIO"] = aud_lbl
 	var atm = main.atmosphere
-	for spec in [[tr("UI_SYS_MASTER"), -48.0, 0.0, atm.master_db, 0], [tr("UI_SYS_WIND"), 0.0, 1.5, atm.ambience_scale, 1], [tr("UI_SYS_SFX"), 0.0, 1.5, atm.sfx_scale, 2]]:
+	for spec in [["UI_SYS_MASTER", -48.0, 0.0, atm.master_db, 0], ["UI_SYS_WIND", 0.0, 1.5, atm.ambience_scale, 1], ["UI_SYS_SFX", 0.0, 1.5, atm.sfx_scale, 2], ["UI_SYS_MUSIC", 0.0, 1.5, atm.music_scale, 3]]:
 		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); sys_vbox.add_child(arow)
-		var al := Label.new(); al.text = spec[0]; al.custom_minimum_size = Vector2(72, 0); al.add_theme_font_size_override("font_size", 12); arow.add_child(al)
+		var al := Label.new(); al.text = tr(spec[0]); al.custom_minimum_size = Vector2(72, 0); al.add_theme_font_size_override("font_size", 12); arow.add_child(al)
+		_locale_labels[spec[0]] = al
 		var sl := HSlider.new(); sl.min_value = spec[1]; sl.max_value = spec[2]; sl.step = 0.05 if spec[4] > 0 else 1.0; sl.value = spec[3]; sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ch: int = spec[4]
 		sl.value_changed.connect(func(v: float):
 			if ch == 0: atm.master_db = v
 			elif ch == 1: atm.ambience_scale = v
-			else: atm.sfx_scale = v
-			if atm.audio != null: atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale)
+			elif ch == 2: atm.sfx_scale = v
+			else: atm.music_scale = v
+			if atm.audio != null: atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale, atm.music_scale)
 		)
 		arow.add_child(sl)
 
 	var gfx_row := HBoxContainer.new(); gfx_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(gfx_row)
 	var gfx_lbl := Label.new(); gfx_lbl.text = tr("UI_SYS_GRAPHICS"); gfx_lbl.add_theme_font_size_override("font_size", 12); gfx_lbl.add_theme_color_override("font_color", main.CYAN); gfx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gfx_row.add_child(gfx_lbl)
+	_locale_labels["UI_SYS_GRAPHICS"] = gfx_lbl
 	preset_high_btn = Button.new(); preset_high_btn.text = tr("UI_SYS_PRESET_HIGH"); _apply_metal_btn(preset_high_btn); preset_high_btn.pressed.connect(func(): atm.apply_graphics_preset("High")); gfx_row.add_child(preset_high_btn)
+	_locale_btns["UI_SYS_PRESET_HIGH"] = preset_high_btn
 	preset_deck_btn = Button.new(); preset_deck_btn.text = tr("UI_SYS_PRESET_DECK"); _apply_metal_btn(preset_deck_btn); preset_deck_btn.pressed.connect(func(): atm.apply_graphics_preset("Steam Deck")); gfx_row.add_child(preset_deck_btn)
+	var cb_btn := Button.new(); cb_btn.text = tr("UI_SYS_COLORBLIND"); cb_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(cb_btn)
+	_locale_btns["UI_SYS_COLORBLIND"] = cb_btn
+	cb_btn.pressed.connect(func():
+		colorblind_mode = not colorblind_mode
+		if crt_radar != null: crt_radar.colorblind_mode = colorblind_mode
+		_set_btn_active("cb_mode", cb_btn, colorblind_mode, main.CYAN, 0.22, 8, 4)
+		show_toast("Colorblind palette: %s" % ("ON" if colorblind_mode else "OFF"))
+	)
+	gfx_row.add_child(cb_btn)
+
+	var scale_row := HBoxContainer.new(); scale_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(scale_row)
+	var sc_lbl := Label.new(); sc_lbl.text = tr("UI_SYS_UI_SCALE"); sc_lbl.custom_minimum_size = Vector2(72, 0); sc_lbl.add_theme_font_size_override("font_size", 12); sc_lbl.add_theme_color_override("font_color", main.CYAN); scale_row.add_child(sc_lbl)
+	_locale_labels["UI_SYS_UI_SCALE"] = sc_lbl
+	var sc_sl := HSlider.new(); sc_sl.min_value = 1.0; sc_sl.max_value = 1.5; sc_sl.step = 0.05; sc_sl.value = ui_scale; sc_sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sc_val := Label.new(); sc_val.text = "%d%%" % int(round(ui_scale * 100.0)); sc_val.custom_minimum_size = Vector2(44, 0); sc_val.add_theme_font_size_override("font_size", 12)
+	sc_sl.value_changed.connect(func(v: float):
+		ui_scale = v
+		sc_val.text = "%d%%" % int(round(v * 100.0))
+		if main.get_window() != null: main.get_window().content_scale_factor = v
+	)
+	scale_row.add_child(sc_sl); scale_row.add_child(sc_val)
 
 	var lang_row := HBoxContainer.new(); lang_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(lang_row)
 	var lang_lbl := Label.new(); lang_lbl.text = tr("UI_SYS_LANGUAGE"); lang_lbl.add_theme_font_size_override("font_size", 12); lang_lbl.add_theme_color_override("font_color", main.CYAN); lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lang_row.add_child(lang_lbl)
+	_locale_labels["UI_SYS_LANGUAGE"] = lang_lbl
 	locale_btn = OptionButton.new()
 	var locales := TranslationServer.get_loaded_locales()
 	if locales.is_empty(): locales = PackedStringArray(["en"])
+	var loc_names := {"en": "English (EN)", "pt_BR": "Português (BR)", "es": "Español (ES)", "de": "Deutsch (DE)"}
 	for li in range(locales.size()):
 		var loc: String = locales[li]
-		locale_btn.add_item("English (EN)" if loc == "en" else loc.to_upper())
+		locale_btn.add_item(loc_names.get(loc, loc.to_upper()))
 		locale_btn.set_item_metadata(li, loc)
 	locale_btn.item_selected.connect(func(idx: int):
 		var meta = locale_btn.get_item_metadata(idx)
@@ -505,7 +609,36 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	)
 	lang_row.add_child(locale_btn)
 	var ach_hdr := Label.new(); ach_hdr.text = tr("UI_SYS_ACHIEVEMENTS"); ach_hdr.add_theme_font_size_override("font_size", 12); ach_hdr.add_theme_color_override("font_color", main.AMBER); sys_vbox.add_child(ach_hdr)
+	_locale_labels["UI_SYS_ACHIEVEMENTS"] = ach_hdr
 	achievements_label = Label.new(); achievements_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; achievements_label.add_theme_font_size_override("font_size", 12); achievements_label.add_theme_color_override("font_color", main.SNOW_TEXT); sys_vbox.add_child(achievements_label)
+	var quit_btn := Button.new(); quit_btn.text = tr("UI_SYS_QUIT"); _apply_accent_btn(quit_btn, main.RED, 0.22, 10, 5)
+	_locale_btns["UI_SYS_QUIT"] = quit_btn
+	quit_btn.pressed.connect(func(): request_confirm("Quit Cold Crank to Desktop?", func(): main.get_tree().quit()))
+	sys_vbox.add_child(quit_btn)
+
+	confirm_overlay = ColorRect.new(); confirm_overlay.name = "ConfirmModalScrim"
+	confirm_overlay.color = Color(0.0, 0.0, 0.0, 0.72)
+	confirm_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	confirm_overlay.visible = false; hud_layer.add_child(confirm_overlay)
+	var cp := PanelContainer.new(); cp.theme = hud_theme; cp.add_theme_stylebox_override("panel", sys_style)
+	cp.anchor_left = 0.5; cp.anchor_right = 0.5; cp.anchor_top = 0.5; cp.anchor_bottom = 0.5
+	cp.offset_left = -210; cp.offset_right = 210; cp.offset_top = -78; cp.offset_bottom = 78
+	confirm_overlay.add_child(cp)
+	var cv := VBoxContainer.new(); cv.add_theme_constant_override("separation", 12); cv.alignment = BoxContainer.ALIGNMENT_CENTER; cp.add_child(cv)
+	confirm_label = Label.new(); confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; confirm_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	confirm_label.add_theme_font_size_override("font_size", 14); confirm_label.add_theme_color_override("font_color", main.SNOW_TEXT); cv.add_child(confirm_label)
+	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_CENTER; crow.add_theme_constant_override("separation", 12); cv.add_child(crow)
+	var cyes := Button.new(); cyes.text = tr("UI_CONFIRM_YES"); _apply_accent_btn(cyes, main.AMBER, 0.28, 16, 6)
+	cyes.pressed.connect(func():
+		confirm_overlay.visible = false
+		if _confirm_callback.is_valid():
+			_confirm_callback.call()
+	)
+	crow.add_child(cyes)
+	var cno := Button.new(); cno.text = tr("UI_CONFIRM_NO"); _apply_metal_btn(cno)
+	cno.pressed.connect(func(): confirm_overlay.visible = false; _confirm_callback = Callable())
+	crow.add_child(cno)
 
 	toast_label = Label.new()
 	toast_label.anchor_left = 0.5; toast_label.anchor_right = 0.5
@@ -729,6 +862,8 @@ func tick_hud(delta: float) -> void:
 		toast_timer -= delta
 		if toast_timer <= 0.0 and toast_label != null:
 			toast_label.visible = false
+	if toast_label != null and (system_open or title_open):
+		toast_label.visible = false
 	alert_pulse_t += delta
 	for ai in range(alert_wrappers.size()):
 		var aw: Control = alert_wrappers[ai]
@@ -751,7 +886,7 @@ func _update_citizen_bars(ent_raw: int) -> void:
 		var pair: Array = cit_bars["temp"]
 		(pair[0] as ProgressBar).value = clampf((vitals[0] - 28.0) / 9.0 * 100.0, 0.0, 100.0)
 		(pair[1] as Label).text = "%.1f°C" % vitals[0]
-	for kv in [["health", vitals[1]], ["hunger", vitals[2]], ["morale", vitals[3]]]:
+	for kv in [["health", vitals[1]], ["hunger", 100.0 - vitals[2]], ["morale", vitals[3]]]:
 		if cit_bars.has(kv[0]):
 			var pair: Array = cit_bars[kv[0]]
 			(pair[0] as ProgressBar).value = clampf(kv[1], 0.0, 100.0)
@@ -764,6 +899,9 @@ func _format_achievements_display(raw: String) -> String:
 
 func refresh_hud() -> void:
 	if main.sim == null: return
+	if not _catalog_costs_synced and build_dock != null:
+		_catalog_costs_synced = true
+		build_dock.sync_catalog_costs(main.sim)
 	var eco: PackedFloat32Array = main.sim.get_economy_snapshot()
 	var z_txt_cur: String = main.sim.get_active_deposits_summary(int(floor(main._camera_rig.position.x)), int(floor(main._camera_rig.position.z)))
 	if res_console != null and eco.size() >= 19:
@@ -796,7 +934,19 @@ func refresh_hud() -> void:
 			if absf(rkind - 1.0) < 0.1 and optical < 0.5:
 				rkind = 4.0 # Radar-only unconfirmed hostile contact echo
 			blips.append(Vector3(rbuf[ro], rbuf[ro + 1], rkind))
-		crt_radar.update_radar(Vector2(main._camera_rig.position.x, main._camera_rig.position.z), blips, main.input_ctrl.overlay_mode)
+		crt_radar.update_radar(Vector2(main._camera_rig.position.x, main._camera_rig.position.z), blips, main.input_ctrl.overlay_mode, main._camera_rig.yaw_rad if main._camera_rig != null else 0.55)
+	if overlay_legend_panel != null:
+		var om: int = int(main.input_ctrl.overlay_mode)
+		overlay_legend_panel.visible = om > 0 and not title_open and not system_open
+		if om > 0 and overlay_legend_label != null:
+			var leg := {
+				1: "HEAT: Blue=Freezing · Amber=Heated",
+				2: "DIESEL: Cyan=Additive · Amber=Common · Red=Dry",
+				3: "SNOW: Deep White=Blocked · Dark=Cleared",
+				4: "RADAR: Green=Optical+Radar · Grey=Blind",
+				5: "DISTRICTS: Sector Borders 0–7",
+			}
+			overlay_legend_label.text = leg.get(om, "")
 
 	if policy_btn != null:
 		var auto_pol: bool = main.sim.get_district_blizzard_policy(0) == 1
@@ -812,21 +962,38 @@ func refresh_hud() -> void:
 				outcome_title.text = tr("UI_VICTORY_TITLE"); outcome_continue_btn.visible = true
 			elif outcome == 2:
 				outcome_title.text = tr("UI_DEFEAT_TITLE"); outcome_continue_btn.visible = false
+	# Numeric CitizenThoughtKind routing (zero English substring checks!)
 	if voices_btn != null:
 		var voices: String = main.sim.get_city_voices_summary()
-		var v_low := voices.to_lower()
-		var is_warn := v_low.contains("cold") or v_low.contains("freez") or v_low.contains("hungr") or v_low.contains("starv") or v_low.contains("sick") or v_low.contains("refus") or v_low.contains("strike") or v_low.contains("fear") or v_low.contains("raid") or v_low.contains("fire")
+		var top_code: int = main.sim.get_top_voice_code()
+		var is_warn := top_code in [2, 4, 5, 6, 7, 8, 9, 11, 14]
 		voices_btn.visible = not voices.is_empty() and is_warn
 		voices_btn.text = voices
 
+	# Numeric AlertKind routing + per-badge entity jump targets (zero English substring checks!)
 	var alert_txt: String = main.sim.get_alert_summary()
+	var a_buf: PackedFloat32Array = main.sim.get_alert_entries_packed()
 	if alert_badges.size() >= 3 and alert_wrappers.size() >= 3:
-		var show_crank := alert_txt.contains("Cold") or alert_txt.contains("gel") or alert_txt.contains("Boiler") or alert_txt.contains("Additive")
-		var show_raid := alert_txt.contains("RAID") or alert_txt.contains("Radar") or alert_txt.contains("Trench") or alert_txt.contains("Fire")
-		var show_fuel := alert_txt.contains("diesel") or alert_txt.contains("Fuel") or alert_txt.contains("reserve")
+		var show_crank := false
+		var show_raid := false
+		var show_fuel := false
+		_alert_targets = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+		for ai in range(a_buf.size() / 4):
+			var ao := ai * 4
+			var ak := int(a_buf[ao])
+			var tpos := Vector2(a_buf[ao + 2], a_buf[ao + 3])
+			if ak in [1, 3, 9, 10, 12, 25, 28]:
+				if not show_crank: _alert_targets[0] = tpos
+				show_crank = true
+			elif ak in [14, 15, 16, 17, 19, 21, 22, 26]:
+				if not show_raid: _alert_targets[1] = tpos
+				show_raid = true
+			elif ak in [6, 7, 11, 18, 20]:
+				if not show_fuel: _alert_targets[2] = tpos
+				show_fuel = true
 		alert_wrappers[0].visible = show_crank; alert_badges[0].tooltip_text = alert_txt
 		alert_wrappers[1].visible = show_raid; alert_badges[1].tooltip_text = alert_txt
-		alert_wrappers[2].visible = show_fuel or (not alert_txt.is_empty() and not show_crank and not show_raid); alert_badges[2].tooltip_text = alert_txt
+		alert_wrappers[2].visible = show_fuel; alert_badges[2].tooltip_text = alert_txt
 
 	var sel_raw: int = main.input_ctrl.selected_entity_raw
 	var inspecting: bool = sel_raw != 0
@@ -914,6 +1081,7 @@ func refresh_hud() -> void:
 
 	if system_panel != null:
 		system_panel.visible = system_open
+		if system_overlay != null: system_overlay.visible = system_open
 		if system_open and achievements_label != null:
 			achievements_label.text = _format_achievements_display(main.sim.get_achievements_unlocked())
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
@@ -932,5 +1100,20 @@ func apply_locale(locale_code: String) -> void:
 	if diplo_btn != null: diplo_btn.text = tr("UI_DIPLO_BTN")
 	if milestones_btn != null: milestones_btn.text = tr("UI_MILESTONES_BTN")
 	if menu_btn != null: menu_btn.text = tr("UI_MENU_BTN")
+	if _alert_tag_labels.size() >= 3:
+		_alert_tag_labels[0].text = tr("UI_ALERT_TAG_CRANK")
+		_alert_tag_labels[1].text = tr("UI_ALERT_TAG_RAID")
+		_alert_tag_labels[2].text = tr("UI_ALERT_TAG_FUEL")
+	for lk in _locale_labels.keys():
+		var lbl: Label = _locale_labels[lk]
+		if lbl != null: lbl.text = tr(lk)
+	for bk in _locale_btns.keys():
+		var btn_l: Button = _locale_btns[bk]
+		if btn_l != null: btn_l.text = tr(bk)
+	if locale_btn != null:
+		for li in range(locale_btn.item_count):
+			if String(locale_btn.get_item_metadata(li)) == locale_code:
+				locale_btn.select(li)
+				break
 	if build_dock != null: build_dock.populate_items(main.input_ctrl.build_cat_index)
 	refresh_hud()

@@ -46,15 +46,22 @@ func _process(delta: float) -> void:
 	if _is_input_blocked():
 		_dragging_yaw = false
 		return
+	var ctrl_held := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)
 	var pan := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		pan.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		pan.y += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		pan.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		pan.x += 1.0
+	if not ctrl_held:
+		if Input.is_action_pressed("cam_pan_up"):
+			pan.y -= 1.0
+		if Input.is_action_pressed("cam_pan_down"):
+			pan.y += 1.0
+		if Input.is_action_pressed("cam_pan_left"):
+			pan.x -= 1.0
+		if Input.is_action_pressed("cam_pan_right"):
+			pan.x += 1.0
+	# Analog stick fine scaling for Steam Deck / Gamepad
+	var jx := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	var jy := Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
+	if absf(jx) > 0.22 or absf(jy) > 0.22:
+		pan += Vector2(jx, jy)
 
 	if pan.length_squared() == 0.0 and edge_pan_enabled and not _dragging_yaw:
 		var vp := get_viewport()
@@ -81,10 +88,15 @@ func _process(delta: float) -> void:
 		position.z = clampf(position.z, -world_bound, world_bound)
 
 	var yaw_delta := 0.0
-	if Input.is_key_pressed(KEY_Q):
+	if Input.is_action_pressed("cam_yaw_left"):
 		yaw_delta -= 1.0
-	if Input.is_key_pressed(KEY_E):
+	if Input.is_action_pressed("cam_yaw_right"):
 		yaw_delta += 1.0
+	# Steam Deck / Gamepad L2/R2 analog triggers smoothly zoom out/in.
+	var lt := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
+	var rt := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
+	if lt > 0.15 or rt > 0.15:
+		_target_zoom_t = clampf(_target_zoom_t + (lt - rt) * delta * 0.85, 0.0, 1.0)
 	var need_apply := false
 	if yaw_delta != 0.0:
 		yaw_rad = fposmod(yaw_rad + yaw_delta * yaw_speed * delta, TAU)

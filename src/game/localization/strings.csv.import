@@ -6,10 +6,10 @@ uid="uid://ddewm8liwg8i6"
 
 [deps]
 
-files=["res://localization/strings.en.translation"]
+files=["res://localization/strings.en.translation", "res://localization/strings.pt_BR.translation", "res://localization/strings.es.translation", "res://localization/strings.de.translation"]
 
 source_file="res://localization/strings.csv"
-dest_files=["res://localization/strings.en.translation"]
+dest_files=["res://localization/strings.en.translation", "res://localization/strings.pt_BR.translation", "res://localization/strings.es.translation", "res://localization/strings.de.translation"]
 
 [params]
 

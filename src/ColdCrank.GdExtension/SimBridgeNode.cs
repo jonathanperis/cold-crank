@@ -199,6 +199,10 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetRadarContactsPacked = 102;
     private const int MethodGetUnitStatusBarsPacked = 103;
     private const int MethodGetSelectedUnitsSummary = 104;
+    // Wave 4 numeric alerts/voices (zero English substring checks) & live catalog cost lookup
+    private const int MethodGetAlertEntriesPacked = 105;
+    private const int MethodGetBuildingCatalogCost = 106;
+    private const int MethodGetTopVoiceCode = 107;
 
 
     public static void RegisterClass()
@@ -456,6 +460,10 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_radar_contacts_packed\0"u8, MethodGetRadarContactsPacked, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_unit_status_bars_packed\0"u8, MethodGetUnitStatusBarsPacked, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_selected_units_summary\0"u8, MethodGetSelectedUnitsSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_alert_entries_packed\0"u8, MethodGetAlertEntriesPacked, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_building_catalog_cost\0"u8, MethodGetBuildingCatalogCost, true, GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "kind\0"u8);
+        RegisterMethod(&className, "get_top_voice_code\0"u8, MethodGetTopVoiceCode, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
 
         GdApi.DestroyStringName(&className);
         s_registered = true;
@@ -1587,6 +1595,23 @@ internal static unsafe class SimBridgeNode
             case MethodGetSelectedUnitsSummary:
                 GdApi.SetReturnManagedString(rReturn, BuildSelectedUnitsSummary(state.World));
                 break;
+            case MethodGetAlertEntriesPacked:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillAlertEntriesPacked(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodGetBuildingCatalogCost:
+                if (!RequireInt(args, argCount, 0, rError, out long costKind)) return;
+                GdApi.SetReturnFloat(rReturn, (costKind >= 0 && costKind <= ushort.MaxValue && BuildingCatalog.IsValidBuildingKind((ushort)costKind))
+                    ? BuildingCatalog.Get((VisualKind)costKind).SteelCost : 0.0);
+                break;
+            case MethodGetTopVoiceCode:
+                GetTopThoughts(state.World, out var topThought, out _, out _, out _, out _, out _);
+                GdApi.SetReturnInt(rReturn, (long)topThought);
+                break;
 
             default:
                 if (rError != null) rError->Error = GdConstants.CallErrorInvalidMethod;
@@ -2067,6 +2092,23 @@ internal static unsafe class SimBridgeNode
             case MethodGetSelectedUnitsSummary:
                 if (rRet == null) return;
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildSelectedUnitsSummary(state.World));
+                break;
+            case MethodGetAlertEntriesPacked:
+                if (rRet == null) return;
+                FillAlertEntriesPacked(state.World, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetBuildingCatalogCost:
+                if (args == null || rRet == null) return;
+                {
+                    long ck = *(long*)args[0];
+                    *(double*)rRet = (ck >= 0 && ck <= ushort.MaxValue && BuildingCatalog.IsValidBuildingKind((ushort)ck))
+                        ? BuildingCatalog.Get((VisualKind)ck).SteelCost : 0.0;
+                }
+                break;
+            case MethodGetTopVoiceCode:
+                if (rRet == null) return;
+                GetTopThoughts(state.World, out var topVoice, out _, out _, out _, out _, out _);
+                *(long*)rRet = (long)topVoice;
                 break;
         }
         }
@@ -4663,13 +4705,13 @@ internal static unsafe class SimBridgeNode
                     float sr = cuData[i].IsMilitarySelectable != 0 ? 0.247f : 0.949f;
                     float sg = cuData[i].IsMilitarySelectable != 0 ? 0.820f : 0.624f;
                     float sb = cuData[i].IsMilitarySelectable != 0 ? 0.910f : 0.239f;
-                    float half = world.Buildings.Has(uid) ? 2.05f : world.Vehicles.Has(uid) ? 1.75f : 0.95f;
-                    float thick = 0.14f;
+                    float half = world.Buildings.Has(uid) ? 2.05f : world.Vehicles.Has(uid) ? 1.75f : 0.44f;
+                    float thick = world.Buildings.Has(uid) ? 0.14f : world.Vehicles.Has(uid) ? 0.11f : 0.06f;
                     float span = half * 2f;
-                    EmitDetail(state, ref count, ux, 0.14f, uz - half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(state, ref count, ux, 0.14f, uz + half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(state, ref count, ux - half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(state, ref count, ux + half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux, 0.14f, uz - half, span, 0.08f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux, 0.14f, uz + half, span, 0.08f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux - half, 0.14f, uz, thick, 0.08f, span, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux + half, 0.14f, uz, thick, 0.08f, span, 0f, sr, sg, sb, 0.80f);
                 }
                 break;
             }
@@ -5189,5 +5231,32 @@ internal static unsafe class SimBridgeNode
         if (count == 0) return "";
         string vehInfo = vehCount > 0 ? $" · Fuel {fuelSum:F0}/{fuelMax:F0}L ({(warmCount > 0 ? "WARM" : "OFF")})" : "";
         return $"Squad: {count} ({stance}) · HP {hpSum:F0}/{hpMax:F0} · Ammo {ammoSum:F0}{vehInfo}";
+    }
+
+    private static void FillAlertEntriesPacked(SimulationWorld world, GdPackedFloat32Array* arr)
+    {
+        CityEconomyState eco = world.Economy;
+        int n = Math.Min(eco.AlertCount, CityEconomyState.MaxAlerts);
+        if (!GdApi.ResizePackedFloat32(arr, n * 4)) return;
+        if (n == 0) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        for (int i = 0; i < n; i++)
+        {
+            ref readonly AlertEntry a = ref eco.Alerts[i];
+            float tx = 0f, tz = 0f;
+            EntityId id = new(a.TargetEntityRaw);
+            if (a.TargetEntityRaw != 0 && world.Entities.IsAlive(id) && world.Transforms.Has(id))
+            {
+                ref readonly SimTransform2D tr = ref world.Transforms.GetRef(id);
+                tx = tr.CurrX;
+                tz = tr.CurrY;
+            }
+            int o = i * 4;
+            dst[o] = (float)a.Kind;
+            dst[o + 1] = (float)a.Severity;
+            dst[o + 2] = tx;
+            dst[o + 3] = tz;
+        }
     }
 }

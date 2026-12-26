@@ -10,9 +10,12 @@ signal overlay_requested(mode: int)
 var sweep_angle: float = 0.0
 var radar_range: float = 96.0
 var cam_world: Vector2 = Vector2.ZERO
+var cam_yaw_rad: float = 0.55
+var colorblind_mode: bool = false
 var active_overlay: int = 0
 var blips: PackedVector3Array = PackedVector3Array()
 var _dragging: bool = false
+var _drag_anchor_world: Vector2 = Vector2.ZERO
 var _bold_font: Font = null
 var _f_btns: Dictionary = {}
 var _pulse_t: float = 0.0
@@ -151,8 +154,9 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array, p_overlay_mode: int = -1) -> void:
+func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array, p_overlay_mode: int = -1, p_yaw_rad: float = 0.55) -> void:
 	cam_world = p_cam_world
+	cam_yaw_rad = p_yaw_rad
 	blips = p_blips
 	if p_overlay_mode >= 0 and p_overlay_mode != active_overlay:
 		active_overlay = p_overlay_mode
@@ -172,6 +176,8 @@ func _gui_input(event: InputEvent) -> void:
 		var in_scope: bool = event.position.distance_to(_crt_center()) <= _crt_radius() + 6.0
 		_dragging = event.pressed and in_scope
 		if _dragging:
+			# World-anchored drag prevents exponential runaway pan when moving across the CRT scope.
+			_drag_anchor_world = cam_world
 			_emit_pan(event.position)
 	elif event is InputEventMouseMotion and _dragging:
 		_emit_pan(event.position)
@@ -183,7 +189,7 @@ func _emit_pan(local_pos: Vector2) -> void:
 	var rel := (local_pos - c) / maxf(rad, 1.0)
 	if rel.length() > 1.0:
 		rel = rel.normalized()
-	pan_requested.emit(cam_world + rel * radar_range)
+	pan_requested.emit(_drag_anchor_world + rel * radar_range)
 
 
 static func _draw_rivet_on(ci: CanvasItem, p: Vector2, r: float = 2.8) -> void:
@@ -328,8 +334,9 @@ func _draw() -> void:
 			_append_diamond(pts, cols, bp, 5.0, Color(AMBER.r, AMBER.g, AMBER.b, 0.26))
 			_append_diamond(pts, cols, bp, 2.5, AMBER)
 		elif kind == 1:
-			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(RED.r, RED.g, RED.b, 0.36 * hpulse))
-			_append_diamond(pts, cols, bp, 3.8, RED)
+			var hcol := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED # Okabe-Ito vermilion
+			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(hcol.r, hcol.g, hcol.b, 0.36 * hpulse))
+			_append_diamond(pts, cols, bp, 3.8, hcol)
 		elif kind == 4:
 			# Radar-only unconfirmed contact echo (amber-red pulsing diamond ring)
 			_append_diamond(pts, cols, bp, 6.8 * hpulse, Color(1.0, 0.42, 0.16, 0.55 * hpulse))
@@ -349,17 +356,24 @@ func _draw() -> void:
 			idx[ii] = ii
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
-	# Sweep lead line + batched viewport reticle brackets
+	# Sweep lead line + yaw-aligned viewport frustum reticle
 	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
 	var rw := 14.0
 	var rh := 9.0
 	var bsz := 5.0
+	var cy_cos := cos(cam_yaw_rad)
+	var cy_sin := sin(cam_yaw_rad)
 	var ret_pts := PackedVector2Array()
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
-			var corner := c + Vector2(sx * rw, sy * rh)
-			ret_pts.append(corner); ret_pts.append(corner - Vector2(sx * bsz, 0))
-			ret_pts.append(corner); ret_pts.append(corner - Vector2(0, sy * bsz))
+			var off_l := Vector2(sx * rw, sy * rh)
+			var dx_l := Vector2(-sx * bsz, 0.0)
+			var dy_l := Vector2(0.0, -sy * bsz)
+			var corner := c + Vector2(off_l.x * cy_cos - off_l.y * cy_sin, off_l.x * cy_sin + off_l.y * cy_cos)
+			var px_e := c + Vector2((off_l.x + dx_l.x) * cy_cos - (off_l.y + dx_l.y) * cy_sin, (off_l.x + dx_l.x) * cy_sin + (off_l.y + dx_l.y) * cy_cos)
+			var py_e := c + Vector2((off_l.x + dy_l.x) * cy_cos - (off_l.y + dy_l.y) * cy_sin, (off_l.x + dy_l.x) * cy_sin + (off_l.y + dy_l.y) * cy_cos)
+			ret_pts.append(corner); ret_pts.append(px_e)
+			ret_pts.append(corner); ret_pts.append(py_e)
 	draw_multiline(ret_pts, Color(0.90, 0.98, 1.0, 0.85), 1.4)
 
 	if active_overlay > 0 and OVERLAY_NAMES.has(active_overlay):
