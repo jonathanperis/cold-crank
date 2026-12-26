@@ -1,7 +1,7 @@
 # Fire Plume (`part_fire_plume`)
 
 - **Asset #:** 48 / 49 (**sixth part / first VFX mesh — 1 remaining**)
-- **Status:** **Approved** (`$0.00` Option A 5-view studio pipeline — green-lit 2026-12-26)
+- **Status:** **Approved Dossier · Archived Runtime VFX** (`.glb` pruned from `src/game/assets/meshes/` in Wave 2A; replaced at runtime by volumetric billboard quads using `vfx_fire.gdshader` — `47` runtime `.glb`s validated by `verify_m4_headless.gd`)
 - **Articulated Slot:** `ARTICULATED_GLB_MAP[7] = "part_fire_plume"` (`src/game/scripts/main.gd:418-419` replaces `pk == 7` in live gameplay with M7 volumetric billboard quads using `vfx_fire.gdshader`; `.glb` remains validated by `verify_m4_headless.gd`)
 - **Orientation:** `-Y` Front · `+Y` Back · `Y = 0.000` grounded molten base (`1.186 × 1.606 × 0.876 m`)
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)

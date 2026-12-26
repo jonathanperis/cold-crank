@@ -31,7 +31,7 @@ public static class HospitalAndTrainingSystem
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(hid);
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
-            float localTemp = world.Chunks.GetTemperatureAt((int)tr.CurrX, (int)tr.CurrY, world.AmbientTempC);
+            float localTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
             // Hospital retains slight internal furnace warmth when fueled (+22C), matching industrial buildings.
             float effectiveTemp = fueled ? localTemp + 22f : localTemp;
             h.IsHeated = (fueled && effectiveTemp >= -1f) ? (byte)1 : (byte)0;
@@ -108,6 +108,27 @@ public static class HospitalAndTrainingSystem
                         prof.RecoveryTimer = 180f;
                         prof.PushThought(CitizenThoughtKind.HospitalizedRecovery, world.Clock.Tick, force: true);
                     }
+                }
+            }
+            else
+            {
+                // Unheated or unstaffed Hospital does NOT grant immortality: patients suffer cold/starvation decay!
+                ref CitizenComponent cit = ref world.Citizens.GetRef(cid);
+                if (h.IsHeated == 0)
+                {
+                    cit.BodyTemp = MathF.Max(26f, cit.BodyTemp - (0.35f * dt));
+                    cit.Health = MathF.Max(0f, cit.Health - (0.55f * dt));
+                    routines[i].ColdState = cit.BodyTemp <= 29f ? ColdStage.SevereHypothermia : ColdStage.Freezing;
+                }
+                else
+                {
+                    cit.Hunger = MathF.Min(100f, cit.Hunger + (0.04f * dt));
+                }
+                if (cit.Health <= 0f)
+                {
+                    world.TotalCitizensDied++;
+                    world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.CitizenCasualty, cid.Raw, world.TotalCitizensDied);
+                    world.QueueDestroyEntity(cid);
                 }
             }
         }

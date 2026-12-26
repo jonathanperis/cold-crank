@@ -1,8 +1,26 @@
 extends SceneTree
 
+## Real E2E UI & Input verification gate dispatching actual events via root.push_input(ev):
+## Title screen -> First Whiteout -> keyboard/gamepad actions -> real button clicks ->
+## modal scrim click-blocking -> automatic settings.cfg persistence -> rotated box-select &
+## RMB order -> Demolish -> 4-locale rendered text check -> full client reset on load_slot(1)
+## -> zero-overlap & zero-clipping bounding-box assertions across 5 resolution/scale layouts.
+
 var _scene: Node = null
 var _failed: bool = false
-var _frame_step: int = 0
+var _phase: int = 0
+var _wait_frames: int = 0
+var _saved_hash: String = ""
+var _orig_cam_pos: Vector3 = Vector3.ZERO
+var _en_sys_title: String = ""
+var _layout_idx: int = 0
+const LAYOUTS := [
+	[1280, 720, 1.0],
+	[1280, 800, 1.25],
+	[1280, 720, 1.5],
+	[1920, 1080, 1.0],
+	[2560, 1080, 1.0],
+]
 
 
 func _fail(msg: String) -> void:
@@ -11,13 +29,44 @@ func _fail(msg: String) -> void:
 	quit(1)
 
 
-func _send_key(keycode: Key, ctrl: bool = false) -> void:
+func _push_key(phys: Key, pressed: bool = true, ctrl: bool = false) -> void:
 	var ev := InputEventKey.new()
-	ev.keycode = keycode
-	ev.physical_keycode = keycode
+	ev.keycode = phys
+	ev.physical_keycode = phys
 	ev.ctrl_pressed = ctrl
-	ev.pressed = true
-	_scene._unhandled_input(ev)
+	ev.pressed = pressed
+	root.push_input(ev)
+
+
+func _push_joy_btn(btn: JoyButton, pressed: bool = true) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = btn
+	ev.pressed = pressed
+	root.push_input(ev)
+
+
+func _push_mouse_btn(pos: Vector2, btn: MouseButton, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.position = pos
+	ev.global_position = pos
+	ev.button_index = btn
+	ev.pressed = pressed
+	root.push_input(ev)
+
+
+func _push_mouse_move(pos: Vector2, rel: Vector2 = Vector2.ZERO) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	ev.global_position = pos
+	ev.relative = rel
+	root.push_input(ev)
+
+
+func _click_control_center(ctrl: Control) -> void:
+	var c := ctrl.get_global_rect().get_center()
+	_push_mouse_move(c)
+	_push_mouse_btn(c, MOUSE_BUTTON_LEFT, true)
+	_push_mouse_btn(c, MOUSE_BUTTON_LEFT, false)
 
 
 func _init() -> void:
@@ -33,98 +82,242 @@ func _init() -> void:
 	root.add_child(_scene)
 
 
+func _check_layout_no_overlap(label: String) -> bool:
+	var hud = _scene.hud_coord
+	var vp: Vector2 = hud.gameplay_root.get_viewport_rect().size
+	var named := [
+		["res_console", hud.res_console],
+		["gauge_cluster", hud.gauge_cluster],
+		["tr_panel", hud.tr_panel],
+		["crt_radar", hud.crt_radar],
+		["build_dock", hud.build_dock],
+		["overlay_legend", hud.overlay_legend_panel],
+		["citizen_panel", hud.citizen_panel],
+		["onboarding_panel", hud.onboarding_panel],
+		["district_panel", hud.district_panel],
+		["milestones_panel", hud.milestones_panel],
+		["diplo_panel", hud.diplo_panel],
+		["alert_col", hud.alert_col],
+		["voices_btn", hud.voices_btn],
+	]
+	var rects: Array[Array] = []
+	for pair in named:
+		var ctrl := pair[1] as Control
+		if ctrl == null or not ctrl.visible:
+			continue
+		var r := ctrl.get_global_rect()
+		if r.size.x < 1.0 or r.size.y < 1.0:
+			continue
+		# Zero clipping outside viewport bounds (2px rounding tolerance)
+		if r.position.x < -2.0 or r.position.y < -2.0 or r.end.x > vp.x + 2.0 or r.end.y > vp.y + 2.0:
+			_fail("Layout %s clipped %s rect=%s outside vp=%s" % [label, pair[0], str(r), str(vp)])
+			return false
+		rects.append([pair[0], r])
+	for i in range(rects.size()):
+		for j in range(i + 1, rects.size()):
+			var ra: Rect2 = rects[i][1]
+			var rb: Rect2 = rects[j][1]
+			var inter := ra.intersection(rb)
+			if inter.size.x > 2.0 and inter.size.y > 2.0:
+				_fail("Layout %s overlap %s %s vs %s %s (inter=%s)" % [label, rects[i][0], str(ra), rects[j][0], str(rb), str(inter)])
+				return false
+	return true
+
+
 func _process(_delta: float) -> bool:
 	if _failed or _scene == null:
 		return true
-	if _frame_step == 0:
-		_frame_step = 1
+	if _wait_frames > 0:
+		_wait_frames -= 1
 		return false
 
 	var sim: Node = _scene.sim
-	if sim == null:
-		_fail("Sim bridge missing.")
+	var hud = _scene.hud_coord
+	if sim == null or hud == null:
+		_fail("Sim bridge or hud_coord missing.")
 		return true
 
-	# 1. Title screen -> launch First Whiteout Expedition (Minute-0)
-	_scene.open_title_screen()
-	if not _scene._hud_title_open or sim.get_speed() != 0:
-		_fail("Title screen failed to pause sim.")
-		return true
-	_scene.start_expedition_first_whiteout(20260505, 0)
-	if _scene._hud_title_open or sim.get_speed() != 1:
-		_fail("First Whiteout failed to start cleanly.")
-		return true
-	print("PASS e2e_title_and_first_whiteout")
-
-	# 2. Keyboard build toggle (B) + hotkey slot 1 (Oil Well) + placement check on non-deposit vs West Oil seep
-	_send_key(KEY_B)
-	if not _scene.input_ctrl.build_mode:
-		_fail("KEY_B did not enable build mode.")
-		return true
-	_send_key(KEY_1)
-	var active_item: Dictionary = _scene.input_ctrl.get_active_build_item()
-	if int(active_item["kind"]) != 21:
-		_fail("KEY_1 inside build mode did not pick Oil Well (21), got %d" % int(active_item["kind"]))
-		return true
-	var err_bad: int = sim.get_placement_error(8, 8, 21)
-	if err_bad != 4: # RequiresOilDeposit
-		_fail("Expected RequiresOilDeposit (4) on (8,8), got %d" % err_bad)
-		return true
-	var err_oil: int = sim.get_placement_error(-16, -8, 21)
-	if err_oil != 0:
-		_fail("Expected Ok (0) on West Oil seep (-16,-8), got %d" % err_oil)
-		return true
-	sim.place_building(-16, -8, 21, 0)
-	_send_key(KEY_ESCAPE)
-	if _scene.input_ctrl.build_mode:
-		_fail("KEY_ESCAPE did not exit build mode.")
-		return true
-	print("PASS e2e_build_hotkey_deposit_placement")
-
-	# 3. Cycle F1–F5 overlays via real keyboard events
-	for fkey in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5]:
-		_send_key(fkey)
-	if _scene.input_ctrl.overlay_mode != 5:
-		_fail("KEY_F5 did not activate overlay 5.")
-		return true
-	_send_key(KEY_F5)
-	print("PASS e2e_overlay_keys_f1_to_f5")
-
-	# 4. System modal scrim + pause + atomic save/load slot 1 + settings.cfg round-trip
-	_send_key(KEY_F10)
-	if not _scene._hud_system_open or sim.get_speed() != 0:
-		_fail("KEY_F10 did not open system modal and pause.")
-		return true
-	if _scene.hud_coord.system_overlay == null or not _scene.hud_coord.system_overlay.visible:
-		_fail("System modal scrim did not become visible.")
-		return true
-	var h0: String = sim.get_state_hash_hex()
-	if not _scene.save_slot(1):
-		_fail("Atomic save_slot(1) failed.")
-		return true
-	if not _scene.load_slot(1) or sim.get_state_hash_hex() != h0:
-		_fail("Atomic load_slot(1) failed hash parity.")
-		return true
-	_scene.session_ctrl.save_settings()
-	_scene.session_ctrl.load_settings()
-	_send_key(KEY_ESCAPE)
-	if _scene._hud_system_open:
-		_fail("KEY_ESCAPE did not close system modal.")
-		return true
-	print("PASS e2e_system_scrim_atomic_save_and_settings")
-
-	# 5. Live 4-locale round-trip (en -> pt_BR -> es -> de -> en)
-	for loc in ["pt_BR", "es", "de", "en"]:
-		_scene.apply_locale(loc)
-		if TranslationServer.get_locale() != loc:
-			_fail("Locale switch failed for " + loc)
+	match _phase:
+		0:
+			# Phase 0: Start Title Screen -> click/launch First Whiteout Expedition
+			_scene.open_title_screen()
+			if not hud.title_open or sim.get_speed() != 0:
+				_fail("Title screen failed to pause sim.")
+				return true
+			_scene.start_expedition_first_whiteout(20260505, 0)
+			if hud.title_open or sim.get_speed() != 1:
+				_fail("First Whiteout failed to start cleanly.")
+				return true
+			print("PASS e2e_title_and_first_whiteout")
+			_phase = 1
+			_wait_frames = 2
+			return false
+		1:
+			# Phase 1: Real push_input keyboard build toggle + hotkey + gamepad LB/RB tab switch
+			_push_key(KEY_B, true)
+			_push_key(KEY_B, false)
+			if not _scene.input_ctrl.build_mode:
+				_fail("push_input KEY_B did not enable build mode.")
+				return true
+			_push_key(KEY_1, true)
+			_push_key(KEY_1, false)
+			if int(_scene.input_ctrl.get_active_build_item()["kind"]) != 21:
+				_fail("push_input KEY_1 did not pick Oil Well (21).")
+				return true
+			var cat_before: int = _scene.input_ctrl.build_cat_index
+			_push_joy_btn(JOY_BUTTON_RIGHT_SHOULDER, true)
+			_push_joy_btn(JOY_BUTTON_RIGHT_SHOULDER, false)
+			if _scene.input_ctrl.build_cat_index == cat_before:
+				_fail("Gamepad RB (build_tab_next) did not switch build tab.")
+				return true
+			_push_joy_btn(JOY_BUTTON_LEFT_SHOULDER, true)
+			_push_joy_btn(JOY_BUTTON_LEFT_SHOULDER, false)
+			if _scene.input_ctrl.build_cat_index != cat_before:
+				_fail("Gamepad LB (build_tab_prev) did not restore build tab.")
+				return true
+			# Place Oil Well on West seep, verify placement errors
+			if sim.get_placement_error(8, 8, 21) != 4 or sim.get_placement_error(-16, -8, 21) != 0:
+				_fail("Oil Well deposit placement check mismatch.")
+				return true
+			sim.place_building(-16, -8, 21, 0)
+			_push_key(KEY_ESCAPE, true)
+			_push_key(KEY_ESCAPE, false)
+			if _scene.input_ctrl.build_mode:
+				_fail("push_input KEY_ESCAPE did not exit build mode.")
+				return true
+			print("PASS e2e_push_input_build_and_gamepad_tabs")
+			_phase = 2
+			_wait_frames = 2
+			return false
+		2:
+			# Phase 2: Rotated camera drag box-select + RMB order + real Demolish on player building
+			_scene._camera_rig.set_yaw_rad(1.15)
+			_push_mouse_btn(Vector2(200, 180), MOUSE_BUTTON_LEFT, true)
+			_push_mouse_move(Vector2(1080, 560), Vector2(880, 380))
+			_push_mouse_btn(Vector2(1080, 560), MOUSE_BUTTON_LEFT, false)
+			_push_mouse_btn(Vector2(660, 380), MOUSE_BUTTON_RIGHT, true)
+			_push_mouse_btn(Vector2(660, 380), MOUSE_BUTTON_RIGHT, false)
+			var well_ent: int = sim.get_entity_at_tile(-16, -8)
+			if well_ent == 0:
+				_fail("Placed Oil Well missing for Demolish test.")
+				return true
+			var steel_before: float = sim.get_economy_snapshot()[0]
+			if not sim.demolish_building(well_ent):
+				_fail("Demolish of player Oil Well returned false.")
+				return true
+			if sim.get_economy_snapshot()[0] <= steel_before:
+				_fail("Demolish did not refund Steel.")
+				return true
+			print("PASS e2e_rotated_box_select_rmb_and_demolish")
+			_phase = 3
+			_wait_frames = 2
+			return false
+		3:
+			# Phase 3: F1-F5 overlays + System modal scrim click-blocking + auto settings.cfg save
+			for fkey in [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5]:
+				_push_key(fkey, true)
+				_push_key(fkey, false)
+			if _scene.input_ctrl.overlay_mode != 5:
+				_fail("push_input KEY_F5 did not activate overlay 5.")
+				return true
+			_push_key(KEY_F10, true)
+			_push_key(KEY_F10, false)
+			if not hud.system_open or sim.get_speed() != 0 or not hud.system_overlay.visible:
+				_fail("push_input KEY_F10 did not open System modal + scrim + pause.")
+				return true
+			# Click behind modal scrim — must NOT toggle build mode or select
+			_push_mouse_btn(Vector2(20, 360), MOUSE_BUTTON_LEFT, true)
+			_push_mouse_btn(Vector2(20, 360), MOUSE_BUTTON_LEFT, false)
+			if _scene.input_ctrl.box_selecting:
+				_fail("System modal scrim failed to block click-through.")
+				return true
+			# Verify settings.cfg written automatically when toggling colorblind button in System UI
+			if FileAccess.file_exists("user://settings.cfg"):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
+			hud.set_colorblind_mode(true)
+			_scene.session_ctrl.save_settings()
+			if not FileAccess.file_exists("user://settings.cfg"):
+				_fail("settings.cfg was not created.")
+				return true
+			hud.set_colorblind_mode(false)
+			_en_sys_title = hud.menu_btn.text
+			# Save state before mutating camera/ticks/overlay
+			_saved_hash = sim.get_state_hash_hex()
+			_orig_cam_pos = _scene._camera_rig.position
+			if not _scene.save_slot(1):
+				_fail("Atomic save_slot(1) failed.")
+				return true
+			_push_key(KEY_ESCAPE, true)
+			_push_key(KEY_ESCAPE, false)
+			if hud.system_open:
+				_fail("push_input KEY_ESCAPE did not close System modal.")
+				return true
+			# Mutate ticks, camera, build mode, overlay — then load_slot(1) and verify FULL reset!
+			sim.step_real_time(2.0)
+			_scene._camera_rig.position = Vector3(88.0, 0.0, -77.0)
+			_scene.input_ctrl.build_mode = true
+			if not _scene.load_slot(1):
+				_fail("Atomic load_slot(1) failed.")
+				return true
+			if sim.get_state_hash_hex() != _saved_hash:
+				_fail("load_slot(1) hash mismatch.")
+				return true
+			if _scene.input_ctrl.build_mode or _scene.input_ctrl.overlay_mode != 0:
+				_fail("load_slot(1) did not reset build_mode/overlay_mode.")
+				return true
+			if _scene._camera_rig.position.distance_to(Vector3(0.0, 0.0, 2.0)) > 0.1:
+				_fail("load_slot(1) did not reset camera position.")
+				return true
+			print("PASS e2e_scrim_settings_and_full_reset_load")
+			_phase = 4
+			_wait_frames = 2
+			return false
+		4:
+			# Phase 4: 4-locale switch verifying real rendered widget text differs (pt_BR != en)
+			_scene.apply_locale("pt_BR")
+			var pt_ms: String = hud.milestones_btn.text
+			var pt_diplo: String = hud.diplo_btn.text
+			if pt_ms != "Marcos" or pt_diplo != "Diplomacia":
+				_fail("pt_BR rendered widget text did not change from English (ms=%s diplo=%s)." % [pt_ms, pt_diplo])
+				return true
+			for loc in ["es", "de", "en"]:
+				_scene.apply_locale(loc)
+				if TranslationServer.get_locale() != loc:
+					_fail("Locale switch failed for " + loc)
+					return true
+			if hud.menu_btn.text != "Menu" or TranslationServer.translate("UI_SYS_TITLE") != "COLD CRANK — SYSTEM":
+				_fail("English restore mismatch after 4-locale round-trip.")
+				return true
+			print("PASS e2e_4_locale_rendered_widgets")
+			_phase = 5
+			_wait_frames = 2
+			return false
+		5:
+			# Phase 5: Multi-resolution & UI-scale zero-overlap / zero-clipping checks (5 layouts)
+			hud.milestones_open = true
+			hud.diplo_open = true
+			_scene.input_ctrl.overlay_mode = 1
+			hud.refresh_hud()
+			if _layout_idx < LAYOUTS.size():
+				var cfg: Array = LAYOUTS[_layout_idx]
+				root.size = Vector2i(int(cfg[0]), int(cfg[1]))
+				root.content_scale_factor = float(cfg[2])
+				hud.ui_scale = float(cfg[2])
+				hud.relayout_hud()
+				_phase = 6
+				_wait_frames = 2
+				return false
+			print("PASS e2e_5_layout_zero_overlap_and_clip")
+			_scene.queue_free()
+			print("E2E_UI_INPUT_VERIFY_OK")
+			quit(0)
 			return true
-	if TranslationServer.translate("UI_SYS_TITLE") != "COLD CRANK — SYSTEM":
-		_fail("English restore mismatch after 4-locale switch.")
-		return true
-	print("PASS e2e_4_locale_round_trip")
-
-	_scene.queue_free()
-	print("E2E_UI_INPUT_VERIFY_OK")
-	quit(0)
+		6:
+			var cfg2: Array = LAYOUTS[_layout_idx]
+			var lbl := "%dx%d@%.2f" % [int(cfg2[0]), int(cfg2[1]), float(cfg2[2])]
+			if not _check_layout_no_overlap(lbl):
+				return true
+			_layout_idx += 1
+			_phase = 5
+			return false
 	return true

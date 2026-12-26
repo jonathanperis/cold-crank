@@ -1,20 +1,33 @@
 extends Node
 
 ## Manages simulation bridge creation (with graceful missing-GDExtension error dialog),
-## atomic disk saves (.tmp -> verify -> .bak rotation -> rename), rolling autosave,
-## companion save metadata, persistent user://settings.cfg & user://achievements.cfg,
+## atomic disk saves (.tmp -> flush -> .bak rotation w/ rollback -> rename),
+## rolling 3-slot autosaves, corrupt-load .bak fallback, atomic companion metadata,
+## persistent user://settings.cfg & user://achievements.cfg (with clamping & allowlists),
 ## rotating user://logs/coldcrank.log, localization sync, and mode/seed transitions.
 
 const MAX_SAVE_BYTES := 16 * 1024 * 1024
 const AUTOSAVE_INTERVAL_S := 120.0
+const AUTOSAVE_SLOTS := 3
 const LOG_MAX_BYTES := 512 * 1024
 const SETTINGS_PATH := "user://settings.cfg"
 const ACH_PATH := "user://achievements.cfg"
 const LOG_PATH := "user://logs/coldcrank.log"
+const VALID_PRESETS := ["High", "Steam Deck"]
+const VALID_LOCALES := ["en", "pt_BR", "es", "de"]
+const ALL_ACH_IDS := [
+	"ACH_FIRST_BLIZZARD",
+	"ACH_RAID_REPELLED",
+	"ACH_BLUEPRINT_REBUILT",
+	"ACH_RAIL_SABOTAGE",
+	"ACH_DIPLOMACY_CONVOY",
+	"ACH_OUTPOST_INTERDICTED",
+]
 
 var main: Node3D = null
 var current_seed: int = 0x1337C01DC2A4
 var _autosave_accum: float = 0.0
+var _autosave_cursor: int = 0
 var _last_ach_text: String = ""
 var _local_achievements: Dictionary = {}
 
@@ -33,6 +46,8 @@ func log_event(msg: String) -> void:
 			chk.close()
 			if sz > LOG_MAX_BYTES:
 				var abs_log := ProjectSettings.globalize_path(LOG_PATH)
+				if FileAccess.file_exists(LOG_PATH + ".1"):
+					DirAccess.remove_absolute(abs_log + ".1")
 				DirAccess.rename_absolute(abs_log, abs_log + ".1")
 	var fa: FileAccess = FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE)
 	if fa != null:
@@ -59,6 +74,8 @@ func create_sim_bridge() -> bool:
 	main.sim.name = "ColdCrankSimBridge"
 	main.add_child(main.sim)
 	sync_sim_localization()
+	for aid in _local_achievements.keys():
+		main.sim.sync_achievement_unlocked(String(aid).to_utf8_buffer())
 	log_event("Initialized ColdCrankSimBridge (seed=%d)" % current_seed)
 	return true
 
@@ -82,19 +99,54 @@ func sync_sim_localization() -> void:
 		main.sim.apply_localization_utf8(("\n".join(lines) + "\n").to_utf8_buffer())
 
 
+func _write_atomic_text(target_path: String, text: String) -> bool:
+	var tmp_path := target_path + ".tmp"
+	var fa := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if fa == null:
+		return false
+	fa.store_string(text)
+	fa.flush()
+	var err := fa.get_error()
+	fa.close()
+	if err != OK:
+		return false
+	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
+	var abs_tgt := ProjectSettings.globalize_path(target_path)
+	var abs_bak := abs_tgt + ".bak"
+	var had_orig := FileAccess.file_exists(target_path)
+	if had_orig:
+		if FileAccess.file_exists(target_path + ".bak"):
+			DirAccess.remove_absolute(abs_bak)
+		if DirAccess.rename_absolute(abs_tgt, abs_bak) != OK:
+			return false
+	if DirAccess.rename_absolute(abs_tmp, abs_tgt) != OK:
+		if had_orig:
+			DirAccess.rename_absolute(abs_bak, abs_tgt)
+		return false
+	return true
+
+
+func _save_cfg_atomic(cfg: ConfigFile, target_path: String) -> bool:
+	return _write_atomic_text(target_path, cfg.encode_to_text())
+
+
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	var atm = main.atmosphere
 	var hud = main.hud_coord
-	cfg.set_value("audio", "master_db", atm.master_db)
-	cfg.set_value("audio", "ambience_scale", atm.ambience_scale)
-	cfg.set_value("audio", "sfx_scale", atm.sfx_scale)
-	cfg.set_value("audio", "music_scale", atm.music_scale)
-	cfg.set_value("graphics", "preset", atm.current_graphics_preset)
-	cfg.set_value("ui", "scale", hud.ui_scale)
-	cfg.set_value("ui", "colorblind", hud.colorblind_mode)
-	cfg.set_value("ui", "locale", TranslationServer.get_locale())
-	cfg.save(SETTINGS_PATH)
+	cfg.set_value("audio", "master_db", clampf(atm.master_db, -48.0, 0.0))
+	cfg.set_value("audio", "ambience_scale", clampf(atm.ambience_scale, 0.0, 1.5))
+	cfg.set_value("audio", "sfx_scale", clampf(atm.sfx_scale, 0.0, 1.5))
+	cfg.set_value("audio", "music_scale", clampf(atm.music_scale, 0.0, 1.5))
+	var preset: String = atm.current_graphics_preset if VALID_PRESETS.has(atm.current_graphics_preset) else "High"
+	cfg.set_value("graphics", "preset", preset)
+	cfg.set_value("ui", "scale", clampf(hud.ui_scale, 1.0, 1.5))
+	cfg.set_value("ui", "colorblind", bool(hud.colorblind_mode))
+	var loc := TranslationServer.get_locale()
+	if not VALID_LOCALES.has(loc):
+		loc = "en"
+	cfg.set_value("ui", "locale", loc)
+	_save_cfg_atomic(cfg, SETTINGS_PATH)
 
 
 func load_settings() -> void:
@@ -106,27 +158,35 @@ func load_settings() -> void:
 			hud.ui_scale = 1.25
 			if main.get_window() != null:
 				main.get_window().content_scale_factor = 1.25
+		hud.sync_settings_widgets()
 		return
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
-		log_event("WARN: failed to parse settings.cfg, keeping defaults.")
-		return
-	atm.master_db = float(cfg.get_value("audio", "master_db", atm.master_db))
-	atm.ambience_scale = float(cfg.get_value("audio", "ambience_scale", atm.ambience_scale))
-	atm.sfx_scale = float(cfg.get_value("audio", "sfx_scale", atm.sfx_scale))
-	atm.music_scale = float(cfg.get_value("audio", "music_scale", atm.music_scale))
+		if FileAccess.file_exists(SETTINGS_PATH + ".bak") and cfg.load(SETTINGS_PATH + ".bak") == OK:
+			log_event("WARN: recovered settings.cfg from .bak")
+		else:
+			log_event("WARN: failed to parse settings.cfg, keeping defaults.")
+			hud.sync_settings_widgets()
+			return
+	atm.master_db = clampf(float(cfg.get_value("audio", "master_db", atm.master_db)), -48.0, 0.0)
+	atm.ambience_scale = clampf(float(cfg.get_value("audio", "ambience_scale", atm.ambience_scale)), 0.0, 1.5)
+	atm.sfx_scale = clampf(float(cfg.get_value("audio", "sfx_scale", atm.sfx_scale)), 0.0, 1.5)
+	atm.music_scale = clampf(float(cfg.get_value("audio", "music_scale", atm.music_scale)), 0.0, 1.5)
 	if atm.audio != null:
 		atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale, atm.music_scale)
 	var preset := String(cfg.get_value("graphics", "preset", "High"))
+	if not VALID_PRESETS.has(preset):
+		preset = "High"
 	atm.apply_graphics_preset(preset)
 	hud.ui_scale = clampf(float(cfg.get_value("ui", "scale", 1.0)), 1.0, 1.5)
 	if main.get_window() != null:
 		main.get_window().content_scale_factor = hud.ui_scale
 	hud.colorblind_mode = bool(cfg.get_value("ui", "colorblind", false))
-	if hud.crt_radar != null:
-		hud.crt_radar.colorblind_mode = hud.colorblind_mode
 	var loc := String(cfg.get_value("ui", "locale", "en"))
+	if not VALID_LOCALES.has(loc):
+		loc = "en"
 	hud.apply_locale(loc)
+	hud.sync_settings_widgets()
 
 
 func _load_achievements_local() -> void:
@@ -134,10 +194,11 @@ func _load_achievements_local() -> void:
 	if not FileAccess.file_exists(ACH_PATH):
 		return
 	var cfg := ConfigFile.new()
-	if cfg.load(ACH_PATH) == OK:
-		for k in cfg.get_section_keys("unlocked"):
-			if bool(cfg.get_value("unlocked", k, false)):
-				_local_achievements[k] = true
+	if cfg.load(ACH_PATH) == OK or (FileAccess.file_exists(ACH_PATH + ".bak") and cfg.load(ACH_PATH + ".bak") == OK):
+		if cfg.has_section("unlocked"):
+			for k in cfg.get_section_keys("unlocked"):
+				if ALL_ACH_IDS.has(k) and bool(cfg.get_value("unlocked", k, false)):
+					_local_achievements[k] = true
 
 
 func sync_achievements_local() -> void:
@@ -148,7 +209,7 @@ func sync_achievements_local() -> void:
 		return
 	_last_ach_text = txt
 	var changed := false
-	for aid in ["ACH_FIRST_BLIZZARD", "ACH_RAID_REPELLED", "ACH_BLUEPRINT_REBUILT", "ACH_RAIL_SABOTAGE", "ACH_DIPLOMACY_CONVOY", "ACH_OUTPOST_INTERDICTED"]:
+	for aid in ALL_ACH_IDS:
 		if txt.contains(aid) and not _local_achievements.has(aid):
 			_local_achievements[aid] = true
 			changed = true
@@ -156,7 +217,7 @@ func sync_achievements_local() -> void:
 		var cfg := ConfigFile.new()
 		for k in _local_achievements.keys():
 			cfg.set_value("unlocked", k, true)
-		cfg.save(ACH_PATH)
+		_save_cfg_atomic(cfg, ACH_PATH)
 
 
 func toggle_system_menu() -> void:
@@ -183,20 +244,21 @@ func tick_autosave(delta: float) -> void:
 	_autosave_accum += delta
 	if _autosave_accum >= AUTOSAVE_INTERVAL_S:
 		_autosave_accum = 0.0
-		_write_atomic_save("user://saves/autosave.ccsv", "autosave")
+		_autosave_cursor = (_autosave_cursor % AUTOSAVE_SLOTS) + 1
+		_write_atomic_save("user://saves/autosave_%d.ccsv" % _autosave_cursor, "autosave_%d" % _autosave_cursor)
 
 
 func get_slot_meta_label(slot_idx: int) -> String:
 	var meta_path := "user://saves/slot_%d.meta.json" % slot_idx
 	if not FileAccess.file_exists(meta_path):
-		return "Slot %d — Empty" % slot_idx
+		return tr("UI_SLOT_EMPTY") % slot_idx
 	var fa := FileAccess.open(meta_path, FileAccess.READ)
 	if fa == null:
 		return "Slot %d" % slot_idx
 	var parsed = JSON.parse_string(fa.get_as_text())
 	fa.close()
 	if parsed is Dictionary:
-		return "Slot %d — D%d · %d KB · Seed %s" % [
+		return tr("UI_SLOT_META") % [
 			slot_idx,
 			int(parsed.get("day", 1)),
 			int(parsed.get("bytes", 0)) / 1024,
@@ -219,6 +281,7 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 		log_event("ERROR: save %s cannot open tmp" % label)
 		return false
 	fa.store_buffer(bytes)
+	fa.flush()
 	var err := fa.get_error()
 	fa.close()
 	if err != OK:
@@ -226,29 +289,33 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 		return false
 	var abs_target := ProjectSettings.globalize_path(target_path)
 	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
-	if FileAccess.file_exists(target_path):
-		var abs_bak := abs_target + ".bak"
+	var abs_bak := abs_target + ".bak"
+	var had_target := FileAccess.file_exists(target_path)
+	if had_target:
 		if FileAccess.file_exists(target_path + ".bak"):
 			DirAccess.remove_absolute(abs_bak)
-		DirAccess.rename_absolute(abs_target, abs_bak)
+		if DirAccess.rename_absolute(abs_target, abs_bak) != OK:
+			log_event("ERROR: save %s backup rotation failed" % label)
+			return false
 	var ren_err := DirAccess.rename_absolute(abs_tmp, abs_target)
 	if ren_err != OK:
+		if had_target:
+			DirAccess.rename_absolute(abs_bak, abs_target)
 		log_event("ERROR: save %s rename error=%d" % [label, ren_err])
 		return false
 	var meta_path := target_path.trim_suffix(".ccsv") + ".meta.json"
-	var mfa := FileAccess.open(meta_path, FileAccess.WRITE)
-	if mfa != null:
-		var clk: String = main.sim.get_clock_string()
-		var day_num := 1
-		if clk.length() >= 2 and clk.substr(1, 1).is_valid_int():
-			day_num = clk.substr(1).split(" ")[0].to_int()
-		mfa.store_string(JSON.stringify({
-			"day": day_num,
-			"seed": str(current_seed),
-			"bytes": bytes.size(),
-			"timestamp": Time.get_datetime_string_from_system(true),
-		}))
-		mfa.close()
+	var clk: String = main.sim.get_clock_string()
+	var day_num := 1
+	if clk.length() >= 2 and clk.substr(1, 1).is_valid_int():
+		day_num = clk.substr(1).split(" ")[0].to_int()
+	var meta_json := JSON.stringify({
+		"day": day_num,
+		"seed": str(main.sim.get_seed()),
+		"bytes": bytes.size(),
+		"timestamp": Time.get_datetime_string_from_system(true),
+		"unix_time": int(Time.get_unix_time_from_system()),
+	})
+	_write_atomic_text(meta_path, meta_json)
 	log_event("Saved %s (%d bytes)" % [label, bytes.size()])
 	return true
 
@@ -269,12 +336,8 @@ func save_slot(slot_idx: int) -> bool:
 	return ok
 
 
-func load_slot(slot_idx: int) -> bool:
-	if main.sim == null or slot_idx < 1 or slot_idx > 3:
-		return false
-	var path := "user://saves/slot_%d.ccsv" % slot_idx
+func _try_load_file(path: String) -> bool:
 	if not FileAccess.file_exists(path):
-		main.hud_coord.show_toast("Slot %d empty." % slot_idx)
 		return false
 	var fa := FileAccess.open(path, FileAccess.READ)
 	if fa == null:
@@ -282,30 +345,92 @@ func load_slot(slot_idx: int) -> bool:
 	var length := fa.get_length()
 	if length < 64 or length > MAX_SAVE_BYTES:
 		fa.close()
-		main.hud_coord.show_toast("Save file exceeds safe bounds.")
-		log_event("ERROR: rejected load slot_%d length=%d" % [slot_idx, length])
+		log_event("ERROR: rejected load %s length=%d" % [path, length])
 		return false
 	var bytes := fa.get_buffer(length)
 	fa.close()
-	var ok: bool = main.sim.load_portable_bytes(bytes)
+	return bool(main.sim.load_portable_bytes(bytes))
+
+
+func _reset_client_after_load() -> void:
+	current_seed = int(main.sim.get_seed())
+	_autosave_accum = 0.0
+	var hud = main.hud_coord
+	hud.title_open = false
+	hud.system_open = false
+	hud.diplo_open = false
+	hud.milestones_open = false
+	hud.district_open = false
+	hud.onboarding_dismissed = false
+	if hud.gameplay_root != null: hud.gameplay_root.visible = true
+	if hud.title_overlay != null: hud.title_overlay.visible = false
+	if hud.title_panel != null: hud.title_panel.visible = false
+	if hud.system_overlay != null: hud.system_overlay.visible = false
+	if hud.system_panel != null: hud.system_panel.visible = false
+	if hud.outcome_panel != null: hud.outcome_panel.visible = false
+	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
+	main.input_ctrl.cancel_drag_and_box()
+	main.input_ctrl.build_mode = false
+	main.input_ctrl.overlay_mode = 0
+	main.input_ctrl.artillery_target_mode = false
+	main.input_ctrl.clear_selection()
+	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
+	main.world_renderer.active_tracers.clear()
+	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
+	main.world_renderer.invalidate_render_caches()
+	main.world_renderer.overlay_dirty = true
+	main.world_renderer.update_overlay_texture(0)
+	main.world_renderer.refresh_visuals()
+	main.world_renderer.update_surface_texture(true)
+	main.sim.set_colorblind_mode(hud.colorblind_mode)
+	for aid in _local_achievements.keys():
+		main.sim.sync_achievement_unlocked(String(aid).to_utf8_buffer())
+	hud.refresh_hud()
+
+
+func _load_save_path(path: String, label: String) -> bool:
+	if main.sim == null:
+		return false
+	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
+		main.hud_coord.show_toast("%s empty." % label)
+		return false
+	var ok := _try_load_file(path)
+	var used_bak := false
+	if not ok and FileAccess.file_exists(path + ".bak"):
+		ok = _try_load_file(path + ".bak")
+		used_bak = ok
 	if ok:
-		main.input_ctrl.clear_selection()
-		main.input_ctrl.artillery_target_mode = false
-		main.world_renderer.active_tracers.clear()
-		main.world_renderer.last_stream_chunk = Vector2i(int(floor(main._camera_rig.position.x)) >> 6, int(floor(main._camera_rig.position.z)) >> 6)
-		main.world_renderer.invalidate_render_caches()
-		main.world_renderer.overlay_dirty = true
-		main.world_renderer.refresh_visuals()
-		main.world_renderer.update_surface_texture(true)
-		main.hud_coord.onboarding_dismissed = false
-		main.hud_coord.refresh_hud()
-		main.hud_coord.show_toast("Loaded Slot %d." % slot_idx)
+		_reset_client_after_load()
+		main.hud_coord.show_toast("Loaded %s%s." % [label, " (backup)" if used_bak else ""])
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
-		log_event("Loaded slot_%d (%d bytes)" % [slot_idx, bytes.size()])
+		log_event("Loaded %s (backup=%s seed=%d)" % [label, str(used_bak), current_seed])
 	else:
 		main.hud_coord.show_toast("Invalid save file.")
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 	return ok
+
+
+func load_slot(slot_idx: int) -> bool:
+	if slot_idx < 1 or slot_idx > 3:
+		return false
+	return _load_save_path("user://saves/slot_%d.ccsv" % slot_idx, "Slot %d" % slot_idx)
+
+
+func load_latest_autosave() -> bool:
+	var best_path := ""
+	var best_time := -1
+	for i in range(1, AUTOSAVE_SLOTS + 1):
+		var p := "user://saves/autosave_%d.ccsv" % i
+		if not FileAccess.file_exists(p):
+			continue
+		var t := FileAccess.get_modified_time(p)
+		if t >= best_time:
+			best_time = t
+			best_path = p
+	if best_path.is_empty():
+		main.hud_coord.show_toast("No autosave found.")
+		return false
+	return _load_save_path(best_path, "Autosave")
 
 
 func open_title_screen() -> void:
@@ -314,6 +439,8 @@ func open_title_screen() -> void:
 	if hud.gameplay_root != null: hud.gameplay_root.visible = false
 	if hud.system_overlay != null: hud.system_overlay.visible = false
 	if hud.system_panel != null: hud.system_panel.visible = false
+	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
+	if hud.outcome_panel != null: hud.outcome_panel.visible = false
 	if hud.title_overlay != null: hud.title_overlay.visible = true
 	if hud.title_panel != null: hud.title_panel.visible = true
 	if main.sim != null:
@@ -334,11 +461,13 @@ func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void
 	if hud.system_overlay != null: hud.system_overlay.visible = false
 	if hud.system_panel != null: hud.system_panel.visible = false
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
+	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
 	main.input_ctrl.clear_selection()
 	main.world_renderer.invalidate_render_caches()
 	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
 	if main.sim != null:
 		main.sim.init_expedition_first_whiteout(seed_val, difficulty)
+		main.sim.set_colorblind_mode(hud.colorblind_mode)
 		main.sim.set_speed(1)
 	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
 	main.world_renderer.refresh_sliding_window()
@@ -360,12 +489,15 @@ func start_new_expedition(seed_val: int) -> void:
 	if hud.title_overlay != null: hud.title_overlay.visible = false
 	if hud.title_panel != null: hud.title_panel.visible = false
 	if hud.system_overlay != null: hud.system_overlay.visible = false
+	if hud.system_panel != null: hud.system_panel.visible = false
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
+	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
 	main.input_ctrl.clear_selection()
 	main.world_renderer.invalidate_render_caches()
 	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
 	if main.sim != null:
 		main.sim.init_m8_infinite_frontier(seed_val)
+		main.sim.set_colorblind_mode(hud.colorblind_mode)
 		main.sim.set_speed(1)
 	main._camera_rig.position = Vector3(3.5, 0.0, -1.5)
 	main.world_renderer.refresh_sliding_window()
@@ -386,11 +518,13 @@ func start_sandbox_metropolis(seed_val: int) -> void:
 	if hud.system_overlay != null: hud.system_overlay.visible = false
 	if hud.system_panel != null: hud.system_panel.visible = false
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
+	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
 	main.input_ctrl.clear_selection()
 	main.world_renderer.invalidate_render_caches()
 	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
 	if main.sim != null:
 		main.sim.init_sandbox_metropolis(seed_val)
+		main.sim.set_colorblind_mode(hud.colorblind_mode)
 		main.sim.set_speed(1)
 	main._camera_rig.position = Vector3(4.0, 0.0, -3.0)
 	main.world_renderer.refresh_sliding_window()

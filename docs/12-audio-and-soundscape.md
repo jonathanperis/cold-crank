@@ -43,14 +43,15 @@ Em **Cold Crank**, o áudio não é pano de fundo — ele atua como **extensão 
 
 ## 4. Mixagem Dinâmica por Zoom e Escala Ilimitada
 
-Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canais de áudio ou vire ruído branco caótico, o sistema adota **4 Buses com *Ducking* e Agregação por Densidade**:
+Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canais de áudio ou vire ruído branco caótico, o sistema adota **5 Buses (`Master`, `Ambience`, `SFX`, `UI`, `Music`) com *Ducking*, filtro low-pass em pausa e Agregação por Densidade**:
 
 | Bus / Camada | Prioridade | Estratégia de Escala Ilimitada | Comportamento por Zoom (`45° → 80°`) |
 | :--- | :---: | :--- | :--- |
-| **1. Alertas, Rádio & UI** | **Máxima** *(aplica ducking suave nos demais)* | Fila anti-spam com *cooldown* por tipo de evento (nunca toca 5 sirenes juntas) | Volume constante em qualquer zoom |
-| **2. Combate & Eventos Ativos** | **Alta** | Limite de polifonia por classe de som + distância real; artilharia ganha atraso e eco grave conforme distância | Nítido no Zoom Tático (`45°`); filtrado para impacto grave distante no Zoom Estratégico (`80°`) |
-| **3. Cidade, Motores & Clima** | **Média** | **Agregação por Distrito/Chunk:** em vez de 1 emissor por prédio, um emissor ambiental ajusta intensidade pela densidade de caldeiras/fábricas no raio da câmera | Detalhe de passos, esteiras e válvulas em `45°`; funde em ronco industrial + vento glacial em `80°` |
-| **4. Música Adaptativa** | **Base** | 4 stems horizontais em sincronia suave | Recua automaticamente durante alertas de rádio e explosões |
+| **1. `Master`** | **Saída Final** | Limiter global e volume mestre do jogador | — |
+| **2. `UI` (Alertas & Interface)** | **Máxima** *(aplica ducking suave nos demais)* | Fila anti-spam com *cooldown* por tipo de evento (nunca toca 5 sirenes juntas) | Volume constante em qualquer zoom |
+| **3. `SFX` (Combate & Eventos 3D)** | **Alta** | 16 vozes `AudioStreamPlayer3D` com limite de polifonia + distância real; artilharia ganha atraso e eco grave conforme distância | Nítido no Zoom Tático (`45°`); filtrado para impacto grave distante no Zoom Estratégico (`80°`) |
+| **4. `Ambience` (Cidade, Motores & Clima)** | **Média** | **Agregação por Distrito/Chunk:** intensidade ajustada pela densidade industrial no raio da câmera | Detalhe de passos, esteiras e válvulas em `45°`; funde em ronco industrial + vento glacial em `80°` |
+| **5. `Music` (Trilha Adaptativa)** | **Base** | 4 stems horizontais exatos (`8.000s` / `352.800` amostras, loop circular sem cliques) | Recua automaticamente durante alertas de rádio e explosões |
 
 ### Escala Sonora dos 4 Degraus Climáticos
 1. **Frio Moderado:** Vento leve entre concreto, estalos raros de metal frio.

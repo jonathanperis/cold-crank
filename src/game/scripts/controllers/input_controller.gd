@@ -59,40 +59,109 @@ func snap_build_tile(raw_tile: Vector2i, kind: int) -> Vector2i:
 	return Vector2i(int(roundf(float(raw_tile.x) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE, int(roundf(float(raw_tile.y) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE)
 
 
+func _modals_blocking_gameplay() -> bool:
+	var hud = main.hud_coord
+	if hud == null:
+		return false
+	return hud.title_open or hud.system_open or (hud.confirm_overlay != null and hud.confirm_overlay.visible) or (hud.outcome_overlay != null and hud.outcome_overlay.visible)
+
+
+func cancel_drag_and_box() -> void:
+	is_drag_painting = false
+	if box_selecting:
+		box_selecting = false
+		if main != null and main.hud_coord != null:
+			main.hud_coord.hide_box_select_ui()
+
+
+func trigger_demolish_action() -> void:
+	if main.sim == null:
+		return
+	var hud = main.hud_coord
+	if selected_entity_raw == 0:
+		hud.show_toast(tr("UI_TOAST_SELECT_DEMOLISH"))
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+		return
+	var ekind: int = main.sim.get_entity_kind(selected_entity_raw)
+	var cap_ent := selected_entity_raw
+	if ekind == 3:
+		hud.request_confirm(tr("UI_CONFIRM_SALVAGE"), func():
+			main.sim.set_ruin_destiny(cap_ent, 1)
+			main.world_renderer.overlay_dirty = true
+			if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
+		)
+	elif ekind in [4, 5, 6]:
+		hud.request_confirm(tr("UI_CONFIRM_DEMOLISH"), func():
+			if main.sim.demolish_building(cap_ent):
+				clear_selection()
+				main.world_renderer.overlay_dirty = true
+				main.world_renderer.refresh_visuals()
+				hud.show_toast(tr("UI_TOAST_DEMOLISHED"))
+				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
+			else:
+				hud.show_toast(tr("UI_TOAST_DEMOLISH_DENIED"))
+				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+		)
+
+
 func handle_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			is_drag_painting = false
 			if box_selecting:
-				finish_box_select(mb.position)
+				if _modals_blocking_gameplay():
+					cancel_drag_and_box()
+				else:
+					finish_box_select(mb.position)
 
 
 func handle_unhandled_input(event: InputEvent) -> void:
 	if main.sim == null:
 		return
 	var hud = main.hud_coord
+	var focus := main.get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
+	if hud.confirm_overlay != null and hud.confirm_overlay.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+			hud.confirm_overlay.visible = false
+		return
+	if hud.outcome_overlay != null and hud.outcome_overlay.visible:
+		return
+	if hud.title_open:
+		return
+	var sys_key_allowed: bool = event is InputEventKey and ((event as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_F10])
+	if hud.system_open and not sys_key_allowed:
+		return
+
+	# Action-based bindings (keyboard + Steam Deck / gamepad buttons)
+	if event.is_action_pressed("build_tab_prev"):
+		build_cat_index = (build_cat_index + main.BUILD_CATEGORIES.size() - 1) % main.BUILD_CATEGORIES.size()
+		if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
+		return
+	if event.is_action_pressed("build_tab_next"):
+		build_cat_index = (build_cat_index + 1) % main.BUILD_CATEGORIES.size()
+		if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
+		return
+	if event.is_action_pressed("sim_pause_toggle"):
+		toggle_pause()
+		return
+	if event.is_action_pressed("build_toggle"):
+		cancel_drag_and_box()
+		if not build_mode:
+			build_mode = true
+		else:
+			build_index = (build_index + 1) % build_items_flat.size()
+		return
+
 	if event is InputEventKey:
 		var k := event as InputEventKey
 		if not k.pressed or k.echo:
 			return
-		var focus := main.get_viewport().gui_get_focus_owner()
-		if focus is LineEdit or focus is TextEdit:
-			return
-		if hud.title_open:
-			return
-		if hud.system_open and k.keycode != KEY_ESCAPE and k.keycode != KEY_F10:
-			return
-		if k.is_action_pressed("build_tab_prev"):
-			build_cat_index = (build_cat_index + main.BUILD_CATEGORIES.size() - 1) % main.BUILD_CATEGORIES.size()
-			if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
-			return
-		if k.is_action_pressed("build_tab_next"):
-			build_cat_index = (build_cat_index + 1) % main.BUILD_CATEGORIES.size()
-			if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
-			return
-		match k.keycode:
-			KEY_SPACE: toggle_pause()
+		match k.physical_keycode:
 			KEY_Z: set_speed(1)
 			KEY_X: set_speed(2)
 			KEY_C: set_speed(4)
@@ -110,7 +179,9 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					main.world_renderer.overlay_dirty = true
 			KEY_TAB: hud.milestones_open = not hud.milestones_open
 			KEY_Y: hud.diplo_open = not hud.diplo_open
-			KEY_F10: main.session_ctrl.toggle_system_menu()
+			KEY_F10:
+				cancel_drag_and_box()
+				main.session_ctrl.toggle_system_menu()
 			KEY_S:
 				if k.ctrl_pressed or k.meta_pressed:
 					main.session_ctrl.save_slot(1)
@@ -125,7 +196,7 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				main.sim.toggle_militia_mobilization()
 				main.world_renderer.overlay_dirty = true
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
-				var g_idx := int(k.keycode - KEY_1) + 1
+				var g_idx := int(k.physical_keycode - KEY_1) + 1
 				if k.ctrl_pressed or k.meta_pressed:
 					main.sim.save_control_group(g_idx)
 					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
@@ -137,38 +208,22 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				elif main.sim.recall_control_group(g_idx) > 0:
 					clear_selection()
 					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
-			KEY_BRACKETLEFT:
-				build_cat_index = (build_cat_index + main.BUILD_CATEGORIES.size() - 1) % main.BUILD_CATEGORIES.size()
-				if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
-				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
-			KEY_BRACKETRIGHT:
-				build_cat_index = (build_cat_index + 1) % main.BUILD_CATEGORIES.size()
-				if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
-				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
 			KEY_DELETE, KEY_BACKSPACE:
-				if selected_entity_raw != 0 and main.sim.get_entity_kind(selected_entity_raw) == 3:
-					var cap_ent := selected_entity_raw
-					hud.request_confirm("Salvage ruin for scrap steel?", func():
-						main.sim.set_ruin_destiny(cap_ent, 1)
-						main.world_renderer.overlay_dirty = true
-					)
+				if selected_entity_raw != 0:
+					trigger_demolish_action()
 				elif build_mode:
 					build_mode = false
 					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
-			KEY_B:
-				if not build_mode:
-					build_mode = true
-				else:
-					build_index = (build_index + 1) % build_items_flat.size()
 			KEY_R:
 				if build_mode:
 					rotation_step_45 = (rotation_step_45 + 2) % 8
 			KEY_ESCAPE:
+				cancel_drag_and_box()
 				if hud.system_open:
 					main.session_ctrl.toggle_system_menu()
 				elif artillery_target_mode:
 					artillery_target_mode = false
-					hud.show_toast("Fire mission cancelled.")
+					hud.show_toast(tr("UI_TOAST_FIRE_CANCEL"))
 				elif hud.milestones_open:
 					hud.milestones_open = false
 				elif hud.diplo_open:
@@ -226,10 +281,10 @@ func handle_unhandled_input(event: InputEvent) -> void:
 		if not mb.pressed:
 			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
-			is_drag_painting = false
+			cancel_drag_and_box()
 			if artillery_target_mode:
 				artillery_target_mode = false
-				hud.show_toast("Fire mission cancelled.")
+				hud.show_toast(tr("UI_TOAST_FIRE_CANCEL"))
 			elif build_mode:
 				build_mode = false
 			elif main.sim.get_selected_combat_count() > 0:
@@ -242,7 +297,7 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				var fpos: Vector3 = main._camera_rig.screen_to_ground_pos(mb.position)
 				main.sim.order_artillery_fire_mission(fpos.x, fpos.z)
 				artillery_target_mode = false
-				hud.show_toast("Artillery fire mission ordered.")
+				hud.show_toast(tr("UI_TOAST_FIRE_ORDERED"))
 				return
 			if build_mode:
 				var kind: int = get_active_build_item()["kind"]
@@ -257,12 +312,14 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					var wr = main.world_renderer
 					var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, wr.last_surface_bytes, wr.win_origin_x, wr.win_origin_y) >= 35
 					if on_road:
-						hud.show_toast("Blocked: overlaps active road.")
+						hud.show_toast(tr("UI_ERR_ROAD_BLOCK"))
 						if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 					else:
 						var perr: int = main.sim.get_placement_error(tile.x, tile.y, kind)
 						if perr != 0:
-							hud.show_toast(_placement_error_text(perr, float(get_active_build_item()["cost"])))
+							var live_cost: float = main.sim.get_building_catalog_cost(kind)
+							if live_cost <= 0.0: live_cost = float(get_active_build_item()["cost"])
+							hud.show_toast(_placement_error_text(perr, live_cost))
 							if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 						else:
 							main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
@@ -281,14 +338,14 @@ func handle_unhandled_input(event: InputEvent) -> void:
 
 func _placement_error_text(code: int, steel_cost: float) -> String:
 	match code:
-		1: return "Need %.0f Steel." % steel_cost
-		2: return "Blocked: overlaps vehicle or building footprint."
-		3: return "Locked Tier: build prerequisite infrastructure first."
-		4: return "Requires Oil Seep deposit."
-		5: return "Requires Chemical Vent deposit."
-		6: return "Blocked: impassable glacial ice ridge."
-		7: return "Invalid building type."
-		_: return "Cannot place structure here."
+		1: return tr("UI_ERR_NEED_STEEL") % steel_cost
+		2: return tr("UI_ERR_BLOCKED")
+		3: return tr("UI_ERR_LOCKED_TIER")
+		4: return tr("UI_ERR_OIL_DEPOSIT")
+		5: return tr("UI_ERR_CHEM_DEPOSIT")
+		6: return tr("UI_ERR_RIDGE")
+		7: return tr("UI_ERR_INVALID_KIND")
+		_: return tr("UI_ERR_GENERIC")
 
 
 func clear_selection() -> void:
@@ -331,6 +388,9 @@ func finish_box_select(end_pos: Vector2) -> void:
 	if ent == 0:
 		var roof_hit: Vector3 = main._camera_rig.screen_to_plane_pos(end_pos, 1.6)
 		ent = main.sim.get_selectable_entity_at_world(roof_hit.x, roof_hit.z)
+	if ent == 0:
+		var tall_hit: Vector3 = main._camera_rig.screen_to_plane_pos(end_pos, 4.0)
+		ent = main.sim.get_selectable_entity_at_world(tall_hit.x, tall_hit.z)
 	if ent != 0:
 		selected_entity_raw = ent
 		follow_entity_raw = 0
@@ -352,8 +412,7 @@ func finish_box_select(end_pos: Vector2) -> void:
 
 func update_selection_ring_and_follow(delta: float) -> void:
 	if main._camera_rig != null:
-		var out_vis: bool = main.hud_coord.outcome_panel != null and main.hud_coord.outcome_panel.visible
-		main._camera_rig.input_blocked = main.hud_coord.title_open or main.hud_coord.system_open or out_vis
+		main._camera_rig.input_blocked = _modals_blocking_gameplay()
 	if selected_entity_raw != 0:
 		var pos: PackedFloat32Array = main.sim.get_entity_world_pos(selected_entity_raw)
 		if pos.size() == 2:

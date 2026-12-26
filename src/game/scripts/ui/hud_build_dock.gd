@@ -7,6 +7,9 @@ extends Control
 
 signal category_selected(cat_idx: int)
 signal build_item_selected(kind: int)
+signal demolish_requested()
+signal cancel_build_requested()
+signal ui_clicked()
 
 const AMBER := Color(0.949, 0.624, 0.239, 1.0)
 const BRASS := Color(0.84, 0.66, 0.34, 1.0)
@@ -20,12 +23,12 @@ const RIM_HI := Color(0.78, 0.86, 0.94, 0.88)
 const SNOW := Color(0.92, 0.96, 0.99, 1.0)
 const MUTED := Color(0.68, 0.76, 0.84, 1.0)
 
-const CAT_TITLES := [
-	"THERMAL & FUEL",
-	"CIVIC & BASE",
-	"TIER 2 INDUSTRY",
-	"MILITARY & RAIL",
-	"ROADS",
+const CAT_TITLE_KEYS := [
+	"UI_CAT_TAB_THERMAL",
+	"UI_CAT_TAB_BASE",
+	"UI_CAT_TAB_T2",
+	"UI_CAT_TAB_MILITARY",
+	"UI_CAT_TAB_ROADS",
 ]
 const CAT_ICONS := [
 	"ico_cat_thermal.png",
@@ -36,35 +39,35 @@ const CAT_ICONS := [
 ]
 const HOTKEYS := ["1", "2", "3", "4", "5", "6", "7"]
 
-const ITEM_SPECS := {
-	21: "Extracts 3.2 Crude Oil/s · 2 Workers · 24h",
-	3: "Refines 2.4 Diesel/s · 3 Workers · 24h",
-	22: "Connects Diesel flow across 8-tile spans",
-	23: "Isolates segments, sets Priority & Additive",
-	24: "Stores 180 L Diesel buffer on the pipe grid",
-	1: "Heats 24-tile radius · 0.45 Diesel/s · 2W",
-	2: "Houses 18 Citizens · Needs Boiler heat",
-	4: "Grows 0.45 Food/s · Must stay above -1°C",
-	25: "Serves Hot Meals (+Cold Resist) · 1 Worker",
-	26: "Forges 0.55 Steel/s · 3 Workers · 12h",
-	27: "Dispatches Snowplow · 1W + 1 Driver",
-	28: "Extracts 1.4 Chem/s · 2W + 1 Eng · 24h",
-	29: "Blends 2.2 Additive/s · Stops pipe gel",
-	31: "Insulated pipe · Resists -45°C blizzard gel",
-	5: "Treats hypothermia · 8 Beds · 2 Engineers",
-	6: "48h forecast + radar blips · 1 Engineer",
-	32: "Trains Engineers · 1 Instructor · 12h",
-	33: "Trains Drivers · 1 Instructor · 12h",
-	34: "Trains Soldiers · 1 Worker · 12h",
-	35: "Mobilizes up to 4 emergency Militia",
-	36: "Produces 0.85 Ammo/s · Chem + Steel",
-	37: "Retools between Half-Tracks & Tractors",
-	7: "Fortified infantry cover · 0 Staff",
-	44: "Armored rail line · Connects Train Stations",
-	43: "Rail hub & cargo depot · 2W + 1 Driver",
-	101: "Packed snow path · Faster commutes",
-	102: "Concrete avenue · Easy snowplow clearing",
-	103: "Heated corridor · +14°C & always clear",
+const ITEM_SPEC_KEYS := {
+	21: "UI_SPEC_21",
+	3: "UI_SPEC_3",
+	22: "UI_SPEC_22",
+	23: "UI_SPEC_23",
+	24: "UI_SPEC_24",
+	1: "UI_SPEC_1",
+	2: "UI_SPEC_2",
+	4: "UI_SPEC_4",
+	25: "UI_SPEC_25",
+	26: "UI_SPEC_26",
+	27: "UI_SPEC_27",
+	28: "UI_SPEC_28",
+	29: "UI_SPEC_29",
+	31: "UI_SPEC_31",
+	5: "UI_SPEC_5",
+	6: "UI_SPEC_6",
+	32: "UI_SPEC_32",
+	33: "UI_SPEC_33",
+	34: "UI_SPEC_34",
+	35: "UI_SPEC_35",
+	36: "UI_SPEC_36",
+	37: "UI_SPEC_37",
+	7: "UI_SPEC_7",
+	44: "UI_SPEC_44",
+	43: "UI_SPEC_43",
+	101: "UI_SPEC_101",
+	102: "UI_SPEC_102",
+	103: "UI_SPEC_103",
 }
 
 var _bold_font: Font = null
@@ -83,6 +86,9 @@ var _hovered_cat_idx: int = -1
 var _chrome_baked: bool = false
 var _cat_rects: Array[Rect2] = []
 var _item_rects: Array[Rect2] = []
+var _demolish_rect: Rect2 = Rect2()
+var _cancel_rect: Rect2 = Rect2()
+var _hovered_action: int = -1
 var _sep_rect: Rect2 = Rect2()
 var _cat_icon_texs: Array[Texture2D] = []
 var _item_icon_texs: Array[Texture2D] = []
@@ -113,10 +119,8 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(768, 96)
 	size = Vector2(768, 96)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
-		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
-		_semi_font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font
+	_bold_font = UiFonts.bold()
+	_semi_font = UiFonts.semi()
 	_cache_styleboxes()
 
 	# Kept empty/hidden for coordinator compatibility; build buttons are 3-phase batched in _draw().
@@ -256,19 +260,23 @@ func _compute_layout_rects() -> void:
 	_item_rects.clear()
 	var n_cats := _categories.size()
 	var n_items := _active_items.size()
-	var cats_w := float(n_cats) * 46.0 + float(maxi(0, n_cats - 1)) * 6.0
-	var sep_gap := 6.0 + 12.0 + 6.0
-	var items_w := float(n_items) * 58.0 + float(maxi(0, n_items - 1)) * 5.0
-	var total_w := cats_w + sep_gap + items_w
-	var x := 36.0 + (696.0 - total_w) * 0.5
+	var cats_w := float(n_cats) * 44.0 + float(maxi(0, n_cats - 1)) * 5.0
+	var sep_gap := 18.0
+	var items_w := float(n_items) * 56.0 + float(maxi(0, n_items - 1)) * 4.0
+	var act_w := 56.0
+	var total_w := cats_w + sep_gap + items_w + 14.0 + act_w
+	var x := maxf(28.0, 32.0 + (704.0 - total_w) * 0.5)
 	for _ci in range(n_cats):
-		_cat_rects.append(Rect2(x, 32.0, 46.0, 52.0))
-		x += 52.0
-	_sep_rect = Rect2(x + 5.0, 38.0, 2.0, 40.0)
-	x += 18.0
+		_cat_rects.append(Rect2(x, 32.0, 44.0, 52.0))
+		x += 49.0
+	_sep_rect = Rect2(x + 4.0, 38.0, 2.0, 40.0)
+	x += 16.0
 	for _ii in range(n_items):
-		_item_rects.append(Rect2(x, 29.0, 58.0, 58.0))
-		x += 63.0
+		_item_rects.append(Rect2(x, 29.0, 56.0, 58.0))
+		x += 60.0
+	x += 10.0
+	_demolish_rect = Rect2(x, 30.0, 56.0, 26.0)
+	_cancel_rect = Rect2(x, 60.0, 56.0, 26.0)
 
 
 func populate_items(cat_idx: int) -> void:
@@ -286,11 +294,25 @@ func populate_items(cat_idx: int) -> void:
 
 
 func _on_dock_mouse_exited() -> void:
-	var dirty := (_hovered_cat_idx != -1) or (_hovered_slot_idx != -1)
+	var dirty := (_hovered_cat_idx != -1) or (_hovered_slot_idx != -1) or (_hovered_action != -1)
 	_hovered_cat_idx = -1
+	_hovered_action = -1
 	_hide_hover_card()
 	if dirty:
 		queue_redraw()
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	if _inspect_mode:
+		return ""
+	for ci in range(_cat_rects.size()):
+		if _cat_rects[ci].has_point(at_position) and ci < CAT_TITLE_KEYS.size():
+			return tr(CAT_TITLE_KEYS[ci])
+	if _demolish_rect.has_point(at_position):
+		return tr("UI_TIP_DEMOLISH")
+	if _cancel_rect.has_point(at_position):
+		return tr("UI_TIP_CANCEL_BUILD")
+	return ""
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -303,14 +325,21 @@ func _gui_input(event: InputEvent) -> void:
 			if _cat_rects[ci].has_point(pos):
 				hit_cat = ci
 				break
-		var hit_slot := -1
+		var hit_act := -1
 		if hit_cat == -1:
+			if _demolish_rect.has_point(pos):
+				hit_act = 0
+			elif _cancel_rect.has_point(pos):
+				hit_act = 1
+		var hit_slot := -1
+		if hit_cat == -1 and hit_act == -1:
 			for si in range(_item_rects.size()):
 				if _item_rects[si].has_point(pos):
 					hit_slot = si
 					break
-		var dirty := (hit_cat != _hovered_cat_idx) or (hit_slot != _hovered_slot_idx)
+		var dirty := (hit_cat != _hovered_cat_idx) or (hit_slot != _hovered_slot_idx) or (hit_act != _hovered_action)
 		_hovered_cat_idx = hit_cat
+		_hovered_action = hit_act
 		if hit_slot != -1 and hit_slot < _active_items.size():
 			var item_d: Dictionary = _active_items[hit_slot]
 			var hk: String = HOTKEYS[hit_slot] if hit_slot < HOTKEYS.size() else ""
@@ -324,11 +353,23 @@ func _gui_input(event: InputEvent) -> void:
 		var pos: Vector2 = event.position
 		for ci in range(_cat_rects.size()):
 			if _cat_rects[ci].has_point(pos):
+				ui_clicked.emit()
 				category_selected.emit(ci)
 				accept_event()
 				return
+		if _demolish_rect.has_point(pos):
+			ui_clicked.emit()
+			demolish_requested.emit()
+			accept_event()
+			return
+		if _cancel_rect.has_point(pos):
+			ui_clicked.emit()
+			cancel_build_requested.emit()
+			accept_event()
+			return
 		for si in range(_item_rects.size()):
 			if _item_rects[si].has_point(pos) and si < _active_items.size():
+				ui_clicked.emit()
 				var kind: int = _active_items[si]["kind"]
 				build_item_selected.emit(kind)
 				accept_event()
@@ -345,17 +386,19 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	var nm: String = tr(item["label"]).split("(")[0].strip_edges()
 	_hover_title.text = "%s%s" % [nm, ("  [%s]" % hk) if not hk.is_empty() else ""]
 	var can_afford := _current_steel >= cost
-	_hover_cost.text = "%.0f STEEL" % cost
+	_hover_cost.text = "%.0f %s" % [cost, tr("UI_HUD_STEEL_CAP")]
 	_hover_cost.add_theme_color_override("font_color", SNOW if can_afford else CORAL.lightened(0.2))
-	_hover_desc.text = ITEM_SPECS.get(kind, "Constructs structure on 8×8 grid")
+	_hover_desc.text = tr(ITEM_SPEC_KEYS[kind]) if ITEM_SPEC_KEYS.has(kind) else tr("UI_SPEC_GENERIC")
 	if not bool(_unlocked_map.get(kind, true)):
-		_hover_desc.text += "  [LOCKED — Build prerequisite Tier first]"
+		_hover_desc.text += "  " + tr("UI_SPEC_LOCKED")
 	_hover_card.visible = true
 	_hover_card.reset_size()
 	var card_w := maxf(260.0, _hover_card.size.x)
-	var anchor_x := (_item_rects[slot_idx].get_center().x) if slot_idx < _item_rects.size() else (290.0 + float(slot_idx) * 63.0)
-	var target_x := clampf(anchor_x - card_w * 0.5, 8.0, size.x - card_w - 8.0)
-	_hover_card.position = Vector2(target_x, -_hover_card.size.y - 8.0)
+	var anchor_x := (_item_rects[slot_idx].get_center().x) if slot_idx < _item_rects.size() else (290.0 + float(slot_idx) * 60.0)
+	var vp_w := get_viewport_rect().size.x
+	var local_max_x := (vp_w - global_position.x - card_w - 8.0) / maxf(scale.x, 0.01)
+	var target_x := clampf(anchor_x - card_w * 0.5, 8.0, minf(size.x - card_w - 8.0, local_max_x))
+	_hover_card.position = Vector2(target_x, -_hover_card.size.y - 10.0)
 
 
 func _hide_hover_card() -> void:
@@ -458,7 +501,7 @@ func _draw() -> void:
 		_draw_static_chrome(self)
 
 	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
-	var tab_txt: String = (_custom_tab if not _custom_tab.is_empty() else "STRUCTURE INSPECTOR") if _inspect_mode else (String(CAT_TITLES[_active_cat]) if _active_cat < CAT_TITLES.size() else "BUILD")
+	var tab_txt: String = (_custom_tab if not _custom_tab.is_empty() else tr("UI_INSPECT_TAB")) if _inspect_mode else (tr(CAT_TITLE_KEYS[_active_cat]) if _active_cat < CAT_TITLE_KEYS.size() else tr("UI_BUILD_TAB"))
 	var tab_col := CYAN if _inspect_mode else AMBER
 
 	# Phase 1: Single batched triangle array for nameplate + all cat/item sockets, borders, pills, LED
@@ -502,6 +545,8 @@ func _draw() -> void:
 			elif si < HOTKEYS.size():
 				var hk_rect := Rect2(ir.end.x - 17.0, ir.end.y - 17.0, 15.0, 15.0)
 				_append_framed_box(pts, cols, hk_rect, Color(0.16, 0.12, 0.06, 0.96), BRASS * Color(1, 1, 1, 0.78), 1.0, 1.0)
+		_append_framed_box(pts, cols, _demolish_rect, Color(0.28, 0.09, 0.08, 0.98) if _hovered_action == 0 else Color(0.14, 0.07, 0.07, 0.98), CORAL if _hovered_action == 0 else Color(0.58, 0.24, 0.22, 0.95), 1.0, 2.0)
+		_append_framed_box(pts, cols, _cancel_rect, Color(0.14, 0.19, 0.25, 0.98) if _hovered_action == 1 else Color(0.08, 0.10, 0.13, 0.98), CYAN if _hovered_action == 1 else Color(0.32, 0.38, 0.46, 0.95), 1.0, 2.0)
 
 	if pts.size() >= 3:
 		var idx := PackedInt32Array()
@@ -545,3 +590,5 @@ func _draw() -> void:
 				draw_string(f_bold, Vector2(ir.end.x - 29.0, ir.end.y - 5.5), "LOCK", HORIZONTAL_ALIGNMENT_CENTER, 27.0, 9, CORAL.lightened(0.28))
 			elif si < HOTKEYS.size():
 				draw_string(f_bold, Vector2(ir.end.x - 17.0, ir.end.y - 6.0), HOTKEYS[si], HORIZONTAL_ALIGNMENT_CENTER, 15.0, 10, BRASS_HI)
+		draw_string(f_bold, Vector2(_demolish_rect.position.x, _demolish_rect.position.y + 17.0), tr("UI_DEMOLISH_BTN").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, _demolish_rect.size.x, 10, CORAL.lightened(0.28))
+		draw_string(f_bold, Vector2(_cancel_rect.position.x, _cancel_rect.position.y + 17.0), tr("UI_CONFIRM_NO").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, _cancel_rect.size.x, 10, SNOW)

@@ -203,17 +203,16 @@ def _attach_studio_mat(obj):
     ao_val = sep_uv2.outputs["X"]
     wear_val = sep_uv2.outputs["Y"]
 
-    # Sample our 6 seamless 2K PBR textures
+    # Sample our 5 seamless shared PBR textures (zero dead glass texture!)
     conc_det = _tex_node(nt, _load_tex("brutalist_concrete_detail.png", False), uv_scaled)
     conc_nrm = _tex_node(nt, _load_tex("brutalist_concrete_normal.png", True), uv_scaled)
     steel_det = _tex_node(nt, _load_tex("brutalist_steel_detail.png", False), uv_scaled)
     steel_nrm = _tex_node(nt, _load_tex("brutalist_steel_normal.png", True), uv_scaled)
     snow_nrm = _tex_node(nt, _load_tex("brutalist_snow_normal.png", True), uv_scaled)
-    glass_det = _tex_node(nt, _load_tex("brutalist_glass_detail.png", False), uv_scaled)
     has_snow_det = os.path.isfile(os.path.join(TEX_DIR, "brutalist_snow_detail.png"))
     snow_det = _tex_node(nt, _load_tex("brutalist_snow_detail.png", False), uv_scaled) if has_snow_det else None
-    has_glass_nrm = os.path.isfile(os.path.join(TEX_DIR, "brutalist_glass_normal.png"))
-    glass_nrm = _tex_node(nt, _load_tex("brutalist_glass_normal.png", True), uv_scaled) if has_glass_nrm else None
+    glass_det = (0.18, 0.24, 0.30, 1.0)
+    glass_nrm = None
 
     # Material-class alpha masks matching brutalist_pbr.gdshader & geo_kit.py:
     # 1.00=CONC, 0.92=SNOW, 0.80=STEEL, 0.68=GLASS, 0.55=FLUID, 0.30=WIN_LIT, 0.15=BEACON

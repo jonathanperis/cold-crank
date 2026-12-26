@@ -30,7 +30,7 @@ public static class VisibilityAndRadarSystem
         for (int i = 0; i < fireEntities.Length; i++)
         {
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
-            StampSmoke(world, (int)tr.CurrX, (int)tr.CurrY, fires[i].SmokeRadiusTiles);
+            StampSmoke(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), fires[i].SmokeRadiusTiles);
         }
 
         // 2. Optical vision scaled by climate tier (blocked by heavy smoke!).
@@ -53,8 +53,8 @@ public static class VisibilityAndRadarSystem
                 continue;
             }
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
-            int bx = (int)tr.CurrX;
-            int by = (int)tr.CurrY;
+            int bx = (int)MathF.Floor(tr.CurrX);
+            int by = (int)MathF.Floor(tr.CurrY);
             StampOptical(world, bx, by, opticalRadius, opticalVal);
 
             // 3. Operational Radar Towers pierce blizzard & smoke!
@@ -76,7 +76,7 @@ public static class VisibilityAndRadarSystem
         {
             if (units[i].FactionId != 0 || units[i].CurrentHp <= 0f) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uEntities[i]);
-            StampOptical(world, (int)tr.CurrX, (int)tr.CurrY, opticalRadius, opticalVal);
+            StampOptical(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), opticalRadius, opticalVal);
         }
 
         // 4. Detect hostile units inside Radar coverage and alert player.
@@ -120,8 +120,8 @@ public static class VisibilityAndRadarSystem
                 continue;
             }
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
-            long dx = (long)(int)tr.CurrX - tileX;
-            long dy = (long)(int)tr.CurrY - tileY;
+            long dx = (long)(int)MathF.Floor(tr.CurrX) - tileX;
+            long dy = (long)(int)MathF.Floor(tr.CurrY) - tileY;
             if ((dx * dx) + (dy * dy) <= rSq)
             {
                 return new VisibilityCell { RadarMask = 255 };

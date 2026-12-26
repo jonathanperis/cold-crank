@@ -279,12 +279,12 @@ public static class LocalizationTable
 
     public static int ApplyUtf8TabSeparated(ReadOnlySpan<byte> utf8Bytes)
     {
-        s_overrides.Clear();
         if (utf8Bytes.IsEmpty || utf8Bytes.Length > 131072)
         {
             return 0;
         }
 
+        s_overrides.Clear();
         string text = Encoding.UTF8.GetString(utf8Bytes);
         int applied = 0;
         int start = 0;
@@ -307,20 +307,45 @@ public static class LocalizationTable
                     if (s_defaults.ContainsKey(key))
                     {
                         int valStart = tab + 1;
-                        int valLen = Math.Min(256, (start + lineLen) - valStart);
-                        if (valLen > 0)
+                        int rawLen = (start + lineLen) - valStart;
+                        if (rawLen > 0)
                         {
-                            string rawVal = text.Substring(valStart, valLen);
-                            StringBuilder clean = new(rawVal.Length);
-                            for (int ci = 0; ci < rawVal.Length; ci++)
+                            string rawVal = text.Substring(valStart, Math.Min(1024, rawLen));
+                            StringBuilder clean = new(Math.Min(256, rawVal.Length));
+                            int ci = 0;
+                            while (ci < rawVal.Length && clean.Length < 256)
                             {
                                 char ch = rawVal[ci];
-                                if (ch >= 0x20 && ch != 0x7F) clean.Append(ch);
+                                // Drop C0 (0x00..0x1F), DEL (0x7F), C1 (0x80..0x9F), and Unicode bidi override/isolate controls.
+                                if (ch < 0x20 || ch == 0x7F || (ch >= 0x80 && ch <= 0x9F) ||
+                                    (ch >= '\u202A' && ch <= '\u202E') || (ch >= '\u2066' && ch <= '\u2069'))
+                                {
+                                    ci++;
+                                    continue;
+                                }
+                                if (char.IsHighSurrogate(ch))
+                                {
+                                    if (ci + 1 < rawVal.Length && char.IsLowSurrogate(rawVal[ci + 1]) && clean.Length + 2 <= 256)
+                                    {
+                                        clean.Append(ch);
+                                        clean.Append(rawVal[ci + 1]);
+                                    }
+                                    ci += 2;
+                                    continue;
+                                }
+                                if (char.IsLowSurrogate(ch))
+                                {
+                                    ci++;
+                                    continue;
+                                }
+                                clean.Append(ch);
+                                ci++;
                             }
                             if (clean.Length > 0)
                             {
+                                bool isNew = !s_overrides.ContainsKey(key);
                                 s_overrides[key] = clean.ToString();
-                                applied++;
+                                if (isNew) applied++;
                             }
                         }
                     }

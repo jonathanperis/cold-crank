@@ -15,8 +15,33 @@ echo "[1/3] Restoring dotnet local tools..."
 dotnet tool restore
 
 EXTRA_CSHARPC_ARGS=""
+CC_WRAPPER_DIR=""
 if [[ "$(uname -s)" == "Linux" ]]; then
-  EXTRA_CSHARPC_ARGS="--cpu x86-64 --linker-arg -Wl,-z,nopack-relative-relocs --linker-arg -Wl,-soname,libcoldcrank.so"
+  CC_WRAPPER_DIR="$(mktemp -d)"
+  REAL_CLANG="$(command -v clang-18 || command -v clang)"
+  cat > "$CC_WRAPPER_DIR/cc_no_relr.sh" <<EOF
+#!/usr/bin/env bash
+args=()
+is_compile=0
+for a in "\$@"; do
+  case "\$a" in
+    *pack-relative-relocs*) continue ;;
+    -c|-S|-E) is_compile=1; args+=("\$a") ;;
+    *) args+=("\$a") ;;
+  esac
+done
+if [[ "\$is_compile" -eq 1 ]]; then
+  exec "$REAL_CLANG" -D_GNU_SOURCE "\${args[@]}"
+else
+  exec "$REAL_CLANG" "\${args[@]}" -Wl,-z,nopack-relative-relocs
+fi
+EOF
+  chmod +x "$CC_WRAPPER_DIR/cc_no_relr.sh"
+  export CSHARPC_CC="$CC_WRAPPER_DIR/cc_no_relr.sh"
+  EXTRA_CSHARPC_ARGS="--cpu x86-64 --linker-arg -Wl,-soname,libcoldcrank.so"
+  if [[ -n "${COLDCRANK_EXTRA_CSHARPC_ARGS:-}" ]]; then
+    EXTRA_CSHARPC_ARGS="$EXTRA_CSHARPC_ARGS $COLDCRANK_EXTRA_CSHARPC_ARGS"
+  fi
 elif [[ "$(uname -s)" == "Darwin" ]]; then
   LLVM18_PREFIX=""
   if command -v brew >/dev/null 2>&1; then
@@ -93,7 +118,7 @@ echo "Native GDExtension: $LIB_PATH (${LIB_SIZE} bytes)"
 
 echo "[3/3] Smoke-testing C-ABI dynamic load & coldcrank_gdextension_init export..."
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
+trap 'rm -rf "$TMP_DIR" ${CC_WRAPPER_DIR:+"$CC_WRAPPER_DIR"}' EXIT
 
 cat > "$TMP_DIR/dlopen_test.c" <<'EOF'
 #include <stdio.h>
@@ -171,7 +196,7 @@ if [[ "$(uname -s)" == "Linux" ]] && command -v objdump >/dev/null 2>&1 && comma
       echo "ERROR: DT_RELR found (breaks glibc < 2.36 / SteamOS sniper)!" >&2
       exit 1
     fi
-    HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|4[0-9])' || true)"
+    HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]' || true)"
     if [[ -n "$HIGH_GLIBC" ]]; then
       echo "ERROR: symbols exceed GLIBC_2.31:" >&2
       echo "$HIGH_GLIBC" >&2

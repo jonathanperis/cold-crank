@@ -32,12 +32,21 @@ var _last_sky_blizz: float = -1.0
 var _last_mat_day: float = -1.0
 var _last_mat_blizz: float = -1.0
 var _last_mat_sim_time: float = -1.0
+var _last_light_rig_pos: Vector3 = Vector3(1e9, 0.0, 0.0)
+var _last_light_tick: int = -1
+var _listener_3d: AudioListener3D = null
 
 
 func setup(p_main: Node3D) -> void:
 	main = p_main
 	_setup_snow_particles()
 	_setup_audio_and_lights()
+	if main._camera_rig != null and DisplayServer.get_name() != "headless":
+		_listener_3d = AudioListener3D.new()
+		_listener_3d.name = "RigAudioListener3D"
+		_listener_3d.position = Vector3(0.0, 14.0, 0.0)
+		main._camera_rig.add_child(_listener_3d)
+		_listener_3d.make_current()
 
 
 func _setup_snow_particles() -> void:
@@ -185,7 +194,6 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		env.fog_light_color = fog_base.lerp(Color(0.34, 0.43, 0.52), blizzard_factor * 0.70)
 		env.fog_depth_begin = lerpf(24.0, 15.0, blizzard_factor)
 		env.fog_depth_end = lerpf(118.0, 76.0, blizzard_factor)
-		env.ssil_intensity = lerpf(1.30, 0.88, day_blend) + blizzard_factor * 0.26
 
 	var wr = main.world_renderer
 	if wr.headlight_mat != null:
@@ -193,7 +201,8 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 	if spindrift_mmi != null:
 		spindrift_mmi.visible = blizzard_factor >= 0.20
 		if main._camera_rig != null:
-			spindrift_mmi.position = Vector3(main._camera_rig.position.x, 0.0, main._camera_rig.position.z)
+			# Snap spindrift bounds to 16m grid so terrain-locked world XZ wisps never slide when panning!
+			spindrift_mmi.position = Vector3(floor(main._camera_rig.position.x / 16.0) * 16.0, 0.0, floor(main._camera_rig.position.z / 16.0) * 16.0)
 	if spindrift_mat != null:
 		spindrift_mat.set_shader_parameter("day_blend", day_blend)
 		spindrift_mat.set_shader_parameter("blizzard_factor", blizzard_factor)
@@ -202,6 +211,7 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		vignette_mat.set_shader_parameter("frost_intensity", frost)
 		vignette_mat.set_shader_parameter("time_sec", pulse_t)
 	if snow_particles != null:
+		snow_particles.local_coords = false
 		snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
 		snow_particles.gravity = Vector3(lerpf(0.5, 16.0, blizzard_factor), -3.0, lerpf(0.2, 4.0, blizzard_factor))
@@ -266,6 +276,11 @@ func update_audio_and_fire_lights(delta: float) -> void:
 			fl.visible = false
 
 	var cpos: Vector3 = main._camera_rig.position if main._camera_rig != null else Vector3.ZERO
+	var cur_tick: int = main.sim.get_tick()
+	if main.sim.get_speed() == 0 and cur_tick == _last_light_tick and cpos.distance_squared_to(_last_light_rig_pos) < 0.25:
+		return
+	_last_light_tick = cur_tick
+	_last_light_rig_pos = cpos
 	var cached: Dictionary = main.world_renderer.cached_arch_bufs
 	var h_cands: Array = []
 	for hk in [1, 26, 20, 2, 3, 4, 5, 25, 37]:

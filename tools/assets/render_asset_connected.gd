@@ -112,7 +112,6 @@ func _init() -> void:
 		"concrete_normal_tex": "res://assets/textures/brutalist_concrete_normal.png",
 		"steel_detail_tex": "res://assets/textures/brutalist_steel_detail.png",
 		"steel_normal_tex": "res://assets/textures/brutalist_steel_normal.png",
-		"glass_detail_tex": "res://assets/textures/brutalist_glass_detail.png",
 	}
 	var ok_all := true
 	for p in tex_map.keys():
@@ -122,7 +121,6 @@ func _init() -> void:
 		else:
 			ok_all = false
 	var snow_tex: Texture2D = load("res://assets/textures/brutalist_snow_detail.png") if ResourceLoader.exists("res://assets/textures/brutalist_snow_detail.png") else null
-	var glass_nrm_tex: Texture2D = load("res://assets/textures/brutalist_glass_normal.png") if ResourceLoader.exists("res://assets/textures/brutalist_glass_normal.png") else null
 	var sh_brut := load("res://shaders/brutalist_pbr.gdshader") as Shader
 	var sh_cit := load("res://shaders/citizens_animated.gdshader") as Shader
 

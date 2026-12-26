@@ -14,6 +14,9 @@ var _res_trends := [0, 0, 0, 0, 0, 0]
 var _wrk_vals := ["0", "0", "0", "0"]
 var _morale_pct: float = 75.0
 var _morale_text: String = "75%"
+var colorblind_mode: bool = false
+var _last_eco: PackedFloat32Array = PackedFloat32Array()
+var _last_extra_tip: String = ""
 var res_labels: Dictionary = {}
 
 const STEEL_DARK := Color(0.068, 0.084, 0.104, 0.97)
@@ -48,10 +51,8 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(382, 100)
 	size = Vector2(382, 100)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
-		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
-	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
-		_semi_font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font
+	_bold_font = UiFonts.bold()
+	_semi_font = UiFonts.semi()
 	for f: String in RES_ICON_FILES + WRK_ICON_FILES + ["ico_morale.png"]:
 		var tex := HudAtlas.get_icon(f)
 		if tex != null:
@@ -68,21 +69,15 @@ func _trend_dir(v: float) -> int:
 
 
 func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
-	if not p_tooltip.is_empty():
-		tooltip_text = p_tooltip
+	_last_extra_tip = p_tooltip
 	if eco.size() < 19:
 		return
+	_last_eco = eco
 	var add_tot: float = eco[3] + (eco[24] if eco.size() >= 25 else 0.0)
 	var chm: float = eco[19] if eco.size() >= 25 else 0.0
 	var chm_tr: int = _trend_dir(eco[20]) if eco.size() >= 25 else 0
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var am_tr: int = _trend_dir(eco[26]) if eco.size() >= 31 else 0
-	var crude: float = eco[1] if eco.size() >= 2 else 0.0
-	var raw_food: float = eco[4] if eco.size() >= 5 else 0.0
-	tooltip_text = "Diesel: %.0fL (Common) / %.0fL (Additive) · Crude: %.0fL\nSteel: %.0f · Chemicals: %.0f · Raw Food: %.0f / Meals: %.0f · Ammo: %.0f\nWorkforce — Workers: %d · Engineers: %d · Drivers: %d · Soldiers: %d\n%s" % [
-		eco[2], add_tot, crude, eco[0], chm, raw_food, eco[5], am,
-		int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]), p_tooltip
-	]
 
 	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, "%.0f" % eco[5], "%.0f" % am]
 	var next_tr := [_trend_dir(eco[17]), 0, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
@@ -98,6 +93,37 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
 	_morale_pct = next_mor
 	_morale_text = next_mor_txt
 	queue_redraw()
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	if _last_eco.size() < 19:
+		return _last_extra_tip
+	var eco := _last_eco
+	var add_tot: float = eco[3] + (eco[24] if eco.size() >= 25 else 0.0)
+	var chm: float = eco[19] if eco.size() >= 25 else 0.0
+	var am: float = eco[25] if eco.size() >= 31 else 0.0
+	var crude: float = eco[1]
+	var raw_food: float = eco[4]
+	if at_position.y >= 24.0 and at_position.y <= 60.0:
+		var cell_w := 360.0 / 6.0
+		var idx := clampi(int((at_position.x - 10.0) / cell_w), 0, 5)
+		match idx:
+			0: return tr("UI_TIP_RES_COMMON") % [eco[2], crude]
+			1: return tr("UI_TIP_RES_ADDITIVE") % add_tot
+			2: return tr("UI_TIP_RES_STEEL") % eco[0]
+			3: return tr("UI_TIP_RES_CHEM") % chm
+			4: return tr("UI_TIP_RES_FOOD") % [eco[5], raw_food]
+			5: return tr("UI_TIP_RES_AMMO") % am
+	if at_position.y > 60.0:
+		if at_position.x < 218.0:
+			var widx := clampi(int((at_position.x - 10.0) / 52.0), 0, 3)
+			match widx:
+				0: return tr("UI_TIP_WRK_W") % int(eco[7])
+				1: return tr("UI_TIP_WRK_E") % int(eco[8])
+				2: return tr("UI_TIP_WRK_D") % int(eco[9])
+				3: return tr("UI_TIP_WRK_S") % int(eco[10])
+		return "%s\n%s" % [tr("UI_TIP_MORALE") % _morale_pct, _last_extra_tip]
+	return _last_extra_tip
 
 
 static func _draw_rivet_on(ci: CanvasItem, p: Vector2, r: float = 2.6) -> void:
@@ -158,7 +184,7 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 
 	ci.draw_rect(Rect2(20, 6, 130, 14), Color(0.06, 0.075, 0.095, 0.92))
 	ci.draw_string(f_bold, Vector2(20, 17), "COLD CRANK", HORIZONTAL_ALIGNMENT_CENTER, 130, 13, AMBER)
-	for rp in [Vector2(16, 13), Vector2(152, 13), Vector2(372, 27), Vector2(372, 56), Vector2(10, 90), Vector2(320, 90)]:
+	for rp in [Vector2(16, 13), Vector2(155, 10), Vector2(375, 24), Vector2(372, 56), Vector2(10, 90), Vector2(324, 92)]:
 		_draw_rivet_on(ci, rp, 2.1)
 
 	var cell_w := 360.0 / 6.0
@@ -191,28 +217,30 @@ func _draw() -> void:
 			draw_texture_rect(wtex, Rect2(wx + 5, 69, 18, 18), false)
 	var m_tex: Texture2D = _icons.get("ico_morale.png", null)
 	if m_tex != null:
-		draw_texture_rect(m_tex, Rect2(223, 69, 18, 18), false)
+		draw_texture_rect(m_tex, Rect2(220, 69, 18, 18), false)
 
 	# Phase 2: All trend triangles + morale bar cells in 1 triangle array call
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
+	var col_pos := Color(0.34, 0.71, 0.91) if colorblind_mode else MINT
+	var col_neg := Color(0.84, 0.37, 0.0) if colorblind_mode else CORAL
 	for i in range(6):
 		var cx := 10.0 + float(i) * cell_w
 		var tr_dir: int = _res_trends[i]
 		if tr_dir != 0:
-			var t_col := MINT if tr_dir > 0 else CORAL
+			var t_col := col_pos if tr_dir > 0 else col_neg
 			var tx := cx + cell_w - 6.5
 			var ty := 42.0
 			pts.append(Vector2(tx, ty - 3.6 * tr_dir))
 			pts.append(Vector2(tx - 3.4, ty + 2.6 * tr_dir))
 			pts.append(Vector2(tx + 3.4, ty + 2.6 * tr_dir))
 			cols.append(t_col); cols.append(t_col); cols.append(t_col)
-	var m_col := MINT if _morale_pct >= 75.0 else (AMBER if _morale_pct >= 55.0 else CORAL)
+	var m_col := col_pos if _morale_pct >= 75.0 else (AMBER if _morale_pct >= 55.0 else col_neg)
 	var lit_segs := int(roundf(clampf(_morale_pct / 100.0, 0.0, 1.0) * 8.0))
 	for si in range(8):
-		var sx := 244.0 + float(si) * 6.0
+		var sx := 240.0 + float(si) * 5.6
 		var sc := m_col if si < lit_segs else Color(0.11, 0.14, 0.18, 1.0)
-		_append_quad(pts, cols, Rect2(sx, 74, 4.6, 8.5), sc)
+		_append_quad(pts, cols, Rect2(sx, 74, 4.4, 8.5), sc)
 	if pts.size() >= 3:
 		var idx := PackedInt32Array()
 		idx.resize(pts.size())
@@ -227,4 +255,4 @@ func _draw() -> void:
 	for i in range(4):
 		var wx := 10.0 + float(i) * 52.0
 		draw_string(f_bold, Vector2(wx + 25, 83), _wrk_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 26, 15, SNOW)
-	draw_string(f_bold, Vector2(293, 83), _morale_text, HORIZONTAL_ALIGNMENT_LEFT, 30, 13, m_col)
+	draw_string(f_bold, Vector2(286, 83), _morale_text, HORIZONTAL_ALIGNMENT_LEFT, 34, 13, m_col)

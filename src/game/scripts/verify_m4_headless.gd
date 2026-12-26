@@ -49,7 +49,7 @@ func _process(_delta: float) -> bool:
 		_frame_step = 1
 		return false
 
-	# 1. Automated Asset Gate: all 49 .glb files exist, load, have ARRAY_COLOR, obey tri & pivot budgets
+	# 1. Automated Asset Gate: all 47 runtime .glb files exist, load, have ARRAY_COLOR, obey tri & pivot budgets
 	var total_tris := 0
 	for stem in EXPECTED_GLBS:
 		var path := "res://assets/meshes/%s.glb" % stem

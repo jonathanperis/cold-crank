@@ -82,6 +82,7 @@ public static class SnowplowVehicleSystem
 
             if (world.IsM2Enabled)
             {
+                v.PurgeGraceSeconds = MathF.Max(0f, v.PurgeGraceSeconds - dt);
                 // Natural slow thaw when weather returns to Moderate Cold.
                 if (v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
                 {
@@ -104,8 +105,8 @@ public static class SnowplowVehicleSystem
                     }
                 }
 
-                // Additive Diesel is immune to Cold Crank across all 4 tiers.
-                if (v.FuelType == FluidType.AdditiveDiesel)
+                // Additive Diesel or Engineer purge grace protects against Cold Crank across all tiers.
+                if (v.FuelType == FluidType.AdditiveDiesel || v.PurgeGraceSeconds > 0f)
                 {
                     v.EngineState = ColdCrankState.Running;
                     v.IdleSeconds = 0f;
@@ -113,12 +114,14 @@ public static class SnowplowVehicleSystem
                 else
                 {
                     float tileTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
-                    if (tier >= ThermalTier.SevereBlizzard && tileTemp <= -35f)
+                    bool shouldStall = (v.IdleWarmToggle == 0 && tier >= ThermalTier.IntenseCold && tileTemp <= -25f) ||
+                                       (v.IdleWarmToggle != 0 && tier >= ThermalTier.SevereBlizzard && tileTemp <= -35f);
+                    if (shouldStall)
                     {
                         v.IdleSeconds += dt;
                         if (v.IdleSeconds >= 6f)
                         {
-                            v.EngineState = ColdCrankState.Gelified;
+                            v.EngineState = tier >= ThermalTier.SevereBlizzard ? ColdCrankState.Gelified : ColdCrankState.ColdCrankStalled;
                             v.Active = 0;
                             v.ThawProgress = 0f;
                             world.AudioEvents.Emit(AudioCueKind.ColdCrankStall, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
@@ -159,9 +162,9 @@ public static class SnowplowVehicleSystem
                 }
             }
 
-            if (world.IsM2Enabled && v.HasTarget == 0 && tier >= ThermalTier.IntenseCold && v.FuelType == FluidType.CommonDiesel)
+            if (world.IsM2Enabled && v.HasTarget == 0 && v.IdleWarmToggle != 0 && world.AmbientTempC < -20f && v.FuelType == FluidType.CommonDiesel)
             {
-                // Active idle resists +1 thermal tier at continuous diesel cost.
+                // Active idle resists +1 thermal tier at continuous diesel cost (only when cold & on Common Diesel).
                 v.EngineState = ColdCrankState.IdlingWarm;
                 v.Fuel = MathF.Max(0f, v.Fuel - (0.04f * dt));
             }

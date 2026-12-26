@@ -40,7 +40,8 @@ public static unsafe class EntryPoint
         }
         catch (Exception ex)
         {
-            GdApi.LogError("OnInitialize failed: " + ex.Message);
+            GdApi.LogErrorSafe("OnInitialize failed: " + ex.GetType().Name, "ColdCrank OnInitialize failed\0"u8);
+            _ = ex;
         }
     }
 
@@ -56,7 +57,8 @@ public static unsafe class EntryPoint
         }
         catch (Exception ex)
         {
-            GdApi.LogError("OnDeinitialize failed: " + ex.Message);
+            GdApi.LogErrorSafe("OnDeinitialize failed: " + ex.GetType().Name, "ColdCrank OnDeinitialize failed\0"u8);
+            _ = ex;
         }
     }
 }

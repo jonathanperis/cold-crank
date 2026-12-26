@@ -562,11 +562,9 @@ func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind:
 			if not is_cit and sm.roughness_texture != null:
 				dup.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
 				dup.set_shader_parameter("has_baked_orm", 1.0)
-			if not is_cit and (sm.resource_name.begins_with("StudioHero_") or sm.emission_texture != null):
-				dup.set_shader_parameter("studio_hero_pbr", 1.0)
-				if sm.emission_texture != null:
-					dup.set_shader_parameter("baked_emission_tex", sm.emission_texture)
-					dup.set_shader_parameter("has_baked_emission", 1.0)
+			if not is_cit and sm.emission_texture != null:
+				dup.set_shader_parameter("baked_emission_tex", sm.emission_texture)
+				dup.set_shader_parameter("has_baked_emission", 1.0)
 			if not is_cit and kind == 21:
 				dup.set_shader_parameter("pumpjack_anim", 1.0)
 			if not is_cit and is_pipe:
@@ -610,7 +608,6 @@ func _load_m7_pbr_textures() -> void:
 			brutalist_mat.set_shader_parameter("snow_detail_tex", sdet)
 			brutalist_mat.set_shader_parameter("has_snow_detail", 1.0)
 			pbr_textures_loaded += 1
-	brutalist_mat.set_shader_parameter("has_glass_normal", 0.0)
 
 	var snow_n := load("res://assets/textures/brutalist_snow_normal.png") as Texture2D
 	var gmat := main._ground_mesh.material_override as ShaderMaterial
@@ -853,9 +850,18 @@ func _upload_lod_bucketed(
 
 	var cnt := buf.size() / 16
 	var buckets: Array[PackedFloat32Array] = []
+	var cursors: PackedInt32Array = PackedInt32Array()
+	cursors.resize(n_lods)
 	for _li in range(n_lods):
-		buckets.append(PackedFloat32Array())
+		var ba := PackedFloat32Array()
+		ba.resize(cnt * 16)
+		buckets.append(ba)
 	var sh_bucket := PackedFloat32Array()
+	if shadow_proxy_mmi != null:
+		sh_bucket.resize(cnt * 16)
+	var sh_cursor := 0
+	var focus_pos: Vector3 = main._camera_rig.global_position if main._camera_rig != null else cam_pos
+	var sh_max_dsq: float = 9216.0 if (main.atmosphere != null and main.atmosphere.current_graphics_preset != "Steam Deck") else 5184.0
 	for i in range(cnt):
 		var o := i * 16
 		var px := buf[o + 3]
@@ -877,22 +883,26 @@ func _upload_lod_bucketed(
 			if dsq > d1_sq:
 				li = 1
 		var b := buckets[li]
-		var start := b.size()
-		b.resize(start + 16)
+		var start := cursors[li] * 16
+		cursors[li] += 1
 		for k in range(16):
 			b[start + k] = buf[o + k]
 		buckets[li] = b
-		if shadow_proxy_mmi != null and dsq <= 4624.0:
-			var ss := sh_bucket.size()
-			sh_bucket.resize(ss + 16)
+		var f_dsq := focus_pos.distance_squared_to(pos)
+		if shadow_proxy_mmi != null and f_dsq <= sh_max_dsq:
+			var ss := sh_cursor * 16
+			sh_cursor += 1
 			for k in range(16):
 				sh_bucket[ss + k] = buf[o + k]
-		if collect_shadows and dsq <= 4900.0:
+		if collect_shadows and f_dsq <= sh_max_dsq:
 			shadow_out.append(Vector3(px, 0.165, pz))
 
 	for li in range(n_lods):
-		_apply_mm(mmi_list[li].multimesh, buckets[li])
+		var b := buckets[li]
+		b.resize(cursors[li] * 16)
+		_apply_mm(mmi_list[li].multimesh, b)
 	if shadow_proxy_mmi != null:
+		sh_bucket.resize(sh_cursor * 16)
 		_apply_mm(shadow_proxy_mmi.multimesh, sh_bucket)
 
 

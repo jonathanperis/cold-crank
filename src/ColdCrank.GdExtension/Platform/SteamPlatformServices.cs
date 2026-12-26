@@ -11,10 +11,12 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
 {
     public static readonly SteamPlatformServices Instance = new();
 
+    private readonly object _unlockLock = new();
     private readonly List<string> _unlocked = new();
     private readonly uint _appId;
     private readonly nint _libHandle;
     private readonly delegate* unmanaged[Cdecl]<byte> _apiInit;
+    private readonly delegate* unmanaged[Cdecl]<void*, int> _apiInitFlat;
     private readonly delegate* unmanaged[Cdecl]<void> _apiRunCallbacks;
     private readonly delegate* unmanaged[Cdecl]<void> _apiShutdown;
     private readonly delegate* unmanaged[Cdecl]<nint> _getUserStats;
@@ -31,26 +33,35 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
             return; // Never ship or initialize native Steamworks with missing/Spacewar 480 AppID.
         }
 
-        string[] candidates = OperatingSystem.IsWindows()
+        Environment.SetEnvironmentVariable("SteamAppId", _appId.ToString());
+        string baseDir = AppContext.BaseDirectory;
+        string[] names = OperatingSystem.IsWindows()
             ? new[] { "steam_api64.dll", "steam_api.dll" }
             : OperatingSystem.IsMacOS()
                 ? new[] { "libsteam_api.dylib" }
                 : new[] { "libsteam_api.so" };
 
-        for (int i = 0; i < candidates.Length; i++)
+        for (int i = 0; i < names.Length; i++)
         {
-            if (NativeLibrary.TryLoad(candidates[i], out _libHandle)) break;
+            string localPath = Path.Combine(baseDir, names[i]);
+            if (File.Exists(localPath) && NativeLibrary.TryLoad(localPath, out _libHandle)) break;
+            if (NativeLibrary.TryLoad(names[i], out _libHandle)) break;
         }
         if (_libHandle == 0) return;
 
+        // Support Steamworks SDK 1.59+ SteamAPI_InitFlat first, falling back to legacy SteamAPI_Init.
+        if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_InitFlat", out nint pInitFlat))
+            _apiInitFlat = (delegate* unmanaged[Cdecl]<void*, int>)pInitFlat;
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_Init", out nint pInit))
             _apiInit = (delegate* unmanaged[Cdecl]<byte>)pInit;
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_RunCallbacks", out nint pRun))
             _apiRunCallbacks = (delegate* unmanaged[Cdecl]<void>)pRun;
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_Shutdown", out nint pShut))
             _apiShutdown = (delegate* unmanaged[Cdecl]<void>)pShut;
-        if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_SteamUserStats_v012", out nint pStats))
-            _getUserStats = (delegate* unmanaged[Cdecl]<nint>)pStats;
+        if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_SteamUserStats_v013", out nint pStats13))
+            _getUserStats = (delegate* unmanaged[Cdecl]<nint>)pStats13;
+        else if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_SteamUserStats_v012", out nint pStats12))
+            _getUserStats = (delegate* unmanaged[Cdecl]<nint>)pStats12;
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_ISteamUserStats_SetAchievement", out nint pSetAch))
             _setAchievement = (delegate* unmanaged[Cdecl]<nint, byte*, byte>)pSetAch;
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_ISteamUserStats_StoreStats", out nint pStore))
@@ -58,9 +69,21 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
         if (NativeLibrary.TryGetExport(_libHandle, "SteamAPI_SteamRemoteStorage_v016", out nint pRs))
             _getRemoteStorage = (delegate* unmanaged[Cdecl]<nint>)pRs;
 
-        if (_apiInit != null && _apiInit() != 0)
+        if (_apiInitFlat != null)
         {
-            _nativeActive = true;
+            byte* errBuf = stackalloc byte[1024];
+            errBuf[0] = 0;
+            _nativeActive = _apiInitFlat(errBuf) == 0;
+        }
+        else if (_apiInit != null)
+        {
+            _nativeActive = _apiInit() != 0;
+        }
+
+        if (!_nativeActive && _libHandle != 0)
+        {
+            NativeLibrary.Free(_libHandle);
+            _libHandle = 0;
         }
     }
 
@@ -83,31 +106,36 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
     public void UnlockAchievement(string achievementId)
     {
         if (string.IsNullOrEmpty(achievementId)) return;
-        for (int i = 0; i < _unlocked.Count; i++)
+        lock (_unlockLock)
         {
-            if (string.Equals(_unlocked[i], achievementId, StringComparison.Ordinal)) return;
-        }
-        _unlocked.Add(achievementId);
-        if (_nativeActive && _getUserStats != null && _setAchievement != null && _storeStats != null)
-        {
-            nint stats = _getUserStats();
-            if (stats != 0)
+            for (int i = 0; i < _unlocked.Count; i++)
             {
+                if (string.Equals(_unlocked[i], achievementId, StringComparison.Ordinal)) return;
+            }
+            if (_nativeActive && _getUserStats != null && _setAchievement != null && _storeStats != null)
+            {
+                nint stats = _getUserStats();
+                if (stats == 0) return;
                 byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(achievementId + "\0");
+                bool ok;
                 fixed (byte* p = utf8)
                 {
-                    _setAchievement(stats, p);
+                    ok = _setAchievement(stats, p) != 0;
                 }
-                _storeStats(stats);
+                if (!ok || _storeStats(stats) == 0) return;
             }
+            _unlocked.Add(achievementId);
         }
     }
 
     public string GetUnlockedAchievementsSummary()
     {
-        string prefix = _nativeActive ? $"Steam({_appId}): " : "";
-        if (_unlocked.Count == 0) return $"{prefix}0/6 unlocked";
-        return $"{prefix}{_unlocked.Count}/6: {string.Join(", ", _unlocked)}";
+        lock (_unlockLock)
+        {
+            string prefix = _nativeActive ? $"Steam({_appId}): " : "";
+            if (_unlocked.Count == 0) return $"{prefix}0/6 unlocked";
+            return $"{prefix}{_unlocked.Count}/6: {string.Join(", ", _unlocked)}";
+        }
     }
 
     public static uint ReadConfiguredAppId()
@@ -119,18 +147,20 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
         }
         try
         {
-            if (File.Exists("steam_appid.txt"))
+            string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
+            string path = File.Exists(baseAppId) ? baseAppId : "steam_appid.txt";
+            if (File.Exists(path))
             {
-                string txt = File.ReadAllText("steam_appid.txt").Trim();
+                string txt = File.ReadAllText(path).Trim();
                 if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
                 {
                     return fileId;
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore unreadable working directory in sandboxed launches.
+            Console.Error.WriteLine($"[SteamPlatformServices] steam_appid.txt read skipped: {ex.GetType().Name}");
         }
         return 0U; // Zero = unset (never fall back to Spacewar 480!).
     }

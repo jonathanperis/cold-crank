@@ -7,7 +7,7 @@ uniform vec4 snow_shadow_tint : source_color = vec4(0.38, 0.47, 0.57, 1.0);
 uniform vec4 grid_line_color : source_color = vec4(0.247, 0.820, 0.910, 1.0);
 
 uniform sampler2D surface_tex : filter_linear, repeat_disable;
-uniform sampler2D snow_normal_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D snow_normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D snow_detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D road_detail_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float has_surface_tex = 0.0;
@@ -42,7 +42,9 @@ float eval_ground_disp(vec2 xz) {
 	float inv_span = 1.0 / max(surface_span, 1.0);
 	vec2 rel = (xz - surface_origin) * inv_span;
 	if (rel.x < 0.0 || rel.x > 1.0 || rel.y < 0.0 || rel.y > 1.0) return 0.0;
-	vec4 s_c = textureLod(surface_tex, rel, 0.0);
+	// Snap vertex lookup to texel center so Oil/Ore/Chem/Rubble/Fire edges never bilinear-spike phantom ice ridges!
+	vec2 rel_snap = (floor(xz - surface_origin) + 0.5) * inv_span;
+	vec4 s_c = textureLod(surface_tex, clamp(rel_snap, vec2(0.0), vec2(1.0)), 0.0);
 	float r_c = s_c.g;
 	float temp_c = s_c.b;
 	float open_snow = (1.0 - smoothstep(0.03, 0.22, r_c)) * (1.0 - smoothstep(0.62, 0.80, temp_c));
@@ -55,7 +57,7 @@ float eval_ground_disp(vec2 xz) {
 void vertex() {
 	vec3 wp_base = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h0 = eval_ground_disp(wp_base.xz);
-	float eps = 0.55;
+	float eps = 2.0;
 	float hx = eval_ground_disp(wp_base.xz + vec2(eps, 0.0));
 	float hz = eval_ground_disp(wp_base.xz + vec2(0.0, eps));
 	VERTEX.y += h0;
@@ -82,9 +84,7 @@ void fragment() {
 	float height_val = sas_macro * 0.72 + sas_fine * 0.28;
 	vec2 uv_s1 = wp * 0.052;
 	if (has_snow_normal > 0.5) {
-		vec4 sn1 = texture(snow_normal_tex, uv_s1);
-		n_map = sn1.rgb;
-		height_val = mix(height_val, sn1.a, 0.52);
+		n_map = texture(snow_normal_tex, uv_s1).rgb;
 	}
 
 	vec3 snow_col = mix(snow_shadow_tint.rgb, snow_mid.rgb, smoothstep(0.18, 0.64, sas_macro * 0.68 + height_val * 0.32));
@@ -92,6 +92,8 @@ void fragment() {
 	float rough = mix(0.88, 0.64, wind_streak * 0.55 + glint * 0.45);
 	if (has_snow_detail > 0.5) {
 		vec4 sd1 = texture(snow_detail_tex, uv_s1);
+		float detail_h = dot(sd1.rgb, vec3(0.3333));
+		height_val = mix(height_val, detail_h, 0.42);
 		snow_col = mix(snow_col, snow_col * mix(vec3(0.88), vec3(1.14), sd1.rgb), 0.52);
 		rough = mix(rough, sd1.a, 0.42);
 	}
@@ -153,8 +155,8 @@ void fragment() {
 			float ruts = (smoothstep(0.14, 0.22, f_lane) * (1.0 - smoothstep(0.31, 0.39, f_lane))
 				+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
 			float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
-			if (ew_score > 3.5 && ns_score > 3.5) {
-				// Clean paved intersection apron instead of waffle cross-ruts.
+			if ((b_e || b_w) && (b_n || b_s) && (ew_score >= 1.5 && ns_score >= 1.5 || (ew_score >= 1.0 && ns_score >= 1.0))) {
+				// Clean paved intersection / T-junction / L-corner apron without snapping cross-ruts.
 				ruts = 0.0;
 				center_spine = 0.0;
 			}
@@ -195,6 +197,8 @@ void fragment() {
 				vec3 slush_track = mix(vec3(0.34, 0.40, 0.48), vec3(0.15, 0.19, 0.25), ruts * 0.72);
 				float cover = smoothstep(0.06, 0.54, snow_frac + noise_edge * 0.95 - ruts * 0.40);
 				col = mix(snow_col, mix(slush_track, snow_col, cover), track_mask);
+				rough = mix(rough, mix(0.62, 0.88, cover), track_mask);
+				spec = mix(spec, mix(0.34, 0.22, cover), track_mask);
 			}
 		}
 

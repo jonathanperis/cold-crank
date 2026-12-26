@@ -81,7 +81,7 @@ public static class BuildingCatalog
         BuildingDef def = Get((VisualKind)defId);
         if (def.TechTier <= 1) return true;
 
-        bool hasRefinery = false, hasBoiler = false, hasFoundry = false, hasChem = false, hasSchool = false;
+        bool hasRefinery = false, hasBoiler = false, hasFoundry = false, hasChem = false, hasSchool = false, hasAdditiveRef = false, hasDualFactory = false;
         ReadOnlySpan<Ecs.EntityId> bEnts = world.Buildings.Entities;
         Span<BuildingComponent> bData = world.Buildings.Data;
         for (int i = 0; i < bEnts.Length; i++)
@@ -94,6 +94,8 @@ public static class BuildingCatalog
                 case VisualKind.BuildingBoiler: hasBoiler = true; break;
                 case VisualKind.BuildingSteelFoundry: hasFoundry = true; break;
                 case VisualKind.BuildingChemicalPlant: hasChem = true; break;
+                case VisualKind.BuildingAdditiveRefinery: hasAdditiveRef = true; break;
+                case VisualKind.BuildingDualFactory: hasDualFactory = true; break;
                 case VisualKind.BuildingTechSchool:
                 case VisualKind.BuildingDrivingCenter:
                 case VisualKind.BuildingBarracks:
@@ -103,10 +105,15 @@ public static class BuildingCatalog
         }
         if (def.TechTier == 2)
         {
-            return (hasRefinery && hasBoiler && hasFoundry) || world.Clock.DayNumber >= 2;
+            return hasRefinery && hasBoiler && hasFoundry;
         }
-        return hasChem && hasSchool;
+        return hasChem && hasAdditiveRef && hasDualFactory && hasSchool;
     }
+
+    public static bool IsPlayerBuildable(ushort defId) =>
+        IsValidBuildingKind(defId) &&
+        (VisualKind)defId != VisualKind.BuildingRivalOutpost &&
+        (VisualKind)defId != VisualKind.BuildingExpeditionCore;
 
     public static bool GetVehicleProductionSpec(byte unitKind, out float steelCost, out bool requiresMilMode, out bool isTrain)
     {
@@ -272,7 +279,7 @@ public static class BuildingCatalog
         VisualKind.BuildingDualFactory => new(
             kind, steelCost: 50f, requiredWorkers: 2, requiredEngineers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,
             dieselConsumePerSec: 0.28f, tankCapacity: 35f,
-            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 3),
+            defaultPriority: LogisticsPriority.Normal, isPipelineNode: true, techTier: 2),
 
         VisualKind.BuildingTrainStation => new(
             kind, steelCost: 65f, requiredWorkers: 2, requiredDrivers: 1, defaultShiftMode: ShiftMode.TwoShifts24h,

@@ -33,6 +33,9 @@ public enum SimCommandKind : byte
     AssignBuildingDistrict = 29,
     SetDistrictLogisticsPriority = 30,
     SetDistrictEvacuate = 31,
+    DemolishBuilding = 32,
+    GarrisonBunker = 33,
+    UngarrisonBunker = 34,
 }
 
 /// <summary>
@@ -149,4 +152,13 @@ public readonly struct SimCommand
 
     public static SimCommand SetDistrictEvacuate(int districtId, bool evacuate) =>
         new(SimCommandKind.SetDistrictEvacuate, arg0: districtId, flag0: evacuate ? (byte)1 : (byte)0);
+
+    public static SimCommand DemolishBuilding(int buildingEntityRaw) =>
+        new(SimCommandKind.DemolishBuilding, arg0: buildingEntityRaw);
+
+    public static SimCommand GarrisonBunker(int bunkerEntityRaw) =>
+        new(SimCommandKind.GarrisonBunker, arg0: bunkerEntityRaw);
+
+    public static SimCommand UngarrisonBunker(int bunkerEntityRaw) =>
+        new(SimCommandKind.UngarrisonBunker, arg0: bunkerEntityRaw);
 }

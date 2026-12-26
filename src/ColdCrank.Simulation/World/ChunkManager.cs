@@ -86,9 +86,9 @@ public sealed class ChunkManager
 
     internal WorldChunk GetOrCreateChunkWithDeposits(ChunkCoord coord, ushort oil, ushort ore, ushort chem)
     {
-        if (_map.TryGetValue(coord, out WorldChunk? existing))
+        if (_map.ContainsKey(coord))
         {
-            return existing;
+            throw new InvalidDataException($"Duplicate chunk coordinate in save: ({coord.X},{coord.Y}).");
         }
 
         WorldZone zone = ComputeZone(coord);

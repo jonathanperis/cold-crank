@@ -200,8 +200,8 @@ public sealed class PipelineNetworkGraph
             EntityId e = pipeEntities[i];
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(e);
             h ^= e.Raw; h *= 1099511628211UL;
-            h ^= (uint)(int)tr.CurrX; h *= 1099511628211UL;
-            h ^= (uint)(int)tr.CurrY; h *= 1099511628211UL;
+            h ^= (uint)(int)MathF.Floor(tr.CurrX); h *= 1099511628211UL;
+            h ^= (uint)(int)MathF.Floor(tr.CurrY); h *= 1099511628211UL;
             bool isValve = world.Valves.Has(e);
             ushort defId = world.Buildings.GetRef(e).DefId;
             if (isValve || defId is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe)
@@ -261,8 +261,8 @@ public sealed class PipelineNetworkGraph
         {
             EntityId e = pipeEntities[i];
             ref readonly SimTransform2D ti = ref world.Transforms.GetRef(e);
-            int ix = (int)ti.CurrX;
-            int iy = (int)ti.CurrY;
+            int ix = (int)MathF.Floor(ti.CurrX);
+            int iy = (int)MathF.Floor(ti.CurrY);
             _nodeX[i] = ix;
             _nodeY[i] = iy;
             bool isValve = world.Valves.Has(e);
@@ -656,7 +656,8 @@ public sealed class PipelineNetworkGraph
             int g = _groupIdByNode[i];
             FluidType fluid = _groupAdditive[g] != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
             pipeNodes[i].CurrentFluid = fluid;
-            pipeNodes[i].IsGelified = (freezingWeather && fluid == FluidType.CommonDiesel && pipeNodes[i].IsHeated == 0)
+            bool m1HeatedProtected = pipeNodes[i].IsHeated != 0 && (world.Buildings.GetRef(e).Flags & BuildingFlags.StarvedOfFuel) == 0;
+            pipeNodes[i].IsGelified = (freezingWeather && fluid == FluidType.CommonDiesel && !m1HeatedProtected)
                 ? (byte)1
                 : (byte)0;
 
@@ -741,7 +742,14 @@ public sealed class PipelineNetworkGraph
             }
         }
 
-        return hasValveOverride ? valvePrio : Data.BuildingCatalog.Get((VisualKind)defId).DefaultPriority;
+        if (hasValveOverride) return valvePrio;
+        int distId = world.Buildings.GetRef(pipeEntities[nodeIndex]).DistrictId;
+        if (distId >= 0 && distId < world.DistrictPolicies.Length)
+        {
+            LogisticsPriority distPrio = world.DistrictPolicies[distId].DefaultLogisticsPriority;
+            if (distPrio != LogisticsPriority.Normal) return distPrio;
+        }
+        return Data.BuildingCatalog.Get((VisualKind)defId).DefaultPriority;
     }
 
     private void SolveStepM2(SimulationWorld world, float dt)
@@ -757,7 +765,7 @@ public sealed class PipelineNetworkGraph
 
         EnsureTopology(world, pipeEntities);
 
-        // Pass 0.5: Open Additive Valves actively purge adjacent gelified nodes via cached valve adjacency CSR.
+        // Pass 0.5: Open Additive Valves purge adjacent gelified nodes strictly using connected same-group Additive tanks/refineries (zero global pool teleport!).
         bool additiveDepleted = false;
         bool anyPurged = false;
         for (int i = 0; i < n; i++)
@@ -768,6 +776,7 @@ public sealed class PipelineNetworkGraph
             valve.SegmentId = _segIdByNode[i];
             if (valve.IsOpen == 0 || valve.InjectedFluid != FluidType.AdditiveDiesel) continue;
 
+            int vGroup = _groupIdByNode[i];
             int start = _valveAdjStart[i];
             int end = start + _valveAdjCount[i];
             for (int a = start; a < end; a++)
@@ -775,9 +784,21 @@ public sealed class PipelineNetworkGraph
                 int j = _valveAdjList[a];
                 if (pipeNodes[j].IsGelified == 0) continue;
 
-                if (world.Economy.AdditiveReservePool >= 2.0f)
+                // Draw 2.0L from a real connected Additive tank/refinery in this segment/group.
+                float taken = 0f;
+                for (int s = 0; s < n && taken < 2.0f; s++)
                 {
-                    world.Economy.AdditiveReservePool -= 2.0f;
+                    if (_groupIdByNode[s] != vGroup && _segIdByNode[s] != valve.SegmentId) continue;
+                    EntityId se = pipeEntities[s];
+                    if (!world.DieselReservoirs.Has(se)) continue;
+                    ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
+                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= 0.05f) continue;
+                    float pull = MathF.Min(2.0f - taken, sr.CurrentVolume);
+                    sr.CurrentVolume -= pull;
+                    taken += pull;
+                }
+                if (taken >= 1.99f)
+                {
                     pipeNodes[j].IsGelified = 0;
                     pipeNodes[j].ThawProgress = 0f;
                     pipeNodes[j].CurrentFluid = FluidType.AdditiveDiesel;
@@ -844,26 +865,22 @@ public sealed class PipelineNetworkGraph
                 _groupAdditive[g] = 1;
                 _groupHasAdditiveSource[g] = 1;
             }
-            else if (defId == (ushort)VisualKind.BuildingExpeditionCore)
-            {
-                _groupHasAdditiveSource[g] = 1;
-                _groupDemandPerSec[g] += res.ConsumptionPerSecond;
-            }
             else if (defId == (ushort)VisualKind.BuildingRefinery || defId == (ushort)VisualKind.BuildingReserveTank)
             {
-                if (res.Fluid == FluidType.AdditiveDiesel)
+                if (res.Fluid == FluidType.AdditiveDiesel && res.CurrentVolume > 0.25f)
                 {
                     _groupAdditiveSupply[g] += res.CurrentVolume;
                     if (defId == (ushort)VisualKind.BuildingReserveTank)
                     {
                         _groupHasAdditiveSource[g] = 1;
                     }
+                    res.CurrentVolume = 0f;
                 }
-                else
+                else if (res.Fluid == FluidType.CommonDiesel)
                 {
                     _groupSupply[g] += res.CurrentVolume;
+                    res.CurrentVolume = 0f;
                 }
-                res.CurrentVolume = 0f;
             }
             else
             {
@@ -871,14 +888,13 @@ public sealed class PipelineNetworkGraph
             }
         }
 
-        // Confirm real Additive availability per group (else fall back to CommonDiesel & warn).
+        // Confirm real local Additive availability per group (zero wireless global pool fallback!).
         for (int i = 0; i < n; i++)
         {
             if (_groupIdByNode[i] != i) continue;
             _groupHadCommon[i] = _groupSupply[i] > 0.01f ? (byte)1 : (byte)0;
             if (_groupAdditive[i] == 0) continue;
-            bool poolUsable = _groupHasAdditiveSource[i] != 0 && world.Economy.AdditiveReservePool > 0.01f;
-            if (_groupAdditiveSupply[i] <= 0.01f && !poolUsable)
+            if (_groupAdditiveSupply[i] <= 0.01f)
             {
                 _groupAdditive[i] = 0;
                 additiveDepleted = true;
@@ -916,22 +932,12 @@ public sealed class PipelineNetworkGraph
                     deficit = MathF.Min(deficit, MathF.Max(res.ConsumptionPerSecond * dt * 1.1f, deficit * 0.65f));
                 }
 
-                if (_groupAdditive[g] != 0)
+                if (_groupAdditive[g] != 0 && _groupAdditiveSupply[g] > 0f)
                 {
-                    if (_groupAdditiveSupply[g] > 0f)
-                    {
-                        float takeAdd = MathF.Min(deficit, _groupAdditiveSupply[g]);
-                        res.CurrentVolume += takeAdd;
-                        _groupAdditiveSupply[g] -= takeAdd;
-                        deficit -= takeAdd;
-                    }
-                    if (deficit > 0f && _groupHasAdditiveSource[g] != 0 && world.Economy.AdditiveReservePool > 0f)
-                    {
-                        float takePool = MathF.Min(deficit, world.Economy.AdditiveReservePool);
-                        res.CurrentVolume += takePool;
-                        world.Economy.AdditiveReservePool -= takePool;
-                        deficit -= takePool;
-                    }
+                    float takeAdd = MathF.Min(deficit, _groupAdditiveSupply[g]);
+                    res.CurrentVolume += takeAdd;
+                    _groupAdditiveSupply[g] -= takeAdd;
+                    deficit -= takeAdd;
                 }
                 if (deficit > 0f && _groupSupply[g] > 0f)
                 {
@@ -942,7 +948,7 @@ public sealed class PipelineNetworkGraph
             }
         }
 
-        // Pass 4: Return surplus fuel to Reserve Tanks and Refineries.
+        // Pass 4: Return surplus fuel to matching-fluid Reserve Tanks and Refineries (zero Common<->Additive alchemy!).
         for (int i = 0; i < n; i++)
         {
             EntityId e = pipeEntities[i];
@@ -951,28 +957,39 @@ public sealed class PipelineNetworkGraph
             int g = _groupIdByNode[i];
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(e);
             float space = res.MaxVolume - res.CurrentVolume;
-            float storeAdd = 0f;
-            float storeCommon = 0f;
-            if (_groupAdditiveSupply[g] > 0f && space > 0f)
+            if (space <= 0f)
             {
-                storeAdd = MathF.Min(space, _groupAdditiveSupply[g]);
+                _groupReserveVol[g] += res.CurrentVolume;
+                continue;
+            }
+            if (res.CurrentVolume <= 0.25f)
+            {
+                if (_groupAdditiveSupply[g] >= _groupSupply[g] && _groupAdditiveSupply[g] > 0.001f)
+                {
+                    float storeAdd = MathF.Min(space, _groupAdditiveSupply[g]);
+                    res.CurrentVolume += storeAdd;
+                    _groupAdditiveSupply[g] -= storeAdd;
+                    res.Fluid = FluidType.AdditiveDiesel;
+                }
+                else if (_groupSupply[g] > 0.001f)
+                {
+                    float storeCommon = MathF.Min(space, _groupSupply[g]);
+                    res.CurrentVolume += storeCommon;
+                    _groupSupply[g] -= storeCommon;
+                    res.Fluid = FluidType.CommonDiesel;
+                }
+            }
+            else if (res.Fluid == FluidType.AdditiveDiesel && _groupAdditiveSupply[g] > 0f)
+            {
+                float storeAdd = MathF.Min(space, _groupAdditiveSupply[g]);
                 res.CurrentVolume += storeAdd;
                 _groupAdditiveSupply[g] -= storeAdd;
-                space -= storeAdd;
             }
-            if (_groupSupply[g] > 0f && space > 0f)
+            else if (res.Fluid == FluidType.CommonDiesel && _groupSupply[g] > 0f)
             {
-                storeCommon = MathF.Min(space, _groupSupply[g]);
+                float storeCommon = MathF.Min(space, _groupSupply[g]);
                 res.CurrentVolume += storeCommon;
                 _groupSupply[g] -= storeCommon;
-            }
-            if (storeAdd > storeCommon && storeAdd > 0.01f)
-            {
-                res.Fluid = FluidType.AdditiveDiesel;
-            }
-            else if (storeCommon > 0.01f)
-            {
-                res.Fluid = FluidType.CommonDiesel;
             }
             _groupReserveVol[g] += res.CurrentVolume;
         }
@@ -989,11 +1006,7 @@ public sealed class PipelineNetworkGraph
                 float store = MathF.Min(res.MaxVolume - res.CurrentVolume, _groupAdditiveSupply[g]);
                 res.CurrentVolume += store;
                 _groupAdditiveSupply[g] -= store;
-                if (_groupAdditiveSupply[g] > 0f)
-                {
-                    world.Economy.AdditiveReservePool = MathF.Min(320f, world.Economy.AdditiveReservePool + _groupAdditiveSupply[g]);
-                    _groupAdditiveSupply[g] = 0f;
-                }
+                // Keep overflow in local tank (no global cap vaporization into AdditiveReservePool).
             }
             else if (b.DefId == (ushort)VisualKind.BuildingRefinery && _groupSupply[g] > 0f)
             {
@@ -1003,23 +1016,33 @@ public sealed class PipelineNetworkGraph
             }
         }
 
-        // Prevent fuel vaporization if ReserveTanks/Refineries were saturated after Additive filled space first.
+        // Preserve any remaining matching-fluid surplus inside group ReserveTanks/Refineries (zero vaporization).
         for (int i = 0; i < n; i++)
         {
             EntityId e = pipeEntities[i];
             int g = _groupIdByNode[i];
-            if (_groupSupply[g] <= 0.001f || !world.DieselReservoirs.Has(e)) continue;
+            if ((_groupSupply[g] <= 0.001f && _groupAdditiveSupply[g] <= 0.001f) || !world.DieselReservoirs.Has(e)) continue;
             ref readonly BuildingComponent b = ref world.Buildings.GetRef(e);
-            if (b.DefId is (ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery)
+            if (b.DefId is (ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery)
             {
                 ref DieselReservoir res = ref world.DieselReservoirs.GetRef(e);
                 float room = MathF.Max(0f, res.MaxVolume - res.CurrentVolume);
                 if (room > 0f)
                 {
-                    float keep = MathF.Min(room, _groupSupply[g]);
-                    res.CurrentVolume += keep;
-                    _groupSupply[g] -= keep;
-                    if (b.DefId == (ushort)VisualKind.BuildingReserveTank) _groupReserveVol[g] += keep;
+                    if (res.Fluid == FluidType.AdditiveDiesel && _groupAdditiveSupply[g] > 0.001f)
+                    {
+                        float keep = MathF.Min(room, _groupAdditiveSupply[g]);
+                        res.CurrentVolume += keep;
+                        _groupAdditiveSupply[g] -= keep;
+                        if (b.DefId == (ushort)VisualKind.BuildingReserveTank) _groupReserveVol[g] += keep;
+                    }
+                    else if (res.Fluid == FluidType.CommonDiesel && _groupSupply[g] > 0.001f)
+                    {
+                        float keep = MathF.Min(room, _groupSupply[g]);
+                        res.CurrentVolume += keep;
+                        _groupSupply[g] -= keep;
+                        if (b.DefId == (ushort)VisualKind.BuildingReserveTank) _groupReserveVol[g] += keep;
+                    }
                 }
             }
         }
@@ -1071,7 +1094,7 @@ public sealed class PipelineNetworkGraph
             bool shouldGelify = fluid == FluidType.CommonDiesel && !isHeatedProtected &&
                 (tier >= ThermalTier.Whiteout || (tier >= ThermalTier.SevereBlizzard && tileTemp <= -35f));
 
-            if (shouldGelify && _nodeIsValve[i] == 0)
+            if (shouldGelify)
             {
                 if (pipeNodes[i].IsGelified == 0 && pipeNodes[i].ThawProgress > 0f)
                 {
@@ -1097,7 +1120,7 @@ public sealed class PipelineNetworkGraph
 
             if (!hasRes) continue;
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(e);
-            if (fluid == FluidType.AdditiveDiesel || res.Fluid != FluidType.AdditiveDiesel || res.CurrentVolume <= 0.1f || _groupHadCommon[g] != 0)
+            if (res.CurrentVolume <= 0.25f)
             {
                 res.Fluid = fluid;
             }

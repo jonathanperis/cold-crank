@@ -20,8 +20,6 @@ suite under `src/game/assets/textures/`:
   - brutalist_steel_normal.png     (RGB: OpenGL tangent-space normal)
   - brutalist_snow_detail.png      (RGBA: wind-swept sastrugi snow + A=roughness)
   - brutalist_snow_normal.png      (RGBA: OpenGL sastrugi normal + A=height)
-  - brutalist_glass_detail.png     (RGBA: frosted wired glazing + mullions + A=roughness)
-  - brutalist_glass_normal.png     (RGB: recessed mullions + diamond wire normal)
   - brutalist_road_detail.png      (RGBA: frozen dark tarmac/slush/ice + A=roughness)
 
 Requires PIL + NumPy only.
@@ -438,7 +436,6 @@ def main() -> None:
     build_concrete()
     build_steel()
     build_snow()
-    build_glass()
     build_road()
     pngs = sorted(f for f in os.listdir(OUT_DIR) if f.endswith(".png"))
     total_kb = sum(os.path.getsize(os.path.join(OUT_DIR, f)) for f in pngs) / 1024.0

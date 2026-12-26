@@ -29,7 +29,7 @@ public static class CombatAndDestructionSystem
         // Trigger Local Alarm on attacked district automatically (docs/08 §4).
         BuildingFlags prevFlags = b.Flags;
         IntegrityBand prevBand = b.Band;
-        if (b.DistrictId >= 0 && b.DistrictId < world.DistrictPolicies.Length)
+        if (b.FactionId == 0 && b.DistrictId >= 0 && b.DistrictId < world.DistrictPolicies.Length)
         {
             world.DistrictPolicies[b.DistrictId].SecurityState = DistrictSecurityState.LocalAlarm;
             b.Flags |= BuildingFlags.UnderLocalAlarm;
@@ -133,7 +133,9 @@ public static class CombatAndDestructionSystem
             };
         }
 
-        float steelSalvage = MathF.Max(6f, BuildingCatalog.Get((VisualKind)origDef).SteelCost * 0.45f);
+        float steelSalvage = origDef is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe
+            ? MathF.Max(1f, BuildingCatalog.Get((VisualKind)origDef).SteelCost * 0.5f)
+            : MathF.Max(4f, BuildingCatalog.Get((VisualKind)origDef).SteelCost * 0.45f);
         world.Rubbles.Add(id, new RubbleComponent
         {
             OriginalDefId = origDef,
@@ -169,7 +171,6 @@ public static class CombatAndDestructionSystem
             world.Chunks.MarkThermalDirtyInRadius(tx, ty, fireRadius + 2);
             world.Milestones.TotalChemicalFires++;
             world.AudioEvents.Emit(AudioCueKind.ChemicalExplosion, world.Clock.Tick, tx, ty, cooldownTicks: 20);
-            if (world.DieselReservoirs.Has(id)) world.DieselReservoirs.GetRef(id).CurrentVolume = 0f;
         }
 
         // Ammo Factory secondary explosion damages nearby buildings (docs/05 §4!).
@@ -264,24 +265,20 @@ public static class CombatAndDestructionSystem
                     df.ProductionProgress += (reqMil ? 4.2f : 5.5f) * retoolMult * moraleMult * fInteg * dt;
                     if (df.ProductionProgress >= 100f)
                     {
-                        if (world.Economy.Steel >= steelCost)
-                        {
-                            world.Economy.Steel -= steelCost;
-                            df.ProductionProgress = 0f;
-                            df.QueueCount--;
-                            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fid);
-                            EntityId spawned = SpawnQueuedVehicle(world, (VisualKind)df.QueuedUnitKind, tr.CurrX + 2.5f, tr.CurrY + 2.5f, fid);
-                            if (df.QueueCount == 0) df.QueuedUnitKind = 0;
-                            _ = spawned;
-                        }
-                        else
-                        {
-                            df.ProductionProgress = 100f;
-                        }
+                        byte builtKind = df.PopFront();
+                        df.ProductionProgress = 0f;
+                        ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fid);
+                        EntityId spawned = SpawnQueuedVehicle(world, (VisualKind)builtKind, tr.CurrX + 2.5f, tr.CurrY + 2.5f, fid);
+                        // Steel was already reserved/deducted at enqueue time (compat guard if zeroed externally).
+                        _ = steelCost;
+                        _ = spawned;
                     }
                     continue;
                 }
             }
+
+            // Disable near-free auto-spawn when EnforceDepositPlacement != 0 (Expedition uses explicit paid queues).
+            if (world.EnforceDepositPlacement != 0) continue;
 
             if (df.MilitaryMode != 0)
             {
@@ -365,16 +362,27 @@ public static class CombatAndDestructionSystem
             world.QueuedTrainStationEntity = EntityId.None;
             return;
         }
-        world.TrainBuildProgress += 3.0f * dt;
-        if (world.TrainBuildProgress >= 100f && world.Economy.Steel >= 120f)
+        ref readonly BuildingComponent sb = ref world.Buildings.GetRef(sid);
+        if ((sb.Flags & BuildingFlags.StarvedOfFuel) != 0) return;
+        float integ = ProductionAndThermalSystem.GetBuildingIntegrityMultiplier(sb.Band);
+        if (integ <= 0f) return;
+        float staff = PipelineFluidSystem.GetStaffRatio(world, sid);
+        if (staff <= 0.01f) return;
+        float moraleMult = CitizenRoutineSystem.GetMoraleProductionMultiplier(world);
+        world.TrainBuildProgress += 3.0f * staff * integ * moraleMult * dt;
+        if (world.TrainBuildProgress >= 100f)
         {
-            world.Economy.Steel -= 120f;
             world.TrainBuildProgress = 0f;
             world.QueuedTrainCount--;
             ref readonly SimTransform2D st = ref world.Transforms.GetRef(sid);
             int sx = (int)MathF.Floor(st.CurrX);
             int sy = (int)MathF.Floor(st.CurrY);
-            world.SpawnArmoredTrain(sx, sy, sx - 12, sx + 12, factionId: 0, FluidType.CommonDiesel, isIncendiary: false);
+            // Measure actual connected horizontal rail bounds instead of hardcoding [sx-12, sx+12].
+            int minRx = sx;
+            int maxRx = sx;
+            while (minRx > sx - 64 && world.IsOperationalRailAt(minRx - 1, sy)) minRx--;
+            while (maxRx < sx + 64 && world.IsOperationalRailAt(maxRx + 1, sy)) maxRx++;
+            world.SpawnArmoredTrain(sx, sy, minRx, maxRx, factionId: 0, FluidType.CommonDiesel, isIncendiary: false);
             if (world.QueuedTrainCount == 0) world.QueuedTrainStationEntity = EntityId.None;
         }
     }
@@ -515,7 +523,13 @@ public static class CombatAndDestructionSystem
             {
                 case RuinDestiny.Cannibalize:
                 {
-                    float rate = tractorNearby ? 32f : 18f;
+                    float rate = tractorNearby ? 32f : (world.GameMode == GameModeKind.ExpeditionFirstWhiteout ? 0f : 18f);
+                    if (rate <= 0f && !HasFriendlyRepairUnitNear(world, rtr.CurrX, rtr.CurrY, 6.5f))
+                    {
+                        DispatchIdleRepairerToward(world, rtr.CurrX, rtr.CurrY);
+                        break;
+                    }
+                    if (rate <= 0f) rate = 14f;
                     rub.ClearProgress += rate * dt;
                     if (rub.ClearProgress >= 100f)
                     {
@@ -529,6 +543,11 @@ public static class CombatAndDestructionSystem
                 }
                 case RuinDestiny.FortifyBunker:
                 {
+                    if (world.GameMode == GameModeKind.ExpeditionFirstWhiteout && !tractorNearby && !HasFriendlyRepairUnitNear(world, rtr.CurrX, rtr.CurrY, 6.5f))
+                    {
+                        DispatchIdleRepairerToward(world, rtr.CurrX, rtr.CurrY);
+                        break;
+                    }
                     rub.RebuildProgress += 24f * dt;
                     if (rub.RebuildProgress >= 100f && world.Economy.Steel >= 10f)
                     {
@@ -572,11 +591,21 @@ public static class CombatAndDestructionSystem
                 {
                     if (rub.ClearProgress < 100f)
                     {
+                        if (world.GameMode == GameModeKind.ExpeditionFirstWhiteout && !tractorNearby && !HasFriendlyRepairUnitNear(world, rtr.CurrX, rtr.CurrY, 6.5f))
+                        {
+                            DispatchIdleRepairerToward(world, rtr.CurrX, rtr.CurrY);
+                            break;
+                        }
                         float clearRate = tractorNearby ? 22f : 6f;
                         rub.ClearProgress = MathF.Min(100f, rub.ClearProgress + (clearRate * dt));
                     }
                     else
                     {
+                        if (world.GameMode == GameModeKind.ExpeditionFirstWhiteout && !tractorNearby && !HasFriendlyRepairUnitNear(world, rtr.CurrX, rtr.CurrY, 6.5f))
+                        {
+                            DispatchIdleRepairerToward(world, rtr.CurrX, rtr.CurrY);
+                            break;
+                        }
                         float buildRate = hasEngineer ? 12f : 5f;
                         rub.RebuildProgress += buildRate * dt;
                         float cost = BuildingCatalog.Get((VisualKind)rub.OriginalDefId).SteelCost * 0.5f;
@@ -638,6 +667,7 @@ public static class CombatAndDestructionSystem
             EntityId id = uEntities[i];
             ref CombatUnitComponent u = ref world.CombatUnits.GetRef(id);
             if (u.CurrentHp <= 0f) continue;
+            if (world.Buildings.Has(id) && (world.Buildings.GetRef(id).DefId == (ushort)VisualKind.BuildingRuined || world.Buildings.GetRef(id).CurrentHp <= 0f)) continue;
             ref SimTransform2D tr = ref world.Transforms.GetRef(id);
             u.CooldownTimer = MathF.Max(0f, u.CooldownTimer - dt);
 
@@ -706,12 +736,25 @@ public static class CombatAndDestructionSystem
                             {
                                 v.IdleSeconds = MathF.Max(0f, v.IdleSeconds - dt);
                             }
-                            if (v.IdleWarmToggle != 0 && v.HasTarget == 0 && u.HasMoveOrder == 0 && v.EngineState == ColdCrankState.Running)
+                            if (v.IdleWarmToggle != 0 && world.AmbientTempC < -20f && v.FuelType == FluidType.CommonDiesel && v.HasTarget == 0 && u.HasMoveOrder == 0 && v.EngineState == ColdCrankState.Running)
                             {
                                 v.Fuel = MathF.Max(0f, v.Fuel - (0.04f * dt));
                             }
                         }
-                        vehGelified = v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified || v.Fuel <= 0.05f;
+                        bool hasCrew = world.EnforceDepositPlacement == 0 || (v.DriverEntity.IsValid && world.Entities.IsAlive(v.DriverEntity));
+                        if (!hasCrew) BindAvailableDriver(world, ref v);
+                        hasCrew = world.EnforceDepositPlacement == 0 || (v.DriverEntity.IsValid && world.Entities.IsAlive(v.DriverEntity));
+                        vehGelified = !hasCrew || v.EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified || v.Fuel <= 0.05f;
+                    }
+
+                    // Physical Cargo/Tanker Half-Track haul loop (VehicleRole 1 or 2) when idle without manual move order.
+                    if (u.FactionId == 0 && world.EnforceDepositPlacement != 0 && world.Vehicles.Has(id) && u.HasMoveOrder == 0 && !vehGelified)
+                    {
+                        ref VehicleComponent cv = ref world.Vehicles.GetRef(id);
+                        if (cv.VehicleRole is 1 or 2)
+                        {
+                            StepCargoHaulVehicle(world, ref tr, ref cv, dt);
+                        }
                     }
 
                     // Rubble Tractor automatically clears active ruins when no manual order overrides.
@@ -808,7 +851,7 @@ public static class CombatAndDestructionSystem
                 tu.CurrentHp = MathF.Max(0f, tu.CurrentHp - dmg);
                 if (tu.CurrentHp <= 0f && world.Buildings.Has(target))
                 {
-                    CollapseBuildingIntoRuin(world, target);
+                    world.QueueCollapseBuilding(target);
                 }
                 else if (tu.CurrentHp <= 0f && !world.Buildings.Has(target))
                 {
@@ -824,13 +867,19 @@ public static class CombatAndDestructionSystem
                     }
                     else if (world.Citizens.Has(target))
                     {
-                        // Universal Hospital-aware wounded evac vs KIA roll (65% evac with heated bed, 25% without).
-                        bool hasFreeBed = world.Hospitals.Count > 0 && world.Economy.HospitalizedCount < world.Hospitals.Count * 8;
-                        float evacChance = hasFreeBed ? 0.65f : 0.25f;
-                        if (!world.IsM8Enabled || world.SimRng.NextFloat01() < evacChance)
+                        // Real Hospital-bed evac ONLY (zero in-place revive without a bed!).
+                        EntityId evacHosp = FindOperationalHospitalBed(world);
+                        if (evacHosp.IsValid && world.SimRng.NextFloat01() < 0.65f)
                         {
                             world.Citizens.GetRef(target).Health = 45f;
                             tu.CurrentHp = tu.MaxHp * 0.35f;
+                            if (world.CitizenRoutines.Has(target))
+                            {
+                                ref CitizenRoutineComponent crt = ref world.CitizenRoutines.GetRef(target);
+                                crt.Phase = RoutinePhase.Hospitalized;
+                                crt.HospitalEntity = evacHosp;
+                                world.Hospitals.GetRef(evacHosp).OccupiedBeds++;
+                            }
                             continue;
                         }
                         world.TotalCitizensDied++;
@@ -844,6 +893,7 @@ public static class CombatAndDestructionSystem
                 ApplyBuildingDamage(world, target, u.AttackDamage);
             }
         }
+        world.FlushPendingCollapses();
         world.FlushPendingDestroys();
     }
 
@@ -895,6 +945,14 @@ public static class CombatAndDestructionSystem
                     continue;
                 }
                 ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+                if (!VisibilityAndRadarSystem.IsTargetVisibleToFaction(world, myFaction, x, y, (int)MathF.Floor(bt.CurrX), (int)MathF.Floor(bt.CurrY)))
+                {
+                    continue;
+                }
+                if (!HasDirectFireLos(world, x, y, bt.CurrX, bt.CurrY))
+                {
+                    continue;
+                }
                 float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
                 if (dSq <= bestDistSq)
                 {
@@ -953,10 +1011,93 @@ public static class CombatAndDestructionSystem
             if (dist > 3.5f && dist <= 40f)
             {
                 float step = MathF.Min(dist, 3.2f * SimConstants.FixedDeltaSeconds);
-                tr.CurrX += (dx / dist) * step;
-                tr.CurrY += (dy / dist) * step;
+                world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, tx, ty, out float ndx, out float ndy);
+                tr.CurrX += ndx * step;
+                tr.CurrY += ndy * step;
                 return;
             }
+        }
+    }
+
+    internal static EntityId FindOperationalHospitalBed(SimulationWorld world)
+    {
+        ReadOnlySpan<EntityId> hEnts = world.Hospitals.Entities;
+        Span<HospitalComponent> hosps = world.Hospitals.Data;
+        for (int i = 0; i < hEnts.Length; i++)
+        {
+            if (hosps[i].IsHeated != 0 && hosps[i].OccupiedBeds < hosps[i].BedCapacity)
+                return hEnts[i];
+        }
+        return EntityId.None;
+    }
+
+    private static void StepCargoHaulVehicle(SimulationWorld world, ref SimTransform2D tr, ref VehicleComponent v, float dt)
+    {
+        const float maxCargo = 24f;
+        const float interactSq = 6.5f * 6.5f;
+        bool hasCargo = v.CarriedCrude >= 0.5f || v.CarriedChemicals >= 0.5f;
+        EntityId target = EntityId.None;
+        float bestSq = float.MaxValue;
+        ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+        Span<BuildingComponent> bData = world.Buildings.Data;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            VisualKind k = (VisualKind)bData[i].DefId;
+            if (!hasCargo)
+            {
+                if (k is not (VisualKind.BuildingOilWell or VisualKind.BuildingChemicalPlant) || bData[i].OutputBuffer < 2f) continue;
+            }
+            else if (v.CarriedCrude >= 0.5f)
+            {
+                if (k is not (VisualKind.BuildingRefinery or VisualKind.BuildingAdditiveRefinery)) continue;
+            }
+            else
+            {
+                if (k is not (VisualKind.BuildingAdditiveRefinery or VisualKind.BuildingAmmoFactory)) continue;
+            }
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEnts[i]);
+            float dSq = ((bt.CurrX - tr.CurrX) * (bt.CurrX - tr.CurrX)) + ((bt.CurrY - tr.CurrY) * (bt.CurrY - tr.CurrY));
+            if (dSq < bestSq) { bestSq = dSq; target = bEnts[i]; }
+        }
+        if (!target.IsValid) return;
+        ref readonly SimTransform2D tt = ref world.Transforms.GetRef(target);
+        if (bestSq > interactSq)
+        {
+            float dist = MathF.Sqrt(bestSq);
+            float step = MathF.Min(dist, 5.2f * dt);
+            world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, tt.CurrX, tt.CurrY, avoidRubble: true, out float ndx, out float ndy);
+            tr.CurrX += ndx * step;
+            tr.CurrY += ndy * step;
+            tr.RotationStep45 = SimMath.QuantizeDirection8(ndx, ndy);
+            v.Fuel = MathF.Max(0f, v.Fuel - (0.06f * dt));
+            return;
+        }
+        ref BuildingComponent tb = ref world.Buildings.GetRef(target);
+        if (!hasCargo)
+        {
+            if (tb.DefId == (ushort)VisualKind.BuildingOilWell)
+            {
+                float take = MathF.Min(maxCargo - v.CarriedCrude, tb.OutputBuffer);
+                v.CarriedCrude += take; tb.OutputBuffer -= take;
+            }
+            else
+            {
+                float take = MathF.Min(maxCargo - v.CarriedChemicals, tb.OutputBuffer);
+                v.CarriedChemicals += take; tb.OutputBuffer -= take;
+            }
+        }
+        else if (v.CarriedCrude >= 0.5f)
+        {
+            float room = MathF.Max(0f, 800f - world.Economy.CrudeOil);
+            float drop = MathF.Min(room, v.CarriedCrude);
+            world.Economy.CrudeOil += drop; v.CarriedCrude -= drop;
+        }
+        else
+        {
+            float room = MathF.Max(0f, 400f - world.Economy.Chemicals);
+            float drop = MathF.Min(room, v.CarriedChemicals);
+            world.Economy.Chemicals += drop; v.CarriedChemicals -= drop;
         }
     }
 
@@ -1065,11 +1206,29 @@ public static class CombatAndDestructionSystem
 
     private static void UpdateM3Telemetry(SimulationWorld world)
     {
+        int prevRaiders = world.Economy.ActiveRaidersCount;
         int raiders = 0;
+        ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
         Span<CombatUnitComponent> units = world.CombatUnits.Data;
-        for (int i = 0; i < units.Length; i++)
+        for (int i = 0; i < uEntities.Length; i++)
         {
-            if (units[i].FactionId != 0 && units[i].CurrentHp > 0f) raiders++;
+            byte faction = units[i].FactionId;
+            if (faction == 0 || units[i].CurrentHp <= 0f) continue;
+            EntityId uid = uEntities[i];
+            if (world.Buildings.Has(uid) || world.ArmoredTrains.Has(uid)) continue;
+            if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, faction, 0)) continue;
+            if (faction == 1)
+            {
+                raiders++;
+            }
+            else if (world.Transforms.Has(uid))
+            {
+                ref readonly SimTransform2D ut = ref world.Transforms.GetRef(uid);
+                if (RivalNomadAISystem.IsAnyPlayerBuildingWithin(world, ut.CurrX, ut.CurrY, 28f))
+                {
+                    raiders++;
+                }
+            }
         }
 
         int militia = 0;
@@ -1091,18 +1250,26 @@ public static class CombatAndDestructionSystem
         world.Economy.MilitiaCount = militia;
         world.Economy.LocalAlarmActiveCount = alarms;
 
-        if (raiders == 0 && world.Milestones.FirstRaidSpawned != 0 && world.Milestones.RepelledFirstNomadRaid == 0)
+        bool firstRepelledNow = raiders == 0 && world.Milestones.FirstRaidSpawned != 0 && world.Milestones.RepelledFirstNomadRaid == 0;
+        if (firstRepelledNow)
         {
             world.Milestones.RepelledFirstNomadRaid = 1;
+        }
+        if ((prevRaiders > 0 && raiders == 0) || firstRepelledNow)
+        {
             for (int d = 0; d < world.DistrictPolicies.Length; d++)
             {
-                world.DistrictPolicies[d].SecurityState = DistrictSecurityState.Normal;
+                if (world.DistrictPolicies[d].SecurityState == DistrictSecurityState.LocalAlarm)
+                {
+                    world.DistrictPolicies[d].SecurityState = DistrictSecurityState.Normal;
+                }
             }
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
             for (int i = 0; i < bEntities.Length; i++)
             {
                 world.Buildings.GetRef(bEntities[i]).Flags &= ~BuildingFlags.UnderLocalAlarm;
             }
+            world.Economy.LocalAlarmActiveCount = 0;
         }
     }
 }

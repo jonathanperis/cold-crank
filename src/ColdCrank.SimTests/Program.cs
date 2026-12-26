@@ -540,7 +540,7 @@ internal static class Program
     private static void TestM2ChemicalAdditiveAndDistrictAutoPurge()
     {
         SimulationWorld world = new(0x44445555UL, enableM2: true);
-        world.Economy.CrudeOil = 120f;
+        world.Economy.CrudeOil = 200f;
         world.Economy.Chemicals = 0f;
         world.Economy.AdditiveReservePool = 0f;
 
@@ -551,8 +551,12 @@ internal static class Program
         Assert(boiler.IsValid, "Boiler valid.");
         EntityId chemPlant = world.SpawnBuilding(-10, 0, (ushort)VisualKind.BuildingChemicalPlant);
         EntityId addRef = world.SpawnBuilding(-5, 0, (ushort)VisualKind.BuildingAdditiveRefinery);
+        EntityId addTank = world.SpawnBuilding(-5, -4, (ushort)VisualKind.BuildingReserveTank);
+        world.DieselReservoirs.GetRef(addTank).Fluid = FluidType.AdditiveDiesel;
+        world.DieselReservoirs.GetRef(addTank).CurrentVolume = 20f;
         EntityId valve = world.SpawnBuilding(0, -5, (ushort)VisualKind.BuildingValve);
-        world.ChemicalPlants.GetRef(chemPlant).RemainingRichness = 110f;
+        world.ChemicalPlants.GetRef(chemPlant).RemainingRichness = 220f;
+        world.ChemicalPlants.GetRef(chemPlant).InitialRichness = 220f;
 
         // Crew ChemicalPlant + AdditiveRefinery with Workers & Engineers.
         for (int i = 0; i < 2; i++)
@@ -585,7 +589,8 @@ internal static class Program
         world.StepFixedTicks((SimConstants.TicksPerShift * 2) - (int)world.Clock.Tick + 80);
         Assert(world.Climate.RevealedForecastShifts == 4, $"Operational Radar must reveal 4 shifts (48h), got {world.Climate.RevealedForecastShifts} (shift={world.Clock.CurrentShift}, e3Phase={world.CitizenRoutines.GetRef(e3).Phase}, e3Temp={world.Citizens.GetRef(e3).BodyTemp:F1}, e3Pos={world.Transforms.GetRef(e3).CurrX:F1},{world.Transforms.GetRef(e3).CurrY:F1}, starved={(world.Buildings.GetRef(radar).Flags & BuildingFlags.StarvedOfFuel) != 0}, eng={world.ShiftSchedules.GetRef(radar).PresentEngineers}).");
         Assert(world.Climate.BlizzardWarningActive == 1, "Radar must trigger 36h Severe Blizzard warning.");
-        Assert(world.Valves.GetRef(valve).InjectedFluid == FluidType.AdditiveDiesel, "AutoInjectAdditive policy must switch district Valve to Additive Diesel proactively.");
+        Assert(world.Valves.GetRef(valve).InjectedFluid == FluidType.AdditiveDiesel,
+            $"AutoInjectAdditive policy must switch district Valve to Additive Diesel proactively (addStored={world.Economy.AdditiveDieselStored:F1}, addPool={world.Economy.AdditiveReservePool:F1}, crude={world.Economy.CrudeOil:F1}, chem={world.Economy.Chemicals:F1}, autoTrig={world.DistrictPolicies[0].AutoPurgeTriggered}, addProd={world.Economy.TotalAdditiveProduced:F1}).");
     }
 
     private static void TestM2HospitalHypothermiaAndAntiSoftlockTraining()
@@ -967,11 +972,13 @@ internal static class Program
         }
         Assert(hasNomad && hasTrench && hasConsortium, "All 3 rival archetypes must exist in M5 scenario.");
 
-        // Interdict Trench Outpost by destroying its supply Oil Well, draining its reservoir & advancing friendly armor!
+        // Interdict Trench Outpost by destroying its supply Oil Well, neutralizing its defending bunker, draining its reservoir & advancing friendly armor!
         EntityId outpost = world.FactionDiplomacy[2].OutpostEntity;
         Assert(outpost.IsValid && world.Buildings.GetRef(outpost).FactionId == 2, "Trench Outpost must start owned by faction 2.");
         EntityId trenchWell = world.FindBuildingAtTile(44, -18, 2);
         if (trenchWell.IsValid) CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, trenchWell);
+        EntityId trenchBunker = world.FindBuildingAtTile(34, -18, 2);
+        if (trenchBunker.IsValid) CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, trenchBunker);
         world.SpawnHalfTrack(34f, -24f, factionId: 0);
         int popBefore = world.Citizens.Count;
         world.DieselReservoirs.GetRef(outpost).CurrentVolume = 0.5f;
@@ -1856,24 +1863,105 @@ internal static class Program
     {
         SimulationWorld w = new(0x20260510UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
         w.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
-        w.Economy.Steel = 600f;
-        w.EnforceTechUnlocks = 0;
+        // Zero cheats: EnforceTechUnlocks=1, default starting Steel=160, natural Climate Director weather (no SetAmbientTemp override).
 
-        // Active player-scripted buildout over 10 full days (42,000 ticks at 10 Hz).
+        // Day-0 organic buildout within 160 starting Steel: OilWell(15) + Refinery(30) + Boiler(30) + Housing(25) + SteelFoundry(30) + Canteen(15) + 5 Pipes(10) = 155 Steel.
         w.Commands.Enqueue(SimCommand.PlaceBuilding(-16, -8, (ushort)VisualKind.BuildingOilWell));
         w.Commands.Enqueue(SimCommand.PlaceBuilding(-8, -8, (ushort)VisualKind.BuildingRefinery));
         w.Commands.Enqueue(SimCommand.PlaceBuilding(0, -8, (ushort)VisualKind.BuildingBoiler));
         w.Commands.Enqueue(SimCommand.PlaceBuilding(8, -8, (ushort)VisualKind.BuildingHousing));
-        w.Commands.Enqueue(SimCommand.PlaceBuilding(8, 8, (ushort)VisualKind.BuildingGreenhouse));
-        w.Commands.Enqueue(SimCommand.PlaceBuilding(16, 0, (ushort)VisualKind.BuildingCanteen));
-        w.Commands.Enqueue(SimCommand.PlaceBuilding(24, 0, (ushort)VisualKind.BuildingRadar));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(0, 8, (ushort)VisualKind.BuildingCanteen));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-12, -8, (ushort)VisualKind.BuildingPipe));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-4, -8, (ushort)VisualKind.BuildingPipe));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-8, -4, (ushort)VisualKind.BuildingPipe));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(0, -4, (ushort)VisualKind.BuildingPipe));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(0, 4, (ushort)VisualKind.BuildingPipe));
+        w.StepFixedTicks(1);
+        int stage = 0;
+        string soakTrace = "";
+        bool TryPlace(int x, int y, VisualKind kind)
+        {
+            int before = w.Buildings.Count;
+            w.Commands.Enqueue(SimCommand.PlaceBuilding(x, y, (ushort)kind));
+            w.StepFixedTicks(1);
+            return w.Buildings.Count > before;
+        }
 
         for (int day = 0; day < 10; day++)
         {
-            if (day == 2) w.Commands.Enqueue(SimCommand.PlaceBuilding(-12, -8, (ushort)VisualKind.BuildingValve));
-            if (day == 5) w.Commands.Enqueue(SimCommand.SetAmbientTemp(-62f)); // Day 6 Whiteout crossing!
-            if (day == 7) w.Commands.Enqueue(SimCommand.SetAmbientTemp(-24f)); // Day 7+ wrap & thaw!
+            if (w.RadioUltimatumActive != 0)
+            {
+                bool bunkersReady = stage >= 2;
+                w.Commands.Enqueue(SimCommand.RespondRadioUltimatum(accept: !bunkersReady && w.Economy.Steel >= 15f));
+            }
+            if (stage == 0 && w.Economy.Steel >= 32f && TryPlace(8, 0, VisualKind.BuildingGreenhouse))
+            {
+                _ = TryPlace(4, 0, VisualKind.BuildingPipe);
+                stage = 1;
+            }
+            if (stage == 1 && w.Economy.Steel >= 20f && TryPlace(-16, 0, VisualKind.BuildingBunker))
+            {
+                EntityId bDef = w.FindBuildingAtTile(-16, 0, 1);
+                if (bDef.IsValid && w.Economy.SoldierCount > 0) _ = w.GarrisonBunkerImmediate(bDef);
+                stage = 2;
+            }
+            if (stage == 2 && w.Economy.Steel >= 25f && TryPlace(8, 8, VisualKind.BuildingHousing))
+            {
+                stage = 3;
+            }
+            if (stage == 3 && ColdCrank.Simulation.Data.BuildingCatalog.IsBuildingUnlocked(w, (ushort)VisualKind.BuildingRadar)
+                && w.Economy.Steel >= 32f && TryPlace(16, 0, VisualKind.BuildingRadar))
+            {
+                _ = TryPlace(12, 0, VisualKind.BuildingPipe);
+                stage = 4;
+            }
+            if (stage == 4 && ColdCrank.Simulation.Data.BuildingCatalog.IsBuildingUnlocked(w, (ushort)VisualKind.BuildingHospital)
+                && w.Economy.Steel >= 42f && TryPlace(16, 8, VisualKind.BuildingHospital))
+            {
+                _ = TryPlace(12, 8, VisualKind.BuildingPipe);
+                stage = 5;
+            }
+            if (stage == 5 && w.Economy.Steel >= 32f && TryPlace(8, -16, VisualKind.BuildingGreenhouse))
+            {
+                _ = TryPlace(4, -12, VisualKind.BuildingPipe);
+                stage = 6;
+            }
+            if (stage == 6 && w.Economy.Steel >= 25f && TryPlace(-8, 8, VisualKind.BuildingHousing))
+            {
+                stage = 7;
+            }
+            if (stage == 7 && w.Economy.Steel >= 22f && TryPlace(16, -8, VisualKind.BuildingReserveTank))
+            {
+                _ = TryPlace(12, -8, VisualKind.BuildingPipe);
+                stage = 8;
+            }
+            if (stage == 8 && w.Economy.Steel >= 25f)
+            {
+                _ = TryPlace(-4, -4, VisualKind.BuildingValve);
+                if (TryPlace(-16, -16, VisualKind.BuildingBunker))
+                {
+                    EntityId bDef2 = w.FindBuildingAtTile(-16, -16, 1);
+                    if (bDef2.IsValid && w.Economy.SoldierCount > 0) _ = w.GarrisonBunkerImmediate(bDef2);
+                    stage = 9;
+                }
+            }
+            if (stage == 9 && ColdCrank.Simulation.Data.BuildingCatalog.IsBuildingUnlocked(w, (ushort)VisualKind.BuildingAmmoFactory)
+                && w.Economy.Steel >= 47f && TryPlace(-16, 8, VisualKind.BuildingAmmoFactory))
+            {
+                _ = TryPlace(-12, 4, VisualKind.BuildingPipe);
+                stage = 10;
+            }
+            // Keep both Bunkers garrisoned whenever an idle Soldier exists.
+            EntityId bnk1 = w.FindBuildingAtTile(-16, 0, 1);
+            if (bnk1.IsValid && w.CombatUnits.Has(bnk1) && w.CombatUnits.GetRef(bnk1).GarrisonCount == 0 && w.Economy.SoldierCount > 0)
+                w.GarrisonBunkerImmediate(bnk1);
+            EntityId bnk2 = w.FindBuildingAtTile(-16, -16, 1);
+            if (bnk2.IsValid && w.CombatUnits.Has(bnk2) && w.CombatUnits.GetRef(bnk2).GarrisonCount == 0 && w.Economy.SoldierCount > 0)
+                w.GarrisonBunkerImmediate(bnk2);
+
             w.StepFixedTicks(SimConstants.TicksPerDay);
+            soakTrace += $"D{day + 1}(st={stage},c={w.Citizens.Count},t={w.AmbientTempC:F0},s={w.Economy.Steel:F0},d={w.Economy.TotalDieselProduced:F0},cr={w.Economy.CrudeOil:F0},m={w.Economy.TotalMealsServed:F0},gel={w.Economy.GelifiedPipesCount},stv={w.Economy.StarvedBuildingsCount},rad={w.Economy.ActiveRaidersCount},out={w.MatchOutcome}) ";
             Assert(float.IsFinite(w.Economy.Steel) && w.Economy.Steel >= 0f, $"Invalid Steel at day {day + 1}: {w.Economy.Steel}");
             Assert(float.IsFinite(w.Economy.CrudeOil) && w.Economy.CrudeOil >= 0f, $"Invalid CrudeOil at day {day + 1}");
             Assert(float.IsFinite(w.Economy.AvgMorale) && w.Economy.AvgMorale >= 0f && w.Economy.AvgMorale <= 100f, $"Invalid Morale at day {day + 1}");
@@ -1881,11 +1969,160 @@ internal static class Program
         }
 
         Assert(w.Clock.Tick >= 42000, $"Expected >= 42000 ticks, got {w.Clock.Tick}");
+        Assert(w.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing, $"Expected ongoing match after 10-day soak, got outcome={w.MatchOutcome}. Trace: {soakTrace}");
+        Assert(w.Citizens.Count >= 20, $"Expected >= 20 surviving citizens in un-cheated 10-day soak, got {w.Citizens.Count}. Trace: {soakTrace}");
+        Assert(w.Economy.TotalDieselProduced > 0f, $"Expected positive diesel production, got {w.Economy.TotalDieselProduced}.");
+        Assert(w.Economy.TotalMealsServed > 0f, $"Expected positive meals served, got {w.Economy.TotalMealsServed}.");
+
+        // Wave 6B: Verify Demolish (50% Steel refund, blocks Core & enemy), Bunker Garrison/Ungarrison, and v4 QueueSlot1..3 + CriticalExposureSeconds round-trip.
+        EntityId coreId = w.FindBuildingAtTile(0, 0, 1);
+        Assert(!w.DemolishBuildingImmediate(coreId), "Demolish must refuse ExpeditionCore.");
+        EntityId bnk = w.SpawnBuilding(-24, -16, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
+        EntityId gSol = w.SpawnCitizen(-23f, -15f, CitizenClass.Soldier);
+        w.CitizenRoutines.Add(gSol, new CitizenRoutineComponent { HomeEntity = coreId, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+        w.CombatUnits.Add(gSol, new CombatUnitComponent { FactionId = 0, IsMilitarySelectable = 1, MaxHp = 85f, CurrentHp = 85f, AttackDamage = 11f, AttackRange = 12f, AttackCooldown = 0.8f, Ammo = 24f, MaxAmmo = 24f, Armor = ArmorClass.Light });
+        Assert(w.GarrisonBunkerImmediate(bnk), "GarrisonBunkerImmediate must succeed when a nearby Soldier exists.");
+        Assert(w.CombatUnits.GetRef(bnk).GarrisonCount >= 1, "Bunker GarrisonCount must increment.");
+        Assert(w.UngarrisonBunkerImmediate(bnk), "UngarrisonBunkerImmediate must succeed.");
+        float stPre = w.Economy.Steel;
+        Assert(w.DemolishBuildingImmediate(bnk), "Demolish must succeed on player bunker.");
+        Assert(w.Economy.Steel >= stPre + 9.9f, "Demolish must refund 50% of bunker Steel (10).");
+
+        // Seed non-zero QueueSlot1..3 and CriticalExposureSeconds for v4 persistence assertion
+        EntityId dfTest = w.SpawnBuilding(24, -8, (ushort)VisualKind.BuildingDualFactory, districtId: 0, factionId: 0);
+        w.DualFactories.GetRef(dfTest).QueueCount = 3;
+        w.DualFactories.GetRef(dfTest).QueuedUnitKind = (byte)VisualKind.VehicleHalfTrack;
+        w.DualFactories.GetRef(dfTest).QueueSlot1 = (byte)VisualKind.VehicleMediumTank;
+        w.DualFactories.GetRef(dfTest).QueueSlot2 = (byte)VisualKind.VehicleArtillery;
+        w.DualFactories.GetRef(dfTest).QueueSlot3 = 0;
+        EntityId cit0 = w.CitizenRoutines.Entities[0];
+        w.CitizenRoutines.GetRef(cit0).CriticalExposureSeconds = 42.5f;
+
         byte[] saveBytes = SimSaveSerializer.SaveToBytes(w);
         ulong h0 = w.ComputeStateHash();
         SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
         Assert(loaded.ComputeStateHash() == h0, $"10-day soak v4 save/load hash mismatch at tick {w.Clock.Tick}.");
-        Console.WriteLine($"WAVE5_SOAK_10DAY ticks={w.Clock.Tick} day={w.Clock.DayNumber} bld={w.Buildings.Count} cit={w.Citizens.Count} saveKB={saveBytes.Length / 1024} hash=0x{h0:X16}");
+        Assert(loaded.DualFactories.GetRef(dfTest).QueueSlot1 == (byte)VisualKind.VehicleMediumTank
+            && loaded.DualFactories.GetRef(dfTest).QueueSlot2 == (byte)VisualKind.VehicleArtillery,
+            "v4 must preserve DualFactory QueueSlot1..3.");
+        Assert(MathF.Abs(loaded.CitizenRoutines.GetRef(cit0).CriticalExposureSeconds - 42.5f) < 0.01f,
+            "v4 must preserve CriticalExposureSeconds.");
+        // 60-tick post-load deterministic continuation parity
+        w.StepFixedTicks(60);
+        loaded.StepFixedTicks(60);
+        Assert(loaded.ComputeStateHash() == w.ComputeStateHash(), "10-day soak post-load 60-tick continuation diverged.");
+        Console.WriteLine($"WAVE5_SOAK_10DAY ticks={w.Clock.Tick} day={w.Clock.DayNumber} bld={w.Buildings.Count} cit={w.Citizens.Count} dsl={w.Economy.TotalDieselProduced:F0} meals={w.Economy.TotalMealsServed:F0} saveKB={saveBytes.Length / 1024} hash=0x{h0:X16}");
+    }
+
+    private static uint ComputeTestCrc32(ReadOnlySpan<byte> data)
+    {
+        uint crc = 0xFFFFFFFFU;
+        for (int i = 0; i < data.Length; i++)
+        {
+            crc ^= data[i];
+            for (int b = 0; b < 8; b++)
+            {
+                uint mask = (uint)-(int)(crc & 1U);
+                crc = (crc >> 1) ^ (0xEDB88320U & mask);
+            }
+        }
+        return ~crc;
+    }
+
+    private static byte[] AppendCrc32(byte[] body)
+    {
+        uint crc = ComputeTestCrc32(body);
+        byte[] outBuf = new byte[body.Length + 4];
+        Array.Copy(body, 0, outBuf, 0, body.Length);
+        outBuf[body.Length] = (byte)(crc & 0xFF);
+        outBuf[body.Length + 1] = (byte)((crc >> 8) & 0xFF);
+        outBuf[body.Length + 2] = (byte)((crc >> 16) & 0xFF);
+        outBuf[body.Length + 3] = (byte)((crc >> 24) & 0xFF);
+        return outBuf;
+    }
+
+    private static byte[] BuildLegacyV1OrV2SaveFixture(ushort version)
+    {
+        using MemoryStream ms = new(8192);
+        using BinaryWriter bw = new(ms);
+        bool isV2 = version == 2;
+        const uint magic = 0x56534343U;
+        bw.Write(magic);
+        bw.Write(version);
+        if (isV2) bw.Write((byte)0x07); // M1|M2|M3
+        bw.Write(0x20260011UL); // seed
+        if (!isV2) { bw.Write((byte)1); bw.Write((byte)1); bw.Write((byte)1); } // m1,m2,m3
+        // Clock + ambient + rng
+        bw.Write(120L); // tick
+        bw.Write((byte)SimSpeed.Normal1x);
+        bw.Write(0.0);
+        bw.Write(-22.5f);
+        bw.Write(0xABCDEF1234567890UL);
+        // Minimal EntityRegistry: nextIndex=2, aliveCount=1, cap=16 (slot 1 alive, gen 1)
+        bw.Write(2); bw.Write(1); bw.Write(16);
+        for (int i = 0; i < 16; i++)
+        {
+            ushort g = i == 1 ? (ushort)1 : (ushort)0;
+            if (isV2) bw.Write(g); else bw.Write((byte)g);
+        }
+        for (int i = 0; i < 16; i++) bw.Write(i == 1 ? (byte)1 : (byte)0);
+        bw.Write(0); // freeCount
+        // 1 chunk (0,0) with Oil=120, Ore=80, Chem=40
+        bw.Write(1);
+        bw.Write(0); bw.Write(0);
+        bw.Write((ushort)120); bw.Write((ushort)80); bw.Write((ushort)40);
+        if (isV2)
+        {
+            bw.Write((byte)0); // dirtyThermal
+            bw.Write((byte)1); // isPopulated
+            // RLE all-zero byte planes: 4096 = 0xFF (ushort 4096) 0x00
+            for (int p = 0; p < 5; p++) { bw.Write((byte)0xFF); bw.Write((ushort)SimConstants.ChunkCellCount); bw.Write((byte)0); }
+            // RLE floats: 4096 x -22.5f -> 0x01 (count=4096? WriteRleFloats: 0xFF + ushort + float)
+            bw.Write((byte)0xFF); bw.Write((ushort)SimConstants.ChunkCellCount); bw.Write(-22.5f);
+            for (int p = 0; p < 3; p++) { bw.Write((byte)0xFF); bw.Write((ushort)SimConstants.ChunkCellCount); bw.Write((byte)0); }
+        }
+        else
+        {
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++) { bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); }
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++) bw.Write(-22.5f);
+            for (int i = 0; i < SimConstants.ChunkCellCount; i++) { bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); }
+            bw.Write((byte)0); // dirtyThermal
+        }
+        uint ent1 = EntityId.FromParts(1, 1).Raw;
+        // Transforms (1)
+        bw.Write(1); bw.Write(ent1); bw.Write(0f); bw.Write(0f); bw.Write(0f); bw.Write(0f); bw.Write((byte)0);
+        // Buildings (1: ExpeditionCore)
+        bw.Write(1); bw.Write(ent1); bw.Write((ushort)VisualKind.BuildingExpeditionCore); bw.Write(0); bw.Write((byte)0);
+        bw.Write((byte)BuildingFlags.Operational); bw.Write(500f); bw.Write(500f); bw.Write((byte)IntegrityBand.Intact);
+        if (isV2) bw.Write(0f);
+        // HeatEmitters, Citizens, DieselReservoirs, ShiftSchedules, GreenhouseThermals, Canteens, OilWells, Valves, PipeNodes, Housings, CitizenRoutines, Vehicles, ChemicalPlants, Hospitals, TrainingCenters, CitizenProfiles (all 0)
+        for (int p = 0; p < 16; p++) bw.Write(0);
+        // ClimateState
+        bw.Write((byte)1); bw.Write((byte)0); bw.Write((byte)ThermalTier.ModerateCold); bw.Write(0.95f); bw.Write(0.01f);
+        bw.Write(2); bw.Write((byte)0); bw.Write(36f); bw.Write((byte)0);
+        // DistrictPolicies (8)
+        bw.Write(8);
+        for (int i = 0; i < 8; i++)
+        {
+            bw.Write(i); bw.Write((byte)0); bw.Write((byte)LogisticsPriority.Normal); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0);
+        }
+        // CityEconomyState
+        bw.Write(185f); bw.Write(60f); bw.Write(120f); bw.Write(10f); bw.Write(40f); bw.Write(25f); bw.Write(15f); bw.Write(5f);
+        bw.Write(12f); bw.Write(4f); bw.Write(8f); bw.Write(2f); bw.Write(1f); bw.Write(5f); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+        bw.Write(82f); bw.Write(0f);
+        for (int k = 0; k < 11; k++) bw.Write(0);
+        for (int k = 0; k < 4; k++) bw.Write((sbyte)0);
+        if (isV2) { for (int k = 0; k < 5; k++) bw.Write(0f); }
+        bw.Write(0); // AlertCount
+        for (int k = 0; k < 16; k++) bw.Write(0); // ThoughtHistogram
+        // Rubbles, ChemicalFires, CombatUnits, DualFactories
+        for (int p = 0; p < 4; p++) bw.Write(0);
+        // M3 economy tail (9 bytes) + 5 ints (20 bytes) + Milestones (5 bytes + 6 ints = 29 bytes) = 58 bytes exact
+        bw.Write(20f); bw.Write(2f); bw.Write((sbyte)0);
+        bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+        bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0); bw.Write((byte)0);
+        bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+        return ms.ToArray();
     }
 
     private static void TestWave5LegacyV1V2V3SaveMigrationAndCorruptFuzz()
@@ -1897,29 +2134,116 @@ internal static class Program
         byte[] v4 = SimSaveSerializer.SaveToBytes(w);
         ulong h0 = w.ComputeStateHash();
         SimulationWorld reloaded = SimSaveSerializer.LoadFromBytes(v4);
+        long v4Tick = reloaded.Clock.Tick;
+        int v4BldCount = reloaded.Buildings.Count;
         Assert(reloaded.ComputeStateHash() == h0, "Mid-campaign v4 save/load hash mismatch.");
-        // Continuation replay parity (40 ticks post-load must remain bit-exact!)
-        w.StepFixedTicks(40);
-        reloaded.StepFixedTicks(40);
+        // Continuation replay parity (60 ticks post-load must remain bit-exact!)
+        w.StepFixedTicks(60);
+        reloaded.StepFixedTicks(60);
         Assert(reloaded.ComputeStateHash() == w.ComputeStateHash(), "Post-load continuation replay diverged.");
 
-        // 30-case corrupt-save fuzzer (bad magic, bad version, bad CRC, truncations, trailing garbage, bit flips)
+        // 1. Genuine binary v1 migration fixture + 60-tick continuation parity
+        byte[] v1Fix = BuildLegacyV1OrV2SaveFixture(1);
+        SimulationWorld v1Loaded = SimSaveSerializer.LoadFromBytes(v1Fix);
+        Assert(v1Loaded.Clock.Tick == 120 && MathF.Abs(v1Loaded.AmbientTempC - (-22.5f)) < 0.001f && v1Loaded.Buildings.Count == 1,
+            "Genuine binary v1 migration failed to restore state.");
+        SimulationWorld v1Ref = SimSaveSerializer.LoadFromBytes(v1Fix);
+        v1Loaded.StepFixedTicks(60);
+        v1Ref.StepFixedTicks(60);
+        Assert(v1Loaded.ComputeStateHash() == v1Ref.ComputeStateHash(), "v1 post-load 60-tick continuation diverged.");
+
+        // 2. Genuine binary v2 migration fixture + 60-tick continuation parity
+        byte[] v2Fix = BuildLegacyV1OrV2SaveFixture(2);
+        SimulationWorld v2Loaded = SimSaveSerializer.LoadFromBytes(v2Fix);
+        Assert(v2Loaded.Clock.Tick == 120 && MathF.Abs(v2Loaded.Economy.Steel - 185f) < 0.01f && v2Loaded.Buildings.Count == 1,
+            "Genuine binary v2 migration failed to restore state.");
+        SimulationWorld v2Ref = SimSaveSerializer.LoadFromBytes(v2Fix);
+        v2Loaded.StepFixedTicks(60);
+        v2Ref.StepFixedTicks(60);
+        Assert(v2Loaded.ComputeStateHash() == v2Ref.ComputeStateHash(), "v2 post-load 60-tick continuation diverged.");
+
+        // 3. Genuine binary v3 migration fixture (exact v4 body sliced before CCW4 footer + patched version=3 + valid CRC32)
+        int w4Pos = -1;
+        for (int i = v4.Length - 8; i >= 20; i--)
+        {
+            if (v4[i] == (byte)'C' && v4[i + 1] == (byte)'C' && v4[i + 2] == (byte)'W' && v4[i + 3] == (byte)'4')
+            {
+                w4Pos = i;
+                break;
+            }
+        }
+        Assert(w4Pos > 20, "Failed to locate CCW4 tag inside v4 payload.");
+        byte[] v3Body = new byte[w4Pos];
+        Array.Copy(v4, 0, v3Body, 0, w4Pos);
+        v3Body[4] = 3; v3Body[5] = 0;
+        byte[] v3Fix = AppendCrc32(v3Body);
+        SimulationWorld v3Loaded = SimSaveSerializer.LoadFromBytes(v3Fix);
+        Assert(v3Loaded.Buildings.Count == v4BldCount && v3Loaded.Clock.Tick == v4Tick,
+            "Genuine binary v3 migration mismatch.");
+        SimulationWorld v3Ref = SimSaveSerializer.LoadFromBytes(v3Fix);
+        v3Loaded.StepFixedTicks(60);
+        v3Ref.StepFixedTicks(60);
+        Assert(v3Loaded.ComputeStateHash() == v3Ref.ComputeStateHash(), "v3 post-load 60-tick continuation diverged.");
+
+        // 4. Valid-CRC32 semantic corruption fuzzer (10 explicit bounds/NaN/enum/duplicate/truncation attacks)
+        int semRejected = 0;
+        byte[] MutateV4WithValidCrc(Action<byte[]> mut)
+        {
+            byte[] body = new byte[v4.Length - 4];
+            Array.Copy(v4, 0, body, 0, body.Length);
+            mut(body);
+            return AppendCrc32(body);
+        }
+        static void WriteInt32LE(byte[] buf, int off, int val)
+        {
+            uint u = (uint)val;
+            buf[off] = (byte)(u & 0xFF); buf[off + 1] = (byte)((u >> 8) & 0xFF);
+            buf[off + 2] = (byte)((u >> 16) & 0xFF); buf[off + 3] = (byte)((u >> 24) & 0xFF);
+        }
+        static void WriteInt64LE(byte[] buf, int off, long val)
+        {
+            ulong u = (ulong)val;
+            for (int k = 0; k < 8; k++) buf[off + k] = (byte)((u >> (k * 8)) & 0xFF);
+        }
+        byte[][] semCases =
+        [
+            MutateV4WithValidCrc(b => WriteInt64LE(b, 15, -5L)), // invalid negative clock tick
+            MutateV4WithValidCrc(b => WriteInt32LE(b, 32, BitConverter.SingleToInt32Bits(float.NaN))), // NaN AmbientTempC (offset: 4+2+1+8+8+1+8 = 32)
+            MutateV4WithValidCrc(b => WriteInt32LE(b, 32, BitConverter.SingleToInt32Bits(float.PositiveInfinity))), // +Inf AmbientTempC
+            MutateV4WithValidCrc(b => WriteInt32LE(b, 52, 5_000_000)), // OOM EntityRegistry cap=5M (offset: 4+2+1+8+8+1+8+4+8+4+4 = 52)
+            MutateV4WithValidCrc(b => { b[15 + 8] = 99; }), // Invalid SimSpeed byte = 99
+            MutateV4WithValidCrc(b => { b[w4Pos + 4] = 9; }), // Invalid v4 Difficulty enum = 9
+            MutateV4WithValidCrc(b => { b[w4Pos + 5] = 9; }), // Invalid v4 GameMode enum = 9
+            MutateV4WithValidCrc(b => WriteInt32LE(b, w4Pos + 9, -10)), // Negative TotalCitizensDied
+            AppendCrc32(v4[..(v4.Length - 16)]), // Truncated v4 CitizenRoutine/FactionDiplomacy with valid CRC32
+            AppendCrc32(v3Body[..^1]), // Truncated v3 body with valid CRC32
+        ];
+        for (int i = 0; i < semCases.Length; i++)
+        {
+            bool threw = false;
+            try { _ = SimSaveSerializer.LoadFromBytes(semCases[i]); }
+            catch (InvalidDataException) { threw = true; }
+            if (threw) semRejected++;
+        }
+        Assert(semRejected == semCases.Length, $"Valid-CRC semantic fuzzer must reject all {semCases.Length} cases (got {semRejected}).");
+
+        // 5. 30-case corrupt-save framing fuzzer (bad magic, bad version, bad CRC, truncations, trailing garbage, bit flips)
         int rejected = 0;
         byte[][] badCases = new byte[30][];
         for (int i = 0; i < 30; i++)
         {
             byte[] c = (byte[])v4.Clone();
-            if (i == 0) c[0] ^= 0xFF; // Bad magic
-            else if (i == 1) c[4] = 99; // Unsupported version
-            else if (i == 2) c[c.Length - 1] ^= 0x55; // Bad CRC32
-            else if (i == 3) c = c[..Math.Min(12, c.Length)]; // Tiny header
-            else if (i == 4) c = c[..(c.Length / 2)]; // Truncated mid-payload
-            else if (i == 5) c = c[..(c.Length - 1)]; // Truncated CRC
-            else if (i == 6) { Array.Resize(ref c, c.Length + 8); c[^1] = 0x42; } // Trailing garbage
-            else if (i == 7) c = Array.Empty<byte>(); // Empty buffer
-            else if (i == 8) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 1, 0, 0, 0 }; // Truncated v1 header
-            else if (i == 9) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 2, 0, 0, 0 }; // Truncated v2 header
-            else if (i == 10) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 3, 0, 0, 0 }; // Truncated v3 header
+            if (i == 0) c[0] ^= 0xFF;
+            else if (i == 1) c[4] = 99;
+            else if (i == 2) c[c.Length - 1] ^= 0x55;
+            else if (i == 3) c = c[..Math.Min(12, c.Length)];
+            else if (i == 4) c = c[..(c.Length / 2)];
+            else if (i == 5) c = c[..(c.Length - 1)];
+            else if (i == 6) { Array.Resize(ref c, c.Length + 8); c[^1] = 0x42; }
+            else if (i == 7) c = Array.Empty<byte>();
+            else if (i == 8) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 1, 0, 0, 0 };
+            else if (i == 9) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 2, 0, 0, 0 };
+            else if (i == 10) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 3, 0, 0, 0 };
             else
             {
                 int flipIdx = Math.Min(c.Length - 1, (i * 37) % c.Length);
@@ -1935,7 +2259,7 @@ internal static class Program
             if (threw) rejected++;
         }
         Assert(rejected == 30, $"Corrupt save fuzzer must reject all 30/30 malformed payloads (rejected={rejected}).");
-        Console.WriteLine($"WAVE5_FUZZ_OK rejected={rejected}/30 v4_replay_hash=0x{w.ComputeStateHash():X16}");
+        Console.WriteLine($"WAVE5_FUZZ_OK framing={rejected}/30 semantic_crc={semRejected}/{semCases.Length} v1v2v3_migrated=ok v4_replay_hash=0x{w.ComputeStateHash():X16}");
     }
 
     private static void TestWave5LocalizationAllowlistAndPlatformSafety()

@@ -247,7 +247,7 @@ def process_one(raw_dir: str, stem: str, out_dir: str, rot_z_offset: float = 0.0
     bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM')
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-    # NOTE: Do NOT prune by UV-split bmesh edge connectivity — TRELLIS-2 / Rodin split
+    # NOTE: Do NOT prune by UV-split bmesh edge connectivity — projected multi-view meshes split
     # legitimate meshes into hundreds of UV-seam islands. Only prune via opt-in spatial check.
     pruned = 0
 
@@ -316,7 +316,7 @@ def process_one(raw_dir: str, stem: str, out_dir: str, rot_z_offset: float = 0.0
     tri_mod = obj.modifiers.new("Tri", 'TRIANGULATE')
     bpy.ops.object.modifier_apply(modifier=tri_mod.name)
 
-    # Preserve Rodin native 2K diffuse maps + 1K aux (normal/rough/metal) on bld/veh; 1K/512 on cit/part
+    # Preserve 2K diffuse maps + 1K aux (normal/rough/metal) on bld/veh; 1K/512 on cit/part
     if base_stem.startswith("bld_") or base_stem.startswith("veh_"):
         _resize_packed_images(2048, 1024)
     else:
