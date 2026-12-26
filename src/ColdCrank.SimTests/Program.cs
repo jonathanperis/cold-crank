@@ -60,13 +60,14 @@ internal static class Program
             RunTest("Wave5TenDayActivePlayerSoakAndWhiteoutWrap", TestWave5TenDayActivePlayerSoakAndWhiteoutWrap);
             RunTest("Wave5LegacyV1V2V3SaveMigrationAndCorruptFuzz", TestWave5LegacyV1V2V3SaveMigrationAndCorruptFuzz);
             RunTest("Wave5LocalizationAllowlistAndPlatformSafety", TestWave5LocalizationAllowlistAndPlatformSafety);
+            RunTest("Wave6DHardeningRegressions", TestWave6DHardeningRegressions);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/48)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/49)");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (48/48)");
+        Console.WriteLine("ALL_TESTS_PASSED (49/49)");
         return 0;
     }
 
@@ -2273,5 +2274,97 @@ internal static class Program
         Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_SHIFT_DAY").Length == 256, "Oversized override must cap at 256 chars.");
         ColdCrank.Simulation.Data.LocalizationTable.ResetToEnglish();
         Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_DAY_PREFIX") == "D", "ResetToEnglish must restore defaults.");
+    }
+
+    private static void TestWave6DHardeningRegressions()
+    {
+        // 1. Ironman distinct difficulty (-6C temp offset vs Standard 0C / Harsh -4C, and 0.65x starting resources)
+        SimulationWorld stdW = new(20260604UL);
+        stdW.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        SimulationWorld harshW = new(20260604UL);
+        harshW.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Harsh);
+        SimulationWorld ironW = new(20260604UL);
+        ironW.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Ironman);
+        Assert(ironW.Economy.Steel < harshW.Economy.Steel && harshW.Economy.Steel < stdW.Economy.Steel,
+            $"Difficulty starting Steel must descend (std={stdW.Economy.Steel}, harsh={harshW.Economy.Steel}, iron={ironW.Economy.Steel}).");
+        Assert(ironW.AmbientTempC < harshW.AmbientTempC - 1.5f && harshW.AmbientTempC < stdW.AmbientTempC - 3.5f,
+            $"Difficulty temp offsets must descend (std={stdW.AmbientTempC}, harsh={harshW.AmbientTempC}, iron={ironW.AmbientTempC}).");
+
+        // 2. PipelineNetworkGraph: sub-2L Additive must NOT vaporize & rival FactionId != 0 must stay isolated
+        SimulationWorld pw = new(20260605UL, enableM2: true);
+        EntityId addTank = pw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingReserveTank, 0, factionId: 0);
+        ref DieselReservoir tRes = ref pw.DieselReservoirs.GetRef(addTank);
+        tRes.Fluid = FluidType.AdditiveDiesel;
+        tRes.CurrentVolume = 1.2f;
+        tRes.MaxVolume = 180f;
+        pw.SpawnBuilding(2, 0, (ushort)VisualKind.BuildingValve, 0, factionId: 2); // rival valve
+        ColdCrank.Simulation.Networks.PipelineNetworkGraph graph = new();
+        graph.RefreshTopology(pw);
+        Assert(!graph.IsEntityConnectedToAnyBuildingDef(pw, addTank, (ushort)VisualKind.BuildingValve, (ushort)VisualKind.BuildingValve),
+            "Rival FactionId != 0 valve must never connect to player pipe network.");
+        pw.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingValve, 0, factionId: 0); // player valve
+        EntityId gelPipe = pw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingPipe, 0, factionId: 0);
+        pw.PipeNodes.GetRef(gelPipe).IsGelified = 1;
+        pw.PipeNodes.GetRef(gelPipe).CurrentFluid = FluidType.CommonDiesel;
+        pw.DistrictPolicies[0].BlizzardProtocol = BlizzardProtocol.AutoInjectAdditive;
+        pw.Commands.Enqueue(SimCommand.SetAmbientTemp(-45f));
+        graph.RefreshTopology(pw);
+        Assert(graph.IsEntityConnectedToAnyBuildingDef(pw, addTank, (ushort)VisualKind.BuildingValve, (ushort)VisualKind.BuildingValve),
+            "Player tank and player valve within Manhattan <= 8 must connect.");
+        pw.StepRealTime(0.2);
+        Assert(pw.DieselReservoirs.GetRef(addTank).CurrentVolume > 1.1f && pw.PipeNodes.GetRef(gelPipe).IsGelified == 1,
+            $"Sub-2L Additive reserve vaporized without purging (vol={pw.DieselReservoirs.GetRef(addTank).CurrentVolume}, gel={pw.PipeNodes.GetRef(gelPipe).IsGelified}).");
+
+        // 3. Bunker garrison parks the REAL citizen entity (preserves HP, Class, IsMilitia — zero infinite heal/promotion)
+        SimulationWorld bw = new(20260606UL, enableM3: true);
+        EntityId bnk = bw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        EntityId mil = bw.SpawnCitizen(2.0f, 0.0f, CitizenClass.Worker, isMilitia: true);
+        bw.Citizens.GetRef(mil).Health = 42.5f;
+        Assert(bw.GarrisonBunkerImmediate(bnk), "GarrisonBunkerImmediate must park nearby Militia.");
+        Assert(bw.CitizenRoutines.GetRef(mil).Phase == RoutinePhase.Garrisoned, "Garrisoned citizen must enter RoutinePhase.Garrisoned.");
+        Assert(bw.UngarrisonBunkerImmediate(bnk), "UngarrisonBunkerImmediate must release parked Militia.");
+        Assert(bw.Citizens.GetRef(mil).IsMilitia == 1 && bw.Citizens.GetRef(mil).Class == CitizenClass.Worker,
+            "Ungarrison must preserve real citizen Class and IsMilitia (no free promotion).");
+        Assert(MathF.Abs(bw.Citizens.GetRef(mil).Health - 42.5f) < 0.01f,
+            $"Ungarrison must preserve real citizen HP (got {bw.Citizens.GetRef(mil).Health}).");
+
+        // 4. Dry fuel stalls vehicle engines in Severe Blizzard for ALL fuel types (incl. Additive)
+        SimulationWorld fw = new(20260607UL, enableM2: true);
+        EntityId ht = fw.SpawnHalfTrack(0f, 0f, factionId: 0);
+        ref VehicleComponent eng = ref fw.Vehicles.GetRef(ht);
+        eng.Fuel = 0.0f;
+        eng.FuelType = FluidType.AdditiveDiesel;
+        eng.Active = 1;
+        fw.Commands.Enqueue(SimCommand.SetAmbientTemp(-45f));
+        fw.StepRealTime(0.2);
+        Assert(fw.Vehicles.GetRef(ht).Active == 0, "Fuel-dry engine must stall (Active == 0) in Severe Blizzard even on Additive.");
+
+        // 5. LocalizationTable invalid UTF-8 bytes preserve previous valid override table
+        ColdCrank.Simulation.Data.LocalizationTable.ResetToEnglish();
+        int ok = ColdCrank.Simulation.Data.LocalizationTable.ApplyUtf8TabSeparated(System.Text.Encoding.UTF8.GetBytes("SIM_DAY_PREFIX\tZ\n"));
+        Assert(ok == 1 && ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_DAY_PREFIX") == "Z", "Valid override must apply.");
+        int bad = ColdCrank.Simulation.Data.LocalizationTable.ApplyUtf8TabSeparated(new byte[] { 0xFF, 0xFE, 0x09, 0xFF });
+        Assert(bad == 0 && ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_DAY_PREFIX") == "Z",
+            "Invalid UTF-8 override payload must preserve previous overrides.");
+        ColdCrank.Simulation.Data.LocalizationTable.ResetToEnglish();
+
+        // 6. Save serializer enforces 16MB cap and secondary entity ref/count bounds
+        byte[] valid = SimSaveSerializer.SaveToBytes(bw);
+        Assert(valid.Length < 16 * 1024 * 1024, "Test save must stay well under 16 MB.");
+        bw.NomadCampEntity = new EntityId(999999u);
+        byte[] deadCamp = SimSaveSerializer.SaveToBytes(bw);
+        bw.NomadCampEntity = EntityId.None;
+        bool rejectedDeadCamp = false;
+        try { _ = SimSaveSerializer.LoadFromBytes(deadCamp); }
+        catch (InvalidDataException) { rejectedDeadCamp = true; }
+        Assert(rejectedDeadCamp, "LoadFromBytes must reject dead NomadCampEntity reference.");
+        SimulationWorld sw = new(20260608UL);
+        sw.PopulateMinuteZeroExpeditionScenario();
+        sw.QueuedTrainCount = 4;
+        byte[] badTrain = SimSaveSerializer.SaveToBytes(sw);
+        bool threwTrain = false;
+        try { _ = SimSaveSerializer.LoadFromBytes(badTrain); }
+        catch (InvalidDataException) { threwTrain = true; }
+        Assert(threwTrain, "LoadFromBytes must reject QueuedTrainCount > 3.");
     }
 }

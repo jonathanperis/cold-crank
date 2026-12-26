@@ -1,7 +1,7 @@
 keys,en,pt_BR,es,de
 UI_PAUSED,[PAUSED],[PAUSADO],[PAUSA],[PAUSE]
 UI_POLICY_AUTO,Auto-Inject,Auto-Injeção,Auto-Inyección,Auto-Einspritz.
-UI_POLICY_MANUAL,Manual,Manual,Manual,Manuell
+UI_POLICY_MANUAL,Inject: Off,Injeção: Off,Inyección: Off,Einspritz.: Aus
 UI_MILESTONES_BTN,Milestones,Marcos,Hitos,Meilensteine
 UI_FOLLOW_CAM,Follow Camera,Seguir Câmera,Seguir Cámara,Kamera folgen
 UI_FOLLOWING,Following ✓,Seguindo ✓,Siguiendo ✓,Folge ✓
@@ -34,10 +34,10 @@ UI_BLD_HOSPITAL,Hospital (40),Hospital (40),Hospital (40),Lazarett (40)
 UI_BLD_RADAR,Radar (30),Radar (30),Radar (30),Radar (30)
 UI_BLD_SCHOOL,Tech Sch (35),Esc. Téc (35),Esc. Téc (35),Technik (35)
 UI_BLD_DRIVING,Driv. Ctr (35),C. Direção (35),C. Cond. (35),Fahrsch. (35)
-UI_BLD_BARRACKS,Barracks (40),Quartel (35),Cuartel (35),Kaserne (35)
-UI_BLD_ARMORY,Armory (30),Arsenal (20),Armería (20),Waffenl. (20)
+UI_BLD_BARRACKS,Barracks (35),Quartel (35),Cuartel (35),Kaserne (35)
+UI_BLD_ARMORY,Armory (20),Arsenal (20),Armería (20),Waffenl. (20)
 UI_BLD_AMMO,Ammo Fac (45),Fáb. Mun (45),Fáb. Mun (45),Munition (45)
-UI_BLD_DUAL,Dual Fac (55),Fáb. Dupla (50),Fáb. Dual (50),Doppelw. (50)
+UI_BLD_DUAL,Dual Fac (50),Fáb. Dupla (50),Fáb. Dual (50),Doppelw. (50)
 UI_BLD_BUNKER,Bunker (20),Bunker (20),Búnker (20),Bunker (20)
 UI_ROAD_COMPACT,Compact (1),Compacta (1),Compacta (1),Schneeweg (1)
 UI_ROAD_CONCRETE,Concrete (3),Concreto (3),Concreto (3),Beton (3)
@@ -313,14 +313,14 @@ UI_DEFEAT_TITLE,CITY LOST — TOTAL COLLAPSE,CIDADE PERDIDA — COLAPSO TOTAL,CI
 UI_BTN_CONTINUE_ENDLESS,Continue Endless,Continuar Infinito,Continuar Sin Fin,Endlos fortsetzen
 UI_BTN_RESTART,New Expedition,Nova Expedição,Nueva Expedición,Neue Expedition
 UI_BTN_NEW_SEED,New Game / Seed,Novo Jogo / Seed,Nuevo Juego / Semilla,Neues Spiel / Seed
-UI_TITLE_SANDBOX,Sandbox Metropolis (All 49 Assets),Metrópole Sandbox (49 Assets),Metrópolis Sandbox (49 Assets),Sandbox-Metropole (49 Assets)
+UI_TITLE_SANDBOX,Sandbox Metropolis (47 Assets),Metrópole Sandbox (47 Assets),Metrópolis Sandbox (47 Assets),Sandbox-Metropole (47 Assets)
 UI_BTN_SANDBOX,Sandbox Map,Mapa Sandbox,Mapa Sandbox,Sandbox-Karte
-UI_TOAST_SANDBOX,Sandbox Metropolis — All 49 Assets Live,Metrópole Sandbox — 49 Assets Ativos,Metrópolis Sandbox — 49 Assets Activos,Sandbox-Metropole — 49 Assets aktiv
+UI_TOAST_SANDBOX,Sandbox Metropolis — Open Frontier,Metrópole Sandbox — Fronteira Aberta,Metrópolis Sandbox — Frontera Abierta,Sandbox-Metropole — Offene Grenze
 UI_ALERT_TAG_CRANK,COLD CRANK,COLD CRANK,COLD CRANK,KALTSTART
 UI_ALERT_TAG_RAID,RAID,ATAQUE,ASALTO,ANGRIFF
-UI_ALERT_TAG_FUEL,LOW FUEL,POUCO COMB.,POCO COMB.,WENIG DIES.
+UI_ALERT_TAG_FUEL,FUEL,COMB.,COMB.,DIESEL
 UI_TITLE_RNG,RNG,RNG,AZAR,ZUFALL
-UI_TITLE_FOOTER,49 HERO ASSETS LIVE,49 ASSETS HERO ATIVOS,49 ASSETS HERO ACTIVOS,49 HERO-ASSETS AKTIV
+UI_TITLE_FOOTER,47 HERO ASSETS · OPEN FRONTIER,47 ASSETS HERO · FRONTEIRA ABERTA,47 ASSETS HERO · FRONTERA ABIERTA,47 HERO-ASSETS · OFFENE GRENZE
 SIM_ALERT_CASUALTY,Citizen casualty,Baixa civil,Baja civil,Bürgerverlust
 SIM_ALERT_ULTIMATUM,Radio ultimatum,Ultimato de rádio,Ultimátum de radio,Funk-Ultimatum
 SIM_ALERT_REFUGEES,Refugee convoy arrived,Comboio de refugiados,Convoy de refugiados,Flüchtlingskonvoi
@@ -396,7 +396,7 @@ UI_LEG_5,DISTRICTS: Sector Borders 0–7 · Fires=Orange,DISTRITOS: Bordas 0–7
 UI_LEG_CB_1,HEAT (CB): Navy=Freezing · Sky=Mild · Amber=Hot,CALOR (CB): Marinho=Frio · Celeste=Ameno · Âmbar=Quente,CALOR (CB): Marino=Frío · Celeste=Templado · Ámbar=Cálido,WÄRME (CB): Marine=Frost · Himmel=Mild · Bern=Warm
 UI_LEG_CB_2,DIESEL (CB): Sky=Additive · Amber=Common · Verm=Dry,DIESEL (CB): Celeste=Aditivo · Âmbar=Comum · Vermelho=Seco,DIÉSEL (CB): Celeste=Aditivo · Ámbar=Común · Berm=Seco,DIESEL (CB): Himmel=Additiv · Bern=Normal · Zinn=Leer
 UI_LEG_CB_3,SNOW (CB): Teal=Clear · Amber=Mid · Verm=Deep,NEVE (CB): Petróleo=Limpo · Âmbar=Médio · Vermelho=Fundo,NIEVE (CB): VerdeAz=Libre · Ámbar=Medio · Berm=Prof.,SCHNEE (CB): Petrol=Frei · Bern=Mittel · Zinn=Tief
-UI_LEG_CB_4,RADAR (CB): Sky=Both · Teal=Optical · Navy=Blind,RADAR (CB): Celeste=Ambos · Petróleo=Óptico · Marinho=Cego,RADAR (CB): Celeste=Ambos · VerdeAz=Óptico · Marino=Ciego,RADAR (CB): Himmel=Beides · Petrol=Optik · Marine=Blind
+UI_LEG_CB_4,RADAR (CB): Sky=Both · Blue=Radar · Teal=Optical · Navy=Blind,RADAR (CB): Celeste=Ambos · Azul=Radar · Petróleo=Óptico · Marinho=Cego,RADAR (CB): Celeste=Ambos · Azul=Radar · VerdeAz=Óptico · Marino=Ciego,RADAR (CB): Himmel=Beides · Blau=Radar · Petrol=Optik · Marine=Blind
 UI_LEG_CB_5,DISTRICTS (CB): Sky=Bunker · Teal=Fort · Verm=Fire,DISTRITOS (CB): Celeste=Bunker · Petróleo=Forte · Verm=Fogo,DISTRITOS (CB): Celeste=Búnker · VerdeAz=Fuerte · Berm=Fuego,BEZIRKE (CB): Himmel=Bunker · Petrol=Fest · Zinn=Feuer
 UI_SPEC_21,Extracts 3.2 Crude Oil/s · 2 Workers · 24h,"Extrai 3,2 Petróleo/s · 2 Op. · 24h","Extrae 3,2 Crudo/s · 2 Obr. · 24h","Fördert 3,2 Rohöl/s · 2 Arb. · 24h"
 UI_SPEC_3,Refines 2.4 Diesel/s · 3 Workers · 24h,"Refina 2,4 Diesel/s · 3 Op. · 24h","Refina 2,4 Diésel/s · 3 Obr. · 24h","Raffiniert 2,4 Diesel/s · 3 Arb. · 24h"
@@ -428,7 +428,7 @@ UI_SPEC_102,Concrete avenue · Easy snowplow clearing,Avenida de concreto · Fá
 UI_SPEC_103,Heated corridor · +14°C & always clear,Corredor aquecido · +14°C e sempre livre,Corredor calefactado · +14°C y libre,Beheizter Korridor · +14°C & frei
 UI_SPEC_GENERIC,Constructs structure on 8×8 grid,Constrói estrutura na grade 8×8,Construye estructura en grilla 8×8,Baut Gebäude im 8×8-Raster
 UI_SPEC_LOCKED,[LOCKED — Build prerequisite Tier first],[BLOQUEADO — Construa o Tier anterior],[BLOQUEADO — Construye el Tier previo],[GESPERRT — Vorstufe zuerst bauen]
-UI_OB_STEP_1,1. Oil Well + Refinery + Boiler,1. Poço + Refinaria + Caldeira,1. Pozo + Refinería + Caldera,1. Ölquelle + Raffinerie + Kessel
+UI_OB_STEP_1,1. Oil Well + Refinery + Boiler + Foundry,1. Poço + Refinaria + Caldeira + Fundição,1. Pozo + Refinería + Caldera + Fundición,1. Ölquelle + Raffinerie + Kessel + Gießerei
 UI_OB_STEP_2,2. Housing + Greenhouse + Canteen,2. Moradia + Estufa + Cantina,2. Vivienda + Invernadero + Cantina,2. Wohnblock + Gewächshaus + Kantine
 UI_OB_STEP_3,3. Radar Tower + Isolation Valve,3. Torre de Radar + Válvula,3. Torre de Radar + Válvula,3. Radarturm + Sperrventil
 UI_OB_STEP_4,4. Additive Diesel + Repel 1st Raid,4. Aditivo + Repelir 1º Ataque,4. Aditivo + Repeler 1er Asalto,4. Additiv + 1. Angriff abwehren
@@ -488,4 +488,44 @@ UI_ACH_DIPLOMACY_CONVOY,Diplomacy Convoy,Comboio Diplomático,Convoy Diplomátic
 UI_ACH_OUTPOST_INTERDICTED,Outpost Interdicted,Posto Interditado,Puesto Interdicto,Außenposten erobert
 UI_ACH_UNLOCKED,unlocked,desbloqueadas,desbloqueados,freigeschaltet
 UI_SLOT_EMPTY,Slot %d — Empty,Slot %d — Vazio,Ranura %d — Vacía,Platz %d — Leer
-UI_SLOT_META,Slot %d — D%d · %d KB · Seed %s,Slot %d — D%d · %d KB · Seed %s,Ranura %d — D%d · %d KB · Seed %s,Platz %d — T%d · %d KB · Seed %s
+UI_SLOT_META,Slot %d — D%d · %d KB · Seed %s,Slot %d — D%d · %d KB · Semente %s,Ranura %d — D%d · %d KB · Semilla %s,Platz %d — T%d · %d KB · Seed %s
+UI_ALERT_TAG_LOGI,LOGISTICS,LOGÍSTICA,LOGÍSTICA,LOGISTIK
+UI_Q_TRACTOR,Tractor 30,Trator 30,Tractor 30,Traktor 30
+UI_DOCK_LOCK,LOCK,BLOQ,BLOQ,SPER
+UI_PRESET_APPLIED,Graphics Preset: %s,Predefinição Gráfica: %s,Ajuste Gráfico: %s,Grafikprofil: %s
+UI_IRONMAN_LOCKED,Ironman mode: manual save/load slots are disabled.,Modo Ferro: salvar/carregar manual desativado.,Modo Hierro: ranuras manuales desactivadas.,Eisenmann: manuelles Speichern/Laden gesperrt.
+UI_ERR_NATIVE_FAULT,Simulation runtime fault detected. Reload session?,Falha no runtime da simulação. Recarregar sessão?,Fallo en el runtime de simulación. ¿Recargar sesión?,Simulationsfehler erkannt. Sitzung neu laden?
+UI_ACH_COUNT,%d/%d unlocked: %s,%d/%d desbloqueadas: %s,%d/%d desbloqueados: %s,%d/%d freigeschaltet: %s
+UI_ACH_NONE,%d/%d unlocked,%d/%d desbloqueadas,%d/%d desbloqueados,%d/%d freigeschaltet
+UI_SAVE_OK,Saved Slot %d (%d KB),Slot %d salvo (%d KB),Ranura %d guardada (%d KB),Platz %d gespeichert (%d KB)
+UI_SAVE_ERR,Save failed — check disk space or permissions.,Falha ao salvar — verifique disco ou permissões.,Error al guardar — revisa disco o permisos.,Speichern fehlgeschlagen — Speicher/Rechte prüfen.
+UI_SAVE_EMPTY,%s is empty.,%s está vazio.,%s está vacía.,%s ist leer.
+UI_SAVE_LOADED,Loaded %s.,%s carregado.,%s cargada.,%s geladen.
+UI_SAVE_LOADED_BAK,Loaded %s (.bak fallback).,%s carregado (cópia .bak).,%s cargada (respaldo .bak).,%s geladen (.bak-Sicherung).
+UI_SAVE_INVALID,Save file is corrupt or incompatible.,Arquivo salvo corrompido ou incompatível.,Guardado corrupto o incompatible.,Speicherstand beschädigt oder inkompatibel.
+UI_SAVE_NO_AUTO,No autosave found.,Nenhum autosave encontrado.,No se encontró autoguardado.,Kein Autosave gefunden.
+UI_SLOT_WORD,Slot,Slot,Ranura,Platz
+UI_SLOT_FALLBACK,Slot %d,Slot %d,Ranura %d,Platz %d
+UI_AUTOSAVE_WORD,Autosave,Autosave,Autoguardado,Autosave
+UI_DIFF_STD_NAME,Standard,Padrão,Estándar,Standard
+UI_DIFF_HARSH_NAME,Harsh,Rigoroso,Duro,Hart
+UI_DIFF_IRON_NAME,Ironman,Ferro,Hierro,Eisenmann
+UI_TOAST_FW_START,First Whiteout (%s) — Seed %d,Primeira Nevasca (%s) — Semente %d,Primera Tormenta (%s) — Semilla %d,Erster Whiteout (%s) — Seed %d
+UI_TOAST_EXP_START,Frontier Skirmish — Seed %d,Escaramuça na Fronteira — Semente %d,Escaramuza Fronteriza — Semilla %d,Grenzgefecht — Seed %d
+SIM_ZONE_CORE,Zone 0 · Core,Zona 0 · Núcleo,Zona 0 · Núcleo,Zone 0 · Kern
+SIM_ZONE_BELT,Zone 1 · Industrial Belt,Zona 1 · Cinturão Industrial,Zona 1 · Cinturón Industrial,Zone 1 · Industriegürtel
+SIM_ZONE_FRONTIER,Zone 2+ · Deep Frontier,Zona 2+ · Fronteira Profunda,Zona 2+ · Frontera Profunda,Zone 2+ · Tiefe Grenze
+SIM_DEP_OIL,Oil,Petr.,Petr.,Öl
+SIM_DEP_ORE,Ore,Min.,Min.,Erz
+SIM_DEP_CHEM,Chem,Quím.,Quím.,Chem.
+SIM_DIST_BLD,bld,prd,edf,geb
+SIM_DIST_PRIO,Prio,Prio,Prio,Prio
+SIM_DIST_RUIN,Ruin,Ruína,Ruina,Ruine
+SIM_DIST_BLIZZ,Blizz,Nev.,Torm.,Blizz.
+SIM_DIST_SEC,Sec,Set,Sec,Sek
+SIM_SQ_SQUAD,Squad,Esq.,Esc.,Trupp
+SIM_SQ_HP,HP,PV,PV,LP
+SIM_SQ_AMMO,Ammo,Mun,Mun,Mun
+SIM_SQ_FUEL,Fuel,Comb,Comb,Dies
+SIM_SQ_WARM,WARM,QUENTE,CAL.,WARM
+SIM_SQ_OFF,OFF,DESL,OFF,AUS

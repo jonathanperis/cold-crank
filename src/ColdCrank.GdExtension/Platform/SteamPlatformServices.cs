@@ -23,7 +23,9 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
     private readonly delegate* unmanaged[Cdecl]<nint, byte*, byte> _setAchievement;
     private readonly delegate* unmanaged[Cdecl]<nint, byte> _storeStats;
     private readonly delegate* unmanaged[Cdecl]<nint> _getRemoteStorage;
-    private readonly bool _nativeActive;
+    private bool _nativeActive;
+    private bool _shutdownDone;
+    private readonly object _lifecycleLock = new();
 
     private SteamPlatformServices()
     {
@@ -35,17 +37,24 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
 
         Environment.SetEnvironmentVariable("SteamAppId", _appId.ToString());
         string baseDir = AppContext.BaseDirectory;
+        string? asmDir = Path.GetDirectoryName(typeof(SteamPlatformServices).Assembly.Location);
+        string[] probeDirs = !string.IsNullOrEmpty(asmDir) && asmDir != baseDir
+            ? new[] { asmDir, baseDir, Path.Combine(baseDir, "bin") }
+            : new[] { baseDir, Path.Combine(baseDir, "bin") };
         string[] names = OperatingSystem.IsWindows()
             ? new[] { "steam_api64.dll", "steam_api.dll" }
             : OperatingSystem.IsMacOS()
                 ? new[] { "libsteam_api.dylib" }
                 : new[] { "libsteam_api.so" };
 
-        for (int i = 0; i < names.Length; i++)
+        for (int i = 0; i < names.Length && _libHandle == 0; i++)
         {
-            string localPath = Path.Combine(baseDir, names[i]);
-            if (File.Exists(localPath) && NativeLibrary.TryLoad(localPath, out _libHandle)) break;
-            if (NativeLibrary.TryLoad(names[i], out _libHandle)) break;
+            for (int d = 0; d < probeDirs.Length; d++)
+            {
+                string localPath = Path.Combine(probeDirs[d], names[i]);
+                if (File.Exists(localPath) && NativeLibrary.TryLoad(localPath, out _libHandle)) break;
+            }
+            if (_libHandle == 0 && NativeLibrary.TryLoad(names[i], out _libHandle)) break;
         }
         if (_libHandle == 0) return;
 
@@ -100,7 +109,13 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
 
     public void Shutdown()
     {
-        if (_nativeActive && _apiShutdown != null) _apiShutdown();
+        lock (_lifecycleLock)
+        {
+            if (_shutdownDone || !_nativeActive) return;
+            _shutdownDone = true;
+            _nativeActive = false;
+            try { if (_apiShutdown != null) _apiShutdown(); } catch { }
+        }
     }
 
     public void UnlockAchievement(string achievementId)
@@ -147,14 +162,16 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
         }
         try
         {
-            string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
-            string path = File.Exists(baseAppId) ? baseAppId : "steam_appid.txt";
-            if (File.Exists(path))
+            if (string.Equals(Environment.GetEnvironmentVariable("COLD_CRANK_STEAM_ENABLED"), "1", StringComparison.Ordinal))
             {
-                string txt = File.ReadAllText(path).Trim();
-                if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
+                if (File.Exists(baseAppId))
                 {
-                    return fileId;
+                    string txt = File.ReadAllText(baseAppId).Trim();
+                    if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                    {
+                        return fileId;
+                    }
                 }
             }
         }

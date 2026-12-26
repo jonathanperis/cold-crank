@@ -76,8 +76,9 @@ public static class HospitalAndTrainingSystem
             if (dist > 1.2f)
             {
                 float step = MathF.Min(dist, 3.2f * dt);
-                ct.CurrX += (dx / dist) * step;
-                ct.CurrY += (dy / dist) * step;
+                world.Navigation.GetCitizenMoveDirection(world, ct.CurrX, ct.CurrY, ht.CurrX, ht.CurrY, out float dirX, out float dirY);
+                ct.CurrX += dirX * step;
+                ct.CurrY += dirY * step;
                 continue;
             }
 
@@ -252,8 +253,9 @@ public static class HospitalAndTrainingSystem
             if (dist > 1.8f)
             {
                 float step = MathF.Min(dist, 3.0f * dt);
-                ct.CurrX += (dx / dist) * step;
-                ct.CurrY += (dy / dist) * step;
+                world.Navigation.GetCitizenMoveDirection(world, ct.CurrX, ct.CurrY, bt.CurrX, bt.CurrY, out float dirX, out float dirY);
+                ct.CurrX += dirX * step;
+                ct.CurrY += dirY * step;
                 continue;
             }
 

@@ -13,12 +13,18 @@ public static class ClimateAndForecastSystem
         int slotIdx = currentShiftIndex % ClimateState.SlotCount;
 
         // Seeded Escalating Climate Director: keep shifts 0..11 authentic, dynamically generate shifts >= 12 ahead.
-        EnsureForecastHorizon(climate, world.Seed, currentShiftIndex, world.Difficulty == DifficultyMode.Standard ? 0f : -4f);
+        float diffOffset = world.Difficulty switch
+        {
+            DifficultyMode.Standard => 0f,
+            DifficultyMode.Harsh => -4f,
+            _ => -6f, // Ironman: harsher cold curve + single-autosave lock.
+        };
+        EnsureForecastHorizon(climate, world.Seed, currentShiftIndex, diffOffset);
 
         // 1. Auto climate schedule drives ambient temperature unless manually overridden.
         if (climate.AutoScheduleEnabled != 0 && climate.ManualTempOverride == 0)
         {
-            float targetTemp = GetTargetTempForShift(climate, world.Seed, currentShiftIndex, world.Difficulty == DifficultyMode.Standard ? 0f : -4f);
+            float targetTemp = GetTargetTempForShift(climate, world.Seed, currentShiftIndex, diffOffset);
             if (MathF.Abs(world.AmbientTempC - targetTemp) > 0.01f)
             {
                 world.SetAmbientTempInternal(targetTemp);

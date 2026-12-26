@@ -176,7 +176,7 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		rim_light.light_energy = lerpf(0.22, 0.30, day_blend) + blizzard_factor * 0.08
 	if main._world_env != null and main._world_env.environment != null:
 		var env: Environment = main._world_env.environment
-		env.ambient_light_energy = lerpf(0.20, 0.42, day_blend)
+		env.ambient_light_energy = lerpf(lerpf(0.20, 0.42, day_blend), 0.24, blizzard_factor)
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial and (absf(day_blend - _last_sky_day) > 0.015 or absf(blizzard_factor - _last_sky_blizz) > 0.015):
 			_last_sky_day = day_blend
 			_last_sky_blizz = blizzard_factor
@@ -191,9 +191,9 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.55, blizzard_factor * 0.60)
 			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.92, blizzard_factor * 0.70)
 		var fog_base := Color(0.16, 0.24, 0.36).lerp(Color(0.56, 0.66, 0.74), day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.34, 0.43, 0.52), blizzard_factor * 0.70)
-		env.fog_depth_begin = lerpf(24.0, 15.0, blizzard_factor)
-		env.fog_depth_end = lerpf(118.0, 76.0, blizzard_factor)
+		env.fog_light_color = fog_base.lerp(Color(0.28, 0.37, 0.48), blizzard_factor * 0.78)
+		env.fog_depth_begin = lerpf(24.0, 8.5, blizzard_factor)
+		env.fog_depth_end = lerpf(118.0, 62.0, blizzard_factor)
 
 	var wr = main.world_renderer
 	if wr.headlight_mat != null:
@@ -207,7 +207,7 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		spindrift_mat.set_shader_parameter("day_blend", day_blend)
 		spindrift_mat.set_shader_parameter("blizzard_factor", blizzard_factor)
 	if vignette_mat != null:
-		var frost := clampf((-main.sim.get_ambient_temp() - 24.0) / 30.0, 0.0, 0.90)
+		var frost := clampf((-main.sim.get_ambient_temp() - 20.0) / 28.0, 0.0, 0.92)
 		vignette_mat.set_shader_parameter("frost_intensity", frost)
 		vignette_mat.set_shader_parameter("time_sec", pulse_t)
 	if snow_particles != null:
@@ -324,7 +324,7 @@ func update_audio_and_fire_lights(delta: float) -> void:
 	if headlight_spots.size() > 0:
 		var tier: int = main.sim.get_climate_tier()
 		var blizz := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
-		var spot_energy := lerpf(6.2, 2.8, day_blend) + blizz * 2.2
+		var spot_energy := lerpf(4.4, 1.15, day_blend) + blizz * 1.1
 		var v_cands: Array = []
 		for vk_spec in [[30, 0.0], [48, 0.0], [50, 0.0], [46, 1.0], [39, 1.0], [49, 2.0]]:
 			var vk: int = vk_spec[0]; var prio: float = vk_spec[1]
@@ -372,4 +372,6 @@ func apply_graphics_preset(preset: String) -> void:
 			var dpi_scale := DisplayServer.screen_get_scale()
 			if dpi_scale > 1.0:
 				vp.scaling_3d_scale = minf(vp.scaling_3d_scale, 1.0 / dpi_scale)
-	main.hud_coord.show_toast("Preset: %s" % preset)
+	main.hud_coord.show_toast(tr("UI_PRESET_APPLIED") % preset)
+	if main.hud_coord.has_method("show_modal_status"):
+		main.hud_coord.show_modal_status(tr("UI_PRESET_APPLIED") % preset)

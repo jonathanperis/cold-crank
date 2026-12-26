@@ -29,6 +29,8 @@ Restrictions:
 Covered directories and files:
 - src/game/assets/ (excluding third-party fonts under src/game/assets/fonts/,
   covered by OFL.txt and DejaVu-LICENSE.txt)
+- src/game/localization/strings.csv and src/game/localization/*.translation
+  (community localization packs remain expressly permitted under Permitted Uses #1)
 - tools/assets/
 - docs/assets/
 - docs/concepts/

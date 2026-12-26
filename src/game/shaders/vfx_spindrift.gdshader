@@ -43,7 +43,7 @@ void fragment() {
 	float drift_a = vnoise(vec2(wp.x * 2.2 - TIME * wind + seed + warp, wp.y * 3.4 + seed));
 	float drift_b = vnoise(vec2(wp.x * 4.6 - TIME * wind * 1.45, wp.y * 6.2 + seed * 1.4));
 	float wisp = smoothstep(0.32, 0.88, drift_a * 0.62 + drift_b * 0.38);
-	float alpha = h_edge * v_edge * wisp * clamp(v_custom.a, 0.0, 1.0) * mix(0.11, 0.22, blizzard_factor);
+	float alpha = h_edge * v_edge * wisp * clamp(v_custom.a, 0.0, 1.0) * mix(0.14, 0.38, blizzard_factor);
 	vec3 night_mist = mix(vec3(0.18, 0.26, 0.38), vec3(0.34, 0.44, 0.56), wisp);
 	vec3 day_mist = mix(vec3(0.68, 0.77, 0.84), vec3(0.88, 0.93, 0.97), wisp);
 	ALBEDO = mix(night_mist, day_mist, day_blend);

@@ -17,7 +17,14 @@ public static class RivalNomadAISystem
         if (currentShift >= 4 && world.Milestones.FirstRaidSpawned == 0 && world.Economy.ActiveRaidersCount == 0
             && (!world.IsM5Enabled || M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 1, 0)))
         {
-            SpawnRaidWave(world, -32f, -6f);
+            float ox = -32f, oz = -6f;
+            if (world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
+            {
+                ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
+                ox = ct.CurrX + 2f;
+                oz = ct.CurrY;
+            }
+            SpawnRaidWave(world, ox, oz);
         }
 
         // Escalating Wave Director & timed Nomad Radio Ultimatums (Expedition / M8).
@@ -26,8 +33,9 @@ public static class RivalNomadAISystem
             StepWaveDirectorAndUltimatum(world, dt, currentShift);
         }
 
-        // Record SurvivedFirstBlizzard milestone once weather recovers after Severe Blizzard.
-        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0)
+        // Record SurvivedFirstBlizzard milestone once weather recovers with live city still standing.
+        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0
+            && world.Citizens.Count >= 10 && world.Economy.StarvedBuildingsCount < world.Buildings.Count)
         {
             world.Milestones.SurvivedFirstBlizzard = 1;
         }
@@ -50,8 +58,13 @@ public static class RivalNomadAISystem
             if (world.Vehicles.Has(rid))
             {
                 ref VehicleComponent v = ref world.Vehicles.GetRef(rid);
-                // Symmetrical Cold Crank: Common Diesel vehicles gelify in Severe Blizzard (-40C)!
-                if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
+                // Symmetrical Cold Crank: Common Diesel gelifies in Severe Blizzard; dry engines stall and freeze regardless of fuel type!
+                if (v.Fuel <= 0.05f)
+                {
+                    v.Active = 0;
+                    if (tier >= ThermalTier.SevereBlizzard) v.IdleSeconds += dt;
+                }
+                else if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
                 {
                     v.IdleSeconds += dt;
                     if (v.IdleSeconds >= 6f)
@@ -63,7 +76,7 @@ public static class RivalNomadAISystem
                 else if (v.FuelType == FluidType.AdditiveDiesel || world.AmbientTempC >= -20f)
                 {
                     v.EngineState = ColdCrankState.Running;
-                    if (v.Fuel > 0.05f) v.Active = 1;
+                    v.Active = 1;
                 }
 
                 if (faction == 1)
@@ -281,22 +294,31 @@ public static class RivalNomadAISystem
                     SpawnEscalatedRaidWave(world);
                 }
             }
-            // Consortium rail spur expansion aligned to the Consortium train's real RailY!
+            // Consortium contiguous rail spur expansion aligned to the Consortium train's real RailY!
             if (world.IsM5Enabled && M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 3, 0))
             {
                 int spurY = -36;
+                int trainIdx = -1;
                 for (int ti = 0; ti < world.ArmoredTrains.Count; ti++)
                 {
                     if (world.ArmoredTrains.Data[ti].FactionId == 3)
                     {
                         spurY = world.ArmoredTrains.Data[ti].RailY;
+                        trainIdx = ti;
                         break;
                     }
                 }
-                int spurX = 25 + world.EscalationLevel * 2;
-                if (!world.IsOperationalRailAt(spurX, spurY))
+                int targetEndX = 24 + (world.EscalationLevel * 2);
+                for (int rx = 25; rx <= targetEndX; rx++)
                 {
-                    world.SpawnBuilding(spurX, spurY, (ushort)VisualKind.BuildingRailTrack, districtId: 3, factionId: 3);
+                    if (!world.IsOperationalRailAt(rx, spurY))
+                    {
+                        world.SpawnBuilding(rx, spurY, (ushort)VisualKind.BuildingRailTrack, districtId: 3, factionId: 3);
+                    }
+                }
+                if (trainIdx >= 0 && world.ArmoredTrains.Data[trainIdx].RailMaxX < targetEndX)
+                {
+                    world.ArmoredTrains.Data[trainIdx].RailMaxX = targetEndX;
                 }
             }
         }

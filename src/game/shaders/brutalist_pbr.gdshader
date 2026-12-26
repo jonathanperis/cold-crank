@@ -121,7 +121,7 @@ void fragment() {
 		hero_col = mix(hero_col, hero_col * vec3(0.52, 0.43, 0.38), dmg_ratio * 0.60);
 		if (is_gelified) hero_col = mix(hero_col, frost_col * 0.72, 0.34);
 
-		float dyn_snow = clamp(smoothstep(0.76, 0.96, v_world_normal.y) * max(0.0, snow_intensity - 0.76) * 1.15, 0.0, 0.55);
+		float dyn_snow = clamp(smoothstep(0.76, 0.96, v_world_normal.y) * max(0.0, snow_intensity - 0.52) * 1.15, 0.0, 0.58);
 		if (has_surface_tex > 0.5) {
 			vec2 s_rel = (v_world_pos.xz - surface_origin) / max(surface_span, 1.0);
 			if (s_rel.x >= 0.0 && s_rel.x <= 1.0 && s_rel.y >= 0.0 && s_rel.y <= 1.0) {
@@ -143,18 +143,18 @@ void fragment() {
 		}
 		if (is_additive && !is_starved && !is_gelified) {
 			if (is_pipe_asset > 0.5) {
-				float collar = smoothstep(0.30, 0.72, hero_m);
-				em += additive_cyan * collar * mix(0.28, 0.14, day_blend);
+				float collar = smoothstep(0.30, 0.72, abs(sin((v_world_pos.x + v_world_pos.z) * 3.14159))) * (1.0 - roof_mask * 0.55);
+				em += additive_cyan * collar * mix(1.05, 0.68, day_blend);
 			} else {
-				float strip = smoothstep(0.35, 0.75, hero_m) * (1.0 - roof_mask)
-					* smoothstep(0.45, 0.65, v_world_pos.y)
-					* (1.0 - smoothstep(0.85, 1.05, v_world_pos.y));
-				em += additive_cyan * strip * mix(0.22, 0.12, day_blend);
+				float strip = (1.0 - roof_mask)
+					* smoothstep(0.42, 0.60, v_world_pos.y)
+					* (1.0 - smoothstep(0.76, 0.96, v_world_pos.y));
+				em += additive_cyan * strip * mix(0.85, 0.52, day_blend);
 			}
 		}
 		if (is_alarm) {
-			float pulse = 0.40 + 0.60 * abs(sin(sim_time * 5.8));
-			em += alarm_red * pulse * smoothstep(1.55, 2.40, v_world_pos.y) * (1.0 - roof_mask * 0.60) * 0.55;
+			float pulse = 0.45 + 0.55 * abs(sin(sim_time * 5.8));
+			em += alarm_red * pulse * smoothstep(1.35, 2.20, v_world_pos.y) * (1.0 - roof_mask * 0.50) * mix(1.85, 1.35, day_blend);
 		}
 		EMISSION = em;
 

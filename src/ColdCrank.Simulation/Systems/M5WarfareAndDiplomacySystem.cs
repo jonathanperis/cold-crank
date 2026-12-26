@@ -355,7 +355,10 @@ public static class M5WarfareAndDiplomacySystem
             }
             else
             {
-                world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ConsortiumTrainInbound, tid.Raw, tr.CurrX);
+                if (VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                {
+                    world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ConsortiumTrainInbound, tid.Raw, tr.CurrX);
+                }
                 // Consortium incendiary weapon occasionally ignites a small Chemical Fire near hostile targets!
                 if (train.IsIncendiary != 0 && world.ChemicalFires.Count < 8 && (world.Clock.Tick % 120) == 0)
                 {
@@ -532,8 +535,6 @@ public static class M5WarfareAndDiplomacySystem
                     }
                 }
             }
-            world.FlushPendingCollapses();
-            world.FlushPendingDestroys();
 
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
             for (int b = 0; b < bEntities.Length; b++)
@@ -551,6 +552,8 @@ public static class M5WarfareAndDiplomacySystem
                 }
             }
         }
+        world.FlushPendingCollapses();
+        world.FlushPendingDestroys();
     }
 
     private static EntityId FindArtilleryTarget(

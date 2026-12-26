@@ -69,7 +69,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/dotnet-tools.json', '**/*.csproj', 'Directory.Build.props') }}
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/dotnet-tools.json', '**/*.csproj', '**/packages.lock.json', 'Directory.Build.props') }}
           restore-keys: |
             nuget-${{ runner.os }}-${{ runner.arch }}-
 
@@ -118,7 +118,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! -x "$HOME/.dotnet11/dotnet" ]]; then
-            curl -sSLf --retry 5 --retry-all-errors --retry-delay 5 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+            curl -sSLf --retry 5 --retry-all-errors --retry-delay 5 \
+              "https://raw.githubusercontent.com/dotnet/install-scripts/ee83f9c42135205be4e0503bd472b6f99c9b7d51/src/dotnet-install.sh" \
+              -o "$RUNNER_TEMP/dotnet-install.sh"
+            echo "082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e  $RUNNER_TEMP/dotnet-install.sh" | sha256sum -c -
             bash "$RUNNER_TEMP/dotnet-install.sh" --channel 11.0.1xx --install-dir "$HOME/.dotnet11"
           fi
           echo "$HOME/.dotnet11" >> "$GITHUB_PATH"
@@ -129,8 +132,13 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "$env:USERPROFILE\.dotnet11\dotnet.exe")) {
-            Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1" -MaximumRetryCount 5 -RetryIntervalSec 5
-            & "$env:USERPROFILE\.dotnet11\dotnet-install.ps1" -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
+            $scriptPath = "$env:RUNNER_TEMP\dotnet-install.ps1"
+            Invoke-WebRequest "https://raw.githubusercontent.com/dotnet/install-scripts/ee83f9c42135205be4e0503bd472b6f99c9b7d51/src/dotnet-install.ps1" -OutFile $scriptPath -MaximumRetryCount 5 -RetryIntervalSec 5
+            $actual = (Get-FileHash -Algorithm SHA256 $scriptPath).Hash.ToLower()
+            if ($actual -ne "3bb07bc8025211836c1e4f9d3f6a044e55b1fb6eec518a6c78851d04e210442b") {
+              throw "dotnet-install.ps1 SHA256 mismatch: $actual"
+            }
+            & $scriptPath -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
           }
           "$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "DOTNET_ROOT=$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
@@ -164,12 +172,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DLLS="$(objdump -p src/game/bin/coldcrank.dll | grep -i 'DLL Name:' || true)"
+          DLLS="$(objdump -p src/game/bin/coldcrank.dll | grep -i 'DLL Name:' | sed 's/.*DLL Name:[[:space:]]*//' | tr -d '\r' || true)"
           echo "$DLLS"
-          if echo "$DLLS" | grep -iE 'libgcc|libstdc\+\+|libwinpthread|libc\+\+'; then
-            echo "ERROR: non-system MinGW runtime DLL leaked into coldcrank.dll!" >&2
+          if [[ -z "$DLLS" ]]; then
+            echo "ERROR: could not inspect PE imports of coldcrank.dll!" >&2
             exit 1
           fi
+          ALLOW='^(kernel32|ntdll|ucrtbase|api-ms-win-.*|vcruntime140.*|msvcp140.*|advapi32|user32|ws2_32|bcrypt|ole32|shell32|dbghelp|rpcrt4|crypt32|secur32|shlwapi|version|winmm|iphlpapi|netapi32|userenv|psapi|gdi32)\.dll$'
+          while IFS= read -r dll; do
+            [[ -z "$dll" ]] && continue
+            low="$(echo "$dll" | tr '[:upper:]' '[:lower:]')"
+            if ! echo "$low" | grep -qE "$ALLOW"; then
+              echo "ERROR: non-allowlisted DLL imported by coldcrank.dll: $dll" >&2
+              exit 1
+            fi
+          done <<< "$DLLS"
 
       - name: Run all 11 Godot headless gates + E2E UI/Input (Linux)
         if: matrix.os == 'linux'
@@ -177,15 +194,20 @@ jobs:
           set -euo pipefail
           IMP_UD="$RUNNER_TEMP/gd_import"
           mkdir -p "$IMP_UD/data" "$IMP_UD/cfg" "$IMP_UD/cache"
-          XDG_DATA_HOME="$IMP_UD/data" XDG_CONFIG_HOME="$IMP_UD/cfg" XDG_CACHE_HOME="$IMP_UD/cache" \
-            godot --headless --path src/game --import
+          IMP_OUT="$(XDG_DATA_HOME="$IMP_UD/data" XDG_CONFIG_HOME="$IMP_UD/cfg" XDG_CACHE_HOME="$IMP_UD/cache" \
+            godot --headless --path src/game --import 2>&1)"
+          echo "$IMP_OUT"
+          if echo "$IMP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+            echo "ERROR: Godot --import logged script/resource errors!" >&2
+            exit 1
+          fi
           for g in verify_m0b_headless.gd verify_m1_headless.gd verify_m2_headless.gd verify_m3_headless.gd verify_m4_headless.gd verify_m5_headless.gd verify_m6_headless.gd verify_m7_headless.gd verify_m8_headless.gd verify_m9_headless.gd verify_e2e_ui_input.gd; do
             UD="$RUNNER_TEMP/gd_$g"
             mkdir -p "$UD/data" "$UD/cfg" "$UD/cache"
             OUT="$(XDG_DATA_HOME="$UD/data" XDG_CONFIG_HOME="$UD/cfg" XDG_CACHE_HOME="$UD/cache" \
               godot --headless --path src/game --script "res://scripts/$g" 2>&1)"
             echo "$OUT"
-            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|Unrecognized UID|Can'\''t find file'; then
+            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
               echo "ERROR: Godot gate $g logged script/resource errors!" >&2
               exit 1
             fi
@@ -197,8 +219,18 @@ jobs:
           set -euo pipefail
           VK_UD="$RUNNER_TEMP/gd_vk"
           mkdir -p "$VK_UD/data" "$VK_UD/cfg" "$VK_UD/cache"
-          XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
-            xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3
+          VK_OUT="$(XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
+            xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3 2>&1)"
+          echo "$VK_OUT"
+          if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+            echo "ERROR: Vulkan Lavapipe smoke logged script/resource errors!" >&2
+            exit 1
+          fi
+          VK_LOG="$(find "$VK_UD" -name 'coldcrank.log' | head -n 1 || true)"
+          if [[ -z "$VK_LOG" ]] || ! grep -q "Initialized ColdCrankSimBridge" "$VK_LOG"; then
+            echo "ERROR: Vulkan Lavapipe smoke did not confirm ColdCrankSimBridge initialization!" >&2
+            exit 1
+          fi
 
       - name: Stage & validate M9 Steam depot manifest
         shell: bash

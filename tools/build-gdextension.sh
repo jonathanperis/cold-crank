@@ -16,6 +16,8 @@ dotnet tool restore
 
 EXTRA_CSHARPC_ARGS=""
 CC_WRAPPER_DIR=""
+TMP_DIR=""
+trap 'rm -rf ${TMP_DIR:+"$TMP_DIR"} ${CC_WRAPPER_DIR:+"$CC_WRAPPER_DIR"}' EXIT
 if [[ "$(uname -s)" == "Linux" ]]; then
   CC_WRAPPER_DIR="$(mktemp -d)"
   REAL_CLANG="$(command -v clang-18 || command -v clang)"
@@ -23,14 +25,18 @@ if [[ "$(uname -s)" == "Linux" ]]; then
 #!/usr/bin/env bash
 args=()
 is_compile=0
+is_probe=0
 for a in "\$@"; do
   case "\$a" in
     *pack-relative-relocs*) continue ;;
     -c|-S|-E) is_compile=1; args+=("\$a") ;;
+    -v|--version|-dumpmachine|-print-*) is_probe=1; args+=("\$a") ;;
     *) args+=("\$a") ;;
   esac
 done
-if [[ "\$is_compile" -eq 1 ]]; then
+if [[ "\$is_probe" -eq 1 ]]; then
+  exec "$REAL_CLANG" "\${args[@]}"
+elif [[ "\$is_compile" -eq 1 ]]; then
   exec "$REAL_CLANG" -D_GNU_SOURCE "\${args[@]}"
 else
   exec "$REAL_CLANG" "\${args[@]}" -Wl,-z,nopack-relative-relocs
@@ -118,7 +124,6 @@ echo "Native GDExtension: $LIB_PATH (${LIB_SIZE} bytes)"
 
 echo "[3/3] Smoke-testing C-ABI dynamic load & coldcrank_gdextension_init export..."
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR" ${CC_WRAPPER_DIR:+"$CC_WRAPPER_DIR"}' EXIT
 
 cat > "$TMP_DIR/dlopen_test.c" <<'EOF'
 #include <stdio.h>

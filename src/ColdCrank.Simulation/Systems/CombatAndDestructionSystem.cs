@@ -100,6 +100,50 @@ public static class CombatAndDestructionSystem
             world.HeatEmitters.Remove(id);
         }
 
+        // Release any parked bunker garrison (35% wounded HP evac) and trapped trainee before stripping pools.
+        if (world.CombatUnits.Has(id) && b.DefId == (ushort)VisualKind.BuildingBunker)
+        {
+            ReadOnlySpan<EntityId> gEnts = world.CitizenRoutines.Entities;
+            for (int gi = 0; gi < gEnts.Length; gi++)
+            {
+                ref CitizenRoutineComponent grt = ref world.CitizenRoutines.GetRef(gEnts[gi]);
+                if (grt.Phase == RoutinePhase.Garrisoned && grt.WorkplaceEntity == id)
+                {
+                    grt.Phase = RoutinePhase.AtHome;
+                    grt.WorkplaceEntity = EntityId.None;
+                    if (world.Citizens.Has(gEnts[gi]))
+                    {
+                        ref CitizenComponent gc = ref world.Citizens.GetRef(gEnts[gi]);
+                        gc.Health = MathF.Min(gc.Health, 35f);
+                    }
+                    if (world.CombatUnits.Has(gEnts[gi]))
+                    {
+                        ref CombatUnitComponent gcu = ref world.CombatUnits.GetRef(gEnts[gi]);
+                        gcu.CurrentHp = MathF.Min(gcu.CurrentHp, gcu.MaxHp * 0.35f);
+                    }
+                }
+            }
+        }
+        if (world.TrainingCenters.Has(id))
+        {
+            EntityId te = world.TrainingCenters.GetRef(id).TraineeEntity;
+            if (te.IsValid && world.CitizenRoutines.Has(te))
+            {
+                ref CitizenRoutineComponent trt = ref world.CitizenRoutines.GetRef(te);
+                trt.Phase = RoutinePhase.AtHome;
+                trt.WorkplaceEntity = EntityId.None;
+            }
+        }
+        if (world.DualFactories.Has(id) && b.FactionId == 0 && world.IsM1Enabled)
+        {
+            ref readonly DualFactoryComponent dfc = ref world.DualFactories.GetRef(id);
+            float qRefund = 0f;
+            if (dfc.QueueCount > 0 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueuedUnitKind, out float s0, out _, out _)) qRefund += s0 * 0.5f;
+            if (dfc.QueueCount > 1 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot1, out float s1, out _, out _)) qRefund += s1 * 0.5f;
+            if (dfc.QueueCount > 2 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot2, out float s2, out _, out _)) qRefund += s2 * 0.5f;
+            if (dfc.QueueCount > 3 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot3, out float s3, out _, out _)) qRefund += s3 * 0.5f;
+            world.Economy.Steel += qRefund;
+        }
         // Strip ALL functional building pools so ruins never keep pumping, cooking, housing, conducting, or shooting.
         world.OilWells.Remove(id);
         world.PipeNodes.Remove(id);
@@ -260,8 +304,14 @@ public static class CombatAndDestructionSystem
 
             if (df.QueueCount > 0 && df.QueuedUnitKind != 0)
             {
-                if (BuildingCatalog.GetVehicleProductionSpec(df.QueuedUnitKind, out float steelCost, out bool reqMil, out bool isTrain) && !isTrain && (!reqMil || df.MilitaryMode != 0))
+                if (BuildingCatalog.GetVehicleProductionSpec(df.QueuedUnitKind, out float steelCost, out bool reqMil, out bool isTrain) && !isTrain)
                 {
+                    if (reqMil != (df.MilitaryMode != 0))
+                    {
+                        df.IsRetooling = 1;
+                        df.RetoolProgress = 0f;
+                        continue;
+                    }
                     df.ProductionProgress += (reqMil ? 4.2f : 5.5f) * retoolMult * moraleMult * fInteg * dt;
                     if (df.ProductionProgress >= 100f)
                     {
@@ -338,6 +388,7 @@ public static class CombatAndDestructionSystem
         for (int i = 0; i < cEnts.Length; i++)
         {
             if (world.Citizens.GetRef(cEnts[i]).Class != CitizenClass.Driver) continue;
+            if (world.CitizenRoutines.Has(cEnts[i]) && world.CitizenRoutines.GetRef(cEnts[i]).WorkplaceEntity.IsValid) continue; // Avoid double-booking active shift Drivers.
             bool taken = false;
             Span<VehicleComponent> vehs = world.Vehicles.Data;
             for (int vi = 0; vi < vehs.Length; vi++)
@@ -1257,6 +1308,7 @@ public static class CombatAndDestructionSystem
         }
         if ((prevRaiders > 0 && raiders == 0) || firstRepelledNow)
         {
+            bool anyClr = false;
             for (int d = 0; d < world.DistrictPolicies.Length; d++)
             {
                 if (world.DistrictPolicies[d].SecurityState == DistrictSecurityState.LocalAlarm)
@@ -1267,8 +1319,14 @@ public static class CombatAndDestructionSystem
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
             for (int i = 0; i < bEntities.Length; i++)
             {
-                world.Buildings.GetRef(bEntities[i]).Flags &= ~BuildingFlags.UnderLocalAlarm;
+                ref BuildingComponent bc = ref world.Buildings.GetRef(bEntities[i]);
+                if ((bc.Flags & BuildingFlags.UnderLocalAlarm) != 0)
+                {
+                    bc.Flags &= ~BuildingFlags.UnderLocalAlarm;
+                    anyClr = true;
+                }
             }
+            if (anyClr) world.MarkBuildingRenderDirty();
             world.Economy.LocalAlarmActiveCount = 0;
         }
     }

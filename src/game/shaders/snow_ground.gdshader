@@ -99,6 +99,7 @@ void fragment() {
 	}
 	vec3 col = snow_col;
 	float spec = 0.24 + glint * 0.42;
+	float snow_normal_mask = 1.0;
 
 	float inv_span = 1.0 / max(surface_span, 1.0);
 	vec2 rel = (world_pos.xz - surface_origin) * inv_span;
@@ -135,6 +136,9 @@ void fragment() {
 			if (!b_w) curb_d = min(curb_d, tile_uv.x);
 			if (!b_n) curb_d = min(curb_d, tile_uv.y);
 			if (!b_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
+			// Domain-warp road curb distance organically so boulevards blend into snow drifts without razor-straight rectangles.
+			curb_d = max(0.0, curb_d + (vnoise(world_pos.xz * 0.85) - 0.5) * 0.14 + (vnoise(world_pos.xz * 2.4) - 0.5) * 0.06);
+			snow_normal_mask = 0.15;
 
 			float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0);
 			float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0);
@@ -194,7 +198,7 @@ void fragment() {
 			} else {
 				// Compacted longitudinal snow tracks carved by heavy crawlers with raised wind-dusted center crown.
 				float track_mask = smoothstep(0.18, 0.42, road_tier);
-				vec3 slush_track = mix(vec3(0.34, 0.40, 0.48), vec3(0.15, 0.19, 0.25), ruts * 0.72);
+				vec3 slush_track = mix(vec3(0.24, 0.30, 0.38), vec3(0.09, 0.12, 0.18), ruts * 0.82);
 				float cover = smoothstep(0.06, 0.54, snow_frac + noise_edge * 0.95 - ruts * 0.40);
 				col = mix(snow_col, mix(slush_track, snow_col, cover), track_mask);
 				rough = mix(rough, mix(0.62, 0.88, cover), track_mask);
@@ -210,6 +214,7 @@ void fragment() {
 				col = mix(col, ridge_col, 0.76);
 				rough = 0.34;
 				spec = 0.48;
+				snow_normal_mask = 0.35;
 			} else if (ground_fx < 0.12) {
 				float vein = smoothstep(0.36, 0.72, vnoise(world_pos.xz * 1.45 + vec2(2.3, -1.7)));
 				col = mix(col, vec3(0.08, 0.09, 0.11), vein * 0.68);
@@ -232,12 +237,14 @@ void fragment() {
 			vec3 rubble_col = mix(vec3(0.16, 0.15, 0.14), vec3(0.30, 0.28, 0.26), grit);
 			col = mix(col, rubble_col, 0.62 * smoothstep(0.25, 0.55, ground_fx));
 			rough = 0.94;
+			snow_normal_mask = 0.25;
 		} else if (ground_fx > 0.78) {
 			// Scorched oil-diesel soot crater beneath Chemical Fires!
 			float soot_n = vnoise(world_pos.xz * 2.6);
 			vec3 soot = mix(vec3(0.03, 0.025, 0.022), vec3(0.14, 0.08, 0.04), soot_n);
 			col = mix(col, soot, 0.82 * smoothstep(0.78, 0.96, ground_fx));
 			rough = 0.70;
+			snow_normal_mask = 0.25;
 		}
 	}
 
@@ -261,5 +268,5 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	NORMAL_MAP = n_map;
-	NORMAL_MAP_DEPTH = 0.85;
+	NORMAL_MAP_DEPTH = 0.85 * snow_normal_mask;
 }

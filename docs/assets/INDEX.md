@@ -1,6 +1,6 @@
 # Cold Crank — Asset Review Dossier & Master Index
 
-Every asset in *Cold Crank* (`49` `.glb` meshes total) is reviewed **one by one** and archived here with **5 canonical images** plus design/simulation documentation before any rework or sign-off proceeds.
+Every asset dossier in *Cold Crank* (`49` historical studio dossiers; **`47` active runtime `.glb` meshes** + `2` archived shader-replaced VFX meshes) is archived here with **5 canonical images** plus design/simulation documentation.
 
 **Master World Style Reference:** [`docs/concepts/01-metropolis-blizzard.jpg`](../concepts/01-metropolis-blizzard.jpg)  
 **Legacy Reference Turnarounds (untouched — validated by headless checks):** [`docs/concepts/assets/`](../concepts/assets/)  
@@ -106,7 +106,8 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 
 ## Summary Counts
 
-- **Total Assets:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX meshes)
-- **Approved:** `49` (all 49 assets approved and verified)
+- **Total Dossiers:** `49` (`28` buildings, `9` vehicles/trains, `5` citizens, `7` parts/VFX)
+- **Active Runtime `.glb`s:** `47` Approved (`478,117` tris verified by `verify_m4_headless.gd`)
+- **Archived (Shader-Replaced VFX):** `2` (`part_fire_plume`, `part_smoke_puff` — replaced by M7 volumetric billboard shaders; `.glb`s removed from runtime)
 - **In Review:** `0`
 - **Queued:** `0`

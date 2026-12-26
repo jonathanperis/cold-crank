@@ -299,21 +299,42 @@ internal static unsafe class GdApi
 
     private static void ClearLoadedPointers()
     {
+        Library = null;
         PrintError = null;
         StringNameNewWithUtf8Chars = null;
         StringNewWithUtf8Chars = null;
         StringNewWithUtf8CharsAndLen = null;
+        StringNameDtor = null;
+        StringDtor = null;
         VariantNewNil = null;
         VariantDestroy = null;
         VariantGetType = null;
+        VariantFromBool = null;
+        VariantFromInt = null;
+        VariantFromFloat = null;
+        VariantFromString = null;
+        VariantFromPackedByteArray = null;
+        VariantFromPackedFloat32Array = null;
+        BoolFromVariant = null;
+        IntFromVariant = null;
+        FloatFromVariant = null;
+        PackedByteArrayFromVariant = null;
         PackedByteArrayCtor = null;
+        PackedByteArrayDtor = null;
         PackedFloat32ArrayCtor = null;
+        PackedFloat32ArrayDtor = null;
         PackedByteArrayResize = null;
         PackedByteArraySize = null;
         PackedFloat32ArrayResize = null;
         PackedByteArrayIndex = null;
         PackedByteArrayIndexConst = null;
         PackedFloat32ArrayIndex = null;
+        ClassdbRegisterExtensionClass3 = null;
+        ClassdbRegisterExtensionClassMethod = null;
+        ClassdbUnregisterExtensionClass = null;
+        ClassdbConstructObject = null;
+        ObjectSetInstance = null;
+        ObjectSetInstanceBinding = null;
     }
 
     private static void* Proc(delegate* unmanaged[Cdecl]<byte*, void*> getProc, ReadOnlySpan<byte> utf8NullTerm)
@@ -326,6 +347,7 @@ internal static unsafe class GdApi
 
     public static void NewStringName(GdStringName* dest, ReadOnlySpan<byte> utf8NullTerm)
     {
+        if (dest == null || StringNameNewWithUtf8Chars == null) return;
         fixed (byte* p = utf8NullTerm)
         {
             StringNameNewWithUtf8Chars(dest, p);
@@ -374,6 +396,7 @@ internal static unsafe class GdApi
 
     public static void NewString(GdString* dest, ReadOnlySpan<byte> utf8NullTerm)
     {
+        if (dest == null || (StringNewWithUtf8CharsAndLen == null && StringNewWithUtf8Chars == null)) return;
         fixed (byte* p = utf8NullTerm)
         {
             if (StringNewWithUtf8CharsAndLen != null)
@@ -388,8 +411,15 @@ internal static unsafe class GdApi
         }
     }
 
-    public static void DestroyStringName(GdStringName* value) => StringNameDtor(value);
-    public static void DestroyString(GdString* value) => StringDtor(value);
+    public static void DestroyStringName(GdStringName* value)
+    {
+        if (value != null && StringNameDtor != null) StringNameDtor(value);
+    }
+
+    public static void DestroyString(GdString* value)
+    {
+        if (value != null && StringDtor != null) StringDtor(value);
+    }
 
     public static bool ResizePackedByte(GdPackedByteArray* arr, long count)
     {
@@ -594,7 +624,7 @@ internal static unsafe class GdApi
     public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr)
     {
         long len = GetPackedByteArraySize(arr);
-        if (len <= 0 || len > 64L * 1024L * 1024L)
+        if (len <= 0 || len > 16L * 1024L * 1024L)
         {
             return [];
         }

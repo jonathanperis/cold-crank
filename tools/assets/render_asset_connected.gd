@@ -170,15 +170,8 @@ func _init() -> void:
 				if snow_tex != null:
 					mat.set_shader_parameter("snow_detail_tex", snow_tex)
 					mat.set_shader_parameter("has_snow_detail", 1.0)
-				if glass_nrm_tex != null:
-					mat.set_shader_parameter("glass_normal_tex", glass_nrm_tex)
-					mat.set_shader_parameter("has_glass_normal", 1.0)
 				mat.set_shader_parameter("day_blend", 0.85)
 				mat.set_shader_parameter("snow_intensity", 0.72)
-				if stem == "bld_greenhouse":
-					mat.set_shader_parameter("greenhouse_glow", 1.0)
-				if stem == "bld_hospital":
-					mat.set_shader_parameter("hospital_roof_fix", 1.0)
 			else:
 				mat.set_shader_parameter("sim_time", 0.0)
 				mat.set_shader_parameter("blizzard_wind", 0.0)
@@ -196,11 +189,9 @@ func _init() -> void:
 					if not is_cit and sm.roughness_texture != null:
 						mat.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
 						mat.set_shader_parameter("has_baked_orm", 1.0)
-					if not is_cit and (sm.resource_name.begins_with("StudioHero_") or sm.emission_texture != null):
-						mat.set_shader_parameter("studio_hero_pbr", 1.0)
-						if sm.emission_texture != null:
-							mat.set_shader_parameter("baked_emission_tex", sm.emission_texture)
-							mat.set_shader_parameter("has_baked_emission", 1.0)
+					if not is_cit and sm.emission_texture != null:
+						mat.set_shader_parameter("baked_emission_tex", sm.emission_texture)
+						mat.set_shader_parameter("has_baked_emission", 1.0)
 
 			for s in range(am.get_surface_count()):
 				am.surface_set_material(s, mat)

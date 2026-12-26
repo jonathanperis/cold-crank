@@ -184,11 +184,9 @@ func _init() -> void:
 			if not is_cit and sm.roughness_texture != null:
 				mat.set_shader_parameter("baked_orm_tex", sm.roughness_texture)
 				mat.set_shader_parameter("has_baked_orm", 1.0)
-			if not is_cit and (sm.resource_name.begins_with("StudioHero_") or sm.emission_texture != null):
-				mat.set_shader_parameter("studio_hero_pbr", 1.0)
-				if sm.emission_texture != null:
-					mat.set_shader_parameter("baked_emission_tex", sm.emission_texture)
-					mat.set_shader_parameter("has_baked_emission", 1.0)
+			if not is_cit and sm.emission_texture != null:
+				mat.set_shader_parameter("baked_emission_tex", sm.emission_texture)
+				mat.set_shader_parameter("has_baked_emission", 1.0)
 
 	for s in range(am.get_surface_count()):
 		am.surface_set_material(s, mat)

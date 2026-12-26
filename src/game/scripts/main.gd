@@ -38,10 +38,10 @@ const BUILD_CATEGORIES: Array[Dictionary] = [
 		{"kind": 33, "label": "UI_BLD_DRIVING", "cost": 35.0},
 	]},
 	{"name": "UI_CAT_MILITARY", "items": [
-		{"kind": 34, "label": "UI_BLD_BARRACKS", "cost": 40.0},
-		{"kind": 35, "label": "UI_BLD_ARMORY", "cost": 30.0},
+		{"kind": 34, "label": "UI_BLD_BARRACKS", "cost": 35.0},
+		{"kind": 35, "label": "UI_BLD_ARMORY", "cost": 20.0},
 		{"kind": 36, "label": "UI_BLD_AMMO", "cost": 45.0},
-		{"kind": 37, "label": "UI_BLD_DUAL", "cost": 55.0},
+		{"kind": 37, "label": "UI_BLD_DUAL", "cost": 50.0},
 		{"kind": 7, "label": "UI_BLD_BUNKER", "cost": 20.0},
 		{"kind": 44, "label": "UI_BLD_RAIL", "cost": 8.0},
 		{"kind": 43, "label": "UI_BLD_STATION", "cost": 65.0},
@@ -191,9 +191,22 @@ func _ready() -> void:
 		hud_coord.refresh_hud()
 
 
+var _fault_poll_timer: float = 0.0
+var _fault_shown: bool = false
+
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	_fault_poll_timer += delta
+	if _fault_poll_timer >= 1.0:
+		_fault_poll_timer = 0.0
+		if not _fault_shown and sim.has_method("is_faulted") and sim.is_faulted():
+			_fault_shown = true
+			if session_ctrl != null:
+				session_ctrl.faulted = true
+			if hud_coord != null:
+				hud_coord.request_confirm(tr("UI_ERR_NATIVE_FAULT"), func(): get_tree().reload_current_scene())
+			return
 	sim.step_real_time(delta)
 	world_renderer.refresh_sliding_window()
 	world_renderer.refresh_visuals()
@@ -213,7 +226,8 @@ func _process(delta: float) -> void:
 
 	atmosphere.update_lighting_and_atmosphere(delta, hud_coord.alert_pulse_t)
 	atmosphere.update_audio_and_fire_lights(delta)
-	world_renderer.update_combat_tracers(delta)
+	if sim.get_speed() > 0:
+		world_renderer.update_combat_tracers(delta)
 	input_ctrl.update_selection_ring_and_follow(delta)
 	var gmat := _ground_mesh.material_override as ShaderMaterial
 	if gmat != null:
@@ -222,6 +236,11 @@ func _process(delta: float) -> void:
 	hud_coord.tick_hud(delta)
 	session_ctrl.tick_autosave(delta)
 	sim.tick_platform_callbacks()
+
+
+func _exit_tree() -> void:
+	UiFonts.clear_cache()
+	HudAtlas.clear_cache()
 
 
 func _input(event: InputEvent) -> void:

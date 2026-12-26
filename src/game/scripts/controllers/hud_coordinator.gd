@@ -96,6 +96,8 @@ var alert_badges: Array[Button] = []
 var alert_wrappers: Array[Control] = []
 var toast_label: Label = null
 var toast_timer: float = 0.0
+var modal_status_lbl: Label = null
+var _modal_status_timer: float = 0.0
 var achievements_label: Label = null
 var locale_btn: OptionButton = null
 var preset_high_btn: Button = null
@@ -234,9 +236,15 @@ func _build_hud_theme(font_semi: Font, font_bold: Font) -> Theme:
 	var sl_hi := StyleBoxFlat.new(); sl_hi.bg_color = main.AMBER.lightened(0.25); sl_hi.set_corner_radius_all(2)
 	t.set_stylebox("slider", "HSlider", sl_bg); t.set_stylebox("grabber_area", "HSlider", sl_fill); t.set_stylebox("grabber_area_highlight", "HSlider", sl_hi)
 	t.set_stylebox("focus", "HSlider", _sb_focus)
-	t.set_stylebox("normal", "OptionButton", _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 8, 10, 4))
-	t.set_stylebox("hover", "OptionButton", _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 8, 10, 4))
-	t.set_stylebox("pressed", "OptionButton", _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 8, 10, 4))
+	var ob_n := _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 8, 10, 4)
+	ob_n.content_margin_right = 24
+	var ob_h := _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 8, 10, 4)
+	ob_h.content_margin_right = 24
+	var ob_p := _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 8, 10, 4)
+	ob_p.content_margin_right = 24
+	t.set_stylebox("normal", "OptionButton", ob_n)
+	t.set_stylebox("hover", "OptionButton", ob_h)
+	t.set_stylebox("pressed", "OptionButton", ob_p)
 	t.set_stylebox("focus", "OptionButton", _sb_focus)
 	t.set_stylebox("focus", "Button", _sb_focus)
 	t.set_color("font_color", "OptionButton", main.SNOW_TEXT)
@@ -432,7 +440,7 @@ func _build_hud() -> void:
 		tag_p.add_theme_stylebox_override("panel", tsb)
 		var tag_l := Label.new(); tag_l.text = tr(aspec[2]); tag_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if font_bold != null: tag_l.add_theme_font_override("font", font_bold)
-		tag_l.add_theme_font_size_override("font_size", 10); tag_l.add_theme_color_override("font_color", (aspec[3] as Color).lightened(0.35))
+		tag_l.add_theme_font_size_override("font_size", 11); tag_l.add_theme_color_override("font_color", (aspec[3] as Color).lightened(0.35))
 		tag_p.add_child(tag_l); aw.add_child(tag_p); alert_col.add_child(aw)
 		alert_badges.append(ab); alert_wrappers.append(aw); _alert_tag_labels.append(tag_l); _alert_tag_panels.append(tag_p)
 
@@ -440,14 +448,14 @@ func _build_hud() -> void:
 	milestones_panel.visible = false; gameplay_root.add_child(milestones_panel)
 	var ms_vbox := VBoxContainer.new(); ms_vbox.add_theme_constant_override("separation", 6); milestones_panel.add_child(ms_vbox)
 	ms_vbox.add_child(_make_modal_header("SIM_MS_TITLE", main.AMBER, func(): milestones_open = false, font_bold))
-	var ms_scroll := ScrollContainer.new(); ms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ms_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ms_vbox.add_child(ms_scroll)
+	var ms_scroll := ScrollContainer.new(); ms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ms_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS; ms_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ms_vbox.add_child(ms_scroll)
 	milestones_text = Label.new(); milestones_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; milestones_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; milestones_text.add_theme_font_size_override("font_size", 12); milestones_text.add_theme_color_override("font_color", main.SNOW_TEXT); ms_scroll.add_child(milestones_text)
 
 	diplo_panel = PanelContainer.new(); diplo_panel.add_theme_stylebox_override("panel", metal_panel_sb)
 	diplo_panel.visible = false; gameplay_root.add_child(diplo_panel)
 	var dip_vbox := VBoxContainer.new(); dip_vbox.add_theme_constant_override("separation", 6); diplo_panel.add_child(dip_vbox)
 	dip_vbox.add_child(_make_modal_header("UI_DIPLO_TITLE", main.CYAN, func(): diplo_open = false, font_bold))
-	var dip_scroll := ScrollContainer.new(); dip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dip_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dip_vbox.add_child(dip_scroll)
+	var dip_scroll := ScrollContainer.new(); dip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS; dip_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dip_vbox.add_child(dip_scroll)
 	var dip_inner := VBoxContainer.new(); dip_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; dip_inner.add_theme_constant_override("separation", 5); dip_scroll.add_child(dip_inner)
 	diplo_text = Label.new(); diplo_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; diplo_text.add_theme_font_size_override("font_size", 12); diplo_text.add_theme_color_override("font_color", main.SNOW_TEXT); dip_inner.add_child(diplo_text)
 	for ds in [["UI_DIP_NOMAD_TRIBUTE", 1, 1, main.AMBER], ["UI_DIP_TRENCH_TRUCE", 2, 2, main.CYAN], ["UI_DIP_RAIL_TRADE", 3, 3, Color(0.36, 0.88, 0.62)]]:
@@ -636,16 +644,26 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 			elif ch == 2: atm.sfx_scale = v
 			else: atm.music_scale = v
 			if atm.audio != null: atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale, atm.music_scale)
-			main.session_ctrl.save_settings()
 		)
+		sl.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
 		arow.add_child(sl); _audio_sliders.append(sl)
 
 	var gfx_row := HBoxContainer.new(); gfx_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(gfx_row)
 	var gfx_lbl := Label.new(); gfx_lbl.text = tr("UI_SYS_GRAPHICS"); gfx_lbl.add_theme_font_size_override("font_size", 12); gfx_lbl.add_theme_color_override("font_color", main.CYAN); gfx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gfx_row.add_child(gfx_lbl)
 	_locale_labels["UI_SYS_GRAPHICS"] = gfx_lbl
-	preset_high_btn = Button.new(); preset_high_btn.text = tr("UI_SYS_PRESET_HIGH"); _apply_metal_btn(preset_high_btn); preset_high_btn.pressed.connect(func(): _sfx_click(); atm.apply_graphics_preset("High"); main.session_ctrl.save_settings()); gfx_row.add_child(preset_high_btn)
+	preset_high_btn = Button.new(); preset_high_btn.text = tr("UI_SYS_PRESET_HIGH"); _apply_metal_btn(preset_high_btn); preset_high_btn.pressed.connect(func():
+		_sfx_click(); atm.apply_graphics_preset("High")
+		_set_btn_active("preset_high", preset_high_btn, true, main.CYAN, 0.22)
+		_set_btn_active("preset_deck", preset_deck_btn, false, main.AMBER, 0.22)
+		main.session_ctrl.save_settings()
+	); gfx_row.add_child(preset_high_btn)
 	_locale_btns["UI_SYS_PRESET_HIGH"] = preset_high_btn
-	preset_deck_btn = Button.new(); preset_deck_btn.text = tr("UI_SYS_PRESET_DECK"); _apply_metal_btn(preset_deck_btn); preset_deck_btn.pressed.connect(func(): _sfx_click(); atm.apply_graphics_preset("Steam Deck"); main.session_ctrl.save_settings()); gfx_row.add_child(preset_deck_btn)
+	preset_deck_btn = Button.new(); preset_deck_btn.text = tr("UI_SYS_PRESET_DECK"); _apply_metal_btn(preset_deck_btn); preset_deck_btn.pressed.connect(func():
+		_sfx_click(); atm.apply_graphics_preset("Steam Deck")
+		_set_btn_active("preset_high", preset_high_btn, false, main.CYAN, 0.22)
+		_set_btn_active("preset_deck", preset_deck_btn, true, main.AMBER, 0.22)
+		main.session_ctrl.save_settings()
+	); gfx_row.add_child(preset_deck_btn)
 	_cb_btn = Button.new(); _cb_btn.text = tr("UI_SYS_COLORBLIND"); _cb_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_cb_btn)
 	_locale_btns["UI_SYS_COLORBLIND"] = _cb_btn
 	_cb_btn.pressed.connect(func():
@@ -666,8 +684,8 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		_ui_scale_val.text = "%d%%" % int(round(v * 100.0))
 		if main.get_window() != null: main.get_window().content_scale_factor = v
 		relayout_hud()
-		main.session_ctrl.save_settings()
 	)
+	_ui_scale_slider.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
 	scale_row.add_child(_ui_scale_slider); scale_row.add_child(_ui_scale_val)
 
 	var lang_row := HBoxContainer.new(); lang_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(lang_row)
@@ -691,6 +709,8 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	var ach_hdr := Label.new(); ach_hdr.text = tr("UI_SYS_ACHIEVEMENTS"); ach_hdr.add_theme_font_size_override("font_size", 12); ach_hdr.add_theme_color_override("font_color", main.AMBER); sys_vbox.add_child(ach_hdr)
 	_locale_labels["UI_SYS_ACHIEVEMENTS"] = ach_hdr
 	achievements_label = Label.new(); achievements_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; achievements_label.add_theme_font_size_override("font_size", 12); achievements_label.add_theme_color_override("font_color", main.SNOW_TEXT); sys_vbox.add_child(achievements_label)
+	modal_status_lbl = Label.new(); modal_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; modal_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	modal_status_lbl.add_theme_font_size_override("font_size", 12); modal_status_lbl.add_theme_color_override("font_color", main.CYAN); modal_status_lbl.visible = false; sys_vbox.add_child(modal_status_lbl)
 	var quit_btn := Button.new(); quit_btn.text = tr("UI_SYS_QUIT"); _apply_accent_btn(quit_btn, main.RED, 0.22, 10, 5)
 	_locale_btns["UI_SYS_QUIT"] = quit_btn
 	quit_btn.pressed.connect(func(): _sfx_click(); request_confirm(tr("UI_CONFIRM_QUIT"), func(): main.get_tree().quit()))
@@ -723,6 +743,8 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 
 	toast_label = Label.new()
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	toast_label.clip_text = true
 	if font_bold != null: toast_label.add_theme_font_override("font", font_bold)
 	toast_label.add_theme_font_size_override("font_size", 16); toast_label.add_theme_color_override("font_color", main.AMBER)
 	toast_label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.94)); toast_label.add_theme_constant_override("outline_size", 4)
@@ -915,7 +937,7 @@ func _build_dock(_font_bold: Font) -> void:
 	); inspect_row.add_child(retool_btn)
 
 	dual_queue_btns.clear()
-	for qs in [["UI_Q_PLOW", 30, main.CYAN], ["UI_Q_HT", 39, main.AMBER], ["UI_Q_TANK", 46, main.AMBER], ["UI_Q_ARTY", 47, main.RED]]:
+	for qs in [["UI_Q_PLOW", 30, main.CYAN], ["UI_Q_TRACTOR", 41, Color(0.36, 0.88, 0.62)], ["UI_Q_HT", 39, main.AMBER], ["UI_Q_TANK", 46, main.AMBER], ["UI_Q_ARTY", 47, main.RED]]:
 		var qb := Button.new(); qb.text = tr(qs[0]); qb.add_theme_font_size_override("font_size", 11); _apply_accent_btn(qb, qs[2], 0.18, 6, 4); qb.visible = false
 		_locale_btns[qs[0]] = qb
 		var uk: int = qs[1]
@@ -985,13 +1007,27 @@ func set_colorblind_mode(enabled: bool) -> void:
 		Color(0.84, 0.37, 0.0) if enabled else main.RED,
 		Color(0.90, 0.62, 0.0) if enabled else main.AMBER,
 	]
+	var badge_icon_tints := [
+		Color(1.0, 0.78, 0.32) if enabled else Color.WHITE,
+		Color(1.0, 0.78, 0.32) if enabled else Color.WHITE,
+		Color(1.0, 0.88, 0.42) if enabled else Color.WHITE,
+	]
 	for bi in range(mini(_alert_tag_panels.size(), 3)):
 		var tp := _alert_tag_panels[bi]
 		var sb := tp.get_theme_stylebox("panel") as StyleBoxFlat
 		if sb != null: sb.border_color = badge_cols[bi]
 		_alert_tag_labels[bi].add_theme_color_override("font_color", badge_cols[bi].lightened(0.32))
+		if bi < alert_badges.size(): alert_badges[bi].self_modulate = badge_icon_tints[bi]
 	if _cb_btn != null:
 		_set_btn_active("cb_mode", _cb_btn, enabled, main.CYAN, 0.22, 8, 4)
+
+
+func show_modal_status(msg: String) -> void:
+	if modal_status_lbl == null:
+		return
+	modal_status_lbl.text = msg
+	modal_status_lbl.visible = true
+	_modal_status_timer = 2.6
 
 
 func sync_settings_widgets() -> void:
@@ -1005,6 +1041,8 @@ func sync_settings_widgets() -> void:
 		_ui_scale_slider.set_value_no_signal(ui_scale)
 	if _ui_scale_val != null:
 		_ui_scale_val.text = "%d%%" % int(round(ui_scale * 100.0))
+	_set_btn_active("preset_high", preset_high_btn, atm.current_graphics_preset == "High", main.CYAN, 0.22)
+	_set_btn_active("preset_deck", preset_deck_btn, atm.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
 	set_colorblind_mode(colorblind_mode)
 	relayout_hud()
 
@@ -1017,9 +1055,10 @@ func relayout_hud() -> void:
 		return
 	_last_vp_size = vp
 
-	# Top bar: res_console (382x100) + gauge_cluster (480x128) + tr_panel (~358x40)
-	var tr_w := 358.0
+	# Top bar: res_console (382x100) + gauge_cluster (480x128) + tr_panel (dynamic min width)
+	var tr_w := maxf(358.0, tr_panel.get_combined_minimum_size().x + 8.0) if tr_panel != null else 358.0
 	var tr_h := 40.0
+	var compact_v := vp.y <= 540.0
 	var top_s := clampf((vp.x - 32.0) / (382.0 + 480.0 + tr_w + 24.0), 0.55, 1.0)
 	var res_h := 100.0 * top_s
 	var gauge_w := 480.0 * top_s
@@ -1102,30 +1141,43 @@ func relayout_hud() -> void:
 	var right_top := maxf(alert_top, 4.0 + gauge_h + 6.0)
 	var right_bot := maxf(right_top + 120.0, dock_y - 48.0)
 	var right_avail := right_bot - right_top
-	var ms_h := clampf(right_avail * 0.44, 72.0, 176.0)
+	var ms_h := clampf(right_avail * 0.44, 56.0 if compact_v else 72.0, 176.0)
 	if milestones_panel != null:
 		milestones_panel.position = Vector2(right_x_end - right_w, right_top)
 		milestones_panel.size = Vector2(right_w, ms_h)
 	if diplo_panel != null:
 		var dip_top := right_top + (ms_h + 8.0 if milestones_open else 0.0)
 		diplo_panel.position = Vector2(right_x_end - right_w, dip_top)
-		diplo_panel.size = Vector2(right_w, clampf(right_bot - dip_top, 72.0, 224.0))
+		diplo_panel.size = Vector2(right_w, clampf(right_bot - dip_top, 56.0 if compact_v else 72.0, 224.0))
 
-	# Center banners (Ultimatum + Toast shifted below it)
-	var ult_y := 4.0 + gauge_h + 6.0
-	var ult_w := minf(480.0, vp.x - 32.0)
+	# Center banners (Ultimatum + Toast constrained to true free horizontal corridor)
+	var ult_y := maxf(voices_top + 30.0, 4.0 + gauge_h + 6.0)
+	var left_edge := 12.0
+	if citizen_panel != null and citizen_panel.visible:
+		left_edge = maxf(left_edge, citizen_panel.position.x + citizen_panel.size.x + 8.0)
+	if onboarding_panel != null and onboarding_panel.visible:
+		left_edge = maxf(left_edge, onboarding_panel.position.x + onboarding_panel.size.x + 8.0)
+	if district_panel != null and district_panel.visible:
+		left_edge = maxf(left_edge, district_panel.position.x + district_panel.size.x + 8.0)
+	var right_edge := vp.x - 12.0
+	if alert_col != null and alert_col.visible:
+		right_edge = minf(right_edge, alert_col.position.x - 8.0)
+	if milestones_panel != null and milestones_panel.visible:
+		right_edge = minf(right_edge, milestones_panel.position.x - 8.0)
+	if diplo_panel != null and diplo_panel.visible:
+		right_edge = minf(right_edge, diplo_panel.position.x - 8.0)
+	var corr_w := maxf(160.0, right_edge - left_edge)
+	var ult_w := minf(480.0, corr_w)
+	var ult_x := clampf((vp.x - ult_w) * 0.5, left_edge, maxf(left_edge, right_edge - ult_w))
 	if ultimatum_panel != null:
-		ultimatum_panel.position = Vector2((vp.x - ult_w) * 0.5, ult_y)
+		ultimatum_panel.position = Vector2(ult_x, ult_y)
 		ultimatum_panel.size = Vector2(ult_w, 88.0)
 	if toast_label != null:
-		var tw := minf(480.0, vp.x - 32.0)
-		var tx := (vp.x - tw) * 0.5
+		var tw := minf(480.0, corr_w)
+		var tx := clampf((vp.x - tw) * 0.5, left_edge, maxf(left_edge, right_edge - tw))
 		var ty := ult_y + (96.0 if (ultimatum_panel != null and ultimatum_panel.visible) else 0.0)
-		if milestones_open and vp.x < 1000.0 and milestones_panel != null:
-			tw = minf(tw, maxf(180.0, milestones_panel.position.x - 16.0))
-			tx = 8.0
 		toast_label.position = Vector2(tx, ty)
-		toast_label.size = Vector2(tw, 28.0)
+		toast_label.size = Vector2(tw, 36.0 if tw < 300.0 else 28.0)
 
 	# Modals clamped inside viewport (with ScrollContainer handling overflow cleanly)
 	if system_panel != null:
@@ -1185,6 +1237,14 @@ func tick_hud(delta: float) -> void:
 			toast_label.visible = false
 	if toast_label != null and blocked_toast:
 		toast_label.visible = false
+	if modal_status_lbl != null:
+		if not system_open:
+			modal_status_lbl.visible = false
+			_modal_status_timer = 0.0
+		elif _modal_status_timer > 0.0:
+			_modal_status_timer -= delta
+			if _modal_status_timer <= 0.0:
+				modal_status_lbl.visible = false
 	alert_pulse_t += delta
 	for ai in range(alert_wrappers.size()):
 		var aw: Control = alert_wrappers[ai]
@@ -1215,14 +1275,28 @@ func _update_citizen_bars(ent_raw: int) -> void:
 
 
 func _format_achievements_display(raw: String) -> String:
-	return raw \
-		.replace("unlocked", tr("UI_ACH_UNLOCKED")) \
-		.replace("ACH_FIRST_BLIZZARD", tr("UI_ACH_FIRST_BLIZZARD")) \
-		.replace("ACH_RAID_REPELLED", tr("UI_ACH_RAID_REPELLED")) \
-		.replace("ACH_BLUEPRINT_REBUILT", tr("UI_ACH_BLUEPRINT_REBUILT")) \
-		.replace("ACH_RAIL_SABOTAGE", tr("UI_ACH_RAIL_SABOTAGE")) \
-		.replace("ACH_DIPLOMACY_CONVOY", tr("UI_ACH_DIPLOMACY_CONVOY")) \
-		.replace("ACH_OUTPOST_INTERDICTED", tr("UI_ACH_OUTPOST_INTERDICTED"))
+	var prefix := ""
+	var body := raw
+	if body.begins_with("Steam("):
+		var sep := body.find(": ")
+		if sep != -1:
+			prefix = body.substr(0, sep + 2)
+			body = body.substr(sep + 2)
+	var slash := body.find("/")
+	if slash == -1:
+		return raw
+	var got_n := body.substr(0, slash).to_int()
+	var after_slash := body.substr(slash + 1)
+	var tot_n := after_slash.to_int()
+	var colon := after_slash.find(": ")
+	if colon == -1:
+		return prefix + (tr("UI_ACH_NONE") % [got_n, tot_n])
+	var names: PackedStringArray = []
+	for raw_id in after_slash.substr(colon + 2).split(",", false):
+		var aid := raw_id.strip_edges()
+		var key := "UI_" + aid
+		names.append(tr(key) if TranslationServer.translate(key) != key else aid)
+	return prefix + (tr("UI_ACH_COUNT") % [got_n, tot_n, ", ".join(names)])
 
 
 func refresh_hud() -> void:
@@ -1293,12 +1367,13 @@ func refresh_hud() -> void:
 		voices_btn.text = voices
 
 	# Exact AlertKind classification (all 28 AlertKind values) with per-badge targets & filtered tooltips
-	var alert_lines: PackedStringArray = main.sim.get_alert_summary().split(" | ", false)
+	var alert_lines: PackedStringArray = main.sim.get_alert_summary().split("\n", false)
 	var a_buf: PackedFloat32Array = main.sim.get_alert_entries_packed()
 	if alert_badges.size() >= 3 and alert_wrappers.size() >= 3:
 		var show_crank := false
 		var show_raid := false
 		var show_fuel := false
+		var has_fuel_alert := false
 		var tips: Array[PackedStringArray] = [PackedStringArray(), PackedStringArray(), PackedStringArray()]
 		_alert_targets = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 		_alert_has_target = [false, false, false]
@@ -1324,10 +1399,15 @@ func refresh_hud() -> void:
 					_alert_targets[2] = tpos
 					_alert_has_target[2] = true
 				show_fuel = true
+				if ak in [6, 7]:
+					has_fuel_alert = true
 				tips[2].append(txt)
+		var tag2_key := "UI_ALERT_TAG_FUEL" if has_fuel_alert else "UI_ALERT_TAG_LOGI"
+		if _alert_tag_labels.size() >= 3:
+			_alert_tag_labels[2].text = tr(tag2_key)
 		alert_wrappers[0].visible = show_crank; alert_badges[0].tooltip_text = "\n".join(tips[0]) if not tips[0].is_empty() else tr("UI_ALERT_TAG_CRANK")
 		alert_wrappers[1].visible = show_raid; alert_badges[1].tooltip_text = "\n".join(tips[1]) if not tips[1].is_empty() else tr("UI_ALERT_TAG_RAID")
-		alert_wrappers[2].visible = show_fuel; alert_badges[2].tooltip_text = "\n".join(tips[2]) if not tips[2].is_empty() else tr("UI_ALERT_TAG_FUEL")
+		alert_wrappers[2].visible = show_fuel; alert_badges[2].tooltip_text = "\n".join(tips[2]) if not tips[2].is_empty() else tr(tag2_key)
 
 	var sel_raw: int = main.input_ctrl.selected_entity_raw
 	var inspecting: bool = sel_raw != 0
@@ -1431,8 +1511,13 @@ func refresh_hud() -> void:
 		if system_open and achievements_label != null:
 			achievements_label.text = _format_achievements_display(main.sim.get_achievements_unlocked())
 		if system_open:
+			var ironman: bool = main.sim.has_method("get_difficulty") and main.sim.get_difficulty() == 2
 			for si in range(_slot_meta_labels.size()):
 				_slot_meta_labels[si].text = main.session_ctrl.get_slot_meta_label(si + 1)
+			for sb in _slot_save_btns:
+				sb.disabled = ironman
+			for lb in _slot_load_btns:
+				lb.disabled = ironman
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
 	_set_btn_active("preset_high", preset_high_btn, main.atmosphere.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, main.atmosphere.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
@@ -1508,3 +1593,4 @@ func apply_locale(locale_code: String) -> void:
 	if gauge_cluster != null: gauge_cluster.queue_redraw()
 	if res_console != null: res_console.queue_redraw()
 	refresh_hud()
+	relayout_hud()

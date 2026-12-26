@@ -32,3 +32,8 @@ static func bold() -> Font:
 				(base as FontFile).fallbacks = [fb]
 		_bold_cached = base
 	return _bold_cached
+
+
+static func clear_cache() -> void:
+	_semi_cached = null
+	_bold_cached = null
