@@ -18,13 +18,20 @@ public static class RivalNomadAISystem
             && (!world.IsM5Enabled || M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 1, 0)))
         {
             float ox = -32f, oz = -6f;
-            if (world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
+            if (world.NomadCampEntity.IsValid && world.Buildings.Has(world.NomadCampEntity) &&
+                world.Buildings.GetRef(world.NomadCampEntity).DefId != (ushort)VisualKind.BuildingRuined &&
+                world.Buildings.GetRef(world.NomadCampEntity).FactionId == 1 &&
+                world.Transforms.Has(world.NomadCampEntity))
             {
                 ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
                 ox = ct.CurrX + 2f;
                 oz = ct.CurrY;
+                SpawnRaidWave(world, ox, oz);
             }
-            SpawnRaidWave(world, ox, oz);
+            else if (!world.NomadCampEntity.IsValid)
+            {
+                SpawnRaidWave(world, ox, oz);
+            }
         }
 
         // Escalating Wave Director & timed Nomad Radio Ultimatums (Expedition / M8).
@@ -33,11 +40,21 @@ public static class RivalNomadAISystem
             StepWaveDirectorAndUltimatum(world, dt, currentShift);
         }
 
-        // Record SurvivedFirstBlizzard milestone once weather recovers with live city still standing.
-        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0
-            && world.Citizens.Count >= 10 && world.Economy.StarvedBuildingsCount < world.Buildings.Count)
+        // Record SurvivedFirstBlizzard milestone once weather recovers with >50% of fueled player buildings alive.
+        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0 && world.Citizens.Count >= 10)
         {
-            world.Milestones.SurvivedFirstBlizzard = 1;
+            int fueledCount = 0;
+            ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+            for (int bi = 0; bi < bEnts.Length; bi++)
+            {
+                EntityId be = bEnts[bi];
+                if (world.Buildings.GetRef(be).FactionId != 0 || !world.DieselReservoirs.Has(be)) continue;
+                if (world.DieselReservoirs.GetRef(be).ConsumptionPerSecond > 0f) fueledCount++;
+            }
+            if (fueledCount > 0 && world.Economy.StarvedBuildingsCount * 2 < fueledCount)
+            {
+                world.Milestones.SurvivedFirstBlizzard = 1;
+            }
         }
 
         // Move active raiders toward exposed player targets while obeying Cold Crank physics!
@@ -79,29 +96,48 @@ public static class RivalNomadAISystem
                     v.Active = 1;
                 }
 
+                // Symmetrical Arctic attrition for stranded gelified/fuel-dry rival vehicles (all rival factions!).
+                if ((v.EngineState == ColdCrankState.Gelified || v.Fuel <= 0.05f) &&
+                    tier >= ThermalTier.SevereBlizzard && v.IdleSeconds >= 45f)
+                {
+                    bool farFromHome = true;
+                    EntityId homeRef = faction == 1 ? world.NomadCampEntity : world.FactionDiplomacy[faction].OutpostEntity;
+                    if (homeRef.IsValid && world.Transforms.Has(homeRef))
+                    {
+                        ref readonly SimTransform2D campTr = ref world.Transforms.GetRef(homeRef);
+                        float cdx = tr.CurrX - campTr.CurrX;
+                        float cdy = tr.CurrY - campTr.CurrY;
+                        farFromHome = ((cdx * cdx) + (cdy * cdy)) > 144f;
+                    }
+                    if (farFromHome)
+                    {
+                        units[i].CurrentHp = MathF.Max(0f, units[i].CurrentHp - (4.0f * dt));
+                        if (units[i].CurrentHp <= 0.001f)
+                        {
+                            world.Milestones.TotalRaidersDestroyed++;
+                            world.QueueDestroyEntity(rid);
+                            continue;
+                        }
+                    }
+                }
+
                 if (faction == 1)
                 {
-                    // Symmetrical Arctic attrition for stranded gelified/fuel-dry raiders away from Nomad Camp.
-                    if ((v.EngineState == ColdCrankState.Gelified || v.Fuel <= 0.05f) &&
-                        tier >= ThermalTier.SevereBlizzard && v.IdleSeconds >= 45f)
+                    // Deposit looted Diesel at Nomad Camp on return (fuels & lightly repairs camp).
+                    if (units[i].LootedDiesel > 0.01f && world.NomadCampEntity.IsValid && world.Buildings.Has(world.NomadCampEntity) &&
+                        world.Buildings.GetRef(world.NomadCampEntity).DefId != (ushort)VisualKind.BuildingRuined &&
+                        world.Transforms.Has(world.NomadCampEntity))
                     {
-                        bool farFromCamp = true;
-                        if (world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
+                        ref readonly SimTransform2D campTr = ref world.Transforms.GetRef(world.NomadCampEntity);
+                        float ldx = tr.CurrX - campTr.CurrX;
+                        float ldy = tr.CurrY - campTr.CurrY;
+                        if ((ldx * ldx) + (ldy * ldy) <= 100f)
                         {
-                            ref readonly SimTransform2D campTr = ref world.Transforms.GetRef(world.NomadCampEntity);
-                            float cdx = tr.CurrX - campTr.CurrX;
-                            float cdy = tr.CurrY - campTr.CurrY;
-                            farFromCamp = ((cdx * cdx) + (cdy * cdy)) > 144f;
-                        }
-                        if (farFromCamp)
-                        {
-                            units[i].CurrentHp = MathF.Max(0f, units[i].CurrentHp - (4.0f * dt));
-                            if (units[i].CurrentHp <= 0.001f)
-                            {
-                                world.Milestones.TotalRaidersDestroyed++;
-                                world.QueueDestroyEntity(rid);
-                                continue;
-                            }
+                            float loot = units[i].LootedDiesel;
+                            units[i].LootedDiesel = 0f;
+                            v.Fuel = MathF.Min(v.MaxFuel, v.Fuel + loot * 0.5f);
+                            ref BuildingComponent campB = ref world.Buildings.GetRef(world.NomadCampEntity);
+                            campB.CurrentHp = MathF.Min(campB.MaxHp, campB.CurrentHp + loot * 0.4f);
                         }
                     }
 
@@ -308,8 +344,10 @@ public static class RivalNomadAISystem
                         break;
                     }
                 }
+                int curMax = trainIdx >= 0 ? (int)MathF.Floor(world.ArmoredTrains.Data[trainIdx].RailMaxX) : 24;
                 int targetEndX = 24 + (world.EscalationLevel * 2);
-                for (int rx = 25; rx <= targetEndX; rx++)
+                int startRx = Math.Max(25, curMax + 1);
+                for (int rx = startRx; rx <= targetEndX; rx++)
                 {
                     if (!world.IsOperationalRailAt(rx, spurY))
                     {
@@ -327,11 +365,20 @@ public static class RivalNomadAISystem
     public static void SpawnEscalatedRaidWave(SimulationWorld world)
     {
         float ox = -36f, oz = -10f;
-        if (world.NomadCampEntity.IsValid && world.Transforms.Has(world.NomadCampEntity))
+        if (world.NomadCampEntity.IsValid && world.Buildings.Has(world.NomadCampEntity))
         {
-            ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
-            ox = ct.CurrX + 2f;
-            oz = ct.CurrY;
+            ref readonly BuildingComponent cb = ref world.Buildings.GetRef(world.NomadCampEntity);
+            if (cb.DefId == (ushort)VisualKind.BuildingRuined || cb.FactionId != 1) return;
+            if (world.Transforms.Has(world.NomadCampEntity))
+            {
+                ref readonly SimTransform2D ct = ref world.Transforms.GetRef(world.NomadCampEntity);
+                ox = ct.CurrX + 2f;
+                oz = ct.CurrY;
+            }
+        }
+        else if (world.NomadCampEntity.IsValid)
+        {
+            return;
         }
         int total = Math.Clamp(2 + (world.EscalationLevel / 2) + world.NomadAppeasementCount, 2, 5);
         for (int r = 0; r < total; r++)

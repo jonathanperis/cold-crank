@@ -1,8 +1,7 @@
 # Fire Plume (`part_fire_plume`)
 
 - **Asset #:** 48 / 49 (**sixth part / first VFX mesh — 1 remaining**)
-- **Status:** **Approved Dossier · Archived Runtime VFX** (`.glb` pruned from `src/game/assets/meshes/` in Wave 2A; replaced at runtime by volumetric billboard quads using `vfx_fire.gdshader` — `47` runtime `.glb`s validated by `verify_m4_headless.gd`)
-- **Status:** **Archived (Shader-Replaced VFX)** — historical Option A 5-view sculpt/dossier preserved; live runtime `.glb` pruned in Wave 2A and replaced by M7 volumetric billboard quads (`vfx_fire.gdshader`) inside `WorldRenderer`.
+- **Status:** **Archived Dossier (Shader-Replaced VFX)** — historical Option A 5-view sculpt/dossier preserved; live runtime `.glb` pruned from `src/game/assets/meshes/` in Wave 2A and replaced by M7 volumetric billboard quads (`vfx_fire.gdshader`) inside `WorldRenderer` (`47` runtime `.glb`s validated by `verify_m4_headless.gd`).
 - **Orientation:** `-Y` Front · `+Y` Back · `Y = 0.000` grounded molten base (`1.186 × 1.606 × 0.876 m`)
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 

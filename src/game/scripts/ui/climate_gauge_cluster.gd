@@ -295,12 +295,6 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 	ci.draw_arc(tc, tr_r + 3.4, deg_to_rad(198.0), deg_to_rad(322.0), 18, BEZEL_HI, 1.6)
 	ci.draw_circle(tc, tr_r + 0.4, FACE_DARK)
 	ci.draw_circle(tc, tr_r - 1.2, GUNMETAL)
-	var hot_col := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED
-	var mild_col := Color(0.34, 0.71, 0.91, 1.0) if colorblind_mode else CYAN
-	var warm_col := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else AMBER
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(135.0), deg_to_rad(245.0), 16, warm_col, 3.4)
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(245.0), deg_to_rad(335.0), 12, mild_col, 3.4)
-	ci.draw_arc(tc, tr_r - 5.6, deg_to_rad(335.0), deg_to_rad(405.0), 10, hot_col, 3.4)
 	for i in range(13):
 		var ang := deg_to_rad(135.0 + float(i) * 22.5)
 		var inner := tr_r - (9.8 if i % 2 == 0 else 7.4)
@@ -400,6 +394,9 @@ func _draw() -> void:
 
 	var tc := Vector2(40, 45)
 	var tr_r := 26.0
+	draw_arc(tc, tr_r - 5.6, deg_to_rad(135.0), deg_to_rad(245.0), 16, cb_warm, 3.4)
+	draw_arc(tc, tr_r - 5.6, deg_to_rad(245.0), deg_to_rad(335.0), 12, cb_mild, 3.4)
+	draw_arc(tc, tr_r - 5.6, deg_to_rad(335.0), deg_to_rad(405.0), 10, cb_hot, 3.4)
 	var nang := deg_to_rad(135.0 + cold_norm * 270.0)
 	var n_dir := Vector2(cos(nang), sin(nang))
 	_append_line_quad(pts, cols, tc - n_dir * 4.8 + Vector2(1, 1.2), tc + n_dir * (tr_r - 5.8) + Vector2(1, 1.2), 3.0, Color(0, 0, 0, 0.7))
@@ -464,7 +461,7 @@ func _draw() -> void:
 			var tc_col := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.46, 0.36)) if is_blizz else (cb_mild if is_cold else SNOW)
 			draw_string(f_bold, Vector2(sx + 33, 112), "%d°" % int(roundf(tval)), HORIZONTAL_ALIGNMENT_LEFT, 36, 15, tc_col)
 
-	var tcol := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.36, 0.28)) if temp_c <= -45.0 else (CYAN if temp_c <= -30.0 else SNOW)
+	var tcol := (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.36, 0.28)) if temp_c <= -45.0 else (cb_mild if temp_c <= -30.0 else SNOW)
 	draw_string(f_bold, Vector2(78, 43), "%d°C" % int(roundf(temp_c)), HORIZONTAL_ALIGNMENT_CENTER, 116, 29, tcol)
 	var pause_alpha := 0.65 + 0.35 * sin(_pulse_t * 5.0)
 	var st_col := Color(AMBER.r, AMBER.g, AMBER.b, pause_alpha) if is_paused else Color(0.76, 0.84, 0.91)

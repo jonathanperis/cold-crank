@@ -19,6 +19,8 @@ var vignette_mat: ShaderMaterial = null
 var day_blend: float = 1.0
 var citizen_sim_time: float = 0.0
 var current_graphics_preset: String = "High"
+var current_fullscreen: bool = false
+var current_vsync: bool = true
 var master_db: float = -14.0
 var ambience_scale: float = 1.0
 var sfx_scale: float = 1.0
@@ -212,11 +214,15 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		vignette_mat.set_shader_parameter("time_sec", pulse_t)
 	if snow_particles != null:
 		snow_particles.local_coords = false
+		snow_particles.amount = (180 if current_graphics_preset == "Steam Deck" else (960 if blizzard_factor >= 0.60 else 380))
 		snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
 		snow_particles.gravity = Vector3(lerpf(0.5, 16.0, blizzard_factor), -3.0, lerpf(0.2, 4.0, blizzard_factor))
 		snow_particles.initial_velocity_min = lerpf(4.0, 14.0, blizzard_factor)
 		snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
+		var pmesh := snow_particles.mesh as QuadMesh
+		if pmesh != null:
+			pmesh.size = Vector2(0.09, 0.75) if blizzard_factor >= 0.60 else Vector2(0.26, 0.26)
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
 	if absf(day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
@@ -372,6 +378,23 @@ func apply_graphics_preset(preset: String) -> void:
 			var dpi_scale := DisplayServer.screen_get_scale()
 			if dpi_scale > 1.0:
 				vp.scaling_3d_scale = minf(vp.scaling_3d_scale, 1.0 / dpi_scale)
-	main.hud_coord.show_toast(tr("UI_PRESET_APPLIED") % preset)
+	var localized_preset := tr("UI_SYS_PRESET_DECK" if is_deck else "UI_SYS_PRESET_HIGH")
+	main.hud_coord.show_toast(tr("UI_PRESET_APPLIED") % localized_preset)
 	if main.hud_coord.has_method("show_modal_status"):
-		main.hud_coord.show_modal_status(tr("UI_PRESET_APPLIED") % preset)
+		main.hud_coord.show_modal_status(tr("UI_PRESET_APPLIED") % localized_preset)
+
+
+func apply_display_mode(fullscreen: bool) -> void:
+	current_fullscreen = fullscreen
+	if DisplayServer.get_name() == "headless":
+		return
+	var target := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != target:
+		DisplayServer.window_set_mode(target)
+
+
+func apply_vsync(enabled: bool) -> void:
+	current_vsync = enabled
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if enabled else DisplayServer.VSYNC_DISABLED)

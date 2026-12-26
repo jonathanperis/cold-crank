@@ -612,12 +612,18 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges.
-            int vtx = (int)MathF.Floor(vt.CurrX);
-            int vtz = (int)MathF.Floor(vt.CurrY);
-            if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across all 4 footprint corners.
+            for (int cyi = -1; cyi <= 1; cyi += 2)
             {
-                ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                for (int cxi = -1; cxi <= 1; cxi += 2)
+                {
+                    int vtx = (int)MathF.Floor(vt.CurrX + (cxi * vr * 0.72f));
+                    int vtz = (int)MathF.Floor(vt.CurrY + (cyi * vr * 0.72f));
+                    if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+                    {
+                        ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                    }
+                }
             }
         }
 
@@ -711,12 +717,18 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges.
-            int vtx = (int)MathF.Floor(vt.CurrX);
-            int vtz = (int)MathF.Floor(vt.CurrY);
-            if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across all 4 footprint corners.
+            for (int cyi = -1; cyi <= 1; cyi += 2)
             {
-                ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                for (int cxi = -1; cxi <= 1; cxi += 2)
+                {
+                    int vtx = (int)MathF.Floor(vt.CurrX + (cxi * vr * 0.72f));
+                    int vtz = (int)MathF.Floor(vt.CurrY + (cyi * vr * 0.72f));
+                    if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+                    {
+                        ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                    }
+                }
             }
         }
 

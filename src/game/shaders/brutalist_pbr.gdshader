@@ -28,6 +28,7 @@ uniform sampler2D baked_orm_tex : filter_linear_mipmap_anisotropic, repeat_enabl
 uniform sampler2D baked_emission_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 v_world_pos;
+varying vec3 v_local_pos;
 varying vec3 v_world_normal;
 varying vec4 v_color;
 varying vec4 v_custom;
@@ -49,6 +50,7 @@ void vertex() {
 		pos.y += sin(sim_time * 3.2 + INSTANCE_CUSTOM.b * 6.2831853) * 0.14 * w;
 	}
 	v_world_pos = (MODEL_MATRIX * vec4(pos, 1.0)).xyz;
+	v_local_pos = pos;
 	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
@@ -143,18 +145,16 @@ void fragment() {
 		}
 		if (is_additive && !is_starved && !is_gelified) {
 			if (is_pipe_asset > 0.5) {
-				float collar = smoothstep(0.30, 0.72, abs(sin((v_world_pos.x + v_world_pos.z) * 3.14159))) * (1.0 - roof_mask * 0.55);
-				em += additive_cyan * collar * mix(1.05, 0.68, day_blend);
-			} else {
-				float strip = (1.0 - roof_mask)
-					* smoothstep(0.42, 0.60, v_world_pos.y)
-					* (1.0 - smoothstep(0.76, 0.96, v_world_pos.y));
-				em += additive_cyan * strip * mix(0.85, 0.52, day_blend);
+				float collar = smoothstep(0.86, 0.96, max(abs(sin(v_world_pos.x * 3.14159)), abs(sin(v_world_pos.z * 3.14159)))) * (1.0 - roof_mask * 0.55);
+				em += additive_cyan * collar * mix(0.62, 0.42, day_blend);
+			} else if (hero_m > 0.22) {
+				float fitting_mask = smoothstep(0.22, 0.48, hero_m) * (1.0 - roof_mask * 0.65);
+				em += additive_cyan * fitting_mask * mix(0.58, 0.36, day_blend);
 			}
 		}
-		if (is_alarm) {
+		if (is_alarm && v_local_pos.y > 2.25 && roof_mask < 0.45) {
 			float pulse = 0.45 + 0.55 * abs(sin(sim_time * 5.8));
-			em += alarm_red * pulse * smoothstep(1.35, 2.20, v_world_pos.y) * (1.0 - roof_mask * 0.50) * mix(1.85, 1.35, day_blend);
+			em += alarm_red * pulse * smoothstep(2.25, 2.75, v_local_pos.y) * mix(1.85, 1.35, day_blend);
 		}
 		EMISSION = em;
 

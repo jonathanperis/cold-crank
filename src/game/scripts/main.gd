@@ -197,15 +197,17 @@ var _fault_shown: bool = false
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	if _fault_shown or (session_ctrl != null and session_ctrl.faulted):
+		return
 	_fault_poll_timer += delta
 	if _fault_poll_timer >= 1.0:
 		_fault_poll_timer = 0.0
-		if not _fault_shown and sim.has_method("is_faulted") and sim.is_faulted():
+		if sim.has_method("is_faulted") and sim.is_faulted():
 			_fault_shown = true
 			if session_ctrl != null:
 				session_ctrl.faulted = true
 			if hud_coord != null:
-				hud_coord.request_confirm(tr("UI_ERR_NATIVE_FAULT"), func(): get_tree().reload_current_scene())
+				hud_coord.request_confirm(tr("UI_ERR_NATIVE_FAULT"), func(): get_tree().reload_current_scene(), false)
 			return
 	sim.step_real_time(delta)
 	world_renderer.refresh_sliding_window()

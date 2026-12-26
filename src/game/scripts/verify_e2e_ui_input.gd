@@ -12,7 +12,6 @@ var _phase: int = 0
 var _wait_frames: int = 0
 var _saved_hash: String = ""
 var _orig_cam_pos: Vector3 = Vector3.ZERO
-var _en_sys_title: String = ""
 var _paused_ffi_u0: int = 0
 var _layout_idx: int = 0
 const LAYOUTS := [
@@ -229,10 +228,13 @@ func _process(_delta: float) -> bool:
 			if not hud.system_open or sim.get_speed() != 0 or not hud.system_overlay.visible:
 				_fail("push_input KEY_F10 did not open System modal + scrim + pause.")
 				return true
-			# Click behind modal scrim — must NOT toggle build mode or select
+			# Click behind modal scrim over live viewport — must NOT select any entity or start box select
+			_scene.input_ctrl.clear_selection()
+			_push_mouse_btn(Vector2(640, 360), MOUSE_BUTTON_LEFT, true)
+			_push_mouse_btn(Vector2(640, 360), MOUSE_BUTTON_LEFT, false)
 			_push_mouse_btn(Vector2(20, 360), MOUSE_BUTTON_LEFT, true)
 			_push_mouse_btn(Vector2(20, 360), MOUSE_BUTTON_LEFT, false)
-			if _scene.input_ctrl.box_selecting:
+			if _scene.input_ctrl.box_selecting or _scene.input_ctrl.selected_entity_raw != 0:
 				_fail("System modal scrim failed to block click-through.")
 				return true
 			# Wait 2 frames for System modal layout pass at 1280x720 before real button click
@@ -255,7 +257,6 @@ func _process(_delta: float) -> bool:
 			if hud.colorblind_mode:
 				_fail("Second click on colorblind button did not restore mode to false.")
 				return true
-			_en_sys_title = hud.menu_btn.text
 			# Save state before mutating camera/ticks/overlay
 			_saved_hash = sim.get_state_hash_hex()
 			_orig_cam_pos = _scene._camera_rig.position
@@ -294,6 +295,18 @@ func _process(_delta: float) -> bool:
 			var pt_diplo: String = hud.diplo_btn.text
 			if pt_ms != "Marcos" or pt_diplo != "Diplomacia":
 				_fail("pt_BR rendered widget text did not change from English (ms=%s diplo=%s)." % [pt_ms, pt_diplo])
+				return true
+			if SimLocaleKeys.SIM_KEYS.size() < 100:
+				_fail("SimLocaleKeys.SIM_KEYS unexpectedly small (%d)." % SimLocaleKeys.SIM_KEYS.size())
+				return true
+			var prev_bpol: int = sim.get_district_blizzard_policy(0)
+			if prev_bpol == 0:
+				sim.toggle_district_blizzard_policy(0)
+			var pt_dist: String = sim.get_district_summary(0)
+			if prev_bpol == 0:
+				sim.toggle_district_blizzard_policy(0)
+			if not pt_dist.contains("Auto-Injeção") or TranslationServer.translate("SIM_PHASE_GARRISONED") != "Guarnecido":
+				_fail("pt_BR SIM_* translation missing via SimLocaleKeys (dist=%s garrison=%s)." % [pt_dist, TranslationServer.translate("SIM_PHASE_GARRISONED")])
 				return true
 			for loc in ["es", "de", "en"]:
 				_scene.apply_locale(loc)

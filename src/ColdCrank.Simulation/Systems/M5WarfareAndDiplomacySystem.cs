@@ -891,6 +891,12 @@ public static class M5WarfareAndDiplomacySystem
         if (oldFaction == 0 || ob.DefId == (ushort)VisualKind.BuildingRuined) return false;
 
         ref readonly SimTransform2D ot = ref world.Transforms.GetRef(outpostId);
+        if (world.NomadCampEntity.IsValid && outpostId.Raw == world.NomadCampEntity.Raw)
+        {
+            world.Economy.Steel += 45f;
+            world.Economy.AdditiveReservePool += 25f;
+            world.NomadCampEntity = EntityId.None;
+        }
         ob.FactionId = 0;
         ob.DistrictId = 0;
         ob.Flags &= ~BuildingFlags.StarvedOfFuel;

@@ -4,8 +4,9 @@
 Matches docs/concepts/assets/part_smoke_puff_turnaround.jpg 1:1:
 asymmetrical diagonal billowing cauliflower soot cloud sculpted with Blender BALL metaballs
 (heavy upper-left crown, thick central-front billowing cluster, curled lower-right trailing tail).
-Note: In live gameplay, main.gd:411-412 replaces pk == 8 with M7 volumetric billboard quads
-while part_smoke_puff.glb remains validated by verify_m4_headless.gd (<= 8,000 tris).
+Note: Historical Option A studio sculpt preserved for archival reference. The runtime `.glb` was
+pruned in Wave 2A and replaced in live gameplay (`WorldRenderer`) by M7 volumetric billboard quads
+(`vfx_smoke.gdshader`); `verify_m4_headless.gd` now validates `47` runtime `.glb`s.
 Orientation:
   - -Y = FRONT, +Y = BACK, +Z = UP, grounded at Z = 0.000 by finalize_and_bake()
 Target bounds: ~1.50 m wide (X) x 0.90 m deep (Y) x ~0.88-1.05 m tall (Z).

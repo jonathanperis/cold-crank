@@ -269,8 +269,8 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 
 	var st_rb := SurfaceTool.new()
 	st_rb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var conc_a := Color(0.068, 0.080, 0.095, 1.00); var conc_b := Color(0.044, 0.052, 0.064, 1.00)
-	var rebar_col := Color(0.14, 0.07, 0.04, 0.80); var snow_cap := Color(0.84, 0.89, 0.94, 0.90)
+	var conc_a := Color(0.22, 0.24, 0.27, 1.00); var conc_b := Color(0.17, 0.19, 0.22, 1.00)
+	var rebar_col := Color(0.28, 0.16, 0.10, 0.80); var snow_cap := Color(0.58, 0.64, 0.70, 0.90)
 	append_st_box(st_rb, Vector3(-0.22, 0.14, 0.04), Vector3(0.68, 0.24, 0.54), conc_a, 0.72, 0.22)
 	append_st_box(st_rb, Vector3(0.28, 0.12, -0.06), Vector3(0.56, 0.20, 0.44), conc_b, 0.70, -0.28)
 	append_st_box(st_rb, Vector3(0.02, 0.28, -0.02), Vector3(0.46, 0.16, 0.38), conc_a, 0.78, 0.36)
@@ -413,7 +413,7 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 	if fort_barricade_mmi == null:
 		return
 	var mil_kinds := [7, 34, 35, 45]
-	var heavy_ind_kinds := [1, 3, 20, 26, 28, 36, 37]
+	var heavy_ind_kinds := [3, 26, 28, 36, 37]
 	var all_bld_kinds := [1, 2, 3, 4, 5, 6, 7, 20, 21, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 43, 45]
 	var b_positions: Array[Vector2] = []
 	var b_records: Array[Vector3] = []
@@ -469,8 +469,8 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 				var rx := cx + nrm.x * 2.18 + tan.x * 0.35; var rz := cz + nrm.y * 2.18 + tan.y * 0.35
 				if road_at_world(rx, rz, bytes, origin_x, origin_y) < 35 and road_at_world(rx + tan.x * 0.65, rz + tan.y * 0.65, bytes, origin_x, origin_y) < 35 and road_at_world(rx - tan.x * 0.65, rz - tan.y * 0.65, bytes, origin_x, origin_y) < 35:
 					var rhash := fmod(absf(sin(rx * 12.9898 + rz * 78.233) * 43758.5453), 1.0)
-					var rsc := lerpf(1.05, 1.38, rhash)
-					rubble_xfs.append(Transform3D(Basis(Vector3.UP, yaw + (rhash - 0.5) * 0.7).scaled(Vector3(rsc, lerpf(1.00, 1.32, rhash), rsc)), Vector3(rx, 0.0, rz)))
+					var rsc := lerpf(0.72, 0.95, rhash)
+					rubble_xfs.append(Transform3D(Basis(Vector3.UP, yaw + (rhash - 0.5) * 0.7).scaled(Vector3(rsc, lerpf(0.70, 0.92, rhash), rsc)), Vector3(rx, 0.0, rz)))
 					placed_r += 1
 
 	for pair in [[fort_barricade_mmi, fort_xfs], [yard_props_mmi, prop_xfs], [rubble_props_mmi, rubble_xfs]]:
@@ -509,7 +509,7 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 	var cnt := pbuf.size() / 16
 	var origin_x: int = main.world_renderer.win_origin_x
 	var origin_y: int = main.world_renderer.win_origin_y
-	var surf_rev: int = hash(surface_bytes)
+	var surf_rev: int = main.world_renderer.last_surf_rev
 	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ surf_rev
 	for i in range(0, mini(cnt, 24)):
 		sig = sig * 31 + int(roundf(pbuf[i * 16 + 12] * 4.0))
@@ -538,15 +538,15 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var has_perp := span_keys.has(ck + Vector2i(1, 1)) or span_keys.has(ck + Vector2i(-1, 1)) or span_keys.has(ck + Vector2i(1, -1)) or span_keys.has(ck + Vector2i(-1, -1))
 		var is_elbow := (i > 0 and absf(absf(pbuf[(i - 1) * 16]) - absf(pbuf[o])) > 0.5)
 		if pipe_riser_mmi != null:
-			if not has_prev and riser_xfs.size() < 192:
+			if not has_prev and not has_perp and riser_xfs.size() < 256:
 				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46))))
-			if not has_next and riser_xfs.size() < 192:
+			if not has_next and not has_perp and riser_xfs.size() < 256:
 				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, 0.46))))
 		if pipe_elbow_mmi != null and (is_elbow or has_perp) and elbow_xfs.size() < 96:
 			elbow_xfs.append(Transform3D(Basis.IDENTITY, Vector3(wx, 0.0, wz)))
 		if (is_elbow or (i % 14) == 6) and wheel_xfs.size() < 24:
 			wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + (Vector3(0.0, 0.0, 0.30) if along_x else Vector3(0.30, 0.0, 0.0))))
-			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 1.0))
+			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 0.0))
 		if pipe_stanchion_mmi != null and stanch_xfs.size() < 256:
 			if road_at_world(wx, wz, surface_bytes, origin_x, origin_y) < 35:
 				var prev_r := road_at_world(wx - (1.0 if along_x else 0.0), wz - (0.0 if along_x else 1.0), surface_bytes, origin_x, origin_y) >= 35
@@ -558,7 +558,7 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		for pk_node in [22, 31]:
 			var nbuf: PackedFloat32Array = cached_arch_bufs.get(pk_node, PackedFloat32Array())
 			for ni in range(nbuf.size() / 16):
-				if riser_xfs.size() >= 128: break
+				if riser_xfs.size() >= 256: break
 				var no := ni * 16
 				riser_xfs.append(Transform3D(Basis(Vector3.UP, 0.0 if absf(nbuf[no]) > 0.5 else PI * 0.5), Vector3(nbuf[no + 3], 0.0, nbuf[no + 11])))
 

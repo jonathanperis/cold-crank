@@ -585,7 +585,7 @@ func _draw() -> void:
 			var can_afford := _current_steel >= cost
 			var cost_w := 21.0 if cost >= 10.0 else 15.0
 			var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
-			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
+			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0fS" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
 			if not unlocked:
 				draw_string(f_bold, Vector2(ir.end.x - 31.0, ir.end.y - 5.5), tr("UI_DOCK_LOCK"), HORIZONTAL_ALIGNMENT_CENTER, 29.0, 9, CORAL.lightened(0.28))
 			elif si < HOTKEYS.size():

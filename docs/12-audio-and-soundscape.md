@@ -60,7 +60,7 @@ Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canai
 4. **Zero Branco:** Pressão sub-grave constante + estalos agudos de geada; qualquer disparo ou sirene corta o fundo com contraste máximo.
 
 ### Comportamento de Áudio na Pausa Tática (`0×`) e Velocidades (`2× / 4×`)
-- **Em Pausa Tática (`0×`):** Aplica filtro *low-pass* suave nos buses `Ambience` e `SFX` (sem corte seco abrupto), mantendo apenas vento distante abafado, música ambiente recuada e cliques metálicos nítidos de UI/planejamento — dando confirmação auditiva clara de tempo pausado.
+- **Em Pausa Tática (`0×`):** Aplica filtro *low-pass* suave (`750 Hz` pausado / `20.5 kHz` ativo) nos buses `Ambience`, `SFX` e `Music` (sem corte seco abrupto), mantendo apenas vento distante abafado, música ambiente recuada e cliques metálicos nítidos de UI/planejamento — dando confirmação auditiva clara de tempo pausado. Um `AudioEffectLimiter` no bus `Master` (`ceiling = -0.8 dB`, `threshold = -3.0 dB`) impede saturação em salvas simultâneas.
 - **Em `2×` e `4×`:** **Nunca** acelerar o *pitch* de efeitos sonoros ou música (evita distorção artificial); apenas ajustar *cooldowns* dos sinais de turno e manter o mix em tempo real estável.
 
 ---

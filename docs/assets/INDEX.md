@@ -15,8 +15,8 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | `01_concept_alone.jpg` | Standalone isolated hero concept art |
 | `02_concept_integrated.jpg` | Concept art integrated into the live *Cold Crank* world |
 | `03_turnaround_angles.jpg` | All-angles orthographic/isometric reference sheet (copy of `docs/concepts/assets/<asset_id>_turnaround.jpg`) |
-| `04_real_render_3d.png` | Current live `.glb` rendered in Godot 4.7.2 Metal 4.0 across matching angles |
-| `05_connected_3d.png` | Live connected 3D multi-asset assembly in Godot 4.7.2 Metal 4.0 |
+| `04_real_render_3d.png` | Archived macOS Godot 4.7.2 Metal 4.0 isolated studio render of the approved `.glb` |
+| `05_connected_3d.png` | Archived macOS Godot 4.7.2 Metal 4.0 connected multi-asset assembly render |
 | `README.md` | Name, Why It Exists, What It Does, exact simulation specs, honest visual audit, review status |
 
 ---
