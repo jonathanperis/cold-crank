@@ -182,6 +182,23 @@ internal static unsafe class SimBridgeNode
     private const int MethodClearCombatSelection = 86;
     private const int MethodGetSelectableUnitsPacked = 87;
     private const int MethodSelectUnitsPacked = 88;
+    // Wave 3 game loop, progression, fleet queues, FoW radar, 3D status pips & districts
+    private const int MethodInitExpeditionFirstWhiteout = 89;
+    private const int MethodGetPlacementError = 90;
+    private const int MethodIsBuildingUnlocked = 91;
+    private const int MethodGetOnboardingStatus = 92;
+    private const int MethodQueueVehicleProduction = 93;
+    private const int MethodToggleVehicleIdleWarm = 94;
+    private const int MethodSetSelectedUnitsStance = 95;
+    private const int MethodOrderArtilleryFireMission = 96;
+    private const int MethodRespondRadioUltimatum = 97;
+    private const int MethodSetBuildingDistrict = 98;
+    private const int MethodCycleDistrictLogisticsPriority = 99;
+    private const int MethodToggleDistrictEvacuate = 100;
+    private const int MethodGetDistrictSummary = 101;
+    private const int MethodGetRadarContactsPacked = 102;
+    private const int MethodGetUnitStatusBarsPacked = 103;
+    private const int MethodGetSelectedUnitsSummary = 104;
 
 
     public static void RegisterClass()
@@ -405,6 +422,40 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantBool, GdConstants.ArgMetaNone, "civil_mode\0"u8);
         RegisterMethod(&className, "select_units_packed\0"u8, MethodSelectUnitsPacked, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
             GdConstants.VariantPackedByteArray, GdConstants.ArgMetaNone, "raw_ids\0"u8);
+        RegisterMethod(&className, "init_expedition_first_whiteout\0"u8, MethodInitExpeditionFirstWhiteout, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "difficulty\0"u8);
+        RegisterMethod(&className, "get_placement_error\0"u8, MethodGetPlacementError, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "kind\0"u8);
+        RegisterMethod(&className, "is_building_unlocked\0"u8, MethodIsBuildingUnlocked, true, GdConstants.VariantBool, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "kind\0"u8);
+        RegisterMethod(&className, "get_onboarding_status\0"u8, MethodGetOnboardingStatus, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "queue_vehicle_production\0"u8, MethodQueueVehicleProduction, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "building_raw\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "unit_kind\0"u8);
+        RegisterMethod(&className, "toggle_vehicle_idle_warm\0"u8, MethodToggleVehicleIdleWarm, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8);
+        RegisterMethod(&className, "set_selected_units_stance\0"u8, MethodSetSelectedUnitsStance, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "stance\0"u8);
+        RegisterMethod(&className, "order_artillery_fire_mission\0"u8, MethodOrderArtilleryFireMission, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wx\0"u8,
+            GdConstants.VariantFloat, GdConstants.ArgMetaRealIsDouble, "wz\0"u8);
+        RegisterMethod(&className, "respond_radio_ultimatum\0"u8, MethodRespondRadioUltimatum, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantBool, GdConstants.ArgMetaNone, "accept\0"u8);
+        RegisterMethod(&className, "set_building_district\0"u8, MethodSetBuildingDistrict, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "entity_raw\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "cycle_district_logistics_priority\0"u8, MethodCycleDistrictLogisticsPriority, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "toggle_district_evacuate\0"u8, MethodToggleDistrictEvacuate, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "get_district_summary\0"u8, MethodGetDistrictSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "district_id\0"u8);
+        RegisterMethod(&className, "get_radar_contacts_packed\0"u8, MethodGetRadarContactsPacked, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_unit_status_bars_packed\0"u8, MethodGetUnitStatusBarsPacked, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "get_selected_units_summary\0"u8, MethodGetSelectedUnitsSummary, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
 
         GdApi.DestroyStringName(&className);
         s_registered = true;
@@ -1452,6 +1503,90 @@ internal static unsafe class SimBridgeNode
                 if (!RequireBytes(args, argCount, 0, rError, out byte[] selBytes)) return;
                 GdApi.SetReturnInt(rReturn, SelectUnitsPacked(state.World, selBytes));
                 break;
+            case MethodInitExpeditionFirstWhiteout:
+                if (!RequireInt(args, argCount, 0, rError, out long fwSeed) || !RequireInt(args, argCount, 1, rError, out long fwDiff)) return;
+                InitExpeditionFirstWhiteout(state, (ulong)fwSeed, (int)fwDiff);
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodGetPlacementError:
+                if (!RequireInt(args, argCount, 0, rError, out long peX) || !RequireInt(args, argCount, 1, rError, out long peY) || !RequireInt(args, argCount, 2, rError, out long peK)) return;
+                GdApi.SetReturnInt(rReturn, (long)SpatialCollisionSystem.CheckPlacement(state.World, (int)peX, (int)peY, (ushort)peK));
+                break;
+            case MethodIsBuildingUnlocked:
+                if (!RequireInt(args, argCount, 0, rError, out long ulK)) return;
+                GdApi.SetReturnBool(rReturn, BuildingCatalog.IsBuildingUnlocked(state.World, (ushort)ulK));
+                break;
+            case MethodGetOnboardingStatus:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillOnboardingStatus(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodQueueVehicleProduction:
+                if (!RequireInt(args, argCount, 0, rError, out long qB) || !RequireInt(args, argCount, 1, rError, out long qU)) return;
+                state.World.Commands.Enqueue(SimCommand.QueueVehicleProduction((int)qB, (byte)qU));
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodToggleVehicleIdleWarm:
+                if (!RequireInt(args, argCount, 0, rError, out long iwE)) return;
+                ToggleVehicleIdleWarm(state.World, (uint)iwE);
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodSetSelectedUnitsStance:
+                if (!RequireInt(args, argCount, 0, rError, out long stV)) return;
+                state.World.Commands.Enqueue(SimCommand.SetUnitStance((byte)stV));
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodOrderArtilleryFireMission:
+                if (!RequireFloat(args, argCount, 0, rError, out double fmX) || !RequireFloat(args, argCount, 1, rError, out double fmZ)) return;
+                state.World.Commands.Enqueue(SimCommand.OrderArtilleryFireMission((float)fmX, (float)fmZ));
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodRespondRadioUltimatum:
+                if (!RequireBool(args, argCount, 0, rError, out bool ruA)) return;
+                state.World.Commands.Enqueue(SimCommand.RespondRadioUltimatum(ruA));
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodSetBuildingDistrict:
+                if (!RequireInt(args, argCount, 0, rError, out long bdE) || !RequireInt(args, argCount, 1, rError, out long bdD)) return;
+                state.World.Commands.Enqueue(SimCommand.AssignBuildingDistrict((int)bdE, (int)bdD));
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodCycleDistrictLogisticsPriority:
+                if (!RequireInt(args, argCount, 0, rError, out long dpD)) return;
+                CycleDistrictLogisticsPriority(state.World, (int)dpD);
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodToggleDistrictEvacuate:
+                if (!RequireInt(args, argCount, 0, rError, out long evD)) return;
+                ToggleDistrictEvacuate(state.World, (int)evD);
+                GdApi.SetReturnNil(rReturn);
+                break;
+            case MethodGetDistrictSummary:
+                if (!RequireInt(args, argCount, 0, rError, out long dsD)) return;
+                GdApi.SetReturnManagedString(rReturn, BuildDistrictSummary(state.World, (int)dsD));
+                break;
+            case MethodGetRadarContactsPacked:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillRadarContactsPacked(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodGetUnitStatusBarsPacked:
+            {
+                GdPackedFloat32Array arr = default;
+                GdApi.PackedFloat32ArrayCtor(&arr, null);
+                try { FillUnitStatusBarsPacked(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                finally { GdApi.PackedFloat32ArrayDtor(&arr); }
+                break;
+            }
+            case MethodGetSelectedUnitsSummary:
+                GdApi.SetReturnManagedString(rReturn, BuildSelectedUnitsSummary(state.World));
+                break;
 
             default:
                 if (rError != null) rError->Error = GdConstants.CallErrorInvalidMethod;
@@ -1869,6 +2004,70 @@ internal static unsafe class SimBridgeNode
                 *(long*)rRet = SelectUnitsPacked(state.World, selBytes);
                 break;
             }
+            case MethodInitExpeditionFirstWhiteout:
+                if (args == null) return;
+                InitExpeditionFirstWhiteout(state, (ulong)(*(long*)args[0]), (int)(*(long*)args[1]));
+                break;
+            case MethodGetPlacementError:
+                if (args == null || rRet == null) return;
+                *(long*)rRet = (long)SpatialCollisionSystem.CheckPlacement(state.World, (int)(*(long*)args[0]), (int)(*(long*)args[1]), (ushort)(*(long*)args[2]));
+                break;
+            case MethodIsBuildingUnlocked:
+                if (args == null || rRet == null) return;
+                *(byte*)rRet = BuildingCatalog.IsBuildingUnlocked(state.World, (ushort)(*(long*)args[0])) ? (byte)1 : (byte)0;
+                break;
+            case MethodGetOnboardingStatus:
+                if (rRet == null) return;
+                FillOnboardingStatus(state.World, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodQueueVehicleProduction:
+                if (args == null) return;
+                state.World.Commands.Enqueue(SimCommand.QueueVehicleProduction((int)(*(long*)args[0]), (byte)(*(long*)args[1])));
+                break;
+            case MethodToggleVehicleIdleWarm:
+                if (args == null) return;
+                ToggleVehicleIdleWarm(state.World, (uint)(*(long*)args[0]));
+                break;
+            case MethodSetSelectedUnitsStance:
+                if (args == null) return;
+                state.World.Commands.Enqueue(SimCommand.SetUnitStance((byte)(*(long*)args[0])));
+                break;
+            case MethodOrderArtilleryFireMission:
+                if (args == null) return;
+                state.World.Commands.Enqueue(SimCommand.OrderArtilleryFireMission((float)(*(double*)args[0]), (float)(*(double*)args[1])));
+                break;
+            case MethodRespondRadioUltimatum:
+                if (args == null) return;
+                state.World.Commands.Enqueue(SimCommand.RespondRadioUltimatum((*(byte*)args[0]) != 0));
+                break;
+            case MethodSetBuildingDistrict:
+                if (args == null) return;
+                state.World.Commands.Enqueue(SimCommand.AssignBuildingDistrict((int)(*(long*)args[0]), (int)(*(long*)args[1])));
+                break;
+            case MethodCycleDistrictLogisticsPriority:
+                if (args == null) return;
+                CycleDistrictLogisticsPriority(state.World, (int)(*(long*)args[0]));
+                break;
+            case MethodToggleDistrictEvacuate:
+                if (args == null) return;
+                ToggleDistrictEvacuate(state.World, (int)(*(long*)args[0]));
+                break;
+            case MethodGetDistrictSummary:
+                if (args == null || rRet == null) return;
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildDistrictSummary(state.World, (int)(*(long*)args[0])));
+                break;
+            case MethodGetRadarContactsPacked:
+                if (rRet == null) return;
+                FillRadarContactsPacked(state.World, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetUnitStatusBarsPacked:
+                if (rRet == null) return;
+                FillUnitStatusBarsPacked(state.World, (GdPackedFloat32Array*)rRet);
+                break;
+            case MethodGetSelectedUnitsSummary:
+                if (rRet == null) return;
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildSelectedUnitsSummary(state.World));
+                break;
         }
         }
         catch (Exception ex)
@@ -1954,7 +2153,20 @@ internal static unsafe class SimBridgeNode
                 GdApi.ResizePackedByte((GdPackedByteArray*)rRet, 0);
                 break;
             case MethodSelectUnitsPacked:
+            case MethodGetPlacementError:
                 *(long*)rRet = 0L;
+                break;
+            case MethodIsBuildingUnlocked:
+                *(byte*)rRet = 0;
+                break;
+            case MethodGetOnboardingStatus:
+            case MethodGetRadarContactsPacked:
+            case MethodGetUnitStatusBarsPacked:
+                GdApi.ResizePackedFloat32((GdPackedFloat32Array*)rRet, 0);
+                break;
+            case MethodGetDistrictSummary:
+            case MethodGetSelectedUnitsSummary:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, string.Empty);
                 break;
         }
     }
@@ -2296,12 +2508,12 @@ internal static unsafe class SimBridgeNode
         ClimateState cl = world.Climate;
         int curShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
         int horizonHours = cl.RevealedForecastShifts * 12;
+        float diffOff = world.Difficulty == DifficultyMode.Standard ? 0f : -4f;
         StringBuilder sb = new(96);
         sb.Append($"{LocalizationTable.Get("SIM_FORECAST_PREFIX")} ({horizonHours}h):");
         for (int offset = 1; offset <= cl.RevealedForecastShifts; offset++)
         {
-            int slot = (curShift + offset) % ClimateState.SlotCount;
-            float t = cl.Forecast[slot].TargetTempC;
+            float t = ClimateAndForecastSystem.GetTargetTempForShift(cl, world.Seed, curShift + offset, diffOff);
             sb.Append($" {t:F0}°");
         }
         return sb.ToString();
@@ -3406,7 +3618,9 @@ internal static unsafe class SimBridgeNode
                 dst[idx + 1] = (byte)(cell.RoadTier > 3 ? 255 : cell.RoadTier * 85);
                 int normT = (int)(((temp + 40f) / 70f) * 255f);
                 dst[idx + 2] = (byte)(normT < 0 ? 0 : normT > 255 ? 255 : normT);
-                dst[idx + 3] = cell.FireIntensity > 0 ? (byte)255 : (cell.RubbleLevel > 0 ? (byte)140 : (byte)0);
+                dst[idx + 3] = cell.FireIntensity > 0 ? (byte)255
+                    : cell.RubbleLevel > 0 ? (byte)140
+                    : cell.TerrainKind switch { 1 => (byte)18, 2 => (byte)22, 3 => (byte)38, 4 => (byte)52, _ => (byte)0 };
             }
         }
     }
@@ -4073,6 +4287,14 @@ internal static unsafe class SimBridgeNode
                 if (kind != visualKind) continue;
 
                 ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                // True 2-way FoW 3D hiding across all non-sandbox M3+ modes: unspotted enemy vehicles vanish from 3D world!
+                if (world.IsSandboxMode == 0 && world.IsM3Enabled && world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0)
+                {
+                    if (!VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                    {
+                        continue;
+                    }
+                }
                 float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                 float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                 float targetRot = -tr.RotationStep45 * (MathF.PI / 4f);
@@ -4218,6 +4440,14 @@ internal static unsafe class SimBridgeNode
                     if (cu.FactionId != wantFaction) continue;
                     if (wantFaction == 0 && cu.IsMilitarySelectable == 0) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                // True 2-way FoW 3D hiding across all non-sandbox M3+ modes: unspotted enemy vehicles vanish from 3D world!
+                if (world.IsSandboxMode == 0 && world.IsM3Enabled && world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0)
+                {
+                    if (!VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                    {
+                        continue;
+                    }
+                }
                     float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
@@ -4570,6 +4800,14 @@ internal static unsafe class SimBridgeNode
                     EntityId vid = vehEntities[i];
                     if (world.ArmoredTrains.Has(vid) || !world.Transforms.Has(vid)) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                // True 2-way FoW 3D hiding across all non-sandbox M3+ modes: unspotted enemy vehicles vanish from 3D world!
+                if (world.IsSandboxMode == 0 && world.IsM3Enabled && world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0)
+                {
+                    if (!VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                    {
+                        continue;
+                    }
+                }
                     float dx = tr.CurrX - tr.PrevX;
                     float dy = tr.CurrY - tr.PrevY;
                     bool moving = (dx * dx + dy * dy) > 0.0001f;
@@ -4632,6 +4870,14 @@ internal static unsafe class SimBridgeNode
                     EntityId vid = mkEntities[i];
                     if (!world.Transforms.Has(vid) || !world.Vehicles.Has(vid)) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                // True 2-way FoW 3D hiding across all non-sandbox M3+ modes: unspotted enemy vehicles vanish from 3D world!
+                if (world.IsSandboxMode == 0 && world.IsM3Enabled && world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0)
+                {
+                    if (!VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                    {
+                        continue;
+                    }
+                }
                     float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
@@ -4654,6 +4900,14 @@ internal static unsafe class SimBridgeNode
                     EntityId vid = vEntities[i];
                     if (vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified) continue;
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vid);
+                // True 2-way FoW 3D hiding across all non-sandbox M3+ modes: unspotted enemy vehicles vanish from 3D world!
+                if (world.IsSandboxMode == 0 && world.IsM3Enabled && world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId != 0)
+                {
+                    if (!VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                    {
+                        continue;
+                    }
+                }
                     float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float rot = -tr.RotationStep45 * (MathF.PI / 4f);
@@ -4745,5 +4999,195 @@ internal static unsafe class SimBridgeNode
         if (w.M5Milestones.RailSabotageHaltedTrain != 0) state.Platform.UnlockAchievement("ACH_RAIL_SABOTAGE");
         if (w.M5Milestones.DiplomacyDealDelivered != 0) state.Platform.UnlockAchievement("ACH_DIPLOMACY_CONVOY");
         if (w.M5Milestones.RivalOutpostCapturedIntact != 0) state.Platform.UnlockAchievement("ACH_OUTPOST_INTERDICTED");
+    }
+
+    private static void InitExpeditionFirstWhiteout(SimBridgeState state, ulong seed, int difficulty)
+    {
+        DifficultyMode diff = difficulty switch { 1 => DifficultyMode.Harsh, 2 => DifficultyMode.Ironman, _ => DifficultyMode.Standard };
+        state.World = new SimulationWorld(seed, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        state.EntityYaw.Clear();
+        state.EntityMoveAmp.Clear();
+        state.World.PopulateMinuteZeroExpeditionScenario(diff);
+        state.World.Clock.Speed = SimSpeed.Normal1x;
+        SyncPlatformAchievements(state);
+    }
+
+    private static void FillOnboardingStatus(SimulationWorld world, GdPackedFloat32Array* arr)
+    {
+        if (!GdApi.ResizePackedFloat32(arr, 7)) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        dst[0] = world.OnboardingStep;
+        dst[1] = (float)world.GameMode;
+        dst[2] = (float)world.Difficulty;
+        dst[3] = world.RadioUltimatumActive;
+        dst[4] = world.RadioUltimatumFaction;
+        dst[5] = world.RadioUltimatumSecondsLeft;
+        dst[6] = world.TotalCitizensDied;
+    }
+
+    private static void ToggleVehicleIdleWarm(SimulationWorld world, uint raw)
+    {
+        EntityId id = new(raw);
+        if (!world.Vehicles.Has(id)) return;
+        bool next = world.Vehicles.GetRef(id).IdleWarmToggle == 0;
+        world.Commands.Enqueue(SimCommand.ToggleVehicleIdleWarm((int)raw, next));
+    }
+
+    private static void CycleDistrictLogisticsPriority(SimulationWorld world, int districtId)
+    {
+        if (districtId < 0 || districtId >= world.DistrictPolicies.Length) return;
+        byte next = (byte)(((int)world.DistrictPolicies[districtId].DefaultLogisticsPriority + 1) % 3);
+        world.Commands.Enqueue(SimCommand.SetDistrictLogisticsPriority(districtId, next));
+    }
+
+    private static void ToggleDistrictEvacuate(SimulationWorld world, int districtId)
+    {
+        if (districtId < 0 || districtId >= world.DistrictPolicies.Length) return;
+        bool next = world.DistrictPolicies[districtId].SecurityState != DistrictSecurityState.Evacuate;
+        world.Commands.Enqueue(SimCommand.SetDistrictEvacuate(districtId, next));
+    }
+
+    private static string BuildDistrictSummary(SimulationWorld world, int districtId)
+    {
+        if (districtId < 0 || districtId >= world.DistrictPolicies.Length) return "";
+        ref readonly DistrictPolicy pol = ref world.DistrictPolicies[districtId];
+        int bCount = 0;
+        Span<BuildingComponent> bData = world.Buildings.Data;
+        for (int i = 0; i < bData.Length; i++)
+        {
+            if (bData[i].FactionId == 0 && bData[i].DistrictId == districtId) bCount++;
+        }
+        return $"D{districtId} ({bCount} bld) | Prio: {pol.DefaultLogisticsPriority} | Ruin: {pol.RuinPolicy} | Blizz: {pol.BlizzardProtocol} | Sec: {pol.SecurityState}";
+    }
+
+    private static void FillRadarContactsPacked(SimulationWorld world, GdPackedFloat32Array* arr)
+    {
+        // Stride 4: [x, z, kind_code (0=friendly bld, 1=hostile, 2=fire, 3=player train), spotted_optically]
+        int maxContacts = 256;
+        float[] tmp = new float[maxContacts * 4];
+        int n = 0;
+        ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+        Span<BuildingComponent> bData = world.Buildings.Data;
+        for (int i = 0; i < bEnts.Length && n < maxContacts; i++)
+        {
+            ref readonly BuildingComponent b = ref bData[i];
+            if (b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId is not ((ushort)VisualKind.BuildingBoiler or (ushort)VisualKind.BuildingHousing or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingGreenhouse or (ushort)VisualKind.BuildingHospital or (ushort)VisualKind.BuildingExpeditionCore or (ushort)VisualKind.BuildingOilWell or (ushort)VisualKind.BuildingSteelFoundry or (ushort)VisualKind.BuildingTrainStation or (ushort)VisualKind.BuildingRivalOutpost))
+                continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEnts[i]);
+            if (b.FactionId != 0 && !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                continue;
+            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
+            int o = n * 4;
+            tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = b.FactionId != 0 ? 1f : 0f;
+            tmp[o + 3] = (vc.OpticalMask > 0 && vc.SmokeDensity <= 128) ? 1f : 0f;
+            n++;
+        }
+        ReadOnlySpan<EntityId> uEnts = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> uData = world.CombatUnits.Data;
+        for (int i = 0; i < uEnts.Length && n < maxContacts; i++)
+        {
+            EntityId uid = uEnts[i];
+            if (world.Buildings.Has(uid) || uData[i].CurrentHp <= 0f) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
+            bool hostile = uData[i].FactionId != 0;
+            bool isTrain = !hostile && world.ArmoredTrains.Has(uid);
+            if (!hostile && !isTrain) continue;
+            if (hostile && !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                continue;
+            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
+            int o = n * 4;
+            tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = isTrain ? 3f : 1f;
+            tmp[o + 3] = (vc.OpticalMask > 0 && vc.SmokeDensity <= 128) ? 1f : 0f;
+            n++;
+        }
+        ReadOnlySpan<EntityId> fEnts = world.ChemicalFires.Entities;
+        for (int i = 0; i < fEnts.Length && n < maxContacts; i++)
+        {
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fEnts[i]);
+            int o = n * 4;
+            tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = 2f; tmp[o + 3] = 1f;
+            n++;
+        }
+        if (!GdApi.ResizePackedFloat32(arr, n * 4)) return;
+        if (n == 0) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        for (int i = 0; i < n * 4; i++) dst[i] = tmp[i];
+    }
+
+    private static void FillUnitStatusBarsPacked(SimulationWorld world, GdPackedFloat32Array* arr)
+    {
+        // Stride 7: [x, y, z, hp_frac, ammo_frac, fuel_frac, flags (bit0=selected, bit1=hostile, bit2=gelified)]
+        int maxBars = 256;
+        float[] tmp = new float[maxBars * 7];
+        int n = 0;
+        ReadOnlySpan<EntityId> uEnts = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> uData = world.CombatUnits.Data;
+        for (int i = 0; i < uEnts.Length && n < maxBars; i++)
+        {
+            EntityId uid = uEnts[i];
+            if (world.Buildings.Has(uid) || uData[i].CurrentHp <= 0f) continue;
+            bool hostile = uData[i].FactionId != 0;
+            bool hasVeh = world.Vehicles.Has(uid);
+            bool damaged = uData[i].CurrentHp < uData[i].MaxHp * 0.99f;
+            bool selected = uData[i].IsSelected != 0;
+            bool gel = hasVeh && world.Vehicles.GetRef(uid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
+            if (!selected && !damaged && !gel && !hasVeh) continue;
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
+            if (hostile && world.IsSandboxMode == 0 && world.IsM3Enabled &&
+                !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+                continue;
+            float hpF = uData[i].MaxHp > 0.01f ? Math.Clamp(uData[i].CurrentHp / uData[i].MaxHp, 0f, 1f) : 1f;
+            float ammoF = uData[i].MaxAmmo > 0.01f ? Math.Clamp(uData[i].Ammo / uData[i].MaxAmmo, 0f, 1f) : 1f;
+            float fuelF = 1f;
+            if (hasVeh)
+            {
+                ref readonly VehicleComponent v = ref world.Vehicles.GetRef(uid);
+                fuelF = v.MaxFuel > 0.01f ? Math.Clamp(v.Fuel / v.MaxFuel, 0f, 1f) : 0f;
+            }
+            float flags = (selected ? 1f : 0f) + (hostile ? 2f : 0f) + (gel ? 4f : 0f);
+            int o = n * 7;
+            tmp[o] = tr.CurrX; tmp[o + 1] = hasVeh ? 2.1f : 1.4f; tmp[o + 2] = tr.CurrY;
+            tmp[o + 3] = hpF; tmp[o + 4] = ammoF; tmp[o + 5] = fuelF; tmp[o + 6] = flags;
+            n++;
+        }
+        if (!GdApi.ResizePackedFloat32(arr, n * 7)) return;
+        if (n == 0) return;
+        float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
+        if (dst == null) return;
+        for (int i = 0; i < n * 7; i++) dst[i] = tmp[i];
+    }
+
+    private static string BuildSelectedUnitsSummary(SimulationWorld world)
+    {
+        int count = 0;
+        int vehCount = 0;
+        int warmCount = 0;
+        float hpSum = 0f, hpMax = 0f, ammoSum = 0f, fuelSum = 0f, fuelMax = 0f;
+        UnitStance stance = UnitStance.AttackMove;
+        ReadOnlySpan<EntityId> uEnts = world.CombatUnits.Entities;
+        Span<CombatUnitComponent> uData = world.CombatUnits.Data;
+        for (int i = 0; i < uEnts.Length; i++)
+        {
+            if (uData[i].FactionId != 0 || uData[i].IsSelected == 0 || world.Buildings.Has(uEnts[i])) continue;
+            if (count == 0) stance = uData[i].Stance;
+            count++;
+            hpSum += uData[i].CurrentHp;
+            hpMax += uData[i].MaxHp;
+            ammoSum += uData[i].Ammo;
+            if (world.Vehicles.Has(uEnts[i]))
+            {
+                vehCount++;
+                ref readonly VehicleComponent v = ref world.Vehicles.GetRef(uEnts[i]);
+                fuelSum += v.Fuel;
+                fuelMax += v.MaxFuel;
+                if (v.IdleWarmToggle != 0) warmCount++;
+            }
+        }
+        if (count == 0) return "";
+        string vehInfo = vehCount > 0 ? $" · Fuel {fuelSum:F0}/{fuelMax:F0}L ({(warmCount > 0 ? "WARM" : "OFF")})" : "";
+        return $"Squad: {count} ({stance}) · HP {hpSum:F0}/{hpMax:F0} · Ammo {ammoSum:F0}{vehInfo}";
     }
 }

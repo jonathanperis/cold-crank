@@ -243,6 +243,10 @@ public sealed class NavigationGrid
         }
 
         SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
+        if (cell.TerrainKind == 1 && !isStartOrGoal)
+        {
+            return -1;
+        }
         if (avoidRubble && cell.RubbleLevel >= 120 && !isStartOrGoal)
         {
             return -1;

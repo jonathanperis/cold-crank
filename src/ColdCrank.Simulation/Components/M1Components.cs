@@ -118,6 +118,7 @@ public struct CitizenRoutineComponent
     public float PurgeProgress;
     public float CarriedSteel;
     public float CarriedRawFood;
+    public float CriticalExposureSeconds;
     public int DelayedTicksThisShift;
 }
 
@@ -137,4 +138,9 @@ public struct VehicleComponent
     public ColdCrankState EngineState;
     public float IdleSeconds;
     public float ThawProgress;
+    public byte IdleWarmToggle;    // 0=Shutdown (saves fuel, gels at -25C), 1=IdleWarm (burns fuel, resists +1 tier)
+    public byte VehicleRole;       // 0=Default, 1=CargoHauler, 2=FuelTanker
+    public float PurgeGraceSeconds;
+    public float CarriedCrude;
+    public float CarriedChemicals;
 }

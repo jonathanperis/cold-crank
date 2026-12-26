@@ -136,6 +136,47 @@ public static class VisibilityAndRadarSystem
         return v.RadarMask > 0 || (v.OpticalMask > 0 && v.SmokeDensity <= 128);
     }
 
+    public static bool IsTargetVisibleToFaction(SimulationWorld world, byte observerFaction, float obsX, float obsY, int targetX, int targetY)
+    {
+        if (observerFaction == 0)
+        {
+            return IsTargetVisibleToPlayer(world, targetX, targetY);
+        }
+
+        // Symmetrical 2-way Fog of War: rivals share the exact climate optical range & smoke occlusion,
+        // pierced only by their own operational Outpost/Radar sensors (28-tile radius).
+        int opticalRadius = world.Climate.CurrentTier switch
+        {
+            ThermalTier.ModerateCold => 14,
+            ThermalTier.IntenseCold => 10,
+            ThermalTier.SevereBlizzard => 6,
+            ThermalTier.Whiteout => 3,
+            _ => 12,
+        };
+        float dx = targetX - obsX;
+        float dy = targetY - obsY;
+        VisibilityCell tc = GetVisibilityAt(world, targetX, targetY);
+        if ((dx * dx) + (dy * dy) <= opticalRadius * opticalRadius && tc.SmokeDensity <= 128)
+        {
+            return true;
+        }
+
+        const float radarSq = RadarRadiusTiles * RadarRadiusTiles;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            if (buildings[i].FactionId != observerFaction || buildings[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (buildings[i].DefId is not ((ushort)VisualKind.BuildingRivalOutpost or (ushort)VisualKind.BuildingRadar)) continue;
+            if ((buildings[i].Flags & BuildingFlags.StarvedOfFuel) != 0) continue;
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            float rdx = bt.CurrX - targetX;
+            float rdy = bt.CurrY - targetY;
+            if ((rdx * rdx) + (rdy * rdy) <= radarSq) return true;
+        }
+        return false;
+    }
+
     private static void StampSmoke(SimulationWorld world, int cx, int cy, int r)
     {
         int rSq = r * r;

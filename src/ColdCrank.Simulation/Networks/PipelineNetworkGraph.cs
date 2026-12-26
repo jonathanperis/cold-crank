@@ -13,6 +13,7 @@ namespace ColdCrank.Simulation.Networks;
 public sealed class PipelineNetworkGraph
 {
     private const int ConnectManhattanMax = 8;
+    private const int DirectBuildingManhattanMax = 5;
     private const int CellShift = 3; // 8x8 tile cells => 3x3 scan is mathematically exact for Manhattan <= 8.
     private const int BucketTableSize = 4096;
     private const int BucketMask = BucketTableSize - 1;
@@ -33,6 +34,7 @@ public sealed class PipelineNetworkGraph
     private int[] _nodeX = new int[64];
     private int[] _nodeY = new int[64];
     private byte[] _nodeIsValve = new byte[64];
+    private byte[] _nodeIsPipeOrValve = new byte[64];
     private int[] _nodeNext = new int[64];
     private readonly int[] _bucketHead = new int[BucketTableSize];
     private readonly int[] _dirtyBuckets = new int[BucketTableSize];
@@ -53,6 +55,7 @@ public sealed class PipelineNetworkGraph
     private bool _groupsDirty = true;
     private int _cachedNodeCount = -1;
     private int _cachedValveCount = -1;
+    private int _cachedDirectBuildingMax = ConnectManhattanMax;
     private ulong _cachedCoordHash;
     private ulong _cachedStateHash;
 
@@ -99,6 +102,7 @@ public sealed class PipelineNetworkGraph
         _nodeX = new int[cap];
         _nodeY = new int[cap];
         _nodeIsValve = new byte[cap];
+        _nodeIsPipeOrValve = new byte[cap];
         _nodeNext = new int[cap];
         _valveAdjStart = new int[cap];
         _valveAdjCount = new int[cap];
@@ -188,7 +192,8 @@ public sealed class PipelineNetworkGraph
 
     private ulong ComputeTopologyFingerprint(SimulationWorld world, ReadOnlySpan<EntityId> pipeEntities, out int valveCount)
     {
-        ulong h = 14695981039346656037UL;
+        int directMax = world.EnforceDepositPlacement != 0 ? DirectBuildingManhattanMax : ConnectManhattanMax;
+        ulong h = 14695981039346656037UL ^ (ulong)(uint)directMax;
         valveCount = 0;
         for (int i = 0; i < pipeEntities.Length; i++)
         {
@@ -197,7 +202,13 @@ public sealed class PipelineNetworkGraph
             h ^= e.Raw; h *= 1099511628211UL;
             h ^= (uint)(int)tr.CurrX; h *= 1099511628211UL;
             h ^= (uint)(int)tr.CurrY; h *= 1099511628211UL;
-            if (world.Valves.Has(e))
+            bool isValve = world.Valves.Has(e);
+            ushort defId = world.Buildings.GetRef(e).DefId;
+            if (isValve || defId is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe)
+            {
+                h ^= 0x517CC1B7u; h *= 1099511628211UL;
+            }
+            if (isValve)
             {
                 valveCount++;
                 h ^= 0x9E3779B9u; h *= 1099511628211UL;
@@ -242,8 +253,10 @@ public sealed class PipelineNetworkGraph
 
         EnsureCapacity(n);
 
+        int directMax = world.EnforceDepositPlacement != 0 ? DirectBuildingManhattanMax : ConnectManhattanMax;
+        _cachedDirectBuildingMax = directMax;
         int valveCount = 0;
-        ulong coordHash = 14695981039346656037UL;
+        ulong coordHash = 14695981039346656037UL ^ (ulong)(uint)directMax;
         for (int i = 0; i < n; i++)
         {
             EntityId e = pipeEntities[i];
@@ -253,12 +266,19 @@ public sealed class PipelineNetworkGraph
             _nodeX[i] = ix;
             _nodeY[i] = iy;
             bool isValve = world.Valves.Has(e);
+            ushort defId = world.Buildings.GetRef(e).DefId;
+            bool isPipeOrValve = isValve || defId is (ushort)VisualKind.BuildingPipe or (ushort)VisualKind.BuildingHeatedPipe;
             _nodeIsValve[i] = isValve ? (byte)1 : (byte)0;
+            _nodeIsPipeOrValve[i] = isPipeOrValve ? (byte)1 : (byte)0;
             _parent[i] = i;
 
             coordHash ^= e.Raw; coordHash *= 1099511628211UL;
             coordHash ^= (uint)ix; coordHash *= 1099511628211UL;
             coordHash ^= (uint)iy; coordHash *= 1099511628211UL;
+            if (isPipeOrValve)
+            {
+                coordHash ^= 0x517CC1B7u; coordHash *= 1099511628211UL;
+            }
             if (isValve)
             {
                 valveCount++;
@@ -286,8 +306,9 @@ public sealed class PipelineNetworkGraph
                     {
                         if (j > i && _nodeIsValve[j] == 0)
                         {
+                            int maxDist = (_nodeIsPipeOrValve[i] != 0 || _nodeIsPipeOrValve[j] != 0) ? ConnectManhattanMax : _cachedDirectBuildingMax;
                             int dist = Math.Abs(ix - _nodeX[j]) + Math.Abs(iy - _nodeY[j]);
-                            if (dist <= ConnectManhattanMax)
+                            if (dist <= maxDist)
                             {
                                 Union(i, j);
                             }
@@ -436,8 +457,9 @@ public sealed class PipelineNetworkGraph
                     {
                         if (j > i && _nodeIsValve[j] == 0 && (!respectGelified || pipeNodes[j].IsGelified == 0))
                         {
+                            int maxDist = (_nodeIsPipeOrValve[i] != 0 || _nodeIsPipeOrValve[j] != 0) ? ConnectManhattanMax : _cachedDirectBuildingMax;
                             int dist = Math.Abs(ix - _nodeX[j]) + Math.Abs(iy - _nodeY[j]);
-                            if (dist <= ConnectManhattanMax)
+                            if (dist <= maxDist)
                             {
                                 Union(i, j);
                             }
@@ -1129,5 +1151,32 @@ public sealed class PipelineNetworkGraph
         {
             world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.AdditiveDepleted, 0, world.Economy.AdditiveReservePool);
         }
+    }
+
+    public bool IsEntityConnectedToAnyBuildingDef(SimulationWorld world, EntityId src, ushort defA, ushort defB)
+    {
+        ReadOnlySpan<EntityId> pipeEntities = world.PipeNodes.Entities;
+        int n = pipeEntities.Length;
+        if (n == 0 || n != _cachedNodeCount) return false;
+        int srcIdx = -1;
+        for (int i = 0; i < n; i++)
+        {
+            if (pipeEntities[i].Raw == src.Raw)
+            {
+                srcIdx = i;
+                break;
+            }
+        }
+        if (srcIdx < 0) return false;
+        int srcGroup = _groupIdByNode[srcIdx];
+        for (int i = 0; i < n; i++)
+        {
+            if (_groupIdByNode[i] != srcGroup || i == srcIdx) continue;
+            EntityId e = pipeEntities[i];
+            if (!world.Buildings.Has(e)) continue;
+            ushort d = world.Buildings.GetRef(e).DefId;
+            if (d == defA || d == defB) return true;
+        }
+        return false;
     }
 }

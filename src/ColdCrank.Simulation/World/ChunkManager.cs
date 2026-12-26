@@ -105,9 +105,108 @@ public sealed class ChunkManager
             chunk.Visibility[i].OpticalMask = 255;
         }
 
+        StampProceduralTerrainFeatures(chunk, rng);
+
         _map.Add(coord, chunk);
         InsertOrdered(chunk);
         return chunk;
+    }
+
+    private static void StampProceduralTerrainFeatures(WorldChunk chunk, FixedRng rng)
+    {
+        // Zone 1 / Zone 2+: deterministic deposit patches & tactical ice ridges (leaving chunk borders open for roads/rails).
+        if (chunk.Zone != WorldZone.Zone0Core)
+        {
+            int ridgeCount = chunk.Zone == WorldZone.Zone1IndustrialBelt ? 1 : 2;
+            for (int r = 0; r < ridgeCount; r++)
+            {
+                int rx = rng.NextInt(8, SimConstants.ChunkSize - 12);
+                int ry = rng.NextInt(8, SimConstants.ChunkSize - 12);
+                int len = rng.NextInt(4, 8);
+                bool horiz = rng.NextInt(0, 2) == 0;
+                for (int k = 0; k < len; k++)
+                {
+                    int px = horiz ? rx + k : rx;
+                    int py = horiz ? ry : ry + k;
+                    if (px is >= 6 and < SimConstants.ChunkSize - 6 && py is >= 6 and < SimConstants.ChunkSize - 6)
+                    {
+                        chunk.Surface[WorldChunk.CellIndex(px, py)].TerrainKind = 1;
+                    }
+                }
+            }
+        }
+
+        // Stamp deposit patch markers inside every chunk with matching richness (skip central [-44..44] in Zone0 only if core already occupied? No, Oil/Ore/Chem=2/3/4 are passable & buildable!).
+        if (chunk.OilDepositRichness >= 200)
+        {
+            int ox = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            int oy = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            StampDepositPatchLocal(chunk, ox, oy, 2, 2);
+        }
+        if (chunk.OreDepositRichness >= 200)
+        {
+            int sx = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            int sy = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            StampDepositPatchLocal(chunk, sx, sy, 2, 3);
+        }
+        if (chunk.ChemicalDepositRichness >= 120)
+        {
+            int cx = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            int cy = rng.NextInt(10, SimConstants.ChunkSize - 10);
+            StampDepositPatchLocal(chunk, cx, cy, 2, 4);
+        }
+    }
+
+    private static void StampDepositPatchLocal(WorldChunk chunk, int cx, int cy, int r, byte terrainKind)
+    {
+        int rSq = r * r;
+        for (int dy = -r; dy <= r; dy++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                if ((dx * dx) + (dy * dy) > rSq) continue;
+                int px = cx + dx;
+                int py = cy + dy;
+                if (px < 0 || py < 0 || px >= SimConstants.ChunkSize || py >= SimConstants.ChunkSize) continue;
+                int idx = WorldChunk.CellIndex(px, py);
+                if (chunk.Surface[idx].TerrainKind != 1)
+                {
+                    chunk.Surface[idx].TerrainKind = terrainKind;
+                }
+            }
+        }
+    }
+
+    public void StampDepositPatchWorld(int centerX, int centerY, int radius, byte terrainKind)
+    {
+        int rSq = radius * radius;
+        for (int dy = -radius; dy <= radius; dy++)
+        {
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                if ((dx * dx) + (dy * dy) > rSq) continue;
+                (ChunkCoord c, int lx, int ly) = WorldToChunk(centerX + dx, centerY + dy);
+                WorldChunk ch = GetOrCreateChunk(c);
+                int idx = WorldChunk.CellIndex(lx, ly);
+                ch.Surface[idx].TerrainKind = terrainKind;
+                ch.DirtySurface = true;
+            }
+        }
+    }
+
+    public bool HasDepositInFootprint(int tileX, int tileY, int radius, byte depositTerrainKind)
+    {
+        for (int dy = -radius; dy <= radius; dy++)
+        {
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                if (GetSurfaceAt(tileX + dx, tileY + dy).TerrainKind == depositTerrainKind)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public void MarkThermalDirtyInRadius(int tileX, int tileY, int radiusTiles)

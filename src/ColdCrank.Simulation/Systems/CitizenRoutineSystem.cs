@@ -203,30 +203,44 @@ public static class CitizenRoutineSystem
             if (!skipNormalRoutine)
             {
             bool localAlarmShelter = false;
+            bool evacuating = false;
             if (world.IsM3Enabled && cit.IsMilitia == 0 && cit.Class != CitizenClass.Soldier && rt.HomeEntity.IsValid)
             {
                 int distId = world.Buildings.Has(rt.HomeEntity) ? world.Buildings.GetRef(rt.HomeEntity).DistrictId : 0;
-                if (distId >= 0 && distId < world.DistrictPolicies.Length &&
-                    world.DistrictPolicies[distId].SecurityState == DistrictSecurityState.LocalAlarm)
+                if (distId >= 0 && distId < world.DistrictPolicies.Length)
                 {
-                    bool vitalJob = rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity) &&
-                        world.Buildings.GetRef(rt.WorkplaceEntity).DefId is
-                            (ushort)VisualKind.BuildingBoiler or
-                            (ushort)VisualKind.BuildingOilWell or
-                            (ushort)VisualKind.BuildingRefinery or
-                            (ushort)VisualKind.BuildingChemicalPlant or
-                            (ushort)VisualKind.BuildingAdditiveRefinery or
-                            (ushort)VisualKind.BuildingHospital or
-                            (ushort)VisualKind.BuildingRadar;
-                    localAlarmShelter = !vitalJob;
+                    DistrictSecurityState sec = world.DistrictPolicies[distId].SecurityState;
+                    if (sec == DistrictSecurityState.Evacuate)
+                    {
+                        evacuating = true;
+                    }
+                    else if (sec == DistrictSecurityState.LocalAlarm)
+                    {
+                        bool vitalJob = rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity) &&
+                            world.Buildings.GetRef(rt.WorkplaceEntity).DefId is
+                                (ushort)VisualKind.BuildingBoiler or
+                                (ushort)VisualKind.BuildingOilWell or
+                                (ushort)VisualKind.BuildingRefinery or
+                                (ushort)VisualKind.BuildingChemicalPlant or
+                                (ushort)VisualKind.BuildingAdditiveRefinery or
+                                (ushort)VisualKind.BuildingHospital or
+                                (ushort)VisualKind.BuildingRadar;
+                        localAlarmShelter = !vitalJob;
+                    }
                 }
             }
 
+            EntityId evacSafeTarget = evacuating ? FindEvacuationDestination(world, world.Buildings.Has(rt.HomeEntity) ? world.Buildings.GetRef(rt.HomeEntity).DistrictId : 0) : EntityId.None;
             bool needsUrgentShelter = rt.ColdState == ColdStage.SevereHypothermia ||
                 (hasProfile && isColdSensitive && cit.BodyTemp < 33.2f) ||
                 localAlarmShelter;
             EntityId target = rt.HomeEntity;
-            if (needsUrgentShelter && rt.HomeEntity.IsValid)
+            if (evacSafeTarget.IsValid)
+            {
+                rt.Phase = RoutinePhase.SeekingShelter;
+                target = evacSafeTarget;
+            }
+            else if (needsUrgentShelter && rt.HomeEntity.IsValid)
             {
                 rt.Phase = RoutinePhase.SeekingShelter;
                 target = rt.HomeEntity;
@@ -491,8 +505,40 @@ public static class CitizenRoutineSystem
                 }
             }
 
+            // Real mortality from sustained untreated Severe Hypothermia or Starvation (60s rescue grace window!).
+            if (cit.BodyTemp <= 29.0f)
+            {
+                rt.CriticalExposureSeconds += dt;
+                if (rt.CriticalExposureSeconds >= 60f)
+                {
+                    cit.Health = MathF.Max(0f, cit.Health - (0.65f * dt));
+                }
+            }
+            else if (cit.Hunger >= 99.0f)
+            {
+                rt.CriticalExposureSeconds += dt;
+                if (rt.CriticalExposureSeconds >= 60f)
+                {
+                    cit.Health = MathF.Max(0f, cit.Health - (0.55f * dt));
+                }
+            }
+            else
+            {
+                rt.CriticalExposureSeconds = MathF.Max(0f, rt.CriticalExposureSeconds - (dt * 0.5f));
+            }
+
+            if (cit.Health <= 0f)
+            {
+                world.TotalCitizensDied++;
+                world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.CitizenCasualty, id.Raw, world.TotalCitizensDied);
+                ClearVehicleDriverReference(world, id);
+                world.QueueDestroyEntity(id);
+                continue;
+            }
+
             moraleSum += cit.Morale;
         }
+        world.FlushPendingDestroys();
 
         world.Economy.WorkerCount = workers;
         world.Economy.EngineerCount = engineers;
@@ -500,6 +546,16 @@ public static class CitizenRoutineSystem
         world.Economy.SoldierCount = soldiers;
         world.Economy.HypothermiaCount = hypothermiaCount;
         world.Economy.AvgMorale = entities.Length > 0 ? moraleSum / entities.Length : 80f;
+
+        if (world.Economy.AvgMorale < 30f)
+        {
+            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.WorkerStrike, 0, world.Economy.AvgMorale);
+        }
+
+        if (world.IsM8Enabled && world.IsSandboxMode == 0)
+        {
+            StepOrganicPopulationGrowthAndRefugees(world);
+        }
 
         if (isM2)
         {
@@ -521,6 +577,104 @@ public static class CitizenRoutineSystem
         if (delayedCount > 4)
         {
             world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ShiftDelayed, 0, delayedCount);
+        }
+    }
+
+    public static float GetMoraleProductionMultiplier(SimulationWorld world)
+    {
+        float m = world.Economy.AvgMorale;
+        if (m >= 75f) return 1.10f;
+        if (m >= 50f) return 1.00f;
+        if (m >= 30f) return 0.75f;
+        return 0.45f; // Active slowdown / strike warning.
+    }
+
+    private static void ClearVehicleDriverReference(SimulationWorld world, EntityId deadCitizen)
+    {
+        Span<VehicleComponent> vehs = world.Vehicles.Data;
+        for (int i = 0; i < vehs.Length; i++)
+        {
+            if (vehs[i].DriverEntity.Raw == deadCitizen.Raw)
+            {
+                vehs[i].DriverEntity = EntityId.None;
+            }
+        }
+    }
+
+    private static EntityId FindEvacuationDestination(SimulationWorld world, int fromDistrict)
+    {
+        ReadOnlySpan<EntityId> hEnts = world.Housings.Entities;
+        for (int i = 0; i < hEnts.Length; i++)
+        {
+            EntityId hid = hEnts[i];
+            if (!world.Buildings.Has(hid)) continue;
+            ref readonly BuildingComponent b = ref world.Buildings.GetRef(hid);
+            if (b.FactionId != 0 || b.DistrictId == fromDistrict || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (world.Housings.GetRef(hid).Occupied < world.Housings.GetRef(hid).Capacity) return hid;
+        }
+        ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            ref readonly BuildingComponent b = ref world.Buildings.GetRef(bEnts[i]);
+            if (b.FactionId == 0 && b.DistrictId != fromDistrict && b.DefId == (ushort)VisualKind.BuildingExpeditionCore)
+            {
+                return bEnts[i];
+            }
+        }
+        return EntityId.None;
+    }
+
+    private static void StepOrganicPopulationGrowthAndRefugees(SimulationWorld world)
+    {
+        int totalCap = 0, totalOcc = 0;
+        Span<HousingComponent> housings = world.Housings.Data;
+        for (int i = 0; i < housings.Length; i++)
+        {
+            totalCap += housings[i].Capacity;
+            totalOcc += housings[i].Occupied;
+        }
+        int spareBeds = totalCap - totalOcc;
+        if (spareBeds >= 2 && world.Economy.AvgMorale >= 60f && world.Economy.HotMeals >= 4f && world.Economy.HypothermiaCount == 0)
+        {
+            world.PopulationGrowthTimerTicks++;
+            if (world.PopulationGrowthTimerTicks >= 450) // ~45s
+            {
+                world.PopulationGrowthTimerTicks = 0;
+                EntityId home = world.Housings.Count > 0 ? world.Housings.Entities[0] : EntityId.None;
+                float sx = 0f, sy = 0f;
+                if (home.IsValid && world.Transforms.Has(home))
+                {
+                    sx = world.Transforms.GetRef(home).CurrX + 1.5f;
+                    sy = world.Transforms.GetRef(home).CurrY + 1.5f;
+                }
+                EntityId cid = world.SpawnCitizen(sx, sy, CitizenClass.Worker);
+                world.CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = home, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+            }
+        }
+
+        world.RefugeeConvoyTimerTicks++;
+        if (world.RefugeeConvoyTimerTicks >= SimConstants.TicksPerShift * 2 && world.Citizens.Count < 4800)
+        {
+            world.RefugeeConvoyTimerTicks = 0;
+            int arrive = 3 + world.SimRng.NextInt(0, 3); // 3..5 refugees
+            EntityId core = EntityId.None;
+            for (int i = 0; i < world.Buildings.Count; i++)
+            {
+                if (world.Buildings.Data[i].FactionId == 0 && world.Buildings.Data[i].DefId == (ushort)VisualKind.BuildingExpeditionCore)
+                {
+                    core = world.Buildings.Entities[i];
+                    break;
+                }
+            }
+            for (int r = 0; r < arrive; r++)
+            {
+                float rx = -38f + (r * 1.4f);
+                float ry = 22f + ((r % 2) * 1.2f);
+                EntityId cid = world.SpawnCitizen(rx, ry, r == 0 ? CitizenClass.Engineer : CitizenClass.Worker);
+                world.Citizens.GetRef(cid).Morale = 52f;
+                world.CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = core, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.CommutingHome });
+            }
+            world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.RefugeeConvoyArrived, 0, arrive);
         }
     }
 
@@ -1055,6 +1209,7 @@ public static class CitizenRoutineSystem
                 v.EngineState = ColdCrankState.Running;
                 v.IdleSeconds = 0f;
                 v.ThawProgress = 0f;
+                v.PurgeGraceSeconds = 30f; // Post-purge thermal grace window before re-gelifying!
             }
             world.Economy.TotalEngineerPurges++;
             if (hasProfile)

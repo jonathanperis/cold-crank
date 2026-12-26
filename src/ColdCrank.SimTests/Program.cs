@@ -53,13 +53,17 @@ internal static class Program
             RunTest("P2SandboxModeNoPassiveDay4Victory", TestP2SandboxModeNoPassiveDay4Victory);
             RunTest("Wave1LargeSaveMinRecordBytesAndV3Crc", TestWave1LargeSaveMinRecordBytesAndV3Crc);
             RunTest("Wave1RuinCleanupBarracksRailAndTrainSafety", TestWave1RuinCleanupBarracksRailAndTrainSafety);
+            RunTest("Wave3MinuteZeroExpeditionAndTierUnlocks", TestWave3MinuteZeroExpeditionAndTierUnlocks);
+            RunTest("Wave3MortalityDefeatAndNoAfkVictory", TestWave3MortalityDefeatAndNoAfkVictory);
+            RunTest("Wave3FleetProductionBunkerGarrisonAndColdCrank", TestWave3FleetProductionBunkerGarrisonAndColdCrank);
+            RunTest("Wave3TwoWayFoW2DRailArmorAndRivalDoctrines", TestWave3TwoWayFoW2DRailArmorAndRivalDoctrines);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/41)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/45)");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (41/41)");
+        Console.WriteLine("ALL_TESTS_PASSED (45/45)");
         return 0;
     }
 
@@ -960,9 +964,12 @@ internal static class Program
         }
         Assert(hasNomad && hasTrench && hasConsortium, "All 3 rival archetypes must exist in M5 scenario.");
 
-        // Interdict Trench Outpost by draining its isolated diesel reservoir -> intact capture + refugee absorption!
+        // Interdict Trench Outpost by destroying its supply Oil Well, draining its reservoir & advancing friendly armor!
         EntityId outpost = world.FactionDiplomacy[2].OutpostEntity;
         Assert(outpost.IsValid && world.Buildings.GetRef(outpost).FactionId == 2, "Trench Outpost must start owned by faction 2.");
+        EntityId trenchWell = world.FindBuildingAtTile(44, -18, 2);
+        if (trenchWell.IsValid) CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, trenchWell);
+        world.SpawnHalfTrack(34f, -24f, factionId: 0);
         int popBefore = world.Citizens.Count;
         world.DieselReservoirs.GetRef(outpost).CurrentVolume = 0.5f;
         world.StepFixedTicks(5);
@@ -1700,5 +1707,145 @@ internal static class Program
         isoAdd.StepFixedTicks(10);
         Assert(MathF.Abs(isoAdd.Economy.AdditiveReservePool - 50f) < 0.01f,
             $"Isolated Boiler+Valve must NOT draw from global AdditiveReservePool (left={isoAdd.Economy.AdditiveReservePool:F2}).");
+    }
+
+    private static void TestWave3MinuteZeroExpeditionAndTierUnlocks()
+    {
+        SimulationWorld w = new(0x20260001UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Harsh);
+        Assert(w.GameMode == GameModeKind.ExpeditionFirstWhiteout, "GameMode must be ExpeditionFirstWhiteout.");
+        Assert(w.Difficulty == DifficultyMode.Harsh, "Difficulty must be Harsh.");
+        Assert(w.Citizens.Count == 45, $"Expected 45 Minute-0 citizens, got {w.Citizens.Count}.");
+        Assert(w.Vehicles.Count >= 2, $"Expected >=2 starting vehicles, got {w.Vehicles.Count}.");
+        Assert(w.AmbientTempC <= -18f, "Harsh mode must apply colder ambient temperature offset.");
+
+        // Tier 2 & 3 locked at Minute 0
+        Assert(SpatialCollisionSystem.CheckPlacement(w, 8, 8, (ushort)VisualKind.BuildingChemicalPlant) == PlacementError.LockedTier,
+            "ChemicalPlant (Tier 2) must be locked at Minute 0.");
+        Assert(SpatialCollisionSystem.CheckPlacement(w, 16, 16, (ushort)VisualKind.BuildingDualFactory) == PlacementError.LockedTier,
+            "DualFactory (Tier 3) must be locked at Minute 0.");
+
+        // Deposit-bound OilWell rejects empty snow tile, accepts oil deposit tile!
+        Assert(SpatialCollisionSystem.CheckPlacement(w, 8, 8, (ushort)VisualKind.BuildingOilWell) == PlacementError.RequiresOilDeposit,
+            "OilWell must reject non-oil tile when EnforceDepositPlacement=1.");
+        Assert(SpatialCollisionSystem.CheckPlacement(w, -16, -8, (ushort)VisualKind.BuildingOilWell) == PlacementError.Ok,
+            "OilWell must accept guaranteed Zone 0 oil deposit (-16,-8).");
+
+        // v4 save/load round-trip preserves Wave 3 state bit-exact!
+        byte[] bytes = SimSaveSerializer.SaveToBytes(w);
+        ulong h0 = w.ComputeStateHash();
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(bytes);
+        Assert(loaded.ComputeStateHash() == h0, "Wave 3 v4 save/load hash must match bit-exact.");
+        Assert(loaded.GameMode == GameModeKind.ExpeditionFirstWhiteout && loaded.Difficulty == DifficultyMode.Harsh,
+            "Loaded v4 world must retain GameMode and Difficulty.");
+        Assert(loaded.Chunks.HasDepositInFootprint(-16, -8, 1, 2), "Loaded v4 world must retain TerrainKind deposit patches.");
+    }
+
+    private static void TestWave3MortalityDefeatAndNoAfkVictory()
+    {
+        SimulationWorld w = new(0x20260002UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        w.EnqueueCommand(SimCommand.SetAmbientTemp(-45f));
+        // Freeze & starve citizens outdoors to verify real mortality (zero immortal clamp!).
+        ReadOnlySpan<EntityId> cEnts = w.Citizens.Entities;
+        for (int i = 0; i < cEnts.Length; i++)
+        {
+            ref CitizenComponent cit = ref w.Citizens.GetRef(cEnts[i]);
+            cit.BodyTemp = 28.0f;
+            cit.Hunger = 100f;
+            cit.Health = 3f;
+            ref CitizenRoutineComponent rt = ref w.CitizenRoutines.GetRef(cEnts[i]);
+            rt.CriticalExposureSeconds = 65f;
+            rt.Phase = RoutinePhase.CommutingToWork;
+            ref SimTransform2D tr = ref w.Transforms.GetRef(cEnts[i]);
+            tr.CurrX = 20f;
+            tr.CurrY = 20f;
+            tr.PrevX = 20f;
+            tr.PrevY = 20f;
+        }
+        w.StepFixedTicks(80);
+        Assert(w.TotalCitizensDied > 0, $"Citizens must genuinely die from untreated hypothermia/starvation (died={w.TotalCitizensDied}).");
+        Assert(w.MatchOutcome == InfiniteFrontierSystem.OutcomeDefeat || w.Citizens.Count < 45,
+            "Population must drop or defeat when citizens die.");
+
+        // Verify supplied Trench Outpost never AFK-surrenders without player presence!
+        SimulationWorld m5 = new(0x20260003UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        m5.PopulateM5FrontierWarScenario();
+        EntityId outpost = m5.FactionDiplomacy[2].OutpostEntity;
+        m5.StepFixedTicks(200);
+        Assert(m5.Buildings.GetRef(outpost).FactionId == 2, "Supplied Trench Outpost must NOT AFK-surrender to player.");
+        Assert(m5.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing, "Match must NOT auto-win AFK.");
+    }
+
+    private static void TestWave3FleetProductionBunkerGarrisonAndColdCrank()
+    {
+        SimulationWorld w = new(0x20260004UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        w.EnforceTechUnlocks = 0;
+        w.Economy.Steel = 400f;
+
+        // Unmanned bunker holds fire in Expedition mode (placed away from starting Soldiers/Half-Track!)
+        EntityId bunker = w.SpawnBuilding(-16, 30, (ushort)VisualKind.BuildingBunker, districtId: 0, factionId: 0);
+        EntityId raider = w.SpawnNomadRaider(-12f, 30f, FluidType.AdditiveDiesel);
+        float ammoBefore = w.CombatUnits.GetRef(bunker).Ammo;
+        w.StepFixedTicks(20);
+        Assert(w.CombatUnits.GetRef(bunker).Ammo >= ammoBefore - 0.1f,
+            "Unmanned bunker in Expedition must hold fire.");
+
+        // DualFactory player-controlled production queue builds a Medium Tank!
+        EntityId df = w.SpawnBuilding(24, 16, (ushort)VisualKind.BuildingDualFactory, districtId: 0, factionId: 0);
+        w.Commands.Enqueue(SimCommand.QueueVehicleProduction((int)df.Raw, (byte)VisualKind.VehicleMediumTank));
+        w.StepFixedTicks(5);
+        Assert(w.DualFactories.GetRef(df).QueueCount == 1 && w.DualFactories.GetRef(df).QueuedUnitKind == (byte)VisualKind.VehicleMediumTank,
+            "DualFactory must accept queued MediumTank command.");
+
+        // Combat vehicle Cold Crank: CommonDiesel vehicle shuts down and stalls at -35C!
+        EntityId ht = w.SpawnHalfTrack(8f, 8f, factionId: 0);
+        ref VehicleComponent htv = ref w.Vehicles.GetRef(ht);
+        htv.FuelType = FluidType.CommonDiesel;
+        htv.IdleWarmToggle = 0;
+        w.Commands.Enqueue(SimCommand.SetAmbientTemp(-35f));
+        w.StepFixedTicks(120);
+        Assert(w.Vehicles.GetRef(ht).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified,
+            $"Shutdown CommonDiesel Half-Track must stall at -35C (state={w.Vehicles.GetRef(ht).EngineState}).");
+    }
+
+    private static void TestWave3TwoWayFoW2DRailArmorAndRivalDoctrines()
+    {
+        SimulationWorld w = new(0x20260005UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateM5FrontierWarScenario();
+
+        // 1. Armor class matrix
+        float lightVsArmored = CombatAndDestructionSystem.GetArmorDamageMult(10f, ArmorClass.Armored);
+        float heavyVsArmored = CombatAndDestructionSystem.GetArmorDamageMult(26f, ArmorClass.Armored);
+        Assert(heavyVsArmored > lightVsArmored, "Heavy weapons must penetrate Armored better than light weapons.");
+
+        // 2. 2-way FoW: rival without outpost/radar cannot see player in dense smoke/blizzard far away
+        w.Commands.Enqueue(SimCommand.SetAmbientTemp(-62f));
+        w.StepFixedTicks(1);
+        w.Climate.CurrentTier = ThermalTier.Whiteout;
+        bool rivalSees = VisibilityAndRadarSystem.IsTargetVisibleToFaction(w, 1, -40f, -40f, 10, 10);
+        Assert(!rivalSees, "Rival Nomads far away in Whiteout must not see player optically.");
+
+        // 3. 2D Rail corner turning: train turns from East (+1,0) onto North (0,-1) rail spur!
+        SimulationWorld rw = new(0x20260006UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        rw.LayRailLine(0, 6, 0, factionId: 0);
+        for (int y = -6; y <= -1; y++)
+        {
+            rw.SpawnBuilding(6, y, (ushort)VisualKind.BuildingRailTrack, districtId: 0, factionId: 0);
+        }
+        EntityId tr = rw.SpawnArmoredTrain(4, 0, 0, 10, factionId: 0, FluidType.AdditiveDiesel);
+        rw.StepFixedTicks(20);
+        Assert(rw.ArmoredTrains.GetRef(tr).DirY == -1 || rw.Transforms.GetRef(tr).CurrY < -0.1f,
+            $"Armored train must turn onto perpendicular 2D rail corner (Dir=({rw.ArmoredTrains.GetRef(tr).DirX},{rw.ArmoredTrains.GetRef(tr).DirY}) Y={rw.Transforms.GetRef(tr).CurrY:F2}).");
+
+        // 4. Diplomacy cooldown + Radio Ultimatum response
+        Assert(M5WarfareAndDiplomacySystem.IssueDiplomacyAction(w, 3, 3), "First Consortium trade must succeed.");
+        Assert(!M5WarfareAndDiplomacySystem.IssueDiplomacyAction(w, 3, 3), "Second immediate Consortium trade must hit 120s cooldown.");
+
+        // 5. Climate Director procedural horizon beyond shift 12 never produces gaps
+        ClimateAndForecastSystem.EnsureForecastHorizon(w.Climate, w.Seed, 14, 0f);
+        float t18 = ClimateAndForecastSystem.GetTargetTempForShift(w.Climate, w.Seed, 18, 0f);
+        Assert(float.IsFinite(t18) && t18 <= -10f && t18 >= -70f, $"Procedural shift temp out of range: {t18}.");
     }
 }

@@ -37,6 +37,54 @@ public enum ColdCrankState : byte
     Gelified = 3,
 }
 
+public enum DifficultyMode : byte
+{
+    Standard = 0,
+    Harsh = 1,
+    Ironman = 2,
+}
+
+public enum GameModeKind : byte
+{
+    SkirmishFrontier = 0,
+    ExpeditionFirstWhiteout = 1,
+    SandboxMetropolis = 2,
+}
+
+public enum DepositKind : byte
+{
+    None = 0,
+    Oil = 1,
+    Ore = 2,
+    Chemical = 3,
+}
+
+public enum ArmorClass : byte
+{
+    Light = 0,
+    Armored = 1,
+    Fortified = 2,
+}
+
+public enum UnitStance : byte
+{
+    AttackMove = 0,
+    HoldPosition = 1,
+    Retreat = 2,
+}
+
+public enum PlacementError : byte
+{
+    Ok = 0,
+    NeedSteel = 1,
+    BlockedSpace = 2,
+    LockedTier = 3,
+    RequiresOilDeposit = 4,
+    RequiresChemDeposit = 5,
+    ImpassableRidge = 6,
+    InvalidBuilding = 7,
+}
+
 [Flags]
 public enum BuildingFlags : byte
 {

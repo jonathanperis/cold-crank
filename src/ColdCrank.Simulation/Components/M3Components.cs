@@ -53,6 +53,9 @@ public struct CombatUnitComponent
     public byte IsRaiderLooting;
     public float LootedDiesel;
     public float LootedSteel;
+    public ArmorClass Armor;
+    public UnitStance Stance;
+    public byte GarrisonCount;
 }
 
 public struct DualFactoryComponent
@@ -61,6 +64,8 @@ public struct DualFactoryComponent
     public byte IsRetooling;
     public float RetoolProgress;   // 0..100
     public float ProductionProgress;
+    public byte QueuedUnitKind;    // VisualKind byte of queued vehicle (0 = auto/none)
+    public byte QueueCount;
 }
 
 public struct StrategicMilestonesState

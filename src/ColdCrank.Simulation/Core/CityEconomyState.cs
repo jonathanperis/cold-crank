@@ -33,6 +33,10 @@ public enum AlertKind : byte
     ConsortiumTrainInbound = 22,
     OutpostInterdicted = 23,
     DiplomaticConvoyArrived = 24,
+    CitizenCasualty = 25,
+    RadioUltimatum = 26,
+    RefugeeConvoyArrived = 27,
+    WorkerStrike = 28,
 }
 
 public struct AlertEntry

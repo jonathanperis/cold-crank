@@ -12,10 +12,13 @@ public static class ClimateAndForecastSystem
         int currentShiftIndex = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
         int slotIdx = currentShiftIndex % ClimateState.SlotCount;
 
+        // Seeded Escalating Climate Director: keep shifts 0..11 authentic, dynamically generate shifts >= 12 ahead.
+        EnsureForecastHorizon(climate, world.Seed, currentShiftIndex, world.Difficulty == DifficultyMode.Standard ? 0f : -4f);
+
         // 1. Auto climate schedule drives ambient temperature unless manually overridden.
         if (climate.AutoScheduleEnabled != 0 && climate.ManualTempOverride == 0)
         {
-            float targetTemp = climate.Forecast[slotIdx].TargetTempC;
+            float targetTemp = GetTargetTempForShift(climate, world.Seed, currentShiftIndex, world.Difficulty == DifficultyMode.Standard ? 0f : -4f);
             if (MathF.Abs(world.AmbientTempC - targetTemp) > 0.01f)
             {
                 world.SetAmbientTempInternal(targetTemp);
@@ -74,7 +77,8 @@ public static class ClimateAndForecastSystem
         {
             for (int offset = 1; offset <= climate.RevealedForecastShifts; offset++)
             {
-                int futureSlot = (slotIdx + offset) % ClimateState.SlotCount;
+                int futureShift = currentShiftIndex + offset;
+                int futureSlot = futureShift % ClimateState.SlotCount;
                 if (climate.Forecast[futureSlot].Tier >= ThermalTier.SevereBlizzard)
                 {
                     int hrs = (int)MathF.Ceiling(hoursLeftInShift + ((offset - 1) * 12f));
@@ -140,6 +144,58 @@ public static class ClimateAndForecastSystem
                 }
             }
         }
+    }
+
+    public static void EnsureForecastHorizon(ClimateState climate, ulong seed, int currentShift, float difficultyOffsetC)
+    {
+        for (int offset = 0; offset <= 6; offset++)
+        {
+            int sh = currentShift + offset;
+            if (sh < ClimateState.SlotCount) continue;
+            int slot = sh % ClimateState.SlotCount;
+            if (climate.Forecast[slot].StartShiftIndex == sh) continue;
+            float temp = ComputeProceduralShiftTemp(seed, sh, difficultyOffsetC);
+            climate.Forecast[slot] = new ForecastSlot
+            {
+                StartShiftIndex = sh,
+                TargetTempC = temp,
+                Tier = ClimateState.ClassifyTemp(temp),
+            };
+        }
+    }
+
+    public static float GetTargetTempForShift(ClimateState climate, ulong seed, int shiftIndex, float difficultyOffsetC)
+    {
+        if (shiftIndex < ClimateState.SlotCount)
+        {
+            return MathF.Max(-70f, climate.Forecast[shiftIndex].TargetTempC + difficultyOffsetC);
+        }
+        int slot = shiftIndex % ClimateState.SlotCount;
+        if (climate.Forecast[slot].StartShiftIndex == shiftIndex)
+        {
+            return climate.Forecast[slot].TargetTempC;
+        }
+        return ComputeProceduralShiftTemp(seed, shiftIndex, difficultyOffsetC);
+    }
+
+    private static float ComputeProceduralShiftTemp(ulong seed, int shiftIndex, float difficultyOffsetC)
+    {
+        FixedRng rng = new(FixedRng.HashCoords(seed ^ 0xC11A7E12345678UL, shiftIndex, 77));
+        int phase = shiftIndex % 12;
+        float baseT = phase switch
+        {
+            0 or 1 => -18f,
+            2 or 3 => -31f,
+            4 or 5 => -46f,
+            6 or 7 => -24f,
+            8 => -16f,
+            9 => -34f,
+            10 => -62f,
+            _ => -26f,
+        };
+        float escalation = MathF.Min(12f, (shiftIndex / 14) * 1.5f);
+        float jitter = (rng.NextFloat01() * 6f) - 3f;
+        return MathF.Max(-70f, MathF.Round(baseT - escalation + jitter + difficultyOffsetC));
     }
 
     private static void SetDistrictValvesFluid(SimulationWorld world, int districtId, FluidType fluid)

@@ -24,6 +24,15 @@ public enum SimCommandKind : byte
     DiplomacyAction = 20,
     ToggleArtilleryFireOnBlip = 21,
     CaptureRivalOutpost = 22,
+    QueueVehicleProduction = 23,
+    ToggleVehicleIdleWarm = 24,
+    SetUnitStance = 25,
+    OrderUnitFocusTarget = 26,
+    OrderArtilleryFireMission = 27,
+    RespondRadioUltimatum = 28,
+    AssignBuildingDistrict = 29,
+    SetDistrictLogisticsPriority = 30,
+    SetDistrictEvacuate = 31,
 }
 
 /// <summary>
@@ -113,4 +122,31 @@ public readonly struct SimCommand
 
     public static SimCommand CaptureRivalOutpost(int outpostEntityRaw) =>
         new(SimCommandKind.CaptureRivalOutpost, arg0: outpostEntityRaw);
+
+    public static SimCommand QueueVehicleProduction(int buildingEntityRaw, byte unitKind) =>
+        new(SimCommandKind.QueueVehicleProduction, arg0: buildingEntityRaw, flag0: unitKind);
+
+    public static SimCommand ToggleVehicleIdleWarm(int vehicleEntityRaw, bool warm) =>
+        new(SimCommandKind.ToggleVehicleIdleWarm, arg0: vehicleEntityRaw, flag0: warm ? (byte)1 : (byte)0);
+
+    public static SimCommand SetUnitStance(byte stance) =>
+        new(SimCommandKind.SetUnitStance, flag0: stance);
+
+    public static SimCommand OrderUnitFocusTarget(int targetEntityRaw) =>
+        new(SimCommandKind.OrderUnitFocusTarget, arg0: targetEntityRaw);
+
+    public static SimCommand OrderArtilleryFireMission(float wx, float wz) =>
+        new(SimCommandKind.OrderArtilleryFireMission, arg0: BitConverter.SingleToInt32Bits(wx), arg1: BitConverter.SingleToInt32Bits(wz));
+
+    public static SimCommand RespondRadioUltimatum(bool accept) =>
+        new(SimCommandKind.RespondRadioUltimatum, flag0: accept ? (byte)1 : (byte)0);
+
+    public static SimCommand AssignBuildingDistrict(int buildingEntityRaw, int districtId) =>
+        new(SimCommandKind.AssignBuildingDistrict, arg0: buildingEntityRaw, arg1: districtId);
+
+    public static SimCommand SetDistrictLogisticsPriority(int districtId, byte priority) =>
+        new(SimCommandKind.SetDistrictLogisticsPriority, arg0: districtId, flag0: priority);
+
+    public static SimCommand SetDistrictEvacuate(int districtId, bool evacuate) =>
+        new(SimCommandKind.SetDistrictEvacuate, arg0: districtId, flag0: evacuate ? (byte)1 : (byte)0);
 }
