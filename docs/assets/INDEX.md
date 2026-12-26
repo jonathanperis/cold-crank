@@ -94,7 +94,7 @@ Each asset directory `docs/assets/<asset_id>/` contains:
 | # | Asset ID | Display Name | Status | Dossier | Turnaround Source |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 43 | `part_radar_dish` | Radar Dish | **Approved** | [`README.md`](./part_radar_dish/README.md) · [`01`](./part_radar_dish/01_concept_alone.jpg) · [`02`](./part_radar_dish/02_concept_integrated.jpg) · [`03`](./part_radar_dish/03_turnaround_angles.jpg) · [`04`](./part_radar_dish/04_real_render_3d.png) · [`05`](./part_radar_dish/05_connected_3d.png) | [`part_radar_dish_turnaround.jpg`](../concepts/assets/part_radar_dish_turnaround.jpg) |
-| 44 | `part_halftrack_turret` | Halftrack Turret | Queued | — | [`part_halftrack_turret_turnaround.jpg`](../concepts/assets/part_halftrack_turret_turnaround.jpg) |
+| 44 | `part_halftrack_turret` | Halftrack Turret | **Approved** | [`README.md`](./part_halftrack_turret/README.md) · [`01`](./part_halftrack_turret/01_concept_alone.jpg) · [`02`](./part_halftrack_turret/02_concept_integrated.jpg) · [`03`](./part_halftrack_turret/03_turnaround_angles.jpg) · [`04`](./part_halftrack_turret/04_real_render_3d.png) · [`05`](./part_halftrack_turret/05_connected_3d.png) | [`part_halftrack_turret_turnaround.jpg`](../concepts/assets/part_halftrack_turret_turnaround.jpg) |
 | 45 | `part_raider_turret` | Raider Turret | Queued | — | [`part_raider_turret_turnaround.jpg`](../concepts/assets/part_raider_turret_turnaround.jpg) |
 | 46 | `part_tank_turret` | Tank Turret | Queued | — | [`part_tank_turret_turnaround.jpg`](../concepts/assets/part_tank_turret_turnaround.jpg) |
 | 47 | `part_pipe_segment` | Pipe Segment | Queued | — | [`part_pipe_segment_turnaround.jpg`](../concepts/assets/part_pipe_segment_turnaround.jpg) |

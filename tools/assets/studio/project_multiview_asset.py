@@ -281,6 +281,13 @@ def run_project(stem: str, bench_dir: str, cfg: dict):
             mult = darken * (1.0 - sk) + sk
             out_lin = np.where(lid_mask[..., None], np.clip(out_lin * mult[..., None], 0.0, 1.0), out_lin)
 
+    # Optional non-emissive linear albedo grading (e.g. matching articulated turret steel to host hull)
+    alb_gain_cfg = cfg.get("albedo_gain_rgb", None)
+    if alb_gain_cfg is not None:
+        ag = np.array(alb_gain_cfg, dtype=np.float32).reshape(1, 1, 3)
+        grade_mask = valid & (~emit_mask) & (~protected_mask)
+        out_lin = np.where(grade_mask[..., None], np.clip(out_lin * ag, 0.0, 1.0), out_lin)
+
     out_srgb = np.clip(np.power(np.clip(out_lin, 0.0, 1.0), 1.0 / 2.2) * 255.0, 0, 255).astype(np.uint8)
     out_path = os.path.join(bench_dir, "optA_albedo.jpg")
     Image.fromarray(out_srgb[::-1]).save(out_path, quality=92, optimize=True)
