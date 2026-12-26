@@ -120,6 +120,7 @@ internal static unsafe class SimBridgeNode
     private const int MethodGetMatchStatus = 80;
     private const int MethodGetActiveDepositsSummary = 81;
     private const int MethodAcceptEndlessContinue = 82;
+    private const int MethodInitSandboxMetropolis = 83;
 
     private static float[] s_detailScratch = new float[16 * 256];
     private static byte[] s_pipeVisited = new byte[256];
@@ -229,6 +230,8 @@ internal static unsafe class SimBridgeNode
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8);
         RegisterMethod(&className, "accept_endless_continue\0"u8, MethodAcceptEndlessContinue, false, GdConstants.VariantNil, GdConstants.ArgMetaNone);
+        RegisterMethod(&className, "init_sandbox_metropolis\0"u8, MethodInitSandboxMetropolis, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
 
         RegisterMethod(&className, "get_forecast_string\0"u8, MethodGetForecastString, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "get_climate_tier\0"u8, MethodGetClimateTier, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
@@ -941,6 +944,14 @@ internal static unsafe class SimBridgeNode
                 state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
                 break;
 
+            case MethodInitSandboxMetropolis:
+            {
+                ulong seed = argCount >= 1 ? (ulong)GdApi.ReadVariantInt(args[0]) : 0xC01DC2A45A4DB07UL;
+                state.World = new SimulationWorld(seed, enableM8: true);
+                state.World.PopulateSandboxMetropolisScenario();
+                break;
+            }
+
             case MethodGetForecastString:
                 GdApi.SetReturnManagedString(rReturn, BuildForecastString(state.World));
                 break;
@@ -1374,6 +1385,13 @@ internal static unsafe class SimBridgeNode
                 state.World.EndlessContinueAccepted = 1;
                 state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
                 break;
+            case MethodInitSandboxMetropolis:
+            {
+                ulong seed = (ulong)(*(long*)args[0]);
+                state.World = new SimulationWorld(seed, enableM8: true);
+                state.World.PopulateSandboxMetropolisScenario();
+                break;
+            }
             case MethodGetForecastString:
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildForecastString(state.World));
                 break;

@@ -1072,6 +1072,477 @@ public sealed class SimulationWorld
         ExportSnapshot();
     }
 
+    private EntityId SpawnSandboxRuin(int tileX, int tileY, ushort originalDefId, int districtId, bool withFire)
+    {
+        EntityId id = SpawnBuilding(tileX, tileY, (ushort)VisualKind.BuildingRuined, districtId: districtId);
+        ref BuildingComponent b = ref Buildings.GetRef(id);
+        b.CurrentHp = 0f;
+        b.Band = IntegrityBand.Ruin;
+        b.Flags = BuildingFlags.IsRubble | BuildingFlags.HasBlueprint;
+
+        (ChunkCoord coord, int lx, int ly) = ChunkManager.WorldToChunk(tileX, tileY);
+        if (Chunks.TryGetChunk(coord, out WorldChunk? ch) && ch != null)
+        {
+            ch.Surface[WorldChunk.CellIndex(lx, ly)].RubbleLevel = 200;
+            ch.DirtySurface = true;
+        }
+
+        Rubbles.Add(id, new RubbleComponent
+        {
+            OriginalDefId = originalDefId,
+            Destiny = RuinDestiny.Reconstruct,
+            ClearProgress = 0f,
+            RebuildProgress = 0f,
+            SalvageSteel = 12f,
+            Priority = BuildingCatalog.Get((VisualKind)originalDefId).DefaultPriority,
+        });
+
+        if (withFire)
+        {
+            EntityId fireId = Entities.Create();
+            Transforms.Add(fireId, new SimTransform2D { PrevX = tileX, PrevY = tileY, CurrX = tileX, CurrY = tileY });
+            ChemicalFires.Add(fireId, new ChemicalFireComponent
+            {
+                RemainingSeconds = 600f,
+                InitialSeconds = 600f,
+                RadiusTiles = 3,
+                SmokeRadiusTiles = 6,
+                HeatOutput = 36f,
+                SourceDieselVolume = 80f,
+            });
+            HeatEmitters.Add(fireId, new HeatEmitterComponent { HeatOutput = 36f, RadiusTiles = 5, Active = 1 });
+            Chunks.MarkThermalDirtyInRadius(tileX, tileY, 5);
+        }
+
+        return id;
+    }
+
+    public void PopulateSandboxMetropolisScenario()
+    {
+        // Realistic starting reserves aligned with engine caps (no infinite cheat pools):
+        // 6 OilWells + 4 Refineries + 3 ChemPlants + 3 AdditiveRefineries sustain multi-day play,
+        // then genuinely collapse toward Cold Crank implosion once core deposits deplete to their 20% floor.
+        Economy.Steel = 850f;
+        Economy.CrudeOil = 360f;
+        Economy.RawFood = 180f;
+        Economy.Chemicals = 240f;
+        Economy.AdditiveReservePool = 260f;
+        Economy.Ammo = 180f;
+        DistrictPolicies[0].BlizzardProtocol = BlizzardProtocol.AutoInjectAdditive;
+        // Opening Cold-War armed standoff truce (~4.3 days @ 1x) before frontier tensions go hot.
+        for (int f = 1; f <= 3; f++)
+        {
+            FactionDiplomacy[f].Status = DiplomacyStatus.Truce;
+            FactionDiplomacy[f].TruceRemainingSeconds = 1800f;
+        }
+
+        // ── Symmetric Heated & Paved Boulevard Grid (exact 8x8 modular square lots) ──
+        for (int x = -44; x <= 40; x++)
+        {
+            byte tier = (x >= -20 && x <= 32) ? (byte)3 : (byte)2;
+            SetRoadTile(x, -5, tier);
+            SetRoadTile(x, -4, tier);
+            SetRoadTile(x, -3, tier);
+        }
+        for (int y = -20; y <= 34; y++)
+        {
+            byte tier = (y >= -16 && y <= 24) ? (byte)3 : (byte)2;
+            SetRoadTile(-1, y, tier);
+            SetRoadTile(0, y, tier);
+            SetRoadTile(1, y, tier);
+        }
+        for (int x = -42; x <= 38; x++) SetRoadTile(x, -12, 2);
+        for (int x = -42; x <= 38; x++) SetRoadTile(x, 4, x >= 2 ? (byte)3 : (byte)2);
+        for (int x = -42; x <= 38; x++) SetRoadTile(x, 12, 2);
+        for (int x = -42; x <= 38; x++) SetRoadTile(x, 20, 2);
+        for (int x = -42; x <= 38; x++) SetRoadTile(x, 28, 2);
+        for (int y = -18; y <= 30; y++)
+        {
+            SetRoadTile(-36, y, 1);
+            SetRoadTile(-28, y, 1);
+            SetRoadTile(-20, y, 1);
+            if (y != -8) SetRoadTile(-12, y, 1);
+            if (y != 8) SetRoadTile(12, y, 2);
+            SetRoadTile(20, y, 2);
+            SetRoadTile(28, y, 2);
+            SetRoadTile(36, y, 2);
+        }
+
+        // Light snow dusting on non-heated avenues so both active Snowplows work from Tick 0.
+        IReadOnlyList<WorldChunk> preChunks = Chunks.OrderedChunks;
+        for (int c = 0; c < preChunks.Count; c++)
+        {
+            SurfaceCell[] surface = preChunks[c].Surface;
+            for (int i = 0; i < surface.Length; i++)
+            {
+                if (surface[i].RoadTier is 1 or 2)
+                {
+                    surface[i].SnowDepth = 24;
+                }
+            }
+            preChunks[c].DirtySurface = true;
+        }
+
+        // ── Northern Twin-Rail Viaducts (2-tile abutment buffers keep trains flush inside rails) ──
+        LayRailLine(-40, 36, -24, factionId: 0);
+        EntityId station1 = SpawnBuilding(-16, -24, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
+        EntityId station2 = SpawnBuilding(16, -24, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
+        SpawnArmoredTrain(-4, -24, -38, 34, factionId: 0, FluidType.AdditiveDiesel, isIncendiary: false);
+
+        LayRailLine(-40, 40, -34, factionId: 3);
+        SpawnArmoredTrain(-18, -34, -38, 38, factionId: 3, FluidType.AdditiveDiesel, isIncendiary: true);
+
+        // ── Row y = -16 ──
+        EntityId well1 = SpawnBuilding(-40, -16, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId well2 = SpawnBuilding(-32, -16, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId ref1 = SpawnBuilding(-24, -16, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+        EntityId ref2 = SpawnBuilding(-16, -16, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+        EntityId garage1 = SpawnBuilding(-8, -16, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
+        SpawnBuilding(8, -16, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        EntityId core = SpawnBuilding(16, -16, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
+        EntityId housing1 = SpawnBuilding(24, -16, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing2 = SpawnBuilding(32, -16, (ushort)VisualKind.BuildingHousing, districtId: 0);
+
+        // ── Row y = -8 (Main Trunk + Grand Boulevard Bridge #1) ──
+        EntityId well3 = SpawnBuilding(-40, -8, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId well4 = SpawnBuilding(-32, -8, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId ref3 = SpawnBuilding(-24, -8, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+        EntityId ref4 = SpawnBuilding(-16, -8, (ushort)VisualKind.BuildingRefinery, districtId: 0);
+        SpawnBuilding(-12, -8, (ushort)VisualKind.BuildingValve, districtId: 0);
+        SpawnBuilding(-8, -8, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        SpawnBuilding(-4, -8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        SpawnBuilding(4, -8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId boiler1 = SpawnBuilding(8, -8, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        EntityId radar1 = SpawnBuilding(16, -8, (ushort)VisualKind.BuildingRadar, districtId: 0);
+        EntityId hosp1 = SpawnBuilding(24, -8, (ushort)VisualKind.BuildingHospital, districtId: 0);
+        EntityId housing3 = SpawnBuilding(32, -8, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        SpawnBuilding(40, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+
+        // ── Row y = 0 ──
+        EntityId well5 = SpawnBuilding(-40, 0, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId well6 = SpawnBuilding(-32, 0, (ushort)VisualKind.BuildingOilWell, districtId: 0);
+        EntityId chem1 = SpawnBuilding(-24, 0, (ushort)VisualKind.BuildingChemicalPlant, districtId: 0);
+        EntityId addRef1 = SpawnBuilding(-16, 0, (ushort)VisualKind.BuildingAdditiveRefinery, districtId: 0);
+        EntityId foundry1 = SpawnBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId gh1 = SpawnBuilding(8, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        EntityId canteen1 = SpawnBuilding(16, 0, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId housing4 = SpawnBuilding(24, 0, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing5 = SpawnBuilding(32, 0, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        SpawnSandboxRuin(40, 0, (ushort)VisualKind.BuildingReserveTank, districtId: 0, withFire: true);
+
+        // ── Row y = +8 (Grand Boulevard Bridge #2) ──
+        EntityId addRef3 = SpawnBuilding(-40, 8, (ushort)VisualKind.BuildingAdditiveRefinery, districtId: 0);
+        EntityId chem2 = SpawnBuilding(-32, 8, (ushort)VisualKind.BuildingChemicalPlant, districtId: 0);
+        EntityId chem3 = SpawnBuilding(-24, 8, (ushort)VisualKind.BuildingChemicalPlant, districtId: 0);
+        EntityId addRef2 = SpawnBuilding(-16, 8, (ushort)VisualKind.BuildingAdditiveRefinery, districtId: 0);
+        EntityId boiler2 = SpawnBuilding(-8, 8, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        SpawnBuilding(-4, 8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        SpawnBuilding(4, 8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId gh2 = SpawnBuilding(8, 8, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        SpawnBuilding(12, 8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId boiler3 = SpawnBuilding(16, 8, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        EntityId housing6 = SpawnBuilding(24, 8, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing7 = SpawnBuilding(32, 8, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        SpawnBuilding(40, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+
+        // ── Row y = +16 (Western worker housing + Canteen #2 inside Boiler #2's heat dome!) ──
+        EntityId foundry2 = SpawnBuilding(-40, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId foundry3 = SpawnBuilding(-32, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId housing8 = SpawnBuilding(-24, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId housing9 = SpawnBuilding(-16, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId canteen2 = SpawnBuilding(-8, 16, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId gh3 = SpawnBuilding(8, 16, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        EntityId hosp2 = SpawnBuilding(16, 16, (ushort)VisualKind.BuildingHospital, districtId: 0);
+        EntityId boiler4 = SpawnBuilding(24, 16, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        EntityId housing10 = SpawnBuilding(32, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
+
+        // ── Row y = +24 (Grand Boulevard Bridge #3) ──
+        EntityId radar2 = SpawnBuilding(-40, 24, (ushort)VisualKind.BuildingRadar, districtId: 0);
+        EntityId barracks = SpawnBuilding(-32, 24, (ushort)VisualKind.BuildingBarracks, districtId: 0);
+        EntityId ammo1 = SpawnBuilding(-24, 24, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
+        EntityId housing11 = SpawnBuilding(-16, 24, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        EntityId dualFac = SpawnBuilding(-8, 24, (ushort)VisualKind.BuildingDualFactory, districtId: 0);
+        SpawnBuilding(-4, 24, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        SpawnBuilding(4, 24, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
+        EntityId garage2 = SpawnBuilding(8, 24, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
+        EntityId techSchool = SpawnBuilding(16, 24, (ushort)VisualKind.BuildingTechSchool, districtId: 0);
+        EntityId driveCenter = SpawnBuilding(24, 24, (ushort)VisualKind.BuildingDrivingCenter, districtId: 0);
+        SpawnBuilding(32, 24, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+
+        // ── Row y = +32 (Militia Armory, Ammo #2, Closed Test Line, Reconstructable Ruin & Reserve Tank #4) ──
+        SpawnBuilding(-32, 32, (ushort)VisualKind.BuildingMilitiaArmory, districtId: 0);
+        EntityId ammo2 = SpawnBuilding(-24, 32, (ushort)VisualKind.BuildingAmmoFactory, districtId: 0);
+        EntityId southValve = SpawnBuilding(-16, 32, (ushort)VisualKind.BuildingValve, districtId: 1);
+        Valves.GetRef(southValve).IsOpen = 0;
+        Valves.GetRef(southValve).InjectedFluid = FluidType.CommonDiesel;
+        SpawnBuilding(-16, 35, (ushort)VisualKind.BuildingPipe, districtId: 1);
+        SpawnBuilding(-8, 35, (ushort)VisualKind.BuildingPipe, districtId: 1);
+
+        SpawnSandboxRuin(8, 32, (ushort)VisualKind.BuildingHousing, districtId: 0, withFire: false);
+        SpawnBuilding(16, 32, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        SpawnBuilding(32, 32, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+
+        // Western Perimeter Bunkers
+        SpawnBuilding(-48, -8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+        SpawnBuilding(-48, 8, (ushort)VisualKind.BuildingBunker, districtId: 0);
+
+        // ── Rival Frontier Outposts (safe standoff range — zero Tick-0 core shelling) ──
+        EntityId trenchOutpost = SpawnBuilding(56, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
+        FactionDiplomacy[2].OutpostEntity = trenchOutpost;
+        EntityId trenchBunker = SpawnBuilding(50, -16, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
+        if (trenchBunker.IsValid && CombatUnits.Has(trenchBunker))
+        {
+            CombatUnits.GetRef(trenchBunker).FactionId = 2;
+        }
+        SpawnMediumTank(50.0f, -8.0f, factionId: 2);
+        SpawnMediumTank(52.0f, -20.0f, factionId: 2);
+
+        EntityId nomadOutpost = SpawnBuilding(-56, -24, (ushort)VisualKind.BuildingRivalOutpost, districtId: 1, factionId: 1);
+        FactionDiplomacy[1].OutpostEntity = nomadOutpost;
+        SpawnNomadRaider(-52.0f, -20.0f, FluidType.AdditiveDiesel);
+        SpawnNomadRaider(-52.0f, -26.0f, FluidType.CommonDiesel);
+        SpawnNomadRaider(-50.0f, -14.0f, FluidType.AdditiveDiesel);
+
+        // ── All 9 Vehicle & Train Archetypes Alive (articulated turrets #44/#45/#46) ──
+        // Note: BuildingSnowplowGarage spawns 1 starter snowplow per garage (garage1 & garage2 = 2 plows!).
+        if (Vehicles.Count > 0)
+        {
+            EntityId plow1 = Vehicles.Entities[0];
+            ref SimTransform2D p1tr = ref Transforms.GetRef(plow1);
+            p1tr.PrevX = 0.5f; p1tr.PrevY = -3.5f; p1tr.CurrX = 0.5f; p1tr.CurrY = -3.5f;
+            p1tr.RotationStep45 = 0;
+        }
+        for (int vi = 0; vi < Vehicles.Count; vi++)
+        {
+            EntityId vid = Vehicles.Entities[vi];
+            if (Vehicles.Data[vi].HomeGarage == garage2)
+            {
+                ref SimTransform2D p2tr = ref Transforms.GetRef(vid);
+                p2tr.PrevX = 20.5f; p2tr.PrevY = 4.5f; p2tr.CurrX = 20.5f; p2tr.CurrY = 4.5f;
+                p2tr.RotationStep45 = 6;
+                break;
+            }
+        }
+
+        SpawnHalfTrack(-20.5f, -3.5f, factionId: 0);
+        SpawnHalfTrack(-1.5f, 12.5f, factionId: 0);
+        SpawnRubbleTractor(2.0f, 28.5f);
+        SpawnRubbleTractor(2.0f, 4.5f);
+
+        EntityId tank1 = SpawnMediumTank(36.5f, -3.5f, factionId: 0);
+        Transforms.GetRef(tank1).RotationStep45 = 0;
+        EntityId tank2 = SpawnMediumTank(28.5f, 12.0f, factionId: 0);
+        Transforms.GetRef(tank2).RotationStep45 = 0;
+
+        SpawnArtillery(-12.5f, -12.0f, factionId: 0, fireOnRadarBlip: true);
+        SpawnArtillery(12.5f, 20.0f, factionId: 0, fireOnRadarBlip: true);
+
+        // ── Full Day+Night Staffing Across All 11 Housing Blocks + Core (~195 Citizens, 214 Beds) ──
+        EntityId[] homes = [housing1, housing2, housing3, housing4, housing5, housing6, housing7, housing8, housing9, housing10, housing11, core];
+        int[] homeUsed = new int[homes.Length];
+        int[] homeCaps = new int[homes.Length];
+        for (int hi = 0; hi < homes.Length; hi++)
+        {
+            homeCaps[hi] = Housings.Has(homes[hi]) ? Housings.GetRef(homes[hi]).Capacity : 16;
+        }
+        EntityId NearestHome(float wx, float wz)
+        {
+            int bestIdx = -1;
+            float bestDistSq = float.MaxValue;
+            for (int hi = 0; hi < homes.Length; hi++)
+            {
+                if (homeUsed[hi] >= homeCaps[hi]) continue;
+                ref readonly SimTransform2D ht = ref Transforms.GetRef(homes[hi]);
+                float dx = ht.CurrX - wx;
+                float dz = ht.CurrY - wz;
+                float dSq = (dx * dx) + (dz * dz);
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = hi;
+                }
+            }
+            if (bestIdx < 0) bestIdx = 0;
+            homeUsed[bestIdx]++;
+            return homes[bestIdx];
+        }
+
+        void AssignCrew(EntityId workplace, CitizenClass cls, int dayCount, int nightCount)
+        {
+            ref readonly SimTransform2D wt = ref Transforms.GetRef(workplace);
+            for (int d = 0; d < dayCount; d++)
+            {
+                EntityId cid = SpawnCitizen(wt.CurrX, wt.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = NearestHome(wt.CurrX, wt.CurrY),
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Day,
+                    Phase = RoutinePhase.Working,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+            for (int n = 0; n < nightCount; n++)
+            {
+                EntityId home = NearestHome(wt.CurrX, wt.CurrY);
+                ref readonly SimTransform2D ht = ref Transforms.GetRef(home);
+                EntityId cid = SpawnCitizen(ht.CurrX, ht.CurrY, cls);
+                CitizenRoutines.Add(cid, new CitizenRoutineComponent
+                {
+                    HomeEntity = home,
+                    WorkplaceEntity = workplace,
+                    AssignedShift = ShiftPhase.Night,
+                    Phase = RoutinePhase.AtHome,
+                    ColdState = ColdStage.Comfortable,
+                });
+            }
+        }
+
+        // Core oil, refining, heating, food, logistics & chemical workforce (ZERO understaffed producers!)
+        AssignCrew(well1, CitizenClass.Worker, 2, 2);
+        AssignCrew(well2, CitizenClass.Worker, 2, 2);
+        AssignCrew(well3, CitizenClass.Worker, 2, 2);
+        AssignCrew(well4, CitizenClass.Worker, 2, 2);
+        AssignCrew(well5, CitizenClass.Worker, 2, 2);
+        AssignCrew(well6, CitizenClass.Worker, 2, 2);
+        AssignCrew(ref1, CitizenClass.Worker, 3, 3);
+        AssignCrew(ref2, CitizenClass.Worker, 3, 3);
+        AssignCrew(ref3, CitizenClass.Worker, 3, 3);
+        AssignCrew(ref4, CitizenClass.Worker, 3, 3);
+        AssignCrew(boiler1, CitizenClass.Worker, 2, 2);
+        AssignCrew(boiler2, CitizenClass.Worker, 2, 2);
+        AssignCrew(boiler3, CitizenClass.Worker, 2, 2);
+        AssignCrew(boiler4, CitizenClass.Worker, 2, 2);
+        AssignCrew(chem1, CitizenClass.Worker, 2, 2);
+        AssignCrew(chem2, CitizenClass.Worker, 2, 2);
+        AssignCrew(chem3, CitizenClass.Worker, 2, 2);
+        AssignCrew(addRef1, CitizenClass.Worker, 2, 2);
+        AssignCrew(addRef2, CitizenClass.Worker, 2, 2);
+        AssignCrew(addRef3, CitizenClass.Worker, 2, 2);
+        AssignCrew(gh1, CitizenClass.Worker, 2, 2);
+        AssignCrew(gh2, CitizenClass.Worker, 2, 2);
+        AssignCrew(gh3, CitizenClass.Worker, 2, 2);
+        AssignCrew(canteen1, CitizenClass.Worker, 1, 1);
+        AssignCrew(canteen2, CitizenClass.Worker, 1, 1);
+        AssignCrew(garage1, CitizenClass.Worker, 1, 1);
+        AssignCrew(garage2, CitizenClass.Worker, 1, 1);
+        AssignCrew(station1, CitizenClass.Worker, 2, 2);
+        AssignCrew(station2, CitizenClass.Worker, 2, 2);
+        AssignCrew(foundry1, CitizenClass.Worker, 3, 0);
+        AssignCrew(foundry2, CitizenClass.Worker, 3, 0);
+        AssignCrew(foundry3, CitizenClass.Worker, 3, 0);
+        AssignCrew(ammo1, CitizenClass.Worker, 2, 0);
+        AssignCrew(ammo2, CitizenClass.Worker, 2, 0);
+        AssignCrew(dualFac, CitizenClass.Worker, 2, 0);
+        AssignCrew(barracks, CitizenClass.Worker, 1, 0);
+        for (int i = 0; i < 8; i++)
+        {
+            float wx = (i < 5) ? (-10f + i * 5.0f) : (-0.6f + (i % 2) * 1.2f);
+            float wz = (i < 5) ? -3.0f : (2.0f + (i - 5) * 6.0f);
+            EntityId cid = SpawnCitizen(wx, wz, CitizenClass.Worker);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = NearestHome(wx, wz), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome, ColdState = ColdStage.Comfortable });
+        }
+
+        // Engineers (Day + Night on Chem, Additive, Hospitals & Radars + Day on Tech/Ammo/Dual)
+        AssignCrew(chem1, CitizenClass.Engineer, 1, 1);
+        AssignCrew(chem2, CitizenClass.Engineer, 1, 1);
+        AssignCrew(chem3, CitizenClass.Engineer, 1, 1);
+        AssignCrew(addRef1, CitizenClass.Engineer, 1, 1);
+        AssignCrew(addRef2, CitizenClass.Engineer, 1, 1);
+        AssignCrew(addRef3, CitizenClass.Engineer, 1, 1);
+        AssignCrew(hosp1, CitizenClass.Engineer, 2, 2);
+        AssignCrew(hosp2, CitizenClass.Engineer, 2, 2);
+        AssignCrew(radar1, CitizenClass.Engineer, 1, 1);
+        AssignCrew(radar2, CitizenClass.Engineer, 1, 1);
+        AssignCrew(techSchool, CitizenClass.Engineer, 1, 0);
+        AssignCrew(ammo1, CitizenClass.Engineer, 1, 0);
+        AssignCrew(ammo2, CitizenClass.Engineer, 1, 0);
+        AssignCrew(dualFac, CitizenClass.Engineer, 1, 0);
+        // 6 reserve engineers (3 West near Chem/Refineries, 3 East near Boilers/Hospitals) so purges never stall production.
+        for (int i = 0; i < 6; i++)
+        {
+            float ex = (i < 3) ? (-22.0f + i * 4.0f) : (8.0f + (i - 3) * 4.5f);
+            float ez = (i < 3) ? -3.2f : -3.2f;
+            EntityId cid = SpawnCitizen(ex, ez, CitizenClass.Engineer);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = NearestHome(ex, ez), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome, ColdState = ColdStage.Comfortable });
+        }
+
+        // Drivers (Garages, Train Stations, Driving Center + strolling reserve)
+        AssignCrew(garage1, CitizenClass.Driver, 1, 1);
+        AssignCrew(garage2, CitizenClass.Driver, 1, 1);
+        AssignCrew(station1, CitizenClass.Driver, 1, 1);
+        AssignCrew(station2, CitizenClass.Driver, 1, 1);
+        AssignCrew(driveCenter, CitizenClass.Driver, 1, 0);
+        for (int i = 0; i < 3; i++)
+        {
+            float dx = -4.0f + (i * 3.5f);
+            EntityId cid = SpawnCitizen(dx, -3.8f, CitizenClass.Driver);
+            CitizenRoutines.Add(cid, new CitizenRoutineComponent { HomeEntity = NearestHome(dx, -3.8f), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome, ColdState = ColdStage.Comfortable });
+        }
+
+        // Soldiers (8 selectable infantry patrolling east & west boulevards)
+        for (int s = 0; s < 8; s++)
+        {
+            float sx = (s < 4) ? (-26.0f + s * 1.6f) : (22.0f + (s - 4) * 1.6f);
+            float sz = (s % 2 == 0) ? -3.4f : 4.2f;
+            EntityId sid = SpawnCitizen(sx, sz, CitizenClass.Soldier);
+            CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = NearestHome(sx, sz), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome, ColdState = ColdStage.Comfortable });
+            CombatUnits.Add(sid, new CombatUnitComponent
+            {
+                FactionId = 0, IsMilitarySelectable = 1, MaxHp = 80f, CurrentHp = 80f,
+                AttackDamage = 9f, AttackRange = 13f, AttackCooldown = 0.85f, Ammo = 24f, MaxAmmo = 30f,
+            });
+        }
+
+        // Pre-mobilized Militia (4 armed citizens flanking Militia Armory at y=+32)
+        for (int m = 0; m < 4; m++)
+        {
+            float mx = -33.0f + (m * 1.5f);
+            float mz = 28.2f + ((m % 2) * 0.9f);
+            EntityId mid = SpawnCitizen(mx, mz, CitizenClass.Worker, isMilitia: true);
+            CitizenRoutines.Add(mid, new CitizenRoutineComponent { HomeEntity = NearestHome(mx, mz), WorkplaceEntity = EntityId.None, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome, ColdState = ColdStage.Comfortable });
+            CombatUnits.Add(mid, new CombatUnitComponent
+            {
+                FactionId = 0, IsMilitarySelectable = 1, MaxHp = 70f, CurrentHp = 70f,
+                AttackDamage = 7f, AttackRange = 11f, AttackCooldown = 0.95f, Ammo = 20f, MaxAmmo = 24f,
+            });
+        }
+        Economy.MilitiaCount = 4;
+
+        // Tally initial Day-shift staff presence so every producer, radar & hospital operates from Tick 0.
+        ReadOnlySpan<EntityId> rtEntities = CitizenRoutines.Entities;
+        Span<CitizenRoutineComponent> rtData = CitizenRoutines.Data;
+        for (int i = 0; i < rtEntities.Length; i++)
+        {
+            if (rtData[i].Phase != RoutinePhase.Working || !rtData[i].WorkplaceEntity.IsValid || !ShiftSchedules.Has(rtData[i].WorkplaceEntity))
+            {
+                continue;
+            }
+            ref ShiftSchedule ws = ref ShiftSchedules.GetRef(rtData[i].WorkplaceEntity);
+            CitizenClass cls = Citizens.GetRef(rtEntities[i]).Class;
+            if (cls == CitizenClass.Driver) ws.PresentDrivers++;
+            else if (cls == CitizenClass.Engineer) ws.PresentEngineers++;
+            else ws.PresentWorkers++;
+        }
+
+        // Mark all 4 central handcrafted chunks (-1,-1 .. 0,0) populated so frontier streaming expands cleanly around the perimeter.
+        for (int cy = -1; cy <= 0; cy++)
+        {
+            for (int cx = -1; cx <= 0; cx++)
+            {
+                Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy)).IsPopulated = 1;
+            }
+        }
+        InfiniteFrontierSystem.StreamFrontierAround(this, 0, 0);
+        PipelineGraph.RefreshTopology(this);
+        UpdateThermalGrids();
+        ClimateAndForecastSystem.Step(this, 0f);
+        VisibilityAndRadarSystem.Step(this, 0f);
+        SpatialCollisionSystem.ResolveAll(this);
+        SyncInitialM1Telemetry();
+        ExportSnapshot();
+    }
+
     public string BuildChunkDepositsSummary(int tileX, int tileY)
     {
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk(tileX, tileY);

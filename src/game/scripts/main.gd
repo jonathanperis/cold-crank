@@ -271,8 +271,12 @@ func _ready() -> void:
 	_build_hud()
 	if not skip_auto_init:
 		_create_sim_bridge()
-		sim.init_m8_infinite_frontier(_current_seed)
-		_camera_rig.position = Vector3(3.5, 0.0, -1.5)
+		if OS.get_cmdline_user_args().has("--sandbox"):
+			sim.init_sandbox_metropolis(_current_seed)
+			_camera_rig.position = Vector3(4.0, 0.0, -3.0)
+		else:
+			sim.init_m8_infinite_frontier(_current_seed)
+			_camera_rig.position = Vector3(3.5, 0.0, -1.5)
 		_refresh_sliding_window()
 		_refresh_visuals()
 		_update_surface_texture()
@@ -1461,42 +1465,42 @@ func _setup_urban_dressing() -> void:
 	v_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_wheel_mmi = _make_dressing_mmi("PipeValveWheelMmi", v_mesh, true, false)
 
-	# 6. Grounded 2.30m cross-braced industrial steel portal gantry tower (true linear dark iron!)
+	# 6. Grounded 2.05m cross-braced industrial steel portal gantry tower (weathered arctic concrete & steel)
 	var st_ps := SurfaceTool.new()
 	st_ps.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_ps, Vector3(0.0, 0.14, -0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
-	_append_st_box(st_ps, Vector3(0.0, 0.14, 0.34), Vector3(0.36, 0.28, 0.28), Color(0.062, 0.075, 0.092, 1.00), 0.76)
-	_append_st_box(st_ps, Vector3(0.0, 1.09, -0.28), Vector3(0.11, 1.92, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
-	_append_st_box(st_ps, Vector3(0.0, 1.09, 0.28), Vector3(0.11, 1.92, 0.11), Color(0.042, 0.052, 0.066, 0.80), 0.78)
-	_append_st_box(st_ps, Vector3(0.0, 0.82, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 1.48, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.052, 0.064, 0.080, 0.80), 0.80)
-	_append_st_box(st_ps, Vector3(0.0, 1.15, 0.0), Vector3(0.055, 0.72, 0.055), Color(0.055, 0.068, 0.085, 0.80), 0.80, 0.0)
-	_append_st_box(st_ps, Vector3(0.0, 1.99, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.046, 0.058, 0.072, 0.80), 0.86)
+	_append_st_box(st_ps, Vector3(0.0, 0.14, -0.34), Vector3(0.36, 0.28, 0.28), Color(0.24, 0.27, 0.31, 1.00), 0.76)
+	_append_st_box(st_ps, Vector3(0.0, 0.14, 0.34), Vector3(0.36, 0.28, 0.28), Color(0.24, 0.27, 0.31, 1.00), 0.76)
+	_append_st_box(st_ps, Vector3(0.0, 1.09, -0.28), Vector3(0.11, 1.92, 0.11), Color(0.15, 0.18, 0.22, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 1.09, 0.28), Vector3(0.11, 1.92, 0.11), Color(0.15, 0.18, 0.22, 0.80), 0.78)
+	_append_st_box(st_ps, Vector3(0.0, 0.82, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.17, 0.20, 0.24, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.48, 0.0), Vector3(0.065, 0.065, 0.56), Color(0.17, 0.20, 0.24, 0.80), 0.80)
+	_append_st_box(st_ps, Vector3(0.0, 1.15, 0.0), Vector3(0.055, 0.72, 0.055), Color(0.18, 0.21, 0.25, 0.80), 0.80, 0.0)
+	_append_st_box(st_ps, Vector3(0.0, 1.99, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.15, 0.18, 0.22, 0.80), 0.86)
 	st_ps.generate_normals()
 	var ps_mesh := st_ps.commit()
 	ps_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_stanchion_mmi = _make_dressing_mmi("PipeStanchionMmi", ps_mesh)
 
-	# 7. Grounded vertical flanged steel twin-pipe drop-riser manifold (sleek cap, true linear steel!)
+	# 7. Grounded vertical flanged steel twin-pipe drop-riser manifold flush with Y=2.048m gantry
 	var st_pr := SurfaceTool.new()
 	st_pr.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_pr, Vector3(0.0, 2.28, 0.0), Vector3(0.42, 0.28, 0.44), Color(0.042, 0.052, 0.066, 0.80), 0.82)
-	_append_st_cyl(st_pr, Vector3(0.0, 1.14, -0.145), 0.128, 2.28, 12, Color(0.068, 0.080, 0.098, 0.80), 0.80)
-	_append_st_cyl(st_pr, Vector3(0.0, 1.14, 0.145), 0.104, 2.28, 10, Color(0.054, 0.066, 0.082, 0.80), 0.78)
-	for fy in [0.65, 1.35, 1.98]:
-		_append_st_cyl(st_pr, Vector3(0.0, fy, -0.145), 0.162, 0.052, 12, Color(0.036, 0.044, 0.056, 0.80), 0.76)
-		_append_st_cyl(st_pr, Vector3(0.0, fy, 0.145), 0.138, 0.048, 10, Color(0.036, 0.044, 0.056, 0.80), 0.76)
-	_append_st_box(st_pr, Vector3(0.0, 0.14, 0.0), Vector3(0.42, 0.28, 0.66), Color(0.064, 0.078, 0.096, 1.00), 0.76)
+	_append_st_box(st_pr, Vector3(0.0, 2.048, 0.0), Vector3(0.42, 0.26, 0.44), Color(0.13, 0.16, 0.20, 0.80), 0.82)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.024, -0.145), 0.128, 2.048, 12, Color(0.19, 0.22, 0.26, 0.80), 0.80)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.024, 0.145), 0.104, 2.048, 10, Color(0.16, 0.19, 0.23, 0.80), 0.78)
+	for fy in [0.58, 1.22, 1.78]:
+		_append_st_cyl(st_pr, Vector3(0.0, fy, -0.145), 0.162, 0.052, 12, Color(0.13, 0.16, 0.20, 0.80), 0.76)
+		_append_st_cyl(st_pr, Vector3(0.0, fy, 0.145), 0.138, 0.048, 10, Color(0.13, 0.16, 0.20, 0.80), 0.76)
+	_append_st_box(st_pr, Vector3(0.0, 0.14, 0.0), Vector3(0.42, 0.28, 0.66), Color(0.24, 0.27, 0.31, 1.00), 0.76)
 	st_pr.generate_normals()
 	var pr_mesh := st_pr.commit()
 	pr_mesh.surface_set_material(0, _brutalist_mat)
 	_pipe_riser_mmi = _make_dressing_mmi("PipeRiserMmi", pr_mesh)
 
-	# 8. Sleek bolted 90-degree elbow junction collar housing sealing corner pipe turns
+	# 8. Sleek bolted 90-degree elbow junction collar housing sealing corner pipe turns at Y=2.048m
 	var st_pe := SurfaceTool.new()
 	st_pe.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_pe, Vector3(0.0, 2.27, 0.0), Vector3(0.48, 0.34, 0.48), Color(0.046, 0.058, 0.072, 0.80), 0.82)
-	_append_st_box(st_pe, Vector3(0.0, 2.45, 0.0), Vector3(0.54, 0.05, 0.54), Color(0.034, 0.042, 0.054, 0.80), 0.86)
+	_append_st_box(st_pe, Vector3(0.0, 2.048, 0.0), Vector3(0.48, 0.32, 0.48), Color(0.16, 0.19, 0.23, 0.80), 0.82)
+	_append_st_box(st_pe, Vector3(0.0, 2.22, 0.0), Vector3(0.54, 0.045, 0.54), Color(0.12, 0.15, 0.19, 0.80), 0.86)
 	st_pe.generate_normals()
 	var pe_mesh := st_pe.commit()
 	pe_mesh.surface_set_material(0, _brutalist_mat)
@@ -1505,34 +1509,35 @@ func _setup_urban_dressing() -> void:
 	# 9. Grounded brutalist concrete viaduct pier buttress anchored flush into snow (y=-0.04, h=0.36m)
 	var st_vp := SurfaceTool.new()
 	st_vp.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_st_box(st_vp, Vector3(0.0, 0.14, -1.04), Vector3(0.96, 0.36, 0.46), Color(0.058, 0.072, 0.088, 1.00), 0.72)
-	_append_st_box(st_vp, Vector3(0.0, 0.14, 1.04), Vector3(0.96, 0.36, 0.46), Color(0.058, 0.072, 0.088, 1.00), 0.72)
-	_append_st_box(st_vp, Vector3(0.0, 0.34, -0.92), Vector3(0.80, 0.16, 0.28), Color(0.074, 0.090, 0.108, 1.00), 0.82)
-	_append_st_box(st_vp, Vector3(0.0, 0.34, 0.92), Vector3(0.80, 0.16, 0.28), Color(0.074, 0.090, 0.108, 1.00), 0.82)
+	_append_st_box(st_vp, Vector3(0.0, 0.14, -1.04), Vector3(0.96, 0.36, 0.46), Color(0.24, 0.27, 0.31, 1.00), 0.72)
+	_append_st_box(st_vp, Vector3(0.0, 0.14, 1.04), Vector3(0.96, 0.36, 0.46), Color(0.24, 0.27, 0.31, 1.00), 0.72)
+	_append_st_box(st_vp, Vector3(0.0, 0.34, -0.92), Vector3(0.80, 0.16, 0.28), Color(0.26, 0.29, 0.33, 1.00), 0.82)
+	_append_st_box(st_vp, Vector3(0.0, 0.34, 0.92), Vector3(0.80, 0.16, 0.28), Color(0.26, 0.29, 0.33, 1.00), 0.82)
 	st_vp.generate_normals()
 	var vp_mesh := st_vp.commit()
 	vp_mesh.surface_set_material(0, _brutalist_mat)
 	_viaduct_pier_mmi = _make_dressing_mmi("ViaductPierMmi", vp_mesh, false, false)
 
-	# 10. Grounded concrete viaduct end abutment & rusted steel buffer-stop (caps open rail termini!)
+	# 10. Slim weathered arctic concrete rail end abutment & rusted steel buffer-stop
 	var st_va := SurfaceTool.new()
 	st_va.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ab_col := Color(0.055, 0.068, 0.084, 1.00)
-	var ab_dark := Color(0.038, 0.048, 0.060, 1.00)
-	var ab_rust := Color(0.11, 0.055, 0.035, 0.80)
-	# Heavy main concrete headwall anchored into snow
-	_append_st_box(st_va, Vector3(0.0, 0.52, 0.0), Vector3(0.70, 1.12, 2.38), ab_col, 0.78)
-	_append_st_box(st_va, Vector3(-0.08, 1.12, 0.0), Vector3(0.84, 0.14, 2.52), ab_dark, 0.88)
-	# Twin stepped sloped embankment ramp buttresses descending away from the track (-X)
-	_append_st_box(st_va, Vector3(-0.62, 0.36, 0.0), Vector3(0.68, 0.76, 2.22), ab_col, 0.74)
-	_append_st_box(st_va, Vector3(-1.24, 0.18, 0.0), Vector3(0.72, 0.42, 2.02), ab_dark, 0.70)
+	var ab_col := Color(0.24, 0.27, 0.31, 1.00)
+	var ab_dark := Color(0.17, 0.20, 0.24, 1.00)
+	var ab_rust := Color(0.26, 0.14, 0.09, 0.80)
+	var ab_snow := Color(0.76, 0.82, 0.88, 0.90)
+	# Slim ground-level concrete headwall + coping cap + snow mantle
+	_append_st_box(st_va, Vector3(0.0, 0.41, 0.0), Vector3(0.52, 0.82, 1.62), ab_col, 0.78)
+	_append_st_box(st_va, Vector3(-0.04, 0.84, 0.0), Vector3(0.60, 0.10, 1.72), ab_dark, 0.86)
+	_append_st_box(st_va, Vector3(-0.04, 0.91, 0.0), Vector3(0.56, 0.045, 1.64), ab_snow, 0.94)
+	# Compact sloped embankment tail behind headwall (-X)
+	_append_st_box(st_va, Vector3(-0.55, 0.26, 0.0), Vector3(0.56, 0.52, 1.48), ab_col, 0.74)
 	# Wing walls framing the rail bed toward track (+X)
-	_append_st_box(st_va, Vector3(0.45, 0.36, -1.04), Vector3(0.62, 0.72, 0.30), ab_col, 0.80)
-	_append_st_box(st_va, Vector3(0.45, 0.36, 1.04), Vector3(0.62, 0.72, 0.30), ab_col, 0.80)
+	_append_st_box(st_va, Vector3(0.32, 0.28, -0.76), Vector3(0.46, 0.56, 0.22), ab_col, 0.80)
+	_append_st_box(st_va, Vector3(0.32, 0.28, 0.76), Vector3(0.46, 0.56, 0.22), ab_col, 0.80)
 	# Rusted steel bumper beam + twin spring-buffers facing track (+X)
-	_append_st_box(st_va, Vector3(0.44, 0.86, 0.0), Vector3(0.22, 0.28, 1.88), ab_rust, 0.86)
-	_append_st_box(st_va, Vector3(0.62, 0.86, -0.58), Vector3(0.22, 0.22, 0.22), ab_rust, 0.90)
-	_append_st_box(st_va, Vector3(0.62, 0.86, 0.58), Vector3(0.22, 0.22, 0.22), ab_rust, 0.90)
+	_append_st_box(st_va, Vector3(0.32, 0.62, 0.0), Vector3(0.18, 0.22, 1.42), ab_rust, 0.86)
+	_append_st_box(st_va, Vector3(0.46, 0.62, -0.42), Vector3(0.18, 0.18, 0.18), ab_rust, 0.90)
+	_append_st_box(st_va, Vector3(0.46, 0.62, 0.42), Vector3(0.18, 0.18, 0.18), ab_rust, 0.90)
 	st_va.generate_normals()
 	var va_mesh := st_va.commit()
 	va_mesh.surface_set_material(0, _brutalist_mat)
@@ -1626,21 +1631,7 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 			if not clear:
 				continue
 			var used_side := false
-			if is_ind:
-				if faces_road and placed_g == 0 and gate_xfs.size() < 24:
-					gate_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
-					_gate_lantern_positions.append(Vector3(wx, 1.48, wz) + Vector3(nrm.x * 0.35, 0.0, nrm.y * 0.35))
-					placed_g += 1
-					used_side = true
-				elif faces_road and placed_w < 2 and wall_xfs.size() < 96:
-					wall_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
-					placed_w += 1
-					used_side = true
-				elif placed_f < 2 and fence_xfs.size() < 64:
-					fence_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
-					placed_f += 1
-					used_side = true
-			elif is_mil and placed_w < 3 and fort_xfs.size() < 48:
+			if is_mil and placed_w < 3 and fort_xfs.size() < 48:
 				fort_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 				placed_w += 1
 				used_side = true
@@ -1689,10 +1680,7 @@ func _rebuild_urban_dressing(bytes: PackedByteArray) -> void:
 			var ro := ri * 16
 			var rx := rbuf[ro + 3]
 			var rz := rbuf[ro + 11]
-			var ryaw := atan2(-rbuf[ro + 8], rbuf[ro])
 			rail_tiles[Vector2i(int(roundf(rx - 0.5)), int(roundf(rz - 0.5)))] = true
-			if (ri % 4) == 0:
-				pier_xfs.append(Transform3D(Basis(Vector3.UP, ryaw), Vector3(rx, 0.0, rz)))
 		var vmm := _viaduct_pier_mmi.multimesh
 		if vmm.instance_count != pier_xfs.size():
 			vmm.instance_count = pier_xfs.size()
@@ -2893,6 +2881,17 @@ func _build_hud() -> void:
 	_apply_metal_btn(resume_btn)
 	resume_btn.pressed.connect(_toggle_system_menu)
 	sys_hdr.add_child(resume_btn)
+	var sandbox_sys_btn := Button.new()
+	sandbox_sys_btn.text = tr("UI_BTN_SANDBOX")
+	_apply_metal_btn(sandbox_sys_btn)
+	sandbox_sys_btn.add_theme_color_override("font_color", CYAN)
+	sandbox_sys_btn.pressed.connect(func():
+		_hud_system_open = false
+		if _hud_system_panel != null:
+			_hud_system_panel.visible = false
+		start_sandbox_metropolis(_current_seed)
+	)
+	sys_hdr.add_child(sandbox_sys_btn)
 	var new_seed_btn := Button.new()
 	new_seed_btn.text = tr("UI_BTN_NEW_SEED")
 	_apply_metal_btn(new_seed_btn)
@@ -3022,10 +3021,12 @@ func _build_hud() -> void:
 	_hud_toast_label.anchor_right = 0.5
 	_hud_toast_label.offset_left = -200
 	_hud_toast_label.offset_right = 200
-	_hud_toast_label.offset_top = 122
-	_hud_toast_label.offset_bottom = 146
+	_hud_toast_label.offset_top = 148
+	_hud_toast_label.offset_bottom = 176
 	_hud_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_toast_label.add_theme_color_override("font_color", AMBER)
+	_hud_toast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.06, 0.92))
+	_hud_toast_label.add_theme_constant_override("outline_size", 4)
 	_hud_toast_label.visible = false
 	layer.add_child(_hud_toast_label)
 
@@ -3040,8 +3041,8 @@ func _build_hud() -> void:
 	_hud_title_panel.anchor_bottom = 0.5
 	_hud_title_panel.offset_left = -230
 	_hud_title_panel.offset_right = 230
-	_hud_title_panel.offset_top = -132
-	_hud_title_panel.offset_bottom = 132
+	_hud_title_panel.offset_top = -156
+	_hud_title_panel.offset_bottom = 156
 	_hud_title_panel.visible = false
 	layer.add_child(_hud_title_panel)
 
@@ -3086,6 +3087,18 @@ func _build_hud() -> void:
 		start_new_expedition(parsed if parsed != 0 else 0x1337C01DC2A4)
 	)
 	tv.add_child(start_btn)
+
+	var sandbox_btn := Button.new()
+	sandbox_btn.text = tr("UI_TITLE_SANDBOX")
+	sandbox_btn.custom_minimum_size = Vector2(0, 34)
+	_apply_metal_btn(sandbox_btn)
+	sandbox_btn.add_theme_color_override("font_color", CYAN)
+	sandbox_btn.pressed.connect(func():
+		var s := _hud_seed_input.text.strip_edges()
+		var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
+		start_sandbox_metropolis(parsed if parsed != 0 else 0xC01DC2A45A4DB07)
+	)
+	tv.add_child(sandbox_btn)
 
 	# M8 Victory / Defeat Outcome Banner
 	_hud_outcome_panel = PanelContainer.new()
@@ -3695,3 +3708,29 @@ func start_new_expedition(seed_val: int) -> void:
 	_update_surface_texture()
 	_refresh_hud()
 	_show_toast("Expedition started (Seed %d)" % seed_val)
+
+
+func start_sandbox_metropolis(seed_val: int) -> void:
+	_current_seed = seed_val
+	_hud_title_open = false
+	_hud_system_open = false
+	_hud_diplo_open = false
+	if _hud_gameplay_root != null:
+		_hud_gameplay_root.visible = true
+	if _hud_title_panel != null:
+		_hud_title_panel.visible = false
+	if _hud_system_panel != null:
+		_hud_system_panel.visible = false
+	if _hud_outcome_panel != null:
+		_hud_outcome_panel.visible = false
+	_clear_selection()
+	_last_stream_chunk = Vector2i(99999, 99999)
+	if sim != null:
+		sim.init_sandbox_metropolis(seed_val)
+		sim.set_speed(1)
+	_camera_rig.position = Vector3(4.0, 0.0, -3.0)
+	_refresh_sliding_window()
+	_refresh_visuals()
+	_update_surface_texture()
+	_refresh_hud()
+	_show_toast(tr("UI_TOAST_SANDBOX"))

@@ -14,7 +14,8 @@ public static class RivalNomadAISystem
     {
         // Trigger 1st Nomad Raid automatically when Severe Blizzard hits (Shift 4).
         int currentShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
-        if (currentShift >= 4 && world.Milestones.FirstRaidSpawned == 0 && world.Economy.ActiveRaidersCount == 0)
+        if (currentShift >= 4 && world.Milestones.FirstRaidSpawned == 0 && world.Economy.ActiveRaidersCount == 0
+            && (!world.IsM5Enabled || M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 1, 0)))
         {
             SpawnRaidWave(world, -32f, -6f);
         }
@@ -32,6 +33,7 @@ public static class RivalNomadAISystem
         for (int i = 0; i < uEntities.Length; i++)
         {
             if (units[i].FactionId == 0 || units[i].CurrentHp <= 0f) continue;
+            if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, units[i].FactionId, 0)) continue;
             EntityId rid = uEntities[i];
             ref SimTransform2D tr = ref world.Transforms.GetRef(rid);
 

@@ -41,8 +41,9 @@ internal static class Program
             RunTest("M8VictorySandboxContinueAndNoMagicCoreDefeat", TestM8VictorySandboxContinueAndNoMagicCoreDefeat);
             RunTest("M8InfiniteFrontierSaveLoadParity", TestM8InfiniteFrontierSaveLoadParity);
             RunTest("CollisionAndSquareBuildingSystem", TestCollisionAndSquareBuildingSystem);
+            RunTest("SandboxMetropolisAll49AssetsParity", TestSandboxMetropolisAll49AssetsParity);
 
-            Console.WriteLine("ALL_TESTS_PASSED (30/30)");
+            Console.WriteLine("ALL_TESTS_PASSED (31/31)");
             return 0;
         }
         catch (Exception ex)
@@ -1150,5 +1151,144 @@ internal static class Program
         ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cit);
         Assert(!SpatialCollisionSystem.CircleIntersectsAabb(ct.CurrX, ct.CurrY, SpatialCollisionSystem.CitizenRadius, 8.5f, -7.5f, bhw, bhd),
             $"Outdoor citizen must be pushed cleanly outside solid Boiler AABB (cit=({ct.CurrX:F3},{ct.CurrY:F3}) tank=({tt.CurrX:F3},{tt.CurrY:F3})).");
+    }
+
+    private static void TestSandboxMetropolisAll49AssetsParity()
+    {
+        const ulong seed = 0xC01DC2A45A4DB07UL;
+        SimulationWorld a = new(seed, enableM8: true);
+        a.PopulateSandboxMetropolisScenario();
+
+        // 1. Verify all 28 building VisualKind IDs exist live.
+        VisualKind[] requiredBuildings =
+        [
+            VisualKind.BuildingBoiler, VisualKind.BuildingExpeditionCore, VisualKind.BuildingOilWell, VisualKind.BuildingRefinery,
+            VisualKind.BuildingPipe, VisualKind.BuildingHeatedPipe, VisualKind.BuildingValve, VisualKind.BuildingReserveTank,
+            VisualKind.BuildingHousing, VisualKind.BuildingGreenhouse, VisualKind.BuildingCanteen, VisualKind.BuildingSteelFoundry,
+            VisualKind.BuildingSnowplowGarage, VisualKind.BuildingChemicalPlant, VisualKind.BuildingAdditiveRefinery, VisualKind.BuildingHospital,
+            VisualKind.BuildingRadar, VisualKind.BuildingTechSchool, VisualKind.BuildingDrivingCenter, VisualKind.BuildingTrainStation,
+            VisualKind.BuildingRailTrack, VisualKind.BuildingRuined, VisualKind.BuildingBunker, VisualKind.BuildingBarracks,
+            VisualKind.BuildingMilitiaArmory, VisualKind.BuildingAmmoFactory, VisualKind.BuildingDualFactory, VisualKind.BuildingRivalOutpost,
+        ];
+        bool[] seenBld = new bool[256];
+        for (int i = 0; i < a.Buildings.Count; i++)
+        {
+            seenBld[a.Buildings.Data[i].DefId] = true;
+        }
+        foreach (VisualKind bk in requiredBuildings)
+        {
+            Assert(seenBld[(int)bk], $"Sandbox Metropolis missing building VisualKind {bk}.");
+        }
+
+        // 2. Verify all 9 vehicle/train types exist live (Snowplow, HalfTrack, RubbleTractor, NomadRaider, MediumTank, TrenchTank, Artillery, ArmoredTrain, ConsortiumTrain).
+        bool hasPlow = false, hasHalf = false, hasTractor = false, hasRaider = false;
+        bool hasMedTank = false, hasTrenchTank = false, hasArtillery = false, hasArmTrain = false, hasConsTrain = false;
+        ReadOnlySpan<EntityId> vEnts = a.Vehicles.Entities;
+        for (int i = 0; i < vEnts.Length; i++)
+        {
+            EntityId vid = vEnts[i];
+            if (a.M5UnitKinds.Has(vid))
+            {
+                switch (a.M5UnitKinds.GetRef(vid).Kind)
+                {
+                    case VisualKind.VehicleMediumTank: hasMedTank = true; break;
+                    case VisualKind.VehicleTrenchTank: hasTrenchTank = true; break;
+                    case VisualKind.VehicleArtillery: hasArtillery = true; break;
+                    case VisualKind.VehicleArmoredTrain: hasArmTrain = true; break;
+                    case VisualKind.VehicleConsortiumTrain: hasConsTrain = true; break;
+                }
+            }
+            else if (a.CombatUnits.Has(vid))
+            {
+                ref readonly CombatUnitComponent cu = ref a.CombatUnits.GetRef(vid);
+                if (cu.FactionId == 1) hasRaider = true;
+                else if (cu.IsMilitarySelectable != 0) hasHalf = true;
+                else hasTractor = true;
+            }
+            else hasPlow = true;
+        }
+        Assert(hasPlow && hasHalf && hasTractor && hasRaider && hasMedTank && hasTrenchTank && hasArtillery && hasArmTrain && hasConsTrain,
+            $"Sandbox Metropolis missing vehicle/train archetype (plow={hasPlow} half={hasHalf} trac={hasTractor} raid={hasRaider} med={hasMedTank} tr={hasTrenchTank} art={hasArtillery} armT={hasArmTrain} consT={hasConsTrain}).");
+
+        // 3. Verify all 5 citizen roles (Worker, Engineer, Driver, Soldier, pre-mobilized Militia) & active ChemicalFire.
+        bool hasWorker = false, hasEng = false, hasDriver = false, hasSoldier = false, hasMilitia = false;
+        for (int i = 0; i < a.Citizens.Count; i++)
+        {
+            ref readonly CitizenComponent c = ref a.Citizens.Data[i];
+            if (c.IsMilitia != 0) hasMilitia = true;
+            else if (c.Class == CitizenClass.Worker) hasWorker = true;
+            else if (c.Class == CitizenClass.Engineer) hasEng = true;
+            else if (c.Class == CitizenClass.Driver) hasDriver = true;
+            else if (c.Class == CitizenClass.Soldier) hasSoldier = true;
+        }
+        Assert(hasWorker && hasEng && hasDriver && hasSoldier && hasMilitia,
+            $"Sandbox Metropolis missing citizen role (W={hasWorker} E={hasEng} D={hasDriver} S={hasSoldier} M={hasMilitia}).");
+        Assert(a.ChemicalFires.Count >= 1, "Sandbox Metropolis must have at least 1 active chemical fire.");
+        Assert(a.Citizens.Count >= 180, $"Expected >=180 citizens in peak metropolis, got {a.Citizens.Count}.");
+        Assert(a.OilWells.Count >= 6, $"Expected >=6 oil wells, got {a.OilWells.Count}.");
+        Assert(a.ChemicalPlants.Count >= 3, $"Expected >=3 chemical plants, got {a.ChemicalPlants.Count}.");
+        Assert(a.Housings.Count >= 10, $"Expected >=10 housing/core blocks, got {a.Housings.Count}.");
+
+        // 4. Deterministic 120-tick parity + portable save/load round-trip parity.
+        for (int t = 0; t < 120; t++) a.StepFixedTick();
+        ulong hashA = a.ComputeStateHash();
+
+        SimulationWorld b = new(seed, enableM8: true);
+        b.PopulateSandboxMetropolisScenario();
+        for (int t = 0; t < 120; t++) b.StepFixedTick();
+        ulong hashB = b.ComputeStateHash();
+        Assert(hashA == hashB, $"Sandbox Metropolis determinism mismatch: {hashA:X16} != {hashB:X16}.");
+
+        byte[] save = SimSaveSerializer.SaveToBytes(a);
+        SimulationWorld cLoaded = SimSaveSerializer.LoadFromBytes(save);
+        Assert(cLoaded.ComputeStateHash() == hashA, "Sandbox Metropolis save/load hash mismatch.");
+
+        // 5. Real-engine 3-day sustainability proof (12,600 ticks = 3 full 24h days).
+        for (int t = 120; t < 12600; t++) a.StepFixedTick();
+        float dieselTot = a.Economy.CommonDieselStored + a.Economy.AdditiveDieselStored;
+        float wellPctSum = 0f;
+        for (int i = 0; i < a.OilWells.Count; i++)
+        {
+            ref readonly OilWellComponent w = ref a.OilWells.Data[i];
+            wellPctSum += w.InitialRichness > 0.01f ? (w.RemainingRichness / w.InitialRichness) : 0f;
+        }
+        float avgWellPct = (wellPctSum / a.OilWells.Count) * 100f;
+        float avgMorale = 0f;
+        for (int i = 0; i < a.Citizens.Count; i++) avgMorale += a.Citizens.Data[i].Morale;
+        avgMorale = a.Citizens.Count > 0 ? avgMorale / a.Citizens.Count : 0f;
+        Console.WriteLine(
+            $"SANDBOX_3DAY_STATS day={a.Clock.DayNumber} bld={a.Buildings.Count} cit={a.Citizens.Count} " +
+            $"starved={a.Economy.StarvedBuildingsCount} gel={a.Economy.GelifiedPipesCount} diesel={dieselTot:F1} oil={a.Economy.CrudeOil:F1} " +
+            $"chem={a.Economy.Chemicals:F1} addPool={a.Economy.AdditiveReservePool:F1} steel={a.Economy.Steel:F1} " +
+            $"meals={a.Economy.HotMeals:F1} morale={avgMorale:F1} wellRichPct={avgWellPct:F1}");
+
+        Assert(a.Citizens.Count >= 175, $"3-day population dropped too low: {a.Citizens.Count}.");
+        Assert(a.Economy.StarvedBuildingsCount <= 2, $"3-day starved buildings exceeded 2: {a.Economy.StarvedBuildingsCount}.");
+        Assert(dieselTot >= 350f, $"3-day total stored diesel too low: {dieselTot:F1}.");
+        Assert(a.Economy.Steel >= 400f, $"3-day steel too low: {a.Economy.Steel:F1}.");
+        Assert(a.Economy.HotMeals >= 20f, $"3-day hot meals too low: {a.Economy.HotMeals:F1}.");
+        Assert(avgWellPct < 99.5f, $"Oil wells did not measurably deplete: {avgWellPct:F1}%.");
+        Assert(avgMorale >= 65f, $"3-day average morale too low: {avgMorale:F1}.");
+
+        // 6. Real-engine late-game exhaustion implosion proof: core wells & chem plants at 20% floor -> collapse!
+        SimulationWorld collapse = new(seed, enableM8: true);
+        collapse.PopulateSandboxMetropolisScenario();
+        for (int i = 0; i < collapse.OilWells.Count; i++)
+        {
+            ref OilWellComponent w = ref collapse.OilWells.Data[i];
+            w.RemainingRichness = w.InitialRichness * w.ResidualFloorFraction;
+        }
+        for (int i = 0; i < collapse.ChemicalPlants.Count; i++)
+        {
+            ref ChemicalPlantComponent cp = ref collapse.ChemicalPlants.Data[i];
+            cp.RemainingRichness = cp.InitialRichness * cp.ResidualFloorFraction;
+        }
+        collapse.Economy.CrudeOil = 0f;
+        for (int t = 0; t < 9000; t++) collapse.StepFixedTick();
+        Console.WriteLine(
+            $"SANDBOX_COLLAPSE_STATS tick={collapse.Clock.Tick} starved={collapse.Economy.StarvedBuildingsCount} " +
+            $"gel={collapse.Economy.GelifiedPipesCount} diesel={(collapse.Economy.CommonDieselStored + collapse.Economy.AdditiveDieselStored):F1} oil={collapse.Economy.CrudeOil:F1}");
+        Assert(collapse.Economy.StarvedBuildingsCount >= 3,
+            $"Depleted city must genuinely starve >=3 buildings, got {collapse.Economy.StarvedBuildingsCount}.");
     }
 }
