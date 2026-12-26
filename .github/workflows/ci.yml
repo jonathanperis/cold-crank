@@ -3,12 +3,51 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - "src/ColdCrank.Simulation/**"
+      - "src/ColdCrank.GdExtension/**"
+      - "src/ColdCrank.SimTests/**"
+      - "src/game/bin/coldcrank.gdextension"
+      - "src/game/export_presets.cfg"
+      - "src/game/localization/strings.csv"
+      - "ColdCrank.sln"
+      - "Directory.Build.props"
+      - ".config/**"
+      - "tools/verify-*.sh"
+      - "tools/build-gdextension.sh"
+      - "tools/package-steam-depot.sh"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths:
+      - "src/ColdCrank.Simulation/**"
+      - "src/ColdCrank.GdExtension/**"
+      - "src/ColdCrank.SimTests/**"
+      - "src/game/bin/coldcrank.gdextension"
+      - "src/game/export_presets.cfg"
+      - "src/game/localization/strings.csv"
+      - "ColdCrank.sln"
+      - "Directory.Build.props"
+      - ".config/**"
+      - "tools/verify-*.sh"
+      - "tools/build-gdextension.sh"
+      - "tools/package-steam-depot.sh"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "Run all 3 OSes (linux, macos, windows)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 jobs:
   m0a-parity:
     name: M0–M9 verify (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -19,11 +58,32 @@ jobs:
             runner: macos-15
           - os: windows
             runner: windows-latest
+    if: >-
+      matrix.os == 'linux' ||
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && inputs.full_matrix) ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-ci]'))
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache .NET 11 SDK
+        uses: actions/cache@v4
+        with:
+          path: ~/.dotnet11
+          key: dotnet11-${{ runner.os }}-${{ runner.arch }}-11.0.1xx-v1
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/dotnet-tools.json', '**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install LLVM 18 and clang (Linux)
         if: matrix.os == 'linux'
@@ -69,8 +129,10 @@ jobs:
         if: matrix.os != 'windows'
         run: |
           set -euo pipefail
-          curl -sSLf --retry 5 --retry-all-errors --retry-delay 5 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
-          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 11.0.1xx --install-dir "$HOME/.dotnet11"
+          if [[ ! -x "$HOME/.dotnet11/dotnet" ]]; then
+            curl -sSLf --retry 5 --retry-all-errors --retry-delay 5 https://dot.net/v1/dotnet-install.sh -o "$RUNNER_TEMP/dotnet-install.sh"
+            bash "$RUNNER_TEMP/dotnet-install.sh" --channel 11.0.1xx --install-dir "$HOME/.dotnet11"
+          fi
           echo "$HOME/.dotnet11" >> "$GITHUB_PATH"
           echo "DOTNET_ROOT=$HOME/.dotnet11" >> "$GITHUB_ENV"
 
@@ -78,8 +140,10 @@ jobs:
         if: matrix.os == 'windows'
         shell: pwsh
         run: |
-          Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1" -MaximumRetryCount 5 -RetryIntervalSec 5
-          & "$env:RUNNER_TEMP\dotnet-install.ps1" -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
+          if (-not (Test-Path "$env:USERPROFILE\.dotnet11\dotnet.exe")) {
+            Invoke-WebRequest https://dot.net/v1/dotnet-install.ps1 -OutFile "$env:RUNNER_TEMP\dotnet-install.ps1" -MaximumRetryCount 5 -RetryIntervalSec 5
+            & "$env:RUNNER_TEMP\dotnet-install.ps1" -Channel 11.0.1xx -InstallDir "$env:USERPROFILE\.dotnet11"
+          }
           "$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "DOTNET_ROOT=$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
