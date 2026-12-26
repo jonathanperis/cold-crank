@@ -22,6 +22,7 @@ var current_graphics_preset: String = "High"
 var master_db: float = -14.0
 var ambience_scale: float = 1.0
 var sfx_scale: float = 1.0
+var music_scale: float = 0.55
 var max_hearth_lights: int = 6
 var max_streetlamp_lights: int = 6
 
@@ -243,12 +244,16 @@ func force_material_refresh() -> void:
 func update_audio_and_fire_lights(delta: float) -> void:
 	_flicker_time += delta
 	if audio != null:
-		audio.set_state(main.sim.get_speed() == 0, main.sim.get_climate_tier())
+		var eco_a: PackedFloat32Array = main.sim.get_economy_snapshot()
+		var raiders_live: bool = eco_a.size() >= 30 and eco_a[28] > 0.5
+		audio.set_state(main.sim.get_speed() == 0, main.sim.get_climate_tier(), raiders_live)
 		if main._camera_rig != null:
 			audio.set_zoom(main._camera_rig.zoom_t)
+			audio.set_listener_world_pos(main._camera_rig.position)
 		var evs: PackedFloat32Array = main.sim.drain_audio_events()
 		for i in range(evs.size() / 4):
-			audio.trigger_cue(int(evs[i * 4]))
+			var o := i * 4
+			audio.trigger_cue_3d(int(evs[o]), evs[o + 1], evs[o + 2], maxf(0.25, evs[o + 3]))
 	var fpos: PackedFloat32Array = main.sim.get_active_fire_positions()
 	var fn := fpos.size() / 3
 	for i in range(fire_lights.size()):

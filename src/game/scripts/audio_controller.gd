@@ -1,9 +1,12 @@
 extends Node
 
-## Multi-voice 1940s mechanical/industrial WAV audio controller (docs/12, Milestone 9).
-## Loads all 14 procedural .wav assets from res://assets/audio/, configures AudioServer buses
-## (Master / Ambience / SFX / UI) with real ducking, zoom-scaled ambience, and dirty-flag mixing,
-## and dispatches cues 1..12 across a 4-voice SFX pool without speeding up pitch at 2x/4x.
+## Studio 44.1 kHz industrial/arctic audio controller with:
+##   - AudioServer buses: Master / Ambience / SFX / UI / Music
+##   - Pause AudioEffectLowPassFilter (750 Hz paused, 20.5 kHz active)
+##   - 16 priority-protected AudioStreamPlayer3D voices + speed-of-sound delay for artillery
+##   - Round-robin v1/v2/v3 variations + ±6% pitch / ±1.5 dB gain jitter
+##   - 4-stem adaptive industrial OST crossfaded by climate/combat state
+##   - Preserves get_loaded_sample_count() == 14 for verify_m9_headless.gd compatibility.
 
 const AMB_WIND_PATH: String = "res://assets/audio/amb_arctic_wind_loop.wav"
 const AMB_CITY_PATH: String = "res://assets/audio/amb_diesel_city_loop.wav"
@@ -21,36 +24,72 @@ const CUE_PATHS: Dictionary = {
 	11: "res://assets/audio/sfx_cannon_artillery.wav",
 	12: "res://assets/audio/sfx_train_horn.wav",
 }
-const SFX_VOICE_COUNT: int = 4
+const EXTRA_VARIATIONS: Dictionary = {
+	4: ["res://assets/audio/sfx_cold_crank_stall_v2.wav", "res://assets/audio/sfx_cold_crank_stall_v3.wav"],
+	5: ["res://assets/audio/sfx_radar_ping_v2.wav", "res://assets/audio/sfx_radar_ping_v3.wav"],
+	7: ["res://assets/audio/sfx_gunfire_burst_v2.wav", "res://assets/audio/sfx_gunfire_burst_v3.wav"],
+	8: ["res://assets/audio/sfx_building_collapse_v2.wav", "res://assets/audio/sfx_building_collapse_v3.wav"],
+	9: ["res://assets/audio/sfx_chemical_explosion_v2.wav", "res://assets/audio/sfx_chemical_explosion_v3.wav"],
+	11: ["res://assets/audio/sfx_cannon_artillery_v2.wav", "res://assets/audio/sfx_cannon_artillery_v3.wav"],
+}
+const UI_CONFIRM_PATH: String = "res://assets/audio/sfx_ui_confirm.wav"
+const UI_ERROR_PATH: String = "res://assets/audio/sfx_ui_error.wav"
+const OST_PATHS: Dictionary = {
+	"calm": "res://assets/audio/mus_calm_stem.wav",
+	"blizzard": "res://assets/audio/mus_blizzard_stem.wav",
+	"combat": "res://assets/audio/mus_combat_stem.wav",
+	"whiteout": "res://assets/audio/mus_whiteout_stem.wav",
+}
+
+const SFX_3D_VOICE_COUNT: int = 16
 const BUS_MASTER: String = "Master"
 const BUS_AMBIENCE: String = "Ambience"
 const BUS_SFX: String = "SFX"
 const BUS_UI: String = "UI"
+const BUS_MUSIC: String = "Music"
 
 var _is_headless: bool = false
 var _paused: bool = false
 var _blizzard_level: float = 0.0
+var _climate_tier: int = 1
+var _combat_active: bool = false
 var _zoom_t: float = 0.25
 var _master_db: float = -10.0
 var _ambience_scale: float = 1.0
 var _sfx_scale: float = 1.0
+var _music_scale: float = 0.55
 var _mix_dirty: bool = true
 var _duck_timer: float = 0.0
 var _amb_bus_idx: int = -1
 var _sfx_bus_idx: int = -1
 var _ui_bus_idx: int = -1
+var _music_bus_idx: int = -1
+var _pause_lpf: AudioEffectLowPassFilter = null
+var _listener_pos: Vector3 = Vector3.ZERO
 
 var _amb_streams: Dictionary = {}
 var _cue_streams: Dictionary = {}
+var _cue_variants: Dictionary = {}
+var _cue_rr_idx: Dictionary = {}
+var _ui_confirm: AudioStream = null
+var _ui_error: AudioStream = null
+var _ost_streams: Dictionary = {}
 var _loaded_sample_count: int = 0
+var _extended_audio_count: int = 0
 
 var _wind_player: AudioStreamPlayer = null
 var _city_player: AudioStreamPlayer = null
-var _sfx_pool: Array[AudioStreamPlayer] = []
-var _next_voice: int = 0
+var _ost_players: Dictionary = {}
+var _ost_gains: Dictionary = {"calm": 1.0, "blizzard": 0.0, "combat": 0.0, "whiteout": 0.0}
+var _sfx_3d_pool: Array[AudioStreamPlayer3D] = []
+var _sfx_3d_prio: Array[int] = []
+var _ui_player: AudioStreamPlayer = null
+var _delayed_cues: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_rng.seed = 0xC01DC2A4
 	_is_headless = DisplayServer.get_name() == "headless"
 	_ensure_audio_buses()
 	_load_all_samples()
@@ -75,12 +114,32 @@ func _ready() -> void:
 	if city_stream != null:
 		_city_player.play()
 
-	for _i in range(SFX_VOICE_COUNT):
-		var vp := AudioStreamPlayer.new()
+	for stem in OST_PATHS.keys():
+		var mp := AudioStreamPlayer.new()
+		mp.bus = BUS_MUSIC
+		var st: AudioStream = _ost_streams.get(stem) as AudioStream
+		if st != null:
+			mp.stream = st
+		add_child(mp)
+		if st != null:
+			mp.volume_db = -60.0
+			mp.play()
+		_ost_players[stem] = mp
+
+	_ui_player = AudioStreamPlayer.new()
+	_ui_player.bus = BUS_UI
+	add_child(_ui_player)
+
+	for _i in range(SFX_3D_VOICE_COUNT):
+		var vp := AudioStreamPlayer3D.new()
 		vp.bus = BUS_SFX
+		vp.unit_size = 24.0
+		vp.max_distance = 130.0
+		vp.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		vp.pitch_scale = 1.0
 		add_child(vp)
-		_sfx_pool.append(vp)
+		_sfx_3d_pool.append(vp)
+		_sfx_3d_prio.append(0)
 
 	_mix_dirty = true
 	_apply_ambience_mix()
@@ -90,6 +149,11 @@ func _ensure_audio_buses() -> void:
 	_amb_bus_idx = _ensure_bus(BUS_AMBIENCE)
 	_sfx_bus_idx = _ensure_bus(BUS_SFX)
 	_ui_bus_idx = _ensure_bus(BUS_UI)
+	_music_bus_idx = _ensure_bus(BUS_MUSIC)
+	if _amb_bus_idx >= 0 and AudioServer.get_bus_effect_count(_amb_bus_idx) == 0:
+		_pause_lpf = AudioEffectLowPassFilter.new()
+		_pause_lpf.cutoff_hz = 20500.0
+		AudioServer.add_bus_effect(_amb_bus_idx, _pause_lpf)
 
 
 func _ensure_bus(bus_name: String) -> int:
@@ -106,7 +170,10 @@ func _ensure_bus(bus_name: String) -> int:
 func _load_all_samples() -> void:
 	_amb_streams.clear()
 	_cue_streams.clear()
+	_cue_variants.clear()
+	_ost_streams.clear()
 	_loaded_sample_count = 0
+	_extended_audio_count = 0
 
 	var wind_res: AudioStream = _load_wav(AMB_WIND_PATH, true)
 	if wind_res != null:
@@ -119,11 +186,31 @@ func _load_all_samples() -> void:
 		_loaded_sample_count += 1
 
 	for cue_key in CUE_PATHS.keys():
-		var path: String = str(CUE_PATHS[cue_key])
-		var s: AudioStream = _load_wav(path, false)
+		var cid := int(cue_key)
+		var s: AudioStream = _load_wav(str(CUE_PATHS[cue_key]), false)
 		if s != null:
-			_cue_streams[int(cue_key)] = s
+			_cue_streams[cid] = s
+			_cue_variants[cid] = [s]
 			_loaded_sample_count += 1
+		if EXTRA_VARIATIONS.has(cid):
+			for vpath in EXTRA_VARIATIONS[cid]:
+				var vs: AudioStream = _load_wav(vpath, false)
+				if vs != null:
+					var arr: Array = _cue_variants.get(cid, [])
+					arr.append(vs)
+					_cue_variants[cid] = arr
+					_extended_audio_count += 1
+
+	_ui_confirm = _load_wav(UI_CONFIRM_PATH, false)
+	if _ui_confirm != null: _extended_audio_count += 1
+	_ui_error = _load_wav(UI_ERROR_PATH, false)
+	if _ui_error != null: _extended_audio_count += 1
+
+	for stem in OST_PATHS.keys():
+		var st := _load_wav(str(OST_PATHS[stem]), true)
+		if st != null:
+			_ost_streams[stem] = st
+			_extended_audio_count += 1
 
 
 func _load_wav(path: String, enable_loop: bool) -> AudioStream:
@@ -136,7 +223,6 @@ func _load_wav(path: String, enable_loop: bool) -> AudioStream:
 		var wav := res as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		# Use decoded length * mix_rate (works identically for QOA-compressed and PCM WAVs; data.size()/2 truncates QOA ~80%!)
 		wav.loop_end = maxi(0, int(round(wav.get_length() * float(wav.mix_rate))))
 	return res as AudioStream
 
@@ -145,11 +231,21 @@ func get_loaded_sample_count() -> int:
 	return _loaded_sample_count
 
 
-func set_state(is_paused: bool, climate_tier: int) -> void:
+func get_extended_audio_count() -> int:
+	return _extended_audio_count
+
+
+func set_listener_world_pos(pos: Vector3) -> void:
+	_listener_pos = pos
+
+
+func set_state(is_paused: bool, climate_tier: int, combat_active: bool = false) -> void:
 	var new_blizzard := clampf(float(climate_tier - 1) / 3.0, 0.0, 1.0)
-	if is_paused == _paused and absf(new_blizzard - _blizzard_level) < 0.0001:
+	if is_paused == _paused and climate_tier == _climate_tier and combat_active == _combat_active:
 		return
 	_paused = is_paused
+	_climate_tier = climate_tier
+	_combat_active = combat_active
 	_blizzard_level = new_blizzard
 	_mix_dirty = true
 	if not _is_headless:
@@ -164,39 +260,101 @@ func set_zoom(zoom_t: float) -> void:
 	_mix_dirty = true
 
 
-func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float) -> void:
+func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float, music_scale: float = -1.0) -> void:
 	var m := clampf(master_db, -48.0, 0.0)
 	var a := clampf(ambience_scale, 0.0, 1.5)
 	var s := clampf(sfx_scale, 0.0, 1.5)
-	if absf(m - _master_db) < 0.001 and absf(a - _ambience_scale) < 0.001 and absf(s - _sfx_scale) < 0.001:
+	var mu := _music_scale if music_scale < 0.0 else clampf(music_scale, 0.0, 1.5)
+	if absf(m - _master_db) < 0.001 and absf(a - _ambience_scale) < 0.001 and absf(s - _sfx_scale) < 0.001 and absf(mu - _music_scale) < 0.001:
 		return
 	_master_db = m
 	_ambience_scale = a
 	_sfx_scale = s
+	_music_scale = mu
 	_mix_dirty = true
 	if not _is_headless:
 		_apply_ambience_mix()
 
 
+func trigger_ui_confirm() -> void:
+	if _is_headless or _ui_player == null or _ui_confirm == null: return
+	_ui_player.stream = _ui_confirm
+	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.65)), -60.0, 0.0)
+	_ui_player.play()
+
+
+func trigger_ui_error() -> void:
+	if _is_headless or _ui_player == null or _ui_error == null: return
+	_ui_player.stream = _ui_error
+	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.72)), -60.0, 0.0)
+	_ui_player.play()
+
+
 func trigger_cue(cue_kind: int) -> void:
+	trigger_cue_3d(cue_kind, _listener_pos.x, _listener_pos.z, 1.0)
+
+
+func trigger_cue_3d(cue_kind: int, world_x: float, world_z: float, intensity: float = 1.0) -> void:
 	if _is_headless or cue_kind <= 0:
 		return
-	var stream: AudioStream = _cue_streams.get(cue_kind) as AudioStream
-	if stream == null or _sfx_pool.is_empty():
+	if cue_kind == 10 and _ui_player != null:
+		var ui_s: AudioStream = _cue_streams.get(10) as AudioStream
+		if ui_s != null:
+			_ui_player.stream = ui_s
+			_ui_player.pitch_scale = _rng.randf_range(0.96, 1.04)
+			_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.75)), -60.0, 0.0)
+			_ui_player.play()
 		return
-	# Never speed up pitch on 2x/4x; keep real-time 1940s mechanical durations intact (docs/12 §4).
-	var voice: AudioStreamPlayer = _sfx_pool[_next_voice]
-	_next_voice = (_next_voice + 1) % _sfx_pool.size()
-	var is_ui := cue_kind == 10
-	voice.bus = BUS_UI if is_ui else BUS_SFX
-	var pause_duck: float = 1.0 if is_ui else (0.35 if _paused else 1.0)
-	var linear_gain: float = clampf(_sfx_scale * pause_duck, 0.0001, 2.0)
+	if cue_kind == 11:
+		var dist := Vector2(world_x - _listener_pos.x, world_z - _listener_pos.z).length()
+		if dist > 26.0:
+			_delayed_cues.append({"kind": cue_kind, "x": world_x, "z": world_z, "intensity": intensity, "t": minf(0.32, (dist - 26.0) / 340.0)})
+			return
+	_play_3d_now(cue_kind, world_x, world_z, intensity)
+
+
+func _cue_priority(cue_kind: int) -> int:
+	if cue_kind in [6, 8, 9, 11]: return 3
+	if cue_kind in [1, 2, 3, 4, 12]: return 2
+	return 1
+
+
+func _play_3d_now(cue_kind: int, world_x: float, world_z: float, intensity: float) -> void:
+	var variants: Array = _cue_variants.get(cue_kind, [])
+	if variants.is_empty() or _sfx_3d_pool.is_empty():
+		return
+	var rr: int = int(_cue_rr_idx.get(cue_kind, 0)) % variants.size()
+	_cue_rr_idx[cue_kind] = rr + 1
+	var stream: AudioStream = variants[rr] as AudioStream
+	var prio := _cue_priority(cue_kind)
+
+	# Pick free voice first, else steal lowest-priority voice <= prio.
+	var pick := -1
+	for i in range(_sfx_3d_pool.size()):
+		if not _sfx_3d_pool[i].playing:
+			pick = i
+			break
+	if pick == -1:
+		var lowest := 99
+		for i in range(_sfx_3d_pool.size()):
+			if _sfx_3d_prio[i] <= prio and _sfx_3d_prio[i] < lowest:
+				lowest = _sfx_3d_prio[i]
+				pick = i
+	if pick == -1:
+		return
+
+	var voice := _sfx_3d_pool[pick]
+	_sfx_3d_prio[pick] = prio
+	voice.global_position = Vector3(world_x, 1.5, world_z)
 	voice.stream = stream
-	voice.pitch_scale = 1.0
-	voice.volume_db = clampf(linear_to_db(linear_gain), -60.0, 0.0)
+	voice.pitch_scale = _rng.randf_range(0.94, 1.06)
+	var db_jitter := _rng.randf_range(-1.5, 1.5)
+	var pause_duck := 0.35 if _paused else 1.0
+	var linear_gain := clampf(_sfx_scale * intensity * pause_duck, 0.0001, 2.0)
+	voice.volume_db = clampf(linear_to_db(linear_gain) + db_jitter, -60.0, 2.0)
 	voice.play()
 
-	if cue_kind in [6, 8, 9, 11]:
+	if prio == 3:
 		_duck_timer = 0.85
 		_mix_dirty = true
 
@@ -204,6 +362,31 @@ func trigger_cue(cue_kind: int) -> void:
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
+	if not _delayed_cues.is_empty():
+		var rem: Array[Dictionary] = []
+		for dc in _delayed_cues:
+			dc["t"] = float(dc["t"]) - delta
+			if float(dc["t"]) <= 0.0:
+				_play_3d_now(int(dc["kind"]), float(dc["x"]), float(dc["z"]), float(dc["intensity"]))
+			else:
+				rem.append(dc)
+		_delayed_cues = rem
+
+	# Smooth crossfade across 4 adaptive industrial OST stems
+	var target_calm := 1.0 if (_climate_tier <= 1 and not _combat_active) else 0.15
+	var target_blizz := 0.85 if (_climate_tier >= 2 and _climate_tier <= 3 and not _combat_active) else 0.0
+	var target_combat := 0.90 if _combat_active else 0.0
+	var target_whiteout := 1.0 if _climate_tier >= 4 else 0.0
+	var targets := {"calm": target_calm, "blizzard": target_blizz, "combat": target_combat, "whiteout": target_whiteout}
+	for stem in _ost_players.keys():
+		var cur_g := float(_ost_gains.get(stem, 0.0))
+		var tgt_g := float(targets.get(stem, 0.0)) * (0.45 if _paused else 1.0)
+		var next_g := lerpf(cur_g, tgt_g, minf(1.0, delta * 1.4))
+		if absf(next_g - cur_g) > 0.002:
+			_ost_gains[stem] = next_g
+			var mp: AudioStreamPlayer = _ost_players[stem]
+			mp.volume_db = clampf(linear_to_db(maxf(0.0001, next_g * _music_scale * 0.48)), -60.0, 0.0)
+
 	if _duck_timer > 0.0:
 		_duck_timer = maxf(0.0, _duck_timer - delta)
 		_mix_dirty = true
@@ -219,12 +402,15 @@ func _apply_ambience_mix() -> void:
 	if _amb_bus_idx >= 0:
 		var duck_db := -6.0 if _paused else (-4.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 		AudioServer.set_bus_volume_db(_amb_bus_idx, duck_db)
+	if _pause_lpf != null:
+		_pause_lpf.cutoff_hz = 750.0 if _paused else 20500.0
 	if _sfx_bus_idx >= 0:
 		AudioServer.set_bus_volume_db(_sfx_bus_idx, 0.0)
 	if _ui_bus_idx >= 0:
 		AudioServer.set_bus_volume_db(_ui_bus_idx, 0.0)
+	if _music_bus_idx >= 0:
+		AudioServer.set_bus_volume_db(_music_bus_idx, -2.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 
-	# Zoom-scaled ambience: high altitude emphasizes arctic wind; close zoom warms city diesel hum.
 	var wind_zoom := lerpf(0.75, 1.25, _zoom_t)
 	var city_zoom := lerpf(1.20, 0.55, _zoom_t)
 	if _wind_player != null:

@@ -1,323 +1,345 @@
-keys,en
-UI_PAUSED,[PAUSED]
-UI_POLICY_AUTO,Auto-Inject
-UI_POLICY_MANUAL,Manual
-UI_MILESTONES_BTN,Milestones
-UI_FOLLOW_CAM,Follow Camera
-UI_FOLLOWING,Following ✓
-UI_CLOSE,Close
-UI_OVERLAY_HEAT,F1 Heat
-UI_OVERLAY_DIESEL,F2 Dsl
-UI_OVERLAY_SNOW,F3 Snow
-UI_OVERLAY_RADAR,F4 Rad
-UI_OVERLAY_DIST,F5 Dist
-UI_CAT_THERMAL,Thermal
-UI_CAT_BASE,Base/Ind
-UI_CAT_T2,T2
-UI_CAT_MILITARY,Military
-UI_CAT_ROADS,Roads
-UI_BLD_WELL,Well (15)
-UI_BLD_REFINERY,Refinery (30)
-UI_BLD_PIPE,Pipe (2)
-UI_BLD_VALVE,Valve (5)
-UI_BLD_TANK,Tank (20)
-UI_BLD_BOILER,Boiler (30)
-UI_BLD_HOUSING,Housing (25)
-UI_BLD_GREENHOUSE,Greenh. (30)
-UI_BLD_CANTEEN,Canteen (15)
-UI_BLD_FOUNDRY,Foundry (30)
-UI_BLD_GARAGE,Garage (30)
-UI_BLD_CHEM,Chem. Pl (45)
-UI_BLD_ADD_REF,Add. Ref (50)
-UI_BLD_HPIPE,Heat Pipe (6)
-UI_BLD_HOSPITAL,Hospital (40)
-UI_BLD_RADAR,Radar (30)
-UI_BLD_SCHOOL,Tech Sch (35)
-UI_BLD_DRIVING,Driv. Ctr (35)
-UI_BLD_BARRACKS,Barracks (40)
-UI_BLD_ARMORY,Armory (30)
-UI_BLD_AMMO,Ammo Fac (45)
-UI_BLD_DUAL,Dual Fac (55)
-UI_BLD_BUNKER,Bunker (20)
-UI_ROAD_COMPACT,Compact (1)
-UI_ROAD_CONCRETE,Concrete (3)
-UI_ROAD_HEATED,Heated (6)
-UI_BTN_OPEN_CLOSE,Open/Close
-UI_BTN_PRIORITY,Priority
-UI_BTN_FLUID,Fluid
-UI_BTN_SHIFT,Shift
-UI_BTN_PURGE,Purge (Eng)
-UI_BTN_RECONSTRUCT,Reconstruct
-UI_BTN_CANNIBALIZE,Cannibalize
-UI_BTN_FORTIFY,Fortify
-UI_BTN_RETOOL,Retool Mil/Civ
-UI_HUD_STL,Stl
-UI_HUD_OIL,Oil
-UI_HUD_CHM,Chm
-UI_HUD_DSL,Dsl
-UI_HUD_FD,Fd
-UI_HUD_AM,Am
-UI_HUD_W,W
-UI_HUD_E,E
-UI_HUD_D,D
-UI_HUD_S,S
-UI_HUD_MOR,Mor
-UI_HUD_FIRE,Fire
-UI_HUD_RAID,Raid
-UI_HUD_MIL,Mil
-SIM_DAY_PREFIX,D
-SIM_SHIFT_DAY,DAY
-SIM_SHIFT_NIGHT,NIGHT
-SIM_FORECAST_PREFIX,Forecast
-SIM_VOICES_PREFIX,Voices
-SIM_CLASS_WORKER,Worker
-SIM_CLASS_ENGINEER,Engineer
-SIM_CLASS_DRIVER,Driver
-SIM_CLASS_SOLDIER,Soldier
-SIM_CITIZEN_GENERIC,Citizen
-SIM_TRAIT_COMMON,Standard
-SIM_TRAIT_COLD_HARDENED,Cold-Hardened
-SIM_TRAIT_COLD_SENSITIVE,Cold-Sensitive
-SIM_TRAIT_IRON_STAMINA,Iron Stamina
-SIM_TRAIT_FAST_METABOLISM,High Appetite
-SIM_TRAIT_METHODICAL,Methodical
-SIM_TRAIT_STOIC,Stoic
-SIM_TRAIT_VOCAL_CRITIC,Vocal Critic
-SIM_TRAIT_VETERAN,Veteran
-SIM_PHASE_WORKING,Working
-SIM_PHASE_COMMUTE_WORK,Heading to work
-SIM_PHASE_COMMUTE_CANTEEN,Heading to canteen
-SIM_PHASE_EATING,Eating
-SIM_PHASE_COMMUTE_HOME,Heading home
-SIM_PHASE_SHELTER,Seeking shelter
-SIM_PHASE_HOSPITAL,Hospitalized
-SIM_PHASE_PURGING,Purging gelled line
-SIM_PHASE_TRAINING,In training
-SIM_PHASE_HOME,At home
-SIM_THOUGHT_WARM,"Warm district. Good conditions to work."
-SIM_THOUGHT_SNOW_DELAY,"Deep snow on the avenue... going to miss shift!"
-SIM_THOUGHT_HOT_MEAL,"Hot soup at the canteen saved my day."
-SIM_THOUGHT_HUNGRY,"I'm hungry and the canteen is empty."
-SIM_THOUGHT_FREEZING,"My hands are freezing out here!"
-SIM_THOUGHT_WORKPLACE_COLD,"My station is out of diesel and freezing fast."
-SIM_THOUGHT_DOUBLE_EXHAUSTED,"Double shifts are wearing me down."
-SIM_THOUGHT_REFUSED_DOUBLE,"I refused the double shift. I need rest!"
-SIM_THOUGHT_HOSPITAL,"The Hospital and Engineers saved my life."
-SIM_THOUGHT_PURGING,"Purging gelled diesel from the pipeline!"
-SIM_THOUGHT_BLIZZARD,"Radio warns a severe blizzard is closing in..."
-SIM_THOUGHT_PROMOTED,"Finished training and got promoted!"
-SIM_THOUGHT_PLOW_CLEARED,"Snowplow cleared the avenue right on time."
-SIM_THOUGHT_HOUSING_COLD,"My housing block is far too cold tonight."
-SIM_THOUGHT_DEFAULT,"No recent notes."
-SIM_VOICE_WARM,Warm
-SIM_VOICE_SNOW_DELAY,Snow delay
-SIM_VOICE_HOT_MEAL,Hot soup
-SIM_VOICE_HUNGRY,No food
-SIM_VOICE_FREEZING,Freezing
-SIM_VOICE_WORKPLACE_COLD,No diesel
-SIM_VOICE_DOUBLE_EXHAUSTED,Exhausted
-SIM_VOICE_REFUSED_DOUBLE,Refused shift
-SIM_VOICE_HOSPITAL,Hospitalized
-SIM_VOICE_PURGING,Purging pipe
-SIM_VOICE_BLIZZARD,Blizzard dread
-SIM_VOICE_PROMOTED,Promoted
-SIM_VOICE_PLOW_CLEARED,Road cleared
-SIM_VOICE_HOUSING_COLD,Cold housing
-SIM_VOICE_DEFAULT,Steady
-SIM_BLD_EXPEDITION_CORE,Expedition Core
-SIM_BLD_OIL_WELL,Oil Well
-SIM_BLD_REFINERY,Basic Refinery
-SIM_BLD_PIPE,Pipeline
-SIM_BLD_HEATED_PIPE,Heated Pipeline
-SIM_BLD_VALVE,Isolation Valve
-SIM_BLD_RESERVE_TANK,Reserve Tank
-SIM_BLD_BOILER,District Boiler
-SIM_BLD_HOUSING,Housing Block
-SIM_BLD_GREENHOUSE,Heated Greenhouse
-SIM_BLD_CANTEEN,Canteen
-SIM_BLD_STEEL_FOUNDRY,Steel Foundry
-SIM_BLD_SNOWPLOW_GARAGE,Snowplow Garage
-SIM_BLD_CHEMICAL_PLANT,Chemical Plant
-SIM_BLD_ADDITIVE_REFINERY,Additive Refinery
-SIM_BLD_HOSPITAL,Hospital
-SIM_BLD_RADAR,Radio/Radar Tower
-SIM_BLD_TECH_SCHOOL,Tech School
-SIM_BLD_DRIVING_CENTER,Driving Center
-SIM_BLD_BUNKER,Bunker
-SIM_BLD_BARRACKS,Barracks
-SIM_BLD_MILITIA_ARMORY,Militia Armory
-SIM_BLD_AMMO_FACTORY,Ammo Factory
-SIM_BLD_DUAL_FACTORY,Dual Factory
-SIM_BLD_RUIN,Ruin
-SIM_BLD_GENERIC,Structure
-SIM_VEH_SNOWPLOW,Snowplow
-SIM_VEH_HALFTRACK,Armored Half-Track
-SIM_VEH_TRACTOR,Rubble Tractor
-SIM_VEH_RAIDER,Nomad Raider
-SIM_ENG_RUNNING,Running
-SIM_ENG_IDLING,Warm Idling
-SIM_ENG_STALLED,COLD CRANK STALLED
-SIM_ENG_GELIFIED,GELLED
-SIM_FLUID_COMMON,Common
-SIM_FLUID_ADDITIVE,Additive
-SIM_VALVE_OPEN,OPEN
-SIM_VALVE_CLOSED,CLOSED
-SIM_PRIO_LOW,Low
-SIM_PRIO_NORMAL,Normal
-SIM_PRIO_CRITICAL,Critical
-SIM_SHIFT_1X12,1x12h
-SIM_SHIFT_2X12,2x12h
-SIM_SHIFT_DOUBLE,Double!
-SIM_RUIN_RECONSTRUCT,Reconstruct
-SIM_RUIN_CANNIBALIZE,Cannibalize
-SIM_RUIN_FORTIFY,Fortify (Bunker)
-SIM_POLICY_MANUAL,Manual
-SIM_POLICY_AUTO_REBUILD,Auto-Rebuild
-SIM_POLICY_AUTO_FORTIFY,Auto-Fortify
-SIM_LBL_TRAITS,Traits
-SIM_LBL_STATUS,Status
-SIM_LBL_THOUGHTS,Thoughts
-SIM_LBL_HISTORY,Log
-SIM_LBL_TEMP,Temp
-SIM_LBL_HUNGER,Hunger
-SIM_LBL_HEALTH,Health
-SIM_LBL_MORALE,Morale
-SIM_LBL_FATIGUE,Fatigue
-SIM_LBL_SHIFTS_UNIT,shifts
-SIM_LBL_SOUPS_UNIT,soups
-SIM_LBL_HYPO_UNIT,hypo
-SIM_LBL_PURGES_UNIT,purges
-SIM_LBL_YRS_UNIT,y
-SIM_LBL_RECOVERING,[Recovering]
-SIM_LBL_REFUSING_DOUBLE,[REFUSES DOUBLE]
-SIM_LBL_NO_DIESEL,[NO DIESEL]
-SIM_LBL_UNDERSTAFFED,[UNDERSTAFFED]
-SIM_LBL_GELIFIED,GELLED
-SIM_LBL_CRITICAL,CRITICAL
-SIM_LBL_DAMAGED,DAMAGED
-SIM_LBL_FROZEN,FROZEN
-SIM_LBL_COVER,[COVER]
-SIM_LBL_BEDS,Beds
-SIM_LBL_CURES,Cures
-SIM_LBL_INSTRUCTOR_OK,Instructor 100%
-SIM_LBL_INSTRUCTOR_NONE,"Instructor 0 (25% Self-Taught)"
-SIM_LBL_TRAINED,Trained
-SIM_LBL_MEALS,Meals
-SIM_LBL_DEPOSIT,Deposit
-SIM_LBL_INERTIA,Inertia
-SIM_LBL_RANGE,Range
-SIM_LBL_MODE,Mode
-SIM_LBL_MODE_MIL,Military (Half-Track)
-SIM_LBL_MODE_CIV,Civil (Tractors)
-SIM_LBL_RETOOLING,RETOOLING
-SIM_LBL_DESTINY,Destiny
-SIM_LBL_CLEAR,Clear
-SIM_LBL_BUILD,Build
-SIM_LBL_SCRAP,Scrap
-SIM_LBL_STEEL_UNIT,steel
-SIM_LBL_TILES_CLEARED,Cleared tiles
-SIM_LBL_LOOT,Loot
-SIM_LBL_CIVIL_MODE,Civil Mode
-SIM_LBL_SHIFT,Shift
-SIM_LBL_PRIO,Prio
-SIM_LBL_FLUID,Fluid
-SIM_LBL_SEG,Seg
-SIM_LBL_AMMO,Ammo
-SIM_LBL_CLS_W,W
-SIM_LBL_CLS_D,D
-SIM_LBL_CLS_E,E
-SIM_ALERT_BOILER_LOW,Boiler reserve
-SIM_ALERT_GREENHOUSE_COOL,Greenhouse cooling
-SIM_ALERT_HYPOTHERMIA,Hypothermia
-SIM_ALERT_ROADS_SNOW,Snow-blocked roads
-SIM_ALERT_SHIFT_DELAY,Shift delayed
-SIM_ALERT_OIL_LOW,Oil well residual
-SIM_ALERT_STARVED,Building out of diesel
-SIM_ALERT_BLIZZARD_ACTIVE,SEVERE BLIZZARD ACTIVE
-SIM_ALERT_BLIZZARD_ETA,Blizzard in
-SIM_ALERT_PIPE_GEL,Gelled pipe
-SIM_ALERT_VEH_COLDCRANK,Vehicle Cold Crank
-SIM_ALERT_HOSP_FULL,Hospital full
-SIM_ALERT_ADD_EMPTY,Additive depleted!
-SIM_ALERT_DOUBLE_REFUSE,Double shift refusal
-SIM_ALERT_RADAR_CONTACT,Radar contact
-SIM_ALERT_UNDER_ATTACK,Under attack
-SIM_ALERT_CRITICAL_BLD,CRITICAL STRUCTURE
-SIM_ALERT_CHEM_FIRE,Chemical fire
-SIM_ALERT_AMMO_LOW,Low ammo
-SIM_ALERT_NOMAD_RAID,NOMAD RAID
-SIM_ALERT_GENERIC,Alert
-SIM_MS_TITLE,STRATEGIC MILESTONES
-SIM_MS_BLIZZARD,Survived 1st Severe Blizzard
-SIM_MS_RAID_SEEN,1st Nomad Raid detected
-SIM_MS_RAID_REPELLED,Raid repelled
-SIM_MS_KILLS,destroyed
-SIM_MS_BLUEPRINT,Blueprint rebuild
-SIM_MS_REB_SHORT,reb
-SIM_MS_CAN_SHORT,sal
-SIM_MS_FRT_SHORT,frt
-SIM_MS_FIRES,Chemical fires
-SIM_MS_RUINS,Ruins created
-SIM_MS_RUIN_POLICY,Ruin Policy (D0)
-SIM_BLD_TRAIN_STATION,Train Station
-SIM_BLD_RAIL_TRACK,Armored Rail
-SIM_BLD_RIVAL_OUTPOST,Rival Outpost
-SIM_VEH_MEDIUM_TANK,Medium Tank
-SIM_VEH_ARTILLERY,Artillery SPG
-SIM_VEH_ARMORED_TRAIN,Armored Train
-SIM_VEH_TRENCH_TANK,Trench Tank
-SIM_VEH_CONSORTIUM_TRAIN,Consortium Train
-SIM_FAC_NOMADS,Nomads
-SIM_FAC_TRENCH,Trench State
-SIM_FAC_CONSORTIUM,Rail Consortium
-SIM_DIP_HOSTILE,HOSTILE
-SIM_DIP_TRUCE,TRUCE
-SIM_DIP_TRADE,TRADE
-SIM_DIP_SUBJUGATED,SUBJUGATED
-SIM_DIP_DEALS,Deals
-SIM_M5_CONVOYS,Convoys
-SIM_M5_REFUGEES,Refugees
-SIM_M5_SALVOS,Salvos
-SIM_ALERT_TRAIN_HALTED,Train halted (rail break)
-SIM_ALERT_TRENCH_BOMBARD,Trench bombardment
-SIM_ALERT_CONSORTIUM_TRAIN,Consortium train
-SIM_ALERT_OUTPOST_CAPTURE,Outpost captured
-SIM_ALERT_CONVOY_ARRIVED,Convoy delivered
-UI_BLD_RAIL,Rail (8)
-UI_BLD_STATION,Station (65)
-UI_DIPLO_BTN,Diplomacy
-UI_DIPLO_TITLE,PRAGMATIC DIPLOMACY
-UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25 Dsl, 15 Stl)"
-UI_DIP_TRENCH_TRUCE,"Trench Truce (20 Chm, 20 Stl)"
-UI_DIP_RAIL_TRADE,"Rail Trade (30 Stl -> Chm/Oil)"
-UI_MENU_BTN,Menu
-UI_SYS_TITLE,COLD CRANK — SYSTEM
-UI_SYS_RESUME,Resume
-UI_SYS_SAVES,SAVE SLOTS (Steam Cloud Ready)
-UI_SYS_SAVE_SLOT,Save Slot
-UI_SYS_LOAD_SLOT,Load Slot
-UI_SYS_AUDIO,AUDIO
-UI_SYS_MASTER,Master
-UI_SYS_WIND,Wind
-UI_SYS_SFX,SFX
-UI_SYS_GRAPHICS,GRAPHICS
-UI_SYS_PRESET_HIGH,High
-UI_SYS_PRESET_DECK,Steam Deck
-UI_SYS_LANGUAGE,LANGUAGE
-UI_SYS_ACHIEVEMENTS,ACHIEVEMENTS
-UI_TITLE_SUBTITLE,"INDUSTRIAL ARCTIC SURVIVAL & RTS"
-UI_TITLE_SEED,"Expedition Seed"
-UI_TITLE_START,"Launch Expedition"
-UI_VICTORY_TITLE,"EXPEDITION SECURED"
-UI_DEFEAT_TITLE,"CITY LOST — TOTAL COLLAPSE"
-UI_BTN_CONTINUE_ENDLESS,"Continue Endless"
-UI_BTN_RESTART,"New Expedition"
-UI_BTN_NEW_SEED,"New Game / Seed"
-UI_TITLE_SANDBOX,"Sandbox Metropolis (All 49 Assets)"
-UI_BTN_SANDBOX,"Sandbox Map"
-UI_TOAST_SANDBOX,"Sandbox Metropolis — All 49 Assets Live"
-UI_ALERT_TAG_CRANK,"COLD CRANK"
-UI_ALERT_TAG_RAID,"RAID"
-UI_ALERT_TAG_FUEL,"LOW FUEL"
-UI_TITLE_RNG,"RNG"
-UI_TITLE_FOOTER,"49 HERO ASSETS LIVE"
+keys,en,pt_BR,es,de
+UI_PAUSED,[PAUSED],[PAUSADO],[PAUSA],[PAUSE]
+UI_POLICY_AUTO,Auto-Inject,Auto-Injeção,Auto-Inyección,Auto-Einspritz.
+UI_POLICY_MANUAL,Manual,Manual,Manual,Manuell
+UI_MILESTONES_BTN,Milestones,Marcos,Hitos,Meilensteine
+UI_FOLLOW_CAM,Follow Camera,Seguir Câmera,Seguir Cámara,Kamera folgen
+UI_FOLLOWING,Following ✓,Seguindo ✓,Siguiendo ✓,Folge ✓
+UI_CLOSE,Close,Fechar,Cerrar,Schließen
+UI_OVERLAY_HEAT,F1 Heat,F1 Calor,F1 Calor,F1 Wärme
+UI_OVERLAY_DIESEL,F2 Dsl,F2 Diesel,F2 Diésel,F2 Diesel
+UI_OVERLAY_SNOW,F3 Snow,F3 Neve,F3 Nieve,F3 Schnee
+UI_OVERLAY_RADAR,F4 Rad,F4 Radar,F4 Radar,F4 Radar
+UI_OVERLAY_DIST,F5 Dist,F5 Distr.,F5 Distr.,F5 Bezirke
+UI_CAT_THERMAL,Thermal,Térmica,Térmica,Wärme
+UI_CAT_BASE,Base/Ind,Base/Ind,Base/Ind,Basis/Ind
+UI_CAT_T2,T2,T2,T2,T2
+UI_CAT_MILITARY,Military,Militar,Militar,Militär
+UI_CAT_ROADS,Roads,Estradas,Vías,Straßen
+UI_BLD_WELL,Well (15),Poço (15),Pozo (15),Quelle (15)
+UI_BLD_REFINERY,Refinery (30),Refinaria (30),Refinería (30),Raffinerie (30)
+UI_BLD_PIPE,Pipe (2),Duto (2),Tubería (2),Rohr (2)
+UI_BLD_VALVE,Valve (5),Válvula (5),Válvula (5),Ventil (5)
+UI_BLD_TANK,Tank (20),Tanque (20),Tanque (20),Tank (20)
+UI_BLD_BOILER,Boiler (30),Caldeira (30),Caldera (30),Kessel (30)
+UI_BLD_HOUSING,Housing (25),Moradia (25),Vivienda (25),Wohnblock (25)
+UI_BLD_GREENHOUSE,Greenh. (30),Estufa (30),Invernad. (30),Gewächsh. (30)
+UI_BLD_CANTEEN,Canteen (15),Cantina (15),Cantina (15),Kantine (15)
+UI_BLD_FOUNDRY,Foundry (30),Fundição (30),Fundición (30),Gießerei (30)
+UI_BLD_GARAGE,Garage (30),Garagem (30),Garaje (30),Depot (30)
+UI_BLD_CHEM,Chem. Pl (45),Pl. Quím (45),Pl. Quím (45),Chemiew. (45)
+UI_BLD_ADD_REF,Add. Ref (50),Ref. Adit (50),Ref. Adit (50),Additivw. (50)
+UI_BLD_HPIPE,Heat Pipe (6),Duto Térm (6),Tub. Térm (6),Heizrohr (6)
+UI_BLD_HOSPITAL,Hospital (40),Hospital (40),Hospital (40),Lazarett (40)
+UI_BLD_RADAR,Radar (30),Radar (30),Radar (30),Radar (30)
+UI_BLD_SCHOOL,Tech Sch (35),Esc. Téc (35),Esc. Téc (35),Technik (35)
+UI_BLD_DRIVING,Driv. Ctr (35),C. Direção (35),C. Cond. (35),Fahrsch. (35)
+UI_BLD_BARRACKS,Barracks (40),Quartel (40),Cuartel (40),Kaserne (40)
+UI_BLD_ARMORY,Armory (30),Arsenal (30),Armería (30),Waffenl. (30)
+UI_BLD_AMMO,Ammo Fac (45),Fáb. Mun (45),Fáb. Mun (45),Munition (45)
+UI_BLD_DUAL,Dual Fac (55),Fáb. Dupla (55),Fáb. Dual (55),Doppelw. (55)
+UI_BLD_BUNKER,Bunker (20),Bunker (20),Búnker (20),Bunker (20)
+UI_ROAD_COMPACT,Compact (1),Compacta (1),Compacta (1),Schneeweg (1)
+UI_ROAD_CONCRETE,Concrete (3),Concreto (3),Concreto (3),Beton (3)
+UI_ROAD_HEATED,Heated (6),Aquecida (6),Calefact. (6),Beheizt (6)
+UI_BTN_OPEN_CLOSE,Open/Close,Abrir/Fechar,Abrir/Cerrar,Auf/Zu
+UI_BTN_PRIORITY,Priority,Prioridade,Prioridad,Priorität
+UI_BTN_FLUID,Fluid,Fluido,Fluido,Flüssigk.
+UI_BTN_SHIFT,Shift,Turno,Turno,Schicht
+UI_BTN_PURGE,Purge (Eng),Purgar (Eng),Purgar (Ing),Spülen (Ing)
+UI_BTN_RECONSTRUCT,Reconstruct,Reconstruir,Reconstruir,Wiederaufbau
+UI_BTN_CANNIBALIZE,Cannibalize,Desmontar,Desguazar,Ausschlachten
+UI_BTN_FORTIFY,Fortify,Fortificar,Fortificar,Befestigen
+UI_BTN_RETOOL,Retool Mil/Civ,Alternar Mil/Civ,Cambiar Mil/Civ,Umrüsten
+UI_HUD_STL,Stl,Stl,Stl,Stl
+UI_HUD_OIL,Oil,Oil,Oil,Oil
+UI_HUD_CHM,Chm,Chm,Chm,Chm
+UI_HUD_DSL,Dsl,Dsl,Dsl,Dsl
+UI_HUD_FD,Fd,Fd,Fd,Fd
+UI_HUD_AM,Am,Am,Am,Am
+UI_HUD_W,W,W,W,W
+UI_HUD_E,E,E,E,E
+UI_HUD_D,D,D,D,D
+UI_HUD_S,S,S,S,S
+UI_HUD_MOR,Mor,Mor,Mor,Mor
+UI_HUD_FIRE,Fire,Fire,Fire,Fire
+UI_HUD_RAID,Raid,Raid,Raid,Raid
+UI_HUD_MIL,Mil,Mil,Mil,Mil
+SIM_DAY_PREFIX,D,D,D,T
+SIM_SHIFT_DAY,DAY,DIA,DÍA,TAG
+SIM_SHIFT_NIGHT,NIGHT,NOITE,NOCHE,NACHT
+SIM_FORECAST_PREFIX,Forecast,Previsão,Pronóstico,Prognose
+SIM_VOICES_PREFIX,Voices,Vozes,Voces,Stimmen
+SIM_CLASS_WORKER,Worker,Operário,Obrero,Arbeiter
+SIM_CLASS_ENGINEER,Engineer,Engenheiro,Ingeniero,Ingenieur
+SIM_CLASS_DRIVER,Driver,Motorista,Conductor,Fahrer
+SIM_CLASS_SOLDIER,Soldier,Soldado,Soldado,Soldat
+SIM_CITIZEN_GENERIC,Citizen,Cidadão,Ciudadano,Bürger
+SIM_TRAIT_COMMON,Standard,Standard,Standard,Standard
+SIM_TRAIT_COLD_HARDENED,Cold-Hardened,Cold-Hardened,Cold-Hardened,Cold-Hardened
+SIM_TRAIT_COLD_SENSITIVE,Cold-Sensitive,Cold-Sensitive,Cold-Sensitive,Cold-Sensitive
+SIM_TRAIT_IRON_STAMINA,Iron Stamina,Iron Stamina,Iron Stamina,Iron Stamina
+SIM_TRAIT_FAST_METABOLISM,High Appetite,High Appetite,High Appetite,High Appetite
+SIM_TRAIT_METHODICAL,Methodical,Methodical,Methodical,Methodical
+SIM_TRAIT_STOIC,Stoic,Stoic,Stoic,Stoic
+SIM_TRAIT_VOCAL_CRITIC,Vocal Critic,Vocal Critic,Vocal Critic,Vocal Critic
+SIM_TRAIT_VETERAN,Veteran,Veteran,Veteran,Veteran
+SIM_PHASE_WORKING,Working,Trabalhando,Trabajando,Arbeitet
+SIM_PHASE_COMMUTE_WORK,Heading to work,Heading to work,Heading to work,Heading to work
+SIM_PHASE_COMMUTE_CANTEEN,Heading to canteen,Heading to canteen,Heading to canteen,Heading to canteen
+SIM_PHASE_EATING,Eating,Comendo,Comiendo,Isst
+SIM_PHASE_COMMUTE_HOME,Heading home,Heading home,Heading home,Heading home
+SIM_PHASE_SHELTER,Seeking shelter,Abrigo,Refugio,Schutzsuche
+SIM_PHASE_HOSPITAL,Hospitalized,Hospitalizado,Hospitalizado,Im Lazarett
+SIM_PHASE_PURGING,Purging gelled line,Purging gelled line,Purging gelled line,Purging gelled line
+SIM_PHASE_TRAINING,In training,In training,In training,In training
+SIM_PHASE_HOME,At home,Em casa,En casa,Zuhause
+SIM_THOUGHT_WARM,Warm district. Good conditions to work.,Warm district. Good conditions to work.,Warm district. Good conditions to work.,Warm district. Good conditions to work.
+SIM_THOUGHT_SNOW_DELAY,Deep snow on the avenue... going to miss shift!,Deep snow on the avenue... going to miss shift!,Deep snow on the avenue... going to miss shift!,Deep snow on the avenue... going to miss shift!
+SIM_THOUGHT_HOT_MEAL,Hot soup at the canteen saved my day.,Hot soup at the canteen saved my day.,Hot soup at the canteen saved my day.,Hot soup at the canteen saved my day.
+SIM_THOUGHT_HUNGRY,I'm hungry and the canteen is empty.,I'm hungry and the canteen is empty.,I'm hungry and the canteen is empty.,I'm hungry and the canteen is empty.
+SIM_THOUGHT_FREEZING,My hands are freezing out here!,My hands are freezing out here!,My hands are freezing out here!,My hands are freezing out here!
+SIM_THOUGHT_WORKPLACE_COLD,My station is out of diesel and freezing fast.,My station is out of diesel and freezing fast.,My station is out of diesel and freezing fast.,My station is out of diesel and freezing fast.
+SIM_THOUGHT_DOUBLE_EXHAUSTED,Double shifts are wearing me down.,Double shifts are wearing me down.,Double shifts are wearing me down.,Double shifts are wearing me down.
+SIM_THOUGHT_REFUSED_DOUBLE,I refused the double shift. I need rest!,I refused the double shift. I need rest!,I refused the double shift. I need rest!,I refused the double shift. I need rest!
+SIM_THOUGHT_HOSPITAL,The Hospital and Engineers saved my life.,The Hospital and Engineers saved my life.,The Hospital and Engineers saved my life.,The Hospital and Engineers saved my life.
+SIM_THOUGHT_PURGING,Purging gelled diesel from the pipeline!,Purging gelled diesel from the pipeline!,Purging gelled diesel from the pipeline!,Purging gelled diesel from the pipeline!
+SIM_THOUGHT_BLIZZARD,Radio warns a severe blizzard is closing in...,Radio warns a severe blizzard is closing in...,Radio warns a severe blizzard is closing in...,Radio warns a severe blizzard is closing in...
+SIM_THOUGHT_PROMOTED,Finished training and got promoted!,Finished training and got promoted!,Finished training and got promoted!,Finished training and got promoted!
+SIM_THOUGHT_PLOW_CLEARED,Snowplow cleared the avenue right on time.,Snowplow cleared the avenue right on time.,Snowplow cleared the avenue right on time.,Snowplow cleared the avenue right on time.
+SIM_THOUGHT_HOUSING_COLD,My housing block is far too cold tonight.,My housing block is far too cold tonight.,My housing block is far too cold tonight.,My housing block is far too cold tonight.
+SIM_THOUGHT_DEFAULT,No recent notes.,No recent notes.,No recent notes.,No recent notes.
+SIM_VOICE_WARM,Warm,Quente,Cálido,Warm
+SIM_VOICE_SNOW_DELAY,Snow delay,Atraso neve,Retraso nieve,Schneeverzug
+SIM_VOICE_HOT_MEAL,Hot soup,Hot soup,Hot soup,Hot soup
+SIM_VOICE_HUNGRY,No food,Sem comida,Sin comida,Kein Essen
+SIM_VOICE_FREEZING,Freezing,Congelando,Congelado,Erfrierend
+SIM_VOICE_WORKPLACE_COLD,No diesel,Sem diesel,Sin diésel,Kein Diesel
+SIM_VOICE_DOUBLE_EXHAUSTED,Exhausted,Exhausted,Exhausted,Exhausted
+SIM_VOICE_REFUSED_DOUBLE,Refused shift,Refused shift,Refused shift,Refused shift
+SIM_VOICE_HOSPITAL,Hospitalized,Hospitalized,Hospitalized,Hospitalized
+SIM_VOICE_PURGING,Purging pipe,Purging pipe,Purging pipe,Purging pipe
+SIM_VOICE_BLIZZARD,Blizzard dread,Blizzard dread,Blizzard dread,Blizzard dread
+SIM_VOICE_PROMOTED,Promoted,Promoted,Promoted,Promoted
+SIM_VOICE_PLOW_CLEARED,Road cleared,Via limpa,Vía limpia,Weg geräumt
+SIM_VOICE_HOUSING_COLD,Cold housing,Cold housing,Cold housing,Cold housing
+SIM_VOICE_DEFAULT,Steady,Steady,Steady,Steady
+SIM_BLD_EXPEDITION_CORE,Expedition Core,Núcleo da Expedição,Núcleo de Expedición,Expeditionskern
+SIM_BLD_OIL_WELL,Oil Well,Poço de Petróleo,Pozo Petrolero,Ölquelle
+SIM_BLD_REFINERY,Basic Refinery,Refinaria Básica,Refinería Básica,Grundraffinerie
+SIM_BLD_PIPE,Pipeline,Oleoduto,Tubería,Pipeline
+SIM_BLD_HEATED_PIPE,Heated Pipeline,Oleoduto Aquecido,Tubería Calefactada,Beheizte Pipeline
+SIM_BLD_VALVE,Isolation Valve,Válvula de Isolamento,Válvula de Aislamiento,Sperrventil
+SIM_BLD_RESERVE_TANK,Reserve Tank,Tanque Reserva,Tanque Reserva,Reservetank
+SIM_BLD_BOILER,District Boiler,Caldeira Distrital,Caldera Distrital,Bezirkskessel
+SIM_BLD_HOUSING,Housing Block,Bloco Residencial,Bloque Residencial,Wohnblock
+SIM_BLD_GREENHOUSE,Heated Greenhouse,Estufa Aquecida,Invernadero Calefactado,Heizgewächshaus
+SIM_BLD_CANTEEN,Canteen,Cantina,Cantina,Kantine
+SIM_BLD_STEEL_FOUNDRY,Steel Foundry,Fundição de Aço,Fundición de Acero,Stahlgießerei
+SIM_BLD_SNOWPLOW_GARAGE,Snowplow Garage,Garagem Limpa-Neve,Garaje Quitanieves,Schneepflug-Depot
+SIM_BLD_CHEMICAL_PLANT,Chemical Plant,Planta Química,Planta Química,Chemiewerk
+SIM_BLD_ADDITIVE_REFINERY,Additive Refinery,Refinaria de Aditivo,Refinería de Aditivo,Additivraffinerie
+SIM_BLD_HOSPITAL,Hospital,Hospital,Hospital,Lazarett
+SIM_BLD_RADAR,Radio/Radar Tower,Torre de Radar,Torre de Radar,Radarturm
+SIM_BLD_TECH_SCHOOL,Tech School,Escola Técnica,Escuela Técnica,Technikschule
+SIM_BLD_DRIVING_CENTER,Driving Center,Centro de Direção,Centro de Conducción,Fahrschule
+SIM_BLD_BUNKER,Bunker,Bunker,Búnker,Bunker
+SIM_BLD_BARRACKS,Barracks,Quartel,Cuartel,Kaserne
+SIM_BLD_MILITIA_ARMORY,Militia Armory,Arsenal da Milícia,Armería de Milicia,Miliz-Waffenkammer
+SIM_BLD_AMMO_FACTORY,Ammo Factory,Fábrica de Munição,Fábrica de Munición,Munitionsfabrik
+SIM_BLD_DUAL_FACTORY,Dual Factory,Fábrica Dupla,Fábrica Dual,Doppelfabrik
+SIM_BLD_RUIN,Ruin,Ruin,Ruin,Ruin
+SIM_BLD_GENERIC,Structure,Structure,Structure,Structure
+SIM_VEH_SNOWPLOW,Snowplow,Snowplow,Snowplow,Snowplow
+SIM_VEH_HALFTRACK,Armored Half-Track,Armored Half-Track,Armored Half-Track,Armored Half-Track
+SIM_VEH_TRACTOR,Rubble Tractor,Rubble Tractor,Rubble Tractor,Rubble Tractor
+SIM_VEH_RAIDER,Nomad Raider,Nomad Raider,Nomad Raider,Nomad Raider
+SIM_ENG_RUNNING,Running,Running,Running,Running
+SIM_ENG_IDLING,Warm Idling,Warm Idling,Warm Idling,Warm Idling
+SIM_ENG_STALLED,COLD CRANK STALLED,COLD CRANK STALLED,COLD CRANK STALLED,COLD CRANK STALLED
+SIM_ENG_GELIFIED,GELLED,GELLED,GELLED,GELLED
+SIM_FLUID_COMMON,Common,Comum,Común,Normal
+SIM_FLUID_ADDITIVE,Additive,Aditivado,Aditivado,Additiv
+SIM_VALVE_OPEN,OPEN,ABERTA,ABIERTA,OFFEN
+SIM_VALVE_CLOSED,CLOSED,FECHADA,CERRADA,ZU
+SIM_PRIO_LOW,Low,Baixa,Baja,Niedrig
+SIM_PRIO_NORMAL,Normal,Normal,Normal,Normal
+SIM_PRIO_CRITICAL,Critical,Crítica,Crítica,Kritisch
+SIM_SHIFT_1X12,1x12h,1x12h,1x12h,1x12h
+SIM_SHIFT_2X12,2x12h,2x12h,2x12h,2x12h
+SIM_SHIFT_DOUBLE,Double!,Double!,Double!,Double!
+SIM_RUIN_RECONSTRUCT,Reconstruct,Reconstruct,Reconstruct,Reconstruct
+SIM_RUIN_CANNIBALIZE,Cannibalize,Cannibalize,Cannibalize,Cannibalize
+SIM_RUIN_FORTIFY,Fortify (Bunker),Fortify (Bunker),Fortify (Bunker),Fortify (Bunker)
+SIM_POLICY_MANUAL,Manual,Manual,Manual,Manual
+SIM_POLICY_AUTO_REBUILD,Auto-Rebuild,Auto-Rebuild,Auto-Rebuild,Auto-Rebuild
+SIM_POLICY_AUTO_FORTIFY,Auto-Fortify,Auto-Fortify,Auto-Fortify,Auto-Fortify
+SIM_LBL_TRAITS,Traits,Traits,Traits,Traits
+SIM_LBL_STATUS,Status,Status,Status,Status
+SIM_LBL_THOUGHTS,Thoughts,Thoughts,Thoughts,Thoughts
+SIM_LBL_HISTORY,Log,Log,Log,Log
+SIM_LBL_TEMP,Temp,Temp,Temp,Temp
+SIM_LBL_HUNGER,Hunger,Hunger,Hunger,Hunger
+SIM_LBL_HEALTH,Health,Health,Health,Health
+SIM_LBL_MORALE,Morale,Morale,Morale,Morale
+SIM_LBL_FATIGUE,Fatigue,Fatigue,Fatigue,Fatigue
+SIM_LBL_SHIFTS_UNIT,shifts,shifts,shifts,shifts
+SIM_LBL_SOUPS_UNIT,soups,soups,soups,soups
+SIM_LBL_HYPO_UNIT,hypo,hypo,hypo,hypo
+SIM_LBL_PURGES_UNIT,purges,purges,purges,purges
+SIM_LBL_YRS_UNIT,y,y,y,y
+SIM_LBL_RECOVERING,[Recovering],[Recovering],[Recovering],[Recovering]
+SIM_LBL_REFUSING_DOUBLE,[REFUSES DOUBLE],[REFUSES DOUBLE],[REFUSES DOUBLE],[REFUSES DOUBLE]
+SIM_LBL_NO_DIESEL,[NO DIESEL],[NO DIESEL],[NO DIESEL],[NO DIESEL]
+SIM_LBL_UNDERSTAFFED,[UNDERSTAFFED],[UNDERSTAFFED],[UNDERSTAFFED],[UNDERSTAFFED]
+SIM_LBL_GELIFIED,GELLED,GELLED,GELLED,GELLED
+SIM_LBL_CRITICAL,CRITICAL,CRITICAL,CRITICAL,CRITICAL
+SIM_LBL_DAMAGED,DAMAGED,DAMAGED,DAMAGED,DAMAGED
+SIM_LBL_FROZEN,FROZEN,FROZEN,FROZEN,FROZEN
+SIM_LBL_COVER,[COVER],[COVER],[COVER],[COVER]
+SIM_LBL_BEDS,Beds,Beds,Beds,Beds
+SIM_LBL_CURES,Cures,Cures,Cures,Cures
+SIM_LBL_INSTRUCTOR_OK,Instructor 100%,Instructor 100%,Instructor 100%,Instructor 100%
+SIM_LBL_INSTRUCTOR_NONE,Instructor 0 (25% Self-Taught),Instructor 0 (25% Self-Taught),Instructor 0 (25% Self-Taught),Instructor 0 (25% Self-Taught)
+SIM_LBL_TRAINED,Trained,Trained,Trained,Trained
+SIM_LBL_MEALS,Meals,Meals,Meals,Meals
+SIM_LBL_DEPOSIT,Deposit,Deposit,Deposit,Deposit
+SIM_LBL_INERTIA,Inertia,Inertia,Inertia,Inertia
+SIM_LBL_RANGE,Range,Range,Range,Range
+SIM_LBL_MODE,Mode,Mode,Mode,Mode
+SIM_LBL_MODE_MIL,Military (Half-Track),Military (Half-Track),Military (Half-Track),Military (Half-Track)
+SIM_LBL_MODE_CIV,Civil (Tractors),Civil (Tractors),Civil (Tractors),Civil (Tractors)
+SIM_LBL_RETOOLING,RETOOLING,RETOOLING,RETOOLING,RETOOLING
+SIM_LBL_DESTINY,Destiny,Destiny,Destiny,Destiny
+SIM_LBL_CLEAR,Clear,Clear,Clear,Clear
+SIM_LBL_BUILD,Build,Build,Build,Build
+SIM_LBL_SCRAP,Scrap,Scrap,Scrap,Scrap
+SIM_LBL_STEEL_UNIT,steel,steel,steel,steel
+SIM_LBL_TILES_CLEARED,Cleared tiles,Cleared tiles,Cleared tiles,Cleared tiles
+SIM_LBL_LOOT,Loot,Loot,Loot,Loot
+SIM_LBL_CIVIL_MODE,Civil Mode,Civil Mode,Civil Mode,Civil Mode
+SIM_LBL_SHIFT,Shift,Shift,Shift,Shift
+SIM_LBL_PRIO,Prio,Prio,Prio,Prio
+SIM_LBL_FLUID,Fluid,Fluid,Fluid,Fluid
+SIM_LBL_SEG,Seg,Seg,Seg,Seg
+SIM_LBL_AMMO,Ammo,Ammo,Ammo,Ammo
+SIM_LBL_CLS_W,W,W,W,W
+SIM_LBL_CLS_D,D,D,D,D
+SIM_LBL_CLS_E,E,E,E,E
+SIM_ALERT_BOILER_LOW,Boiler reserve,Reserva da caldeira,Reserva de caldera,Kesselreserve
+SIM_ALERT_GREENHOUSE_COOL,Greenhouse cooling,Greenhouse cooling,Greenhouse cooling,Greenhouse cooling
+SIM_ALERT_HYPOTHERMIA,Hypothermia,Hypothermia,Hypothermia,Hypothermia
+SIM_ALERT_ROADS_SNOW,Snow-blocked roads,Snow-blocked roads,Snow-blocked roads,Snow-blocked roads
+SIM_ALERT_SHIFT_DELAY,Shift delayed,Shift delayed,Shift delayed,Shift delayed
+SIM_ALERT_OIL_LOW,Oil well residual,Oil well residual,Oil well residual,Oil well residual
+SIM_ALERT_STARVED,Building out of diesel,Building out of diesel,Building out of diesel,Building out of diesel
+SIM_ALERT_BLIZZARD_ACTIVE,SEVERE BLIZZARD ACTIVE,SEVERE BLIZZARD ACTIVE,SEVERE BLIZZARD ACTIVE,SEVERE BLIZZARD ACTIVE
+SIM_ALERT_BLIZZARD_ETA,Blizzard in,Blizzard in,Blizzard in,Blizzard in
+SIM_ALERT_PIPE_GEL,Gelled pipe,Duto gelificado,Tubería gelificada,Rohr geliert
+SIM_ALERT_VEH_COLDCRANK,Vehicle Cold Crank,Cold Crank no veículo,Cold Crank en vehículo,Fahrzeug-Kaltstart
+SIM_ALERT_HOSP_FULL,Hospital full,Hospital full,Hospital full,Hospital full
+SIM_ALERT_ADD_EMPTY,Additive depleted!,Aditivo esgotado!,¡Aditivo agotado!,Additiv leer!
+SIM_ALERT_DOUBLE_REFUSE,Double shift refusal,Double shift refusal,Double shift refusal,Double shift refusal
+SIM_ALERT_RADAR_CONTACT,Radar contact,Radar contact,Radar contact,Radar contact
+SIM_ALERT_UNDER_ATTACK,Under attack,Under attack,Under attack,Under attack
+SIM_ALERT_CRITICAL_BLD,CRITICAL STRUCTURE,CRITICAL STRUCTURE,CRITICAL STRUCTURE,CRITICAL STRUCTURE
+SIM_ALERT_CHEM_FIRE,Chemical fire,Incêndio químico,Incendio químico,Chemiebrand
+SIM_ALERT_AMMO_LOW,Low ammo,Low ammo,Low ammo,Low ammo
+SIM_ALERT_NOMAD_RAID,NOMAD RAID,ATAQUE NÔMADE,ASALTO NÓMADA,NOMADENANGRIFF
+SIM_ALERT_GENERIC,Alert,Alert,Alert,Alert
+SIM_MS_TITLE,STRATEGIC MILESTONES,MARCOS ESTRATÉGICOS,HITOS ESTRATÉGICOS,STRATEGISCHE MEILENSTEINE
+SIM_MS_BLIZZARD,Survived 1st Severe Blizzard,Sobreviveu à 1ª Nevasca Severa,Sobrevivió a la 1ª Tormenta Severa,1. Schweren Blizzard überlebt
+SIM_MS_RAID_SEEN,1st Nomad Raid detected,1º Ataque Nômade detectado,1er Asalto Nómada detectado,1. Nomadenangriff erkannt
+SIM_MS_RAID_REPELLED,Raid repelled,Ataque repelido,Asalto repelido,Angriff abgewehrt
+SIM_MS_KILLS,destroyed,destroyed,destroyed,destroyed
+SIM_MS_BLUEPRINT,Blueprint rebuild,Reconstrução por planta,Reconstrucción por plano,Wiederaufbau per Bauplan
+SIM_MS_REB_SHORT,reb,reb,reb,reb
+SIM_MS_CAN_SHORT,sal,sal,sal,sal
+SIM_MS_FRT_SHORT,frt,frt,frt,frt
+SIM_MS_FIRES,Chemical fires,Incêndios químicos,Incendios químicos,Chemiebrände
+SIM_MS_RUINS,Ruins created,Ruínas criadas,Ruinas creadas,Ruinen entstanden
+SIM_MS_RUIN_POLICY,Ruin Policy (D0),Política de Ruínas (D0),Política de Ruinas (D0),Ruinenpolitik (D0)
+SIM_BLD_TRAIN_STATION,Train Station,Estação Ferroviária,Estación Ferroviaria,Bahnhof
+SIM_BLD_RAIL_TRACK,Armored Rail,Trilho Blindado,Vía Blindada,Panzerschiene
+SIM_BLD_RIVAL_OUTPOST,Rival Outpost,Posto Rival,Puesto Rival,Rivalen-Außenposten
+SIM_VEH_MEDIUM_TANK,Medium Tank,Medium Tank,Medium Tank,Medium Tank
+SIM_VEH_ARTILLERY,Artillery SPG,Artillery SPG,Artillery SPG,Artillery SPG
+SIM_VEH_ARMORED_TRAIN,Armored Train,Armored Train,Armored Train,Armored Train
+SIM_VEH_TRENCH_TANK,Trench Tank,Trench Tank,Trench Tank,Trench Tank
+SIM_VEH_CONSORTIUM_TRAIN,Consortium Train,Consortium Train,Consortium Train,Consortium Train
+SIM_FAC_NOMADS,Nomads,Nômades,Nómadas,Nomaden
+SIM_FAC_TRENCH,Trench State,Estado Trincheira,Estado Trinchera,Schützengraben-Staat
+SIM_FAC_CONSORTIUM,Rail Consortium,Consórcio Ferroviário,Consorcio Ferroviario,Bahn-Konsortium
+SIM_DIP_HOSTILE,HOSTILE,HOSTIL,HOSTIL,FEINDLICH
+SIM_DIP_TRUCE,TRUCE,TRÉGUA,TREGUA,WAFFENRUHE
+SIM_DIP_TRADE,TRADE,COMÉRCIO,COMERCIO,HANDEL
+SIM_DIP_SUBJUGATED,SUBJUGATED,SUBJUGADO,SUBYUGADO,UNTERWORFEN
+SIM_DIP_DEALS,Deals,Deals,Deals,Deals
+SIM_M5_CONVOYS,Convoys,Convoys,Convoys,Convoys
+SIM_M5_REFUGEES,Refugees,Refugees,Refugees,Refugees
+SIM_M5_SALVOS,Salvos,Salvos,Salvos,Salvos
+SIM_ALERT_TRAIN_HALTED,Train halted (rail break),Train halted (rail break),Train halted (rail break),Train halted (rail break)
+SIM_ALERT_TRENCH_BOMBARD,Trench bombardment,Trench bombardment,Trench bombardment,Trench bombardment
+SIM_ALERT_CONSORTIUM_TRAIN,Consortium train,Consortium train,Consortium train,Consortium train
+SIM_ALERT_OUTPOST_CAPTURE,Outpost captured,Outpost captured,Outpost captured,Outpost captured
+SIM_ALERT_CONVOY_ARRIVED,Convoy delivered,Convoy delivered,Convoy delivered,Convoy delivered
+UI_BLD_RAIL,Rail (8),Trilho (8),Riel (8),Schiene (8)
+UI_BLD_STATION,Station (65),Estação (65),Estación (65),Bahnhof (65)
+UI_DIPLO_BTN,Diplomacy,Diplomacia,Diplomacia,Diplomatie
+UI_DIPLO_TITLE,PRAGMATIC DIPLOMACY,DIPLOMACIA PRAGMÁTICA,DIPLOMACIA PRAGMÁTICA,PRAGMATISCHE DIPLOMATIE
+UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25 Dsl, 15 Stl)","Tributo Nômade (25 Dsl, 15 Aç)","Tributo Nómada (25 Dsl, 15 Ac)","Nomadentribut (25 Dsl, 15 St)"
+UI_DIP_TRENCH_TRUCE,"Trench Truce (20 Chm, 20 Stl)","Trégua Trincheira (20 Qm, 20 Aç)","Tregua Trinchera (20 Qm, 20 Ac)","Waffenruhe (20 Ch, 20 St)"
+UI_DIP_RAIL_TRADE,Rail Trade (30 Stl -> Chm/Oil),Troca Ferrovia (30 Aç -> Qm/Ól),Comercio Riel (30 Ac -> Qm/Cr),Bahnhandel (30 St -> Ch/Öl)
+UI_MENU_BTN,Menu,Menu,Menú,Menü
+UI_SYS_TITLE,COLD CRANK — SYSTEM,COLD CRANK — SISTEMA,COLD CRANK — SISTEMA,COLD CRANK — SYSTEM
+UI_SYS_RESUME,Resume,Continuar,Reanudar,Fortsetzen
+UI_SYS_SAVES,SAVE SLOTS (Steam Cloud Ready),SLOTS DE SALVAMENTO,RANURAS DE GUARDADO,SPEICHERPLÄTZE
+UI_SYS_SAVE_SLOT,Save Slot,Salvar Slot,Guardar Ranura,Speichern
+UI_SYS_LOAD_SLOT,Load Slot,Carregar Slot,Cargar Ranura,Laden
+UI_SYS_AUDIO,AUDIO,ÁUDIO,AUDIO,AUDIO
+UI_SYS_MASTER,Master,Mestre,Principal,Gesamt
+UI_SYS_WIND,Wind,Vento,Viento,Wind
+UI_SYS_SFX,SFX,Efeitos,Efectos,SFX
+UI_SYS_GRAPHICS,GRAPHICS,GRÁFICOS,GRÁFICOS,GRAFIK
+UI_SYS_PRESET_HIGH,High,Alto,Alto,Hoch
+UI_SYS_PRESET_DECK,Steam Deck,Steam Deck,Steam Deck,Steam Deck
+UI_SYS_LANGUAGE,LANGUAGE,IDIOMA,IDIOMA,SPRACHE
+UI_SYS_ACHIEVEMENTS,ACHIEVEMENTS,CONQUISTAS,LOGROS,ERFOLGE
+UI_TITLE_SUBTITLE,INDUSTRIAL ARCTIC SURVIVAL & RTS,SOBREVIVÊNCIA INDUSTRIAL E RTS ÁRTICO,SUPERVIVENCIA INDUSTRIAL Y RTS ÁRTICO,ARKTISCHES INDUSTRIE-ÜBERLEBEN & RTS
+UI_TITLE_SEED,Expedition Seed,Semente da Expedição,Semilla de Expedición,Expeditions-Seed
+UI_TITLE_START,Launch Expedition,Iniciar Expedição,Iniciar Expedición,Expedition starten
+UI_VICTORY_TITLE,EXPEDITION SECURED,EXPEDIÇÃO ASSEGURADA,EXPEDICIÓN ASEGURADA,EXPEDITION GESICHERT
+UI_DEFEAT_TITLE,CITY LOST — TOTAL COLLAPSE,CIDADE PERDIDA — COLAPSO TOTAL,CIUDAD PERDIDA — COLAPSO TOTAL,STADT VERLOREN — KOLLAPS
+UI_BTN_CONTINUE_ENDLESS,Continue Endless,Continuar Infinito,Continuar Sin Fin,Endlos fortsetzen
+UI_BTN_RESTART,New Expedition,Nova Expedição,Nueva Expedición,Neue Expedition
+UI_BTN_NEW_SEED,New Game / Seed,Novo Jogo / Seed,Nuevo Juego / Semilla,Neues Spiel / Seed
+UI_TITLE_SANDBOX,Sandbox Metropolis (All 49 Assets),Metrópole Sandbox (49 Assets),Metrópolis Sandbox (49 Assets),Sandbox-Metropole (49 Assets)
+UI_BTN_SANDBOX,Sandbox Map,Mapa Sandbox,Mapa Sandbox,Sandbox-Karte
+UI_TOAST_SANDBOX,Sandbox Metropolis — All 49 Assets Live,Metrópole Sandbox — 49 Assets Ativos,Metrópolis Sandbox — 49 Assets Activos,Sandbox-Metropole — 49 Assets aktiv
+UI_ALERT_TAG_CRANK,COLD CRANK,COLD CRANK,COLD CRANK,KALTSTART
+UI_ALERT_TAG_RAID,RAID,ATAQUE,ASALTO,ANGRIFF
+UI_ALERT_TAG_FUEL,LOW FUEL,POUCO COMB.,POCO COMB.,WENIG DIES.
+UI_TITLE_RNG,RNG,RNG,AZAR,ZUFALL
+UI_TITLE_FOOTER,49 HERO ASSETS LIVE,49 ASSETS HERO ATIVOS,49 ASSETS HERO ACTIVOS,49 HERO-ASSETS AKTIV
+SIM_ALERT_CASUALTY,Citizen casualty,Baixa civil,Baja civil,Bürgerverlust
+SIM_ALERT_ULTIMATUM,Radio ultimatum,Ultimato de rádio,Ultimátum de radio,Funk-Ultimatum
+SIM_ALERT_REFUGEES,Refugee convoy arrived,Comboio de refugiados,Convoy de refugiados,Flüchtlingskonvoi
+SIM_ALERT_STRIKE,Worker strike!,Greve operária!,¡Huelga obrera!,Arbeiterstreik!
+UI_TITLE_MODE_FW,EXPEDITION — FIRST WHITEOUT,EXPEDIÇÃO — PRIMEIRA NEVASCA,EXPEDICIÓN — PRIMERA TORMENTA,EXPEDITION — ERSTER WHITEOUT
+UI_TITLE_MODE_SKIRMISH,SKIRMISH — FRONTIER,ESCARAMUÇA — FRONTEIRA,ESCARAMUZA — FRONTERA,GEFECHT — GRENZE
+UI_TITLE_MODE_SANDBOX,SANDBOX METROPOLIS,METRÓPOLE SANDBOX,METRÓPOLIS SANDBOX,SANDBOX-METROPOLE
+UI_DIFF_STANDARD,STANDARD,PADRÃO,ESTÁNDAR,STANDARD
+UI_DIFF_HARSH,HARSH,RIGOROSO,DURO,HART
+UI_DIFF_IRONMAN,IRONMAN,FERRO,HIERRO,EISENMANN
+UI_SYS_QUIT,Quit to Desktop,Sair para Área de Trabalho,Salir al Escritorio,Beenden
+UI_SYS_UI_SCALE,UI SCALE,ESCALA UI,ESCALA UI,UI-SKALIERUNG
+UI_SYS_COLORBLIND,Colorblind Mode,Modo Daltônico,Modo Daltónico,Farbenblind-Modus
+UI_SYS_MUSIC,Music,Música,Música,Musik
+UI_CHECKLIST_TITLE,EXPEDITION CHECKLIST,LISTA DA EXPEDIÇÃO,LISTA DE EXPEDICIÓN,EXPEDITIONS-CHECKLISTE
+UI_DISTRICT_TITLE,DISTRICT ZONING (F5),ZONEAMENTO (F5),ZONIFICACIÓN (F5),BEZIRKE (F5)
+UI_CONFIRM_TITLE,CONFIRM ACTION,CONFIRMAR AÇÃO,CONFIRMAR ACCIÓN,AKTION BESTÄTIGEN
+UI_CONFIRM_YES,Confirm,Confirmar,Confirmar,Bestätigen
+UI_CONFIRM_NO,Cancel,Cancelar,Cancelar,Abbrechen
+UI_DEMOLISH_BTN,Demolish,Demolir,Demoler,Abreißen
+UI_CIT_SATIETY,SATIETY,SACIEDADE,SACIEDAD,SÄTTIGUNG
+UI_UNIT_COMMAND,UNIT COMMAND,COMANDO TÁTICO,COMANDO TÁCTICO,TRUPPENBEFEHL

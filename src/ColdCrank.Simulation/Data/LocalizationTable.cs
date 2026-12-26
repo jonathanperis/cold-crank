@@ -214,6 +214,10 @@ public static class LocalizationTable
         ["SIM_ALERT_CHEM_FIRE"] = "Chemical fire",
         ["SIM_ALERT_AMMO_LOW"] = "Low ammo",
         ["SIM_ALERT_NOMAD_RAID"] = "NOMAD RAID",
+        ["SIM_ALERT_CASUALTY"] = "Citizen casualty",
+        ["SIM_ALERT_ULTIMATUM"] = "Radio ultimatum",
+        ["SIM_ALERT_REFUGEES"] = "Refugee convoy arrived",
+        ["SIM_ALERT_STRIKE"] = "Worker strike!",
         ["SIM_ALERT_GENERIC"] = "Alert",
 
         // Milestones
@@ -275,7 +279,8 @@ public static class LocalizationTable
 
     public static int ApplyUtf8TabSeparated(ReadOnlySpan<byte> utf8Bytes)
     {
-        if (utf8Bytes.IsEmpty)
+        s_overrides.Clear();
+        if (utf8Bytes.IsEmpty || utf8Bytes.Length > 131072)
         {
             return 0;
         }
@@ -283,7 +288,7 @@ public static class LocalizationTable
         string text = Encoding.UTF8.GetString(utf8Bytes);
         int applied = 0;
         int start = 0;
-        while (start < text.Length)
+        while (start < text.Length && applied < s_defaults.Count)
         {
             int nl = text.IndexOf('\n', start);
             int end = nl >= 0 ? nl : text.Length;
@@ -299,12 +304,25 @@ public static class LocalizationTable
                 if (tab > start)
                 {
                     string key = text.Substring(start, tab - start);
-                    int valStart = tab + 1;
-                    int valLen = (start + lineLen) - valStart;
-                    if (valLen > 0)
+                    if (s_defaults.ContainsKey(key))
                     {
-                        s_overrides[key] = text.Substring(valStart, valLen);
-                        applied++;
+                        int valStart = tab + 1;
+                        int valLen = Math.Min(256, (start + lineLen) - valStart);
+                        if (valLen > 0)
+                        {
+                            string rawVal = text.Substring(valStart, valLen);
+                            StringBuilder clean = new(rawVal.Length);
+                            for (int ci = 0; ci < rawVal.Length; ci++)
+                            {
+                                char ch = rawVal[ci];
+                                if (ch >= 0x20 && ch != 0x7F) clean.Append(ch);
+                            }
+                            if (clean.Length > 0)
+                            {
+                                s_overrides[key] = clean.ToString();
+                                applied++;
+                            }
+                        }
                     }
                 }
             }

@@ -42,6 +42,8 @@ func sync_sim_localization() -> void:
 func toggle_system_menu() -> void:
 	var hud = main.hud_coord
 	hud.system_open = not hud.system_open
+	if hud.system_overlay != null: hud.system_overlay.visible = hud.system_open
+	if hud.system_panel != null: hud.system_panel.visible = hud.system_open
 	if main.sim == null:
 		return
 	if hud.system_open:

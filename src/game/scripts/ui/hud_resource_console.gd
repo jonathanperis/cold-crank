@@ -47,7 +47,7 @@ const WRK_ICON_FILES := [
 func _ready() -> void:
 	custom_minimum_size = Vector2(382, 100)
 	size = Vector2(382, 100)
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
 		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
@@ -77,6 +77,12 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
 	var chm_tr: int = _trend_dir(eco[20]) if eco.size() >= 25 else 0
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var am_tr: int = _trend_dir(eco[26]) if eco.size() >= 31 else 0
+	var crude: float = eco[1] if eco.size() >= 2 else 0.0
+	var raw_food: float = eco[4] if eco.size() >= 5 else 0.0
+	tooltip_text = "Diesel: %.0fL (Common) / %.0fL (Additive) · Crude: %.0fL\nSteel: %.0f · Chemicals: %.0f · Raw Food: %.0f / Meals: %.0f · Ammo: %.0f\nWorkforce — Workers: %d · Engineers: %d · Drivers: %d · Soldiers: %d\n%s" % [
+		eco[2], add_tot, crude, eco[0], chm, raw_food, eco[5], am,
+		int(eco[7]), int(eco[8]), int(eco[9]), int(eco[10]), p_tooltip
+	]
 
 	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, "%.0f" % eco[5], "%.0f" % am]
 	var next_tr := [_trend_dir(eco[17]), 0, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
@@ -217,7 +223,7 @@ func _draw() -> void:
 	# Phase 3: All strings batched with single font atlas into 1 draw call
 	for i in range(6):
 		var cx := 10.0 + float(i) * cell_w
-		draw_string(f_bold, Vector2(cx + 22, 47), _res_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 30, 15, SNOW)
+		draw_string(f_bold, Vector2(cx + 21, 47), _res_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 33, 14, SNOW)
 	for i in range(4):
 		var wx := 10.0 + float(i) * 52.0
 		draw_string(f_bold, Vector2(wx + 25, 83), _wrk_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 26, 15, SNOW)

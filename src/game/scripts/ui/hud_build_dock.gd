@@ -34,7 +34,7 @@ const CAT_ICONS := [
 	"ico_cat_military.png",
 	"ico_cat_roads.png",
 ]
-const HOTKEYS := ["Q", "W", "E", "R", "T", "Y", "U"]
+const HOTKEYS := ["1", "2", "3", "4", "5", "6", "7"]
 
 const ITEM_SPECS := {
 	21: "Extracts 3.2 Crude Oil/s · 2 Workers · 24h",
@@ -76,6 +76,7 @@ var _current_steel: float = 999.0
 var _inspect_mode: bool = false
 var _custom_tab: String = ""
 var _unlocked_map: Dictionary = {}
+var _live_costs: Dictionary = {}
 var _hovered_item: Dictionary = {}
 var _hovered_slot_idx: int = -1
 var _hovered_cat_idx: int = -1
@@ -111,7 +112,7 @@ var _sb_sock_pressed: StyleBoxFlat = null
 func _ready() -> void:
 	custom_minimum_size = Vector2(768, 96)
 	size = Vector2(768, 96)
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
 		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
@@ -233,6 +234,23 @@ func configure_categories(p_categories: Array[Dictionary]) -> void:
 	populate_items(_active_cat)
 
 
+func _item_cost(item_d: Dictionary) -> float:
+	return float(_live_costs.get(int(item_d["kind"]), item_d["cost"]))
+
+
+func sync_catalog_costs(sim_node: Node) -> void:
+	if sim_node == null:
+		return
+	for cat in _categories:
+		for item_d in cat["items"]:
+			var kind: int = item_d["kind"]
+			if kind < 100:
+				var c: float = sim_node.get_building_catalog_cost(kind)
+				if c > 0.0:
+					_live_costs[kind] = c
+	queue_redraw()
+
+
 func _compute_layout_rects() -> void:
 	_cat_rects.clear()
 	_item_rects.clear()
@@ -323,7 +341,7 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	if _hover_card == null:
 		return
 	var kind: int = item["kind"]
-	var cost: float = float(item["cost"])
+	var cost: float = _item_cost(item)
 	var nm: String = tr(item["label"]).split("(")[0].strip_edges()
 	_hover_title.text = "%s%s" % [nm, ("  [%s]" % hk) if not hk.is_empty() else ""]
 	var can_afford := _current_steel >= cost
@@ -361,7 +379,7 @@ func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mo
 			break
 	var steel_flip := false
 	for item_d in _active_items:
-		var cost: float = float(item_d["cost"])
+		var cost: float = _item_cost(item_d)
 		if (_current_steel >= cost) != (p_steel >= cost):
 			steel_flip = true
 			break
@@ -468,7 +486,7 @@ func _draw() -> void:
 			var ir := _item_rects[si]
 			var item_d: Dictionary = _active_items[si]
 			var kind: int = item_d["kind"]
-			var cost: float = float(item_d["cost"])
+			var cost: float = _item_cost(item_d)
 			var can_afford := _current_steel >= cost
 			var is_active := (kind == _active_build_kind)
 			var is_hov := (si == _hovered_slot_idx)
@@ -506,7 +524,7 @@ func _draw() -> void:
 			var itex: Texture2D = _item_icon_texs[si] if si < _item_icon_texs.size() else null
 			if itex != null:
 				var ir := _item_rects[si]
-				var can_afford := _current_steel >= float(_active_items[si]["cost"])
+				var can_afford := _current_steel >= _item_cost(_active_items[si])
 				var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
 				var tint := Color.WHITE if (can_afford and unlocked) else (Color(0.45, 0.45, 0.50, 0.60) if not unlocked else Color(0.75, 0.62, 0.62, 0.85))
 				draw_texture_rect(itex, Rect2(ir.position.x + 4.0, ir.position.y + 4.0, ir.size.x - 8.0, ir.size.y - 8.0), false, tint)
@@ -518,7 +536,7 @@ func _draw() -> void:
 			if si >= _active_items.size():
 				break
 			var ir := _item_rects[si]
-			var cost: float = float(_active_items[si]["cost"])
+			var cost: float = _item_cost(_active_items[si])
 			var can_afford := _current_steel >= cost
 			var cost_w := 21.0 if cost >= 10.0 else 15.0
 			var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))

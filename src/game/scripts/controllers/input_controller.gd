@@ -83,6 +83,14 @@ func handle_unhandled_input(event: InputEvent) -> void:
 			return
 		if hud.system_open and k.keycode != KEY_ESCAPE and k.keycode != KEY_F10:
 			return
+		if k.is_action_pressed("build_tab_prev"):
+			build_cat_index = (build_cat_index + main.BUILD_CATEGORIES.size() - 1) % main.BUILD_CATEGORIES.size()
+			if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+			return
+		if k.is_action_pressed("build_tab_next"):
+			build_cat_index = (build_cat_index + 1) % main.BUILD_CATEGORIES.size()
+			if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+			return
 		match k.keycode:
 			KEY_SPACE: toggle_pause()
 			KEY_Z: set_speed(1)
@@ -120,8 +128,33 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				var g_idx := int(k.keycode - KEY_1) + 1
 				if k.ctrl_pressed or k.meta_pressed:
 					main.sim.save_control_group(g_idx)
+					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
+				elif build_mode and g_idx <= 7 and hud.build_dock != null:
+					var cat_items: Array = main.BUILD_CATEGORIES[clampi(build_cat_index, 0, main.BUILD_CATEGORIES.size() - 1)]["items"]
+					if g_idx - 1 < cat_items.size():
+						select_build_item_by_kind(int(cat_items[g_idx - 1]["kind"]))
+						if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
 				elif main.sim.recall_control_group(g_idx) > 0:
 					clear_selection()
+					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
+			KEY_BRACKETLEFT:
+				build_cat_index = (build_cat_index + main.BUILD_CATEGORIES.size() - 1) % main.BUILD_CATEGORIES.size()
+				if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
+			KEY_BRACKETRIGHT:
+				build_cat_index = (build_cat_index + 1) % main.BUILD_CATEGORIES.size()
+				if hud.build_dock != null: hud.build_dock.populate_items(build_cat_index)
+				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
+			KEY_DELETE, KEY_BACKSPACE:
+				if selected_entity_raw != 0 and main.sim.get_entity_kind(selected_entity_raw) == 3:
+					var cap_ent := selected_entity_raw
+					hud.request_confirm("Salvage ruin for scrap steel?", func():
+						main.sim.set_ruin_destiny(cap_ent, 1)
+						main.world_renderer.overlay_dirty = true
+					)
+				elif build_mode:
+					build_mode = false
+					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
 			KEY_B:
 				if not build_mode:
 					build_mode = true
@@ -225,12 +258,15 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, wr.last_surface_bytes, wr.win_origin_x, wr.win_origin_y) >= 35
 					if on_road:
 						hud.show_toast("Blocked: overlaps active road.")
+						if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 					else:
 						var perr: int = main.sim.get_placement_error(tile.x, tile.y, kind)
 						if perr != 0:
 							hud.show_toast(_placement_error_text(perr, float(get_active_build_item()["cost"])))
+							if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 						else:
 							main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
+							if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_confirm()
 					if kind == 22 or kind == 31:
 						is_drag_painting = true
 						last_drag_tile = tile
@@ -363,3 +399,7 @@ func jump_to_first_alert() -> void:
 	var tgt: PackedFloat32Array = main.sim.get_alert_target_tile(0)
 	if tgt.size() == 2:
 		main._camera_rig.position = Vector3(tgt[0], 0.0, tgt[1])
+
+
+func jump_to_world_pos(wx: float, wz: float) -> void:
+	main._camera_rig.position = Vector3(wx, 0.0, wz)
