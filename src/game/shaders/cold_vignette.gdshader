@@ -32,27 +32,28 @@ float fbm(vec2 p) {
 }
 
 void fragment() {
-	vec2 p = (UV - 0.5) * vec2(1.14, 1.0);
+	float aspect = SCREEN_PIXEL_SIZE.y / max(SCREEN_PIXEL_SIZE.x, 1e-5);
+	vec2 p = (UV - 0.5) * vec2(aspect / 1.7777778, 1.0) * vec2(1.14, 1.0);
 	float dist = length(p) * 1.46;
-	if (dist < 0.46) {
+	if (dist < 0.44) {
 		COLOR = vec4(0.0);
 	} else {
 		// Subtle cold dark-slate cinematic vignette
-		float base_vig = smoothstep(0.50, 1.20, dist) * (0.14 + frost_intensity * 0.22);
+		float base_vig = smoothstep(0.48, 1.18, dist) * (0.14 + frost_intensity * 0.24);
 		vec3 col = vec3(0.045, 0.070, 0.098);
 		float alpha = base_vig;
 
-		// Crystalline pale-cyan rime frost creeping into outer borders during severe blizzards
+		// Aspect-corrected crystalline pale-cyan rime frost creeping inward during severe blizzards
 		if (frost_intensity > 0.01) {
-			vec2 cp = UV * vec2(18.0, 10.5);
+			vec2 cp = vec2((UV.x - 0.5) * aspect * 10.5 + 9.0, UV.y * 10.5);
 			float n = fbm(cp + vec2(sin(time_sec * 0.08) * 0.08, 0.0));
-			float fine = noise2d(cp * 3.8 + n * 1.4);
-			float edge = smoothstep(0.56, 1.04, dist + (n - 0.48) * 0.24);
-			float crystal = smoothstep(0.40, 0.86, fine) * edge;
-			float frost_a = clamp((edge * 0.52 + crystal * 0.55) * frost_intensity, 0.0, 0.82);
-			vec3 frost_col = mix(vec3(0.68, 0.84, 0.96), vec3(0.88, 0.96, 1.0), fine);
+			float fine = noise2d(cp * 4.2 + n * 1.5);
+			float edge = smoothstep(0.52, 0.98, dist + (n - 0.48) * 0.26);
+			float crystal = smoothstep(0.36, 0.80, fine) * edge;
+			float frost_a = clamp((edge * 0.56 + crystal * 0.62) * frost_intensity, 0.0, 0.86);
+			vec3 frost_col = mix(vec3(0.70, 0.86, 0.97), vec3(0.92, 0.98, 1.0), fine);
 			col = mix(col, frost_col, clamp(frost_a / max(0.001, alpha + frost_a), 0.0, 1.0));
-			alpha = clamp(alpha + frost_a * (1.0 - alpha * 0.40), 0.0, 0.82);
+			alpha = clamp(alpha + frost_a * (1.0 - alpha * 0.38), 0.0, 0.86);
 		}
 
 		COLOR = vec4(col, alpha);

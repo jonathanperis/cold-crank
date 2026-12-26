@@ -1,7 +1,7 @@
 keys,en,pt_BR,es,de
 UI_PAUSED,[PAUSED],[PAUSADO],[PAUSA],[PAUSE]
 UI_POLICY_AUTO,Auto-Inject,Auto-Injeção,Auto-Inyección,Auto-Einspritz.
-UI_POLICY_MANUAL,Inject: Off,Injeção: Off,Inyección: Off,Einspritz.: Aus
+UI_POLICY_MANUAL,Inject: Off,Injeção: Desl.,Inyección: Apag.,Einspritz.: Aus
 UI_MILESTONES_BTN,Milestones,Marcos,Hitos,Meilensteine
 UI_FOLLOW_CAM,Follow Camera,Seguir Câmera,Seguir Cámara,Kamera folgen
 UI_FOLLOWING,Following ✓,Seguindo ✓,Siguiendo ✓,Folge ✓
@@ -287,7 +287,7 @@ UI_BLD_RAIL,Rail (8),Trilho (8),Riel (8),Schiene (8)
 UI_BLD_STATION,Station (65),Estação (65),Estación (65),Bahnhof (65)
 UI_DIPLO_BTN,Diplomacy,Diplomacia,Diplomacia,Diplomatie
 UI_DIPLO_TITLE,PRAGMATIC DIPLOMACY,DIPLOMACIA PRAGMÁTICA,DIPLOMACIA PRAGMÁTICA,PRAGMATISCHE DIPLOMATIE
-UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25 Dsl, 15 Stl)","Tributo Nômade (25 Dsl, 15 Aç)","Tributo Nómada (25 Dsl, 15 Ac)","Nomadentribut (25 Dsl, 15 St)"
+UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25–45 Dsl, 15 Stl)","Tributo Nômade (25–45 Dsl, 15 Aç)","Tributo Nómada (25–45 Dsl, 15 Ac)","Nomadentribut (25–45 Dsl, 15 St)"
 UI_DIP_TRENCH_TRUCE,"Trench Truce (20 Chm, 20 Stl)","Trégua Trincheira (20 Qm, 20 Aç)","Tregua Trinchera (20 Qm, 20 Ac)","Waffenruhe (20 Ch, 20 St)"
 UI_DIP_RAIL_TRADE,Rail Trade (30 Stl -> Chm/Oil),Troca Ferrovia (30 Aç -> Qm/Ól),Comercio Riel (30 Ac -> Qm/Cr),Bahnhandel (30 St -> Ch/Öl)
 UI_MENU_BTN,Menu,Menu,Menú,Menü
@@ -312,7 +312,7 @@ UI_VICTORY_TITLE,EXPEDITION SECURED,EXPEDIÇÃO ASSEGURADA,EXPEDICIÓN ASEGURADA
 UI_DEFEAT_TITLE,CITY LOST — TOTAL COLLAPSE,CIDADE PERDIDA — COLAPSO TOTAL,CIUDAD PERDIDA — COLAPSO TOTAL,STADT VERLOREN — KOLLAPS
 UI_BTN_CONTINUE_ENDLESS,Continue Endless,Continuar Infinito,Continuar Sin Fin,Endlos fortsetzen
 UI_BTN_RESTART,New Expedition,Nova Expedição,Nueva Expedición,Neue Expedition
-UI_BTN_NEW_SEED,New Game / Seed,Novo Jogo / Seed,Nuevo Juego / Semilla,Neues Spiel / Seed
+UI_BTN_NEW_SEED,New Game / Seed,Novo Jogo / Semente,Nuevo Juego / Semilla,Neues Spiel / Seed
 UI_TITLE_SANDBOX,Sandbox Metropolis (47 Assets),Metrópole Sandbox (47 Assets),Metrópolis Sandbox (47 Assets),Sandbox-Metropole (47 Assets)
 UI_BTN_SANDBOX,Sandbox Map,Mapa Sandbox,Mapa Sandbox,Sandbox-Karte
 UI_TOAST_SANDBOX,Sandbox Metropolis — Open Frontier,Metrópole Sandbox — Fronteira Aberta,Metrópolis Sandbox — Frontera Abierta,Sandbox-Metropole — Offene Grenze
@@ -343,7 +343,7 @@ UI_CONFIRM_NO,Cancel,Cancelar,Cancelar,Abbrechen
 UI_DEMOLISH_BTN,Demolish,Demolir,Demoler,Abreißen
 UI_CIT_SATIETY,SATIETY,SACIEDADE,SACIEDAD,SÄTTIGUNG
 UI_UNIT_COMMAND,UNIT COMMAND,COMANDO TÁTICO,COMANDO TÁCTICO,TRUPPENBEFEHL
-UI_SYS_LOAD_AUTOSAVE,Load Autosave,Carregar Auto,Cargar Auto,Autosave laden
+UI_SYS_LOAD_AUTOSAVE,Load Autosave,Carregar Autosave,Cargar Auto,Autosave laden
 UI_CONFIRM_QUIT,Quit Cold Crank to Desktop?,Sair de Cold Crank?,¿Salir de Cold Crank?,Cold Crank beenden?
 UI_CONFIRM_SANDBOX,Switch to Sandbox Metropolis?,Mudar para Metrópole Sandbox?,¿Cambiar a Metrópolis Sandbox?,Zur Sandbox-Metropole wechseln?
 UI_CONFIRM_TITLE_RET,Return to Title Screen? Unsaved progress will be lost.,Voltar ao título? Progresso não salvo será perdido.,¿Volver al título? Se perderá el progreso no guardado.,Zum Titel zurück? Ungespeicherter Fortschritt geht verloren.
@@ -364,7 +364,7 @@ UI_CAT_TAB_BASE,CIVIC & BASE,BASE E CÍVICO,BASE Y CÍVICO,BASIS & ZIVIL
 UI_CAT_TAB_T2,TIER 2 INDUSTRY,INDÚSTRIA NÍVEL 2,INDUSTRIA NIVEL 2,INDUSTRIE STUFE 2
 UI_CAT_TAB_MILITARY,MILITARY & RAIL,MILITAR E FERROVIA,MILITAR Y RIEL,MILITÄR & BAHN
 UI_CAT_TAB_ROADS,ROADS,ESTRADAS,CARRETERAS,STRASSEN
-UI_TIP_DEMOLISH,Demolish selected building (50% Steel) or salvage ruin [Delete],Demolir prédio (50% aço) ou desmontar ruína [Delete],Demoler edificio (50% acero) o ruina [Delete],Gebäude abreißen (50% Stahl) / Ruine bergen [Entf]
+UI_TIP_DEMOLISH,Demolish selected building (50% Steel) or salvage ruin [Delete],Demolir prédio (50% aço) ou desmontar ruína [Del],Demoler edificio (50% acero) o ruina [Supr],Gebäude abreißen (50% Stahl) / Ruine bergen [Entf]
 UI_TIP_CANCEL_BUILD,Exit placement mode [Esc / RMB],Sair do modo construção [Esc / RMB],Salir del modo construcción [Esc / RMB],Baumodus beenden [Esc / RMB]
 UI_TIP_SPD_PLAY,Resume simulation speed [Space],Retomar velocidade [Espaço],Reanudar velocidad [Espacio],Fortsetzen [Leertaste]
 UI_TIP_SPD_PAUSE,Pause simulation [Space],Pausar simulação [Espaço],Pausar simulación [Espacio],Pause [Leertaste]
@@ -490,7 +490,7 @@ UI_ACH_UNLOCKED,unlocked,desbloqueadas,desbloqueados,freigeschaltet
 UI_SLOT_EMPTY,Slot %d — Empty,Slot %d — Vazio,Ranura %d — Vacía,Platz %d — Leer
 UI_SLOT_META,Slot %d — D%d · %d KB · Seed %s,Slot %d — D%d · %d KB · Semente %s,Ranura %d — D%d · %d KB · Semilla %s,Platz %d — T%d · %d KB · Seed %s
 UI_ALERT_TAG_LOGI,LOGISTICS,LOGÍSTICA,LOGÍSTICA,LOGISTIK
-UI_Q_TRACTOR,Tractor 30,Trator 30,Tractor 30,Traktor 30
+UI_Q_TRACTOR,Tractor 35,Trator 35,Tractor 35,Traktor 35
 UI_DOCK_LOCK,LOCK,BLOQ,BLOQ,SPER
 UI_PRESET_APPLIED,Graphics Preset: %s,Predefinição Gráfica: %s,Ajuste Gráfico: %s,Grafikprofil: %s
 UI_IRONMAN_LOCKED,Ironman mode: manual save/load slots are disabled.,Modo Ferro: salvar/carregar manual desativado.,Modo Hierro: ranuras manuales desactivadas.,Eisenmann: manuelles Speichern/Laden gesperrt.
@@ -529,3 +529,20 @@ SIM_SQ_AMMO,Ammo,Mun,Mun,Mun
 SIM_SQ_FUEL,Fuel,Comb,Comb,Dies
 SIM_SQ_WARM,WARM,QUENTE,CAL.,WARM
 SIM_SQ_OFF,OFF,DESL,OFF,AUS
+UI_SYS_DISPLAY_MODE,Display,Tela,Pantalla,Anzeige
+UI_SYS_FULLSCREEN,Fullscreen,Tela Cheia,Pantalla Completa,Vollbild
+UI_SYS_WINDOWED,Windowed,Janela,Ventana,Fenster
+UI_SYS_VSYNC,VSync,VSync,VSync,VSync
+UI_SYS_ON,ON,LIG.,ACT.,AN
+UI_SYS_OFF,OFF,DESL.,APAG.,AUS
+SIM_ALERT_CRIT,[CRIT],[CRÍT],[CRÍT],[KRIT]
+SIM_ALERT_WARN,[WARN],[AVISO],[AVISO],[WARN]
+SIM_PHASE_GARRISONED,Garrisoned,Guarnecido,Guarnecido,Besetzt
+SIM_LBL_TANK,Tank,Tanque,Tanque,Tank
+SIM_LBL_QUEUE,Queue,Fila,Cola,Warteschl.
+SIM_LBL_GARRISON,Garrison,Guarnição,Guarnición,Garnison
+SIM_BLIZZ_MANUAL,Manual,Manual,Manual,Manuell
+SIM_BLIZZ_AUTO,Auto-Inject,Auto-Injeção,Auto-Inyección,Auto-Einspritz.
+SIM_SEC_NORMAL,Normal,Normal,Normal,Normal
+SIM_SEC_ALARM,Alarm,Alarme,Alarma,Alarm
+SIM_SEC_EVAC,Evacuate,Evacuar,Evacuar,Evakuieren

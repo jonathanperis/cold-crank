@@ -4,8 +4,9 @@
 Matches docs/concepts/assets/part_fire_plume_turnaround.jpg 1:1:
 rounded molten base, sinuous S-curving billowing flame tongues, wide roaring depth in SIDE,
 and thick curled soot-dark apex hook (not straight spikes or garlic petals).
-Note: In live gameplay, main.gd:411-412 replaces pk == 7 with M7 volumetric billboard quads
-(`vfx_fire.gdshader`), while part_fire_plume.glb remains validated by verify_m4_headless.gd (<= 8,000 tris).
+Note: Historical Option A studio sculpt preserved for archival reference. The runtime `.glb` was
+pruned in Wave 2A and replaced in live gameplay (`WorldRenderer`) by M7 volumetric billboard quads
+(`vfx_fire.gdshader`); `verify_m4_headless.gd` now validates `47` runtime `.glb`s.
 Orientation:
   - -Y = FRONT, +Y = BACK, +Z = UP, base strictly grounded at Z = 0.000
 Target bounds: X ~ [-0.58, +0.60], Y ~ [-0.44, +0.44], Z = [0.000, ~1.64].

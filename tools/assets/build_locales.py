@@ -180,6 +180,13 @@ EXTRA_EN = {
     "UI_SLOT_EMPTY": "Slot %d — Empty",
     "UI_SLOT_META": "Slot %d — D%d · %d KB · Seed %s",
     "UI_POLICY_MANUAL": "Inject: Off",
+    "UI_SYS_DISPLAY_MODE": "Display",
+    "UI_SYS_FULLSCREEN": "Fullscreen",
+    "UI_SYS_WINDOWED": "Windowed",
+    "UI_SYS_VSYNC": "VSync",
+    "UI_SYS_ON": "ON",
+    "UI_SYS_OFF": "OFF",
+    "UI_DIP_NOMAD_TRIBUTE": "Nomad Tribute (25–45 Dsl, 15 Stl)",
     "UI_TITLE_SANDBOX": "Sandbox Metropolis (47 Assets)",
     "UI_TOAST_SANDBOX": "Sandbox Metropolis — Open Frontier",
     "UI_TITLE_FOOTER": "47 HERO ASSETS · OPEN FRONTIER",
@@ -188,7 +195,7 @@ EXTRA_EN = {
     "UI_BLD_BARRACKS": "Barracks (35)",
     "UI_BLD_ARMORY": "Armory (20)",
     "UI_BLD_DUAL": "Dual Fac (50)",
-    "UI_Q_TRACTOR": "Tractor 30",
+    "UI_Q_TRACTOR": "Tractor 35",
     "UI_DOCK_LOCK": "LOCK",
     "UI_PRESET_APPLIED": "Graphics Preset: %s",
     "UI_IRONMAN_LOCKED": "Ironman mode: manual save/load slots are disabled.",
@@ -227,13 +234,24 @@ EXTRA_EN = {
     "SIM_SQ_FUEL": "Fuel",
     "SIM_SQ_WARM": "WARM",
     "SIM_SQ_OFF": "OFF",
+    "SIM_ALERT_CRIT": "[CRIT]",
+    "SIM_ALERT_WARN": "[WARN]",
+    "SIM_PHASE_GARRISONED": "Garrisoned",
+    "SIM_LBL_TANK": "Tank",
+    "SIM_LBL_QUEUE": "Queue",
+    "SIM_LBL_GARRISON": "Garrison",
+    "SIM_BLIZZ_MANUAL": "Manual",
+    "SIM_BLIZZ_AUTO": "Auto-Inject",
+    "SIM_SEC_NORMAL": "Normal",
+    "SIM_SEC_ALARM": "Alarm",
+    "SIM_SEC_EVAC": "Evacuate",
 }
 
 # Complete translations keyed by key -> (pt_BR, es, de).
 TR = {
     "UI_PAUSED": ("[PAUSADO]", "[PAUSA]", "[PAUSE]"),
     "UI_POLICY_AUTO": ("Auto-Injeção", "Auto-Inyección", "Auto-Einspritz."),
-    "UI_POLICY_MANUAL": ("Injeção: Off", "Inyección: Off", "Einspritz.: Aus"),
+    "UI_POLICY_MANUAL": ("Injeção: Desl.", "Inyección: Apag.", "Einspritz.: Aus"),
     "UI_MILESTONES_BTN": ("Marcos", "Hitos", "Meilensteine"),
     "UI_FOLLOW_CAM": ("Seguir Câmera", "Seguir Cámara", "Kamera folgen"),
     "UI_FOLLOWING": ("Seguindo ✓", "Siguiendo ✓", "Folge ✓"),
@@ -309,7 +327,7 @@ TR = {
     "UI_BTN_UNGARRISON": ("Retirar", "Retirar", "Räumen"),
     "UI_DIPLO_BTN": ("Diplomacia", "Diplomacia", "Diplomatie"),
     "UI_DIPLO_TITLE": ("DIPLOMACIA PRAGMÁTICA", "DIPLOMACIA PRAGMÁTICA", "PRAGMATISCHE DIPLOMATIE"),
-    "UI_DIP_NOMAD_TRIBUTE": ("Tributo Nômade (25 Dsl, 15 Aç)", "Tributo Nómada (25 Dsl, 15 Ac)", "Nomadentribut (25 Dsl, 15 St)"),
+    "UI_DIP_NOMAD_TRIBUTE": ("Tributo Nômade (25–45 Dsl, 15 Aç)", "Tributo Nómada (25–45 Dsl, 15 Ac)", "Nomadentribut (25–45 Dsl, 15 St)"),
     "UI_DIP_TRENCH_TRUCE": ("Trégua Trincheira (20 Qm, 20 Aç)", "Tregua Trinchera (20 Qm, 20 Ac)", "Waffenruhe (20 Ch, 20 St)"),
     "UI_DIP_RAIL_TRADE": ("Troca Ferrovia (30 Aç -> Qm/Ól)", "Comercio Riel (30 Ac -> Qm/Cr)", "Bahnhandel (30 St -> Ch/Öl)"),
     "UI_MENU_BTN": ("Menu", "Menú", "Menü"),
@@ -318,7 +336,13 @@ TR = {
     "UI_SYS_SAVES": ("SLOTS DE SALVAMENTO", "RANURAS DE GUARDADO", "SPEICHERPLÄTZE"),
     "UI_SYS_SAVE_SLOT": ("Salvar Slot", "Guardar Ranura", "Speichern"),
     "UI_SYS_LOAD_SLOT": ("Carregar Slot", "Cargar Ranura", "Laden"),
-    "UI_SYS_LOAD_AUTOSAVE": ("Carregar Auto", "Cargar Auto", "Autosave laden"),
+    "UI_SYS_LOAD_AUTOSAVE": ("Carregar Autosave", "Cargar Auto", "Autosave laden"),
+    "UI_SYS_DISPLAY_MODE": ("Tela", "Pantalla", "Anzeige"),
+    "UI_SYS_FULLSCREEN": ("Tela Cheia", "Pantalla Completa", "Vollbild"),
+    "UI_SYS_WINDOWED": ("Janela", "Ventana", "Fenster"),
+    "UI_SYS_VSYNC": ("VSync", "VSync", "VSync"),
+    "UI_SYS_ON": ("LIG.", "ACT.", "AN"),
+    "UI_SYS_OFF": ("DESL.", "APAG.", "AUS"),
     "UI_SYS_AUDIO": ("ÁUDIO", "AUDIO", "AUDIO"),
     "UI_SYS_MASTER": ("Mestre", "Principal", "Gesamt"),
     "UI_SYS_WIND": ("Vento", "Viento", "Wind"),
@@ -345,7 +369,7 @@ TR = {
     "UI_DEFEAT_TITLE": ("CIDADE PERDIDA — COLAPSO TOTAL", "CIUDAD PERDIDA — COLAPSO TOTAL", "STADT VERLOREN — KOLLAPS"),
     "UI_BTN_CONTINUE_ENDLESS": ("Continuar Infinito", "Continuar Sin Fin", "Endlos fortsetzen"),
     "UI_BTN_RESTART": ("Nova Expedição", "Nueva Expedición", "Neue Expedition"),
-    "UI_BTN_NEW_SEED": ("Novo Jogo / Seed", "Nuevo Juego / Semilla", "Neues Spiel / Seed"),
+    "UI_BTN_NEW_SEED": ("Novo Jogo / Semente", "Nuevo Juego / Semilla", "Neues Spiel / Seed"),
     "UI_TITLE_SANDBOX": ("Metrópole Sandbox (47 Assets)", "Metrópolis Sandbox (47 Assets)", "Sandbox-Metropole (47 Assets)"),
     "UI_BTN_SANDBOX": ("Mapa Sandbox", "Mapa Sandbox", "Sandbox-Karte"),
     "UI_TOAST_SANDBOX": ("Metrópole Sandbox — Fronteira Aberta", "Metrópolis Sandbox — Frontera Abierta", "Sandbox-Metropole — Offene Grenze"),
@@ -377,7 +401,7 @@ TR = {
     "UI_UNIT_COMMAND": ("COMANDO TÁTICO", "COMANDO TÁCTICO", "TRUPPENBEFEHL"),
     "UI_INSPECT_TAB": ("INSPETOR DE ESTRUTURA", "INSPECTOR DE ESTRUCTURA", "GEBÄUDE-INSPEKTOR"),
     "UI_BUILD_TAB": ("CONSTRUIR", "CONSTRUIR", "BAUEN"),
-    "UI_TIP_DEMOLISH": ("Demolir prédio (50% aço) ou desmontar ruína [Delete]", "Demoler edificio (50% acero) o ruina [Delete]", "Gebäude abreißen (50% Stahl) / Ruine bergen [Entf]"),
+    "UI_TIP_DEMOLISH": ("Demolir prédio (50% aço) ou desmontar ruína [Del]", "Demoler edificio (50% acero) o ruina [Supr]", "Gebäude abreißen (50% Stahl) / Ruine bergen [Entf]"),
     "UI_TIP_CANCEL_BUILD": ("Sair do modo construção [Esc / RMB]", "Salir del modo construcción [Esc / RMB]", "Baumodus beenden [Esc / RMB]"),
     "UI_TIP_SPD_PLAY": ("Retomar velocidade [Espaço]", "Reanudar velocidad [Espacio]", "Fortsetzen [Leertaste]"),
     "UI_TIP_SPD_PAUSE": ("Pausar simulação [Espaço]", "Pausar simulación [Espacio]", "Pause [Leertaste]"),
@@ -453,7 +477,7 @@ TR = {
     "UI_DIST_ALARM": ("Alarme", "Alarma", "Alarm"),
     "UI_DIST_EVAC": ("Evacuar", "Evacuar", "Evakuieren"),
     "UI_Q_PLOW": ("Pá 25", "Quit. 25", "Pflug 25"),
-    "UI_Q_TRACTOR": ("Trator 30", "Tractor 30", "Traktor 30"),
+    "UI_Q_TRACTOR": ("Trator 35", "Tractor 35", "Traktor 35"),
     "UI_Q_HT": ("HT 45", "HT 45", "HT 45"),
     "UI_Q_TANK": ("Tanq 85", "Tanq 85", "Panz 85"),
     "UI_Q_ARTY": ("Art. 95", "Art. 95", "Art. 95"),
@@ -762,7 +786,21 @@ TR = {
     "SIM_M5_CONVOYS": ("Comboios", "Convoyes", "Konvois"),
     "SIM_M5_REFUGEES": ("Refugiados", "Refugiados", "Flüchtlinge"),
     "SIM_M5_SALVOS": ("Salvas", "Salvas", "Salven"),
+    "SIM_ALERT_CRIT": ("[CRÍT]", "[CRÍT]", "[KRIT]"),
+    "SIM_ALERT_WARN": ("[AVISO]", "[AVISO]", "[WARN]"),
+    "SIM_PHASE_GARRISONED": ("Guarnecido", "Guarnecido", "Besetzt"),
+    "SIM_LBL_TANK": ("Tanque", "Tanque", "Tank"),
+    "SIM_LBL_QUEUE": ("Fila", "Cola", "Warteschl."),
+    "SIM_LBL_GARRISON": ("Guarnição", "Guarnición", "Garnison"),
+    "SIM_BLIZZ_MANUAL": ("Manual", "Manual", "Manuell"),
+    "SIM_BLIZZ_AUTO": ("Auto-Injeção", "Auto-Inyección", "Auto-Einspritz."),
+    "SIM_SEC_NORMAL": ("Normal", "Normal", "Normal"),
+    "SIM_SEC_ALARM": ("Alarme", "Alarma", "Alarm"),
+    "SIM_SEC_EVAC": ("Evacuar", "Evacuar", "Evakuieren"),
 }
+
+
+SIM_KEYS_GD_PATH = os.path.join(REPO_ROOT, "src", "game", "scripts", "ui", "sim_locale_keys.gd")
 
 
 def main() -> None:
@@ -790,8 +828,19 @@ def main() -> None:
         for k, en in rows:
             pt, es, de = TR.get(k, (en, en, en))
             w.writerow([k, en, pt, es, de])
+    sim_keys = [k for k, _ in rows if k.startswith("SIM_")]
+    os.makedirs(os.path.dirname(SIM_KEYS_GD_PATH), exist_ok=True)
+    with open(SIM_KEYS_GD_PATH, "w", encoding="utf-8", newline="\n") as f:
+        f.write("class_name SimLocaleKeys\n")
+        f.write("extends RefCounted\n\n")
+        f.write("## Generated by tools/assets/build_locales.py — keeps SIM_* key list inside exported PCK\n")
+        f.write("## where Godot strips raw localization CSV source files.\n")
+        f.write("const SIM_KEYS: PackedStringArray = [\n")
+        for sk in sim_keys:
+            f.write(f'\t"{sk}",\n')
+        f.write("]\n")
     missing = [k for k, _ in rows if k not in TR]
-    print(f"LOCALES_BUILT rows={len(rows)} missing_tr={len(missing)}")
+    print(f"LOCALES_BUILT rows={len(rows)} sim_keys={len(sim_keys)} missing_tr={len(missing)}")
     if missing:
         print("MISSING_KEYS:", ", ".join(missing))
 

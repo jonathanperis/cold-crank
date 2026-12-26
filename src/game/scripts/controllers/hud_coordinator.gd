@@ -18,6 +18,7 @@ var system_open: bool = false
 var confirm_overlay: ColorRect = null
 var confirm_panel: PanelContainer = null
 var confirm_label: Label = null
+var _confirm_no_btn: Button = null
 var _confirm_callback: Callable = Callable()
 var outcome_overlay: ColorRect = null
 var outcome_panel: PanelContainer = null
@@ -39,6 +40,8 @@ var _slot_save_btns: Array[Button] = []
 var _slot_load_btns: Array[Button] = []
 var _autosave_load_btn: Button = null
 var _cb_btn: Button = null
+var _display_mode_btn: Button = null
+var _vsync_btn: Button = null
 var _ui_scale_slider: HSlider = null
 var _ui_scale_val: Label = null
 var _audio_sliders: Array[HSlider] = []
@@ -237,10 +240,13 @@ func _build_hud_theme(font_semi: Font, font_bold: Font) -> Theme:
 	t.set_stylebox("slider", "HSlider", sl_bg); t.set_stylebox("grabber_area", "HSlider", sl_fill); t.set_stylebox("grabber_area_highlight", "HSlider", sl_hi)
 	t.set_stylebox("focus", "HSlider", _sb_focus)
 	var ob_n := _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 8, 10, 4)
+	ob_n.content_margin_left = 14
 	ob_n.content_margin_right = 24
 	var ob_h := _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 8, 10, 4)
+	ob_h.content_margin_left = 14
 	ob_h.content_margin_right = 24
 	var ob_p := _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 8, 10, 4)
+	ob_p.content_margin_left = 14
 	ob_p.content_margin_right = 24
 	t.set_stylebox("normal", "OptionButton", ob_n)
 	t.set_stylebox("hover", "OptionButton", ob_h)
@@ -561,12 +567,14 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	overlay_legend_panel.add_child(overlay_legend_label)
 
 
-func request_confirm(message: String, on_yes: Callable) -> void:
+func request_confirm(message: String, on_yes: Callable, allow_cancel: bool = true) -> void:
 	if confirm_overlay == null:
 		on_yes.call()
 		return
 	confirm_label.text = message
 	_confirm_callback = on_yes
+	if _confirm_no_btn != null:
+		_confirm_no_btn.visible = allow_cancel
 	confirm_overlay.visible = true
 	if toast_label != null: toast_label.visible = false
 
@@ -664,8 +672,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		_set_btn_active("preset_deck", preset_deck_btn, true, main.AMBER, 0.22)
 		main.session_ctrl.save_settings()
 	); gfx_row.add_child(preset_deck_btn)
-	_cb_btn = Button.new(); _cb_btn.text = tr("UI_SYS_COLORBLIND"); _cb_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_cb_btn)
-	_locale_btns["UI_SYS_COLORBLIND"] = _cb_btn
+	_cb_btn = Button.new(); _cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_OFF")]; _cb_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_cb_btn)
 	_cb_btn.pressed.connect(func():
 		_sfx_click()
 		set_colorblind_mode(not colorblind_mode)
@@ -674,10 +681,31 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	)
 	gfx_row.add_child(_cb_btn)
 
+	var disp_row := HBoxContainer.new(); disp_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(disp_row)
+	var disp_lbl := Label.new(); disp_lbl.text = tr("UI_SYS_DISPLAY_MODE"); disp_lbl.add_theme_font_size_override("font_size", 12); disp_lbl.add_theme_color_override("font_color", main.CYAN); disp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; disp_row.add_child(disp_lbl)
+	_locale_labels["UI_SYS_DISPLAY_MODE"] = disp_lbl
+	_display_mode_btn = Button.new(); _display_mode_btn.text = tr("UI_SYS_WINDOWED"); _display_mode_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_display_mode_btn)
+	_display_mode_btn.pressed.connect(func():
+		_sfx_click()
+		atm.apply_display_mode(not atm.current_fullscreen)
+		sync_settings_widgets()
+		main.session_ctrl.save_settings()
+	)
+	disp_row.add_child(_display_mode_btn)
+	_vsync_btn = Button.new(); _vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON")]; _vsync_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_vsync_btn)
+	_vsync_btn.pressed.connect(func():
+		_sfx_click()
+		atm.apply_vsync(not atm.current_vsync)
+		sync_settings_widgets()
+		main.session_ctrl.save_settings()
+	)
+	disp_row.add_child(_vsync_btn)
+
 	var scale_row := HBoxContainer.new(); scale_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(scale_row)
 	var sc_lbl := Label.new(); sc_lbl.text = tr("UI_SYS_UI_SCALE"); sc_lbl.custom_minimum_size = Vector2(72, 0); sc_lbl.add_theme_font_size_override("font_size", 12); sc_lbl.add_theme_color_override("font_color", main.CYAN); scale_row.add_child(sc_lbl)
 	_locale_labels["UI_SYS_UI_SCALE"] = sc_lbl
-	_ui_scale_slider = HSlider.new(); _ui_scale_slider.min_value = 1.0; _ui_scale_slider.max_value = 1.5; _ui_scale_slider.step = 0.05; _ui_scale_slider.value = ui_scale; _ui_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sc_min_lbl := Label.new(); sc_min_lbl.text = "100%"; sc_min_lbl.add_theme_font_size_override("font_size", 10); sc_min_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.78)); scale_row.add_child(sc_min_lbl)
+	_ui_scale_slider = HSlider.new(); _ui_scale_slider.min_value = 1.0; _ui_scale_slider.max_value = 1.5; _ui_scale_slider.step = 0.05; _ui_scale_slider.value = ui_scale; _ui_scale_slider.tick_count = 11; _ui_scale_slider.ticks_on_borders = true; _ui_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ui_scale_val = Label.new(); _ui_scale_val.text = "%d%%" % int(round(ui_scale * 100.0)); _ui_scale_val.custom_minimum_size = Vector2(44, 0); _ui_scale_val.add_theme_font_size_override("font_size", 12)
 	_ui_scale_slider.value_changed.connect(func(v: float):
 		ui_scale = v
@@ -686,7 +714,8 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		relayout_hud()
 	)
 	_ui_scale_slider.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
-	scale_row.add_child(_ui_scale_slider); scale_row.add_child(_ui_scale_val)
+	var sc_max_lbl := Label.new(); sc_max_lbl.text = "150%"; sc_max_lbl.add_theme_font_size_override("font_size", 10); sc_max_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.78))
+	scale_row.add_child(_ui_scale_slider); scale_row.add_child(sc_max_lbl); scale_row.add_child(_ui_scale_val)
 
 	var lang_row := HBoxContainer.new(); lang_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(lang_row)
 	var lang_lbl := Label.new(); lang_lbl.text = tr("UI_SYS_LANGUAGE"); lang_lbl.add_theme_font_size_override("font_size", 12); lang_lbl.add_theme_color_override("font_color", main.CYAN); lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lang_row.add_child(lang_lbl)
@@ -737,6 +766,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	)
 	crow.add_child(cyes)
 	var cno := Button.new(); cno.text = tr("UI_CONFIRM_NO"); _apply_metal_btn(cno)
+	_confirm_no_btn = cno
 	_locale_btns["UI_CONFIRM_NO"] = cno
 	cno.pressed.connect(func(): _sfx_click(); confirm_overlay.visible = false; _confirm_callback = Callable())
 	crow.add_child(cno)
@@ -845,6 +875,8 @@ func _build_title_and_outcome(hud_theme: Theme, metal_amber_sb: StyleBox, font_b
 	var restart_btn := Button.new(); restart_btn.text = tr("UI_BTN_RESTART"); _apply_accent_btn(restart_btn, main.AMBER, 0.22)
 	_locale_btns["UI_BTN_RESTART"] = restart_btn
 	restart_btn.pressed.connect(func(): _sfx_click(); outcome_panel.visible = false; outcome_overlay.visible = false; main.session_ctrl.open_title_screen()); obtn_row.add_child(restart_btn)
+	if confirm_overlay != null:
+		hud_layer.move_child(confirm_overlay, -1)
 
 
 func _build_dock(_font_bold: Font) -> void:
@@ -943,16 +975,24 @@ func _build_dock(_font_bold: Font) -> void:
 		var uk: int = qs[1]
 		qb.pressed.connect(func():
 			if main.input_ctrl.selected_entity_raw != 0:
-				_sfx_confirm(); main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, uk)
-				show_toast(tr("UI_TOAST_QUEUED_UNIT"))
+				if bool(main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, uk)):
+					_sfx_confirm()
+					show_toast(tr("UI_TOAST_QUEUED_UNIT"))
+				else:
+					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+					show_toast(tr("UI_TOAST_INSUFFICIENT"))
 		); inspect_row.add_child(qb); dual_queue_btns.append(qb)
 
 	train_queue_btn = Button.new(); train_queue_btn.text = tr("UI_Q_TRAIN"); train_queue_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(train_queue_btn, main.AMBER, 0.22, 6, 4); train_queue_btn.visible = false
 	_locale_btns["UI_Q_TRAIN"] = train_queue_btn
 	train_queue_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0:
-			_sfx_confirm(); main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, 48)
-			show_toast(tr("UI_TOAST_QUEUED_TRAIN"))
+			if bool(main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, 48)):
+				_sfx_confirm()
+				show_toast(tr("UI_TOAST_QUEUED_TRAIN"))
+			else:
+				if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+				show_toast(tr("UI_TOAST_INSUFFICIENT"))
 	); inspect_row.add_child(train_queue_btn)
 
 	unit_cmd_btns.clear()
@@ -999,7 +1039,10 @@ func set_colorblind_mode(enabled: bool) -> void:
 		main.sim.set_colorblind_mode(enabled)
 	if main.world_renderer != null:
 		main.world_renderer.overlay_dirty = true
-	if crt_radar != null: crt_radar.colorblind_mode = enabled
+	if crt_radar != null:
+		crt_radar.colorblind_mode = enabled
+		crt_radar._refresh_overlay_btns()
+		crt_radar.queue_redraw()
 	if res_console != null: res_console.colorblind_mode = enabled; res_console.queue_redraw()
 	if gauge_cluster != null: gauge_cluster.colorblind_mode = enabled; gauge_cluster.queue_redraw()
 	var badge_cols := [
@@ -1019,6 +1062,7 @@ func set_colorblind_mode(enabled: bool) -> void:
 		_alert_tag_labels[bi].add_theme_color_override("font_color", badge_cols[bi].lightened(0.32))
 		if bi < alert_badges.size(): alert_badges[bi].self_modulate = badge_icon_tints[bi]
 	if _cb_btn != null:
+		_cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_ON" if enabled else "UI_SYS_OFF")]
 		_set_btn_active("cb_mode", _cb_btn, enabled, main.CYAN, 0.22, 8, 4)
 
 
@@ -1043,6 +1087,12 @@ func sync_settings_widgets() -> void:
 		_ui_scale_val.text = "%d%%" % int(round(ui_scale * 100.0))
 	_set_btn_active("preset_high", preset_high_btn, atm.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, atm.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
+	if _display_mode_btn != null:
+		_display_mode_btn.text = tr("UI_SYS_FULLSCREEN" if atm.current_fullscreen else "UI_SYS_WINDOWED")
+		_set_btn_active("disp_mode", _display_mode_btn, atm.current_fullscreen, main.CYAN, 0.22, 8, 4)
+	if _vsync_btn != null:
+		_vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON" if atm.current_vsync else "UI_SYS_OFF")]
+		_set_btn_active("vsync", _vsync_btn, atm.current_vsync, main.CYAN, 0.22, 8, 4)
 	set_colorblind_mode(colorblind_mode)
 	relayout_hud()
 
@@ -1175,9 +1225,9 @@ func relayout_hud() -> void:
 	if toast_label != null:
 		var tw := minf(480.0, corr_w)
 		var tx := clampf((vp.x - tw) * 0.5, left_edge, maxf(left_edge, right_edge - tw))
-		var ty := ult_y + (96.0 if (ultimatum_panel != null and ultimatum_panel.visible) else 0.0)
+		var ty := ult_y + (96.0 if (ultimatum_panel != null and ultimatum_panel.visible) else 6.0)
 		toast_label.position = Vector2(tx, ty)
-		toast_label.size = Vector2(tw, 36.0 if tw < 300.0 else 28.0)
+		toast_label.size = Vector2(tw, 48.0 if tw < 340.0 else 28.0)
 
 	# Modals clamped inside viewport (with ScrollContainer handling overflow cleanly)
 	if system_panel != null:
@@ -1347,7 +1397,9 @@ func refresh_hud() -> void:
 		var auto_pol: bool = main.sim.get_district_blizzard_policy(0) == 1
 		policy_btn.text = tr("UI_POLICY_AUTO") if auto_pol else tr("UI_POLICY_MANUAL")
 		_set_btn_active("policy", policy_btn, auto_pol, main.CYAN, 0.22, 16, 4)
-		if policy_led != null: policy_led.visible = auto_pol
+		if policy_led != null:
+			policy_led.visible = auto_pol
+			policy_led.color = main.AMBER if (auto_pol and eco.size() > 3 and eco[3] <= 0.1) else main.CYAN
 	if outcome_panel != null and outcome_overlay != null:
 		var ms_arr: PackedFloat32Array = main.sim.get_match_status()
 		if ms_arr.size() >= 5:
@@ -1382,7 +1434,7 @@ func refresh_hud() -> void:
 			var ak := int(a_buf[ao])
 			var tpos := Vector2(a_buf[ao + 2], a_buf[ao + 3])
 			var txt := alert_lines[ai] if ai < alert_lines.size() else _alert_kind_label(ak)
-			if ak in [1, 2, 3, 9, 10, 12, 13, 25, 28]:
+			if ak in [1, 2, 3, 9, 10, 13, 25, 28]:
 				if not show_crank:
 					_alert_targets[0] = tpos
 					_alert_has_target[0] = true
@@ -1394,12 +1446,12 @@ func refresh_hud() -> void:
 					_alert_has_target[1] = true
 				show_raid = true
 				tips[1].append(txt)
-			elif ak in [4, 5, 6, 7, 8, 11, 18, 20, 22, 23, 24, 27]:
+			elif ak in [4, 5, 6, 7, 8, 11, 12, 18, 20, 22, 23, 24, 27]:
 				if not show_fuel:
 					_alert_targets[2] = tpos
 					_alert_has_target[2] = true
 				show_fuel = true
-				if ak in [6, 7]:
+				if ak in [6, 7, 12]:
 					has_fuel_alert = true
 				tips[2].append(txt)
 		var tag2_key := "UI_ALERT_TAG_FUEL" if has_fuel_alert else "UI_ALERT_TAG_LOGI"
@@ -1516,8 +1568,12 @@ func refresh_hud() -> void:
 				_slot_meta_labels[si].text = main.session_ctrl.get_slot_meta_label(si + 1)
 			for sb in _slot_save_btns:
 				sb.disabled = ironman
-			for lb in _slot_load_btns:
-				lb.disabled = ironman
+			for si in range(_slot_load_btns.size()):
+				var sp := "user://saves/slot_%d.ccsv" % (si + 1)
+				var has_slot := FileAccess.file_exists(sp) or FileAccess.file_exists(sp + ".bak")
+				_slot_load_btns[si].disabled = ironman or (not has_slot)
+			if _autosave_load_btn != null:
+				_autosave_load_btn.disabled = ironman and not title_open
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
 	_set_btn_active("preset_high", preset_high_btn, main.atmosphere.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, main.atmosphere.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
@@ -1588,6 +1644,13 @@ func apply_locale(locale_code: String) -> void:
 			if String(locale_btn.get_item_metadata(li)) == locale_code:
 				locale_btn.select(li)
 				break
+	if _cb_btn != null:
+		_cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_ON" if colorblind_mode else "UI_SYS_OFF")]
+		_set_btn_active("cb_mode", _cb_btn, colorblind_mode, main.CYAN, 0.22, 8, 4)
+	if _display_mode_btn != null:
+		_display_mode_btn.text = tr("UI_SYS_FULLSCREEN" if main.atmosphere.current_fullscreen else "UI_SYS_WINDOWED")
+	if _vsync_btn != null:
+		_vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON" if main.atmosphere.current_vsync else "UI_SYS_OFF")]
 	if build_dock != null: build_dock.populate_items(main.input_ctrl.build_cat_index)
 	if crt_radar != null: crt_radar.queue_redraw()
 	if gauge_cluster != null: gauge_cluster.queue_redraw()

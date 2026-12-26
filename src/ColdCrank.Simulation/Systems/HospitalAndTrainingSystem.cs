@@ -139,7 +139,7 @@ public static class HospitalAndTrainingSystem
         for (int i = 0; i < cEntities.Length; i++)
         {
             ref CitizenRoutineComponent rt = ref routines[i];
-            if (rt.Phase == RoutinePhase.Hospitalized || rt.Phase == RoutinePhase.Training)
+            if (rt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.Garrisoned)
             {
                 continue;
             }

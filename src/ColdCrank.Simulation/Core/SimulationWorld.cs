@@ -729,34 +729,7 @@ public sealed class SimulationWorld
                     break;
                 case SimCommandKind.QueueVehicleProduction:
                 {
-                    EntityId bId = new((uint)cmd.Arg0);
-                    byte unitKind = cmd.Flag0;
-                    if (!Buildings.Has(bId) || Buildings.GetRef(bId).FactionId != 0) break;
-                    if (!BuildingCatalog.GetVehicleProductionSpec(unitKind, out float steelCost, out bool reqMil, out bool isTrain)) break;
-                    if (isTrain && Buildings.GetRef(bId).DefId == (ushort)VisualKind.BuildingTrainStation)
-                    {
-                        if (QueuedTrainCount < 3 && Economy.Steel >= steelCost && BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingTrainStation))
-                        {
-                            Economy.Steel -= steelCost;
-                            QueuedTrainStationEntity = bId;
-                            QueuedTrainCount++;
-                        }
-                    }
-                    else if (!isTrain && DualFactories.Has(bId))
-                    {
-                        if (!BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingDualFactory)) break;
-                        if (Economy.Steel < steelCost) break;
-                        ref DualFactoryComponent df = ref DualFactories.GetRef(bId);
-                        if (df.TryEnqueue(unitKind))
-                        {
-                            Economy.Steel -= steelCost;
-                            if (reqMil && df.MilitaryMode == 0)
-                            {
-                                df.IsRetooling = 1;
-                                df.RetoolProgress = 0f;
-                            }
-                        }
-                    }
+                    QueueVehicleProductionImmediate(new EntityId((uint)cmd.Arg0), cmd.Flag0);
                     break;
                 }
                 case SimCommandKind.ToggleVehicleIdleWarm:
@@ -961,7 +934,21 @@ public sealed class SimulationWorld
             for (int i = 0; i < rts.Length; i++)
             {
                 if (rts[i].HomeEntity == id) rts[i].HomeEntity = EntityId.None;
-                if (rts[i].WorkplaceEntity == id) rts[i].WorkplaceEntity = EntityId.None;
+                if (rts[i].WorkplaceEntity == id)
+                {
+                    if (rts[i].Phase == RoutinePhase.Garrisoned)
+                    {
+                        rts[i].Phase = RoutinePhase.AtHome;
+                        EntityId ce = CitizenRoutines.Entities[i];
+                        if (Transforms.Has(ce))
+                        {
+                            ref SimTransform2D ctr = ref Transforms.GetRef(ce);
+                            ctr.CurrX += 2.2f;
+                            ctr.PrevX = ctr.CurrX;
+                        }
+                    }
+                    rts[i].WorkplaceEntity = EntityId.None;
+                }
                 if (rts[i].HospitalEntity == id) rts[i].HospitalEntity = EntityId.None;
                 if (rts[i].PurgeTargetEntity == id) { rts[i].PurgeTargetEntity = EntityId.None; rts[i].PurgeProgress = 0f; }
                 if (rts[i].HaulTargetEntity == id) rts[i].HaulTargetEntity = EntityId.None;
@@ -1074,9 +1061,51 @@ public sealed class SimulationWorld
             if (dfc.QueueCount > 3 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot3, out float s3, out _, out _)) qRefund += s3 * 0.5f;
             Economy.Steel += qRefund;
         }
+        if (QueuedTrainStationEntity.IsValid && QueuedTrainStationEntity.Raw == be.Raw && QueuedTrainCount > 0)
+        {
+            Economy.Steel += QueuedTrainCount * 60f;
+            QueuedTrainCount = 0;
+            QueuedTrainStationEntity = EntityId.None;
+            TrainBuildProgress = 0f;
+        }
         DestroyEntityAndComponents(be);
         MarkAllCachesDirty();
         return true;
+    }
+
+    public bool QueueVehicleProductionImmediate(EntityId bId, byte unitKind)
+    {
+        if (!Buildings.Has(bId) || Buildings.GetRef(bId).FactionId != 0) return false;
+        if (!BuildingCatalog.GetVehicleProductionSpec(unitKind, out float steelCost, out bool reqMil, out bool isTrain)) return false;
+        if (isTrain && Buildings.GetRef(bId).DefId == (ushort)VisualKind.BuildingTrainStation)
+        {
+            if (QueuedTrainCount < 3 && Economy.Steel >= steelCost && BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingTrainStation))
+            {
+                Economy.Steel -= steelCost;
+                QueuedTrainStationEntity = bId;
+                QueuedTrainCount++;
+                return true;
+            }
+            return false;
+        }
+        if (!isTrain && DualFactories.Has(bId))
+        {
+            if (!BuildingCatalog.IsBuildingUnlocked(this, (ushort)VisualKind.BuildingDualFactory)) return false;
+            if (Economy.Steel < steelCost) return false;
+            ref DualFactoryComponent df = ref DualFactories.GetRef(bId);
+            bool wasEmpty = df.QueueCount == 0;
+            if (df.TryEnqueue(unitKind))
+            {
+                Economy.Steel -= steelCost;
+                if (wasEmpty && reqMil != (df.MilitaryMode != 0))
+                {
+                    df.IsRetooling = 1;
+                    df.RetoolProgress = 0f;
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     public bool GarrisonBunkerImmediate(EntityId bunkerId)
@@ -1112,6 +1141,12 @@ public sealed class SimulationWorld
         rt.WorkplaceEntity = bunkerId;
         ref SimTransform2D gtr = ref Transforms.GetRef(best);
         gtr.CurrX = bt.CurrX; gtr.CurrY = bt.CurrY; gtr.PrevX = bt.CurrX; gtr.PrevY = bt.CurrY;
+        if (CombatUnits.Has(best))
+        {
+            ref CombatUnitComponent gcu = ref CombatUnits.GetRef(best);
+            gcu.IsSelected = 0;
+            gcu.ControlGroupMask = 0;
+        }
         bu.GarrisonCount++;
         return true;
     }
@@ -1144,7 +1179,12 @@ public sealed class SimulationWorld
                 return true;
             }
         }
-        // Fallback only for pre-seeded Sandbox bunkers that started with GarrisonCount > 0 and no parked entity.
+        // Fallback ONLY for pre-seeded Sandbox bunkers that started with GarrisonCount > 0 and no parked entity.
+        if (IsSandboxMode == 0)
+        {
+            bu.GarrisonCount = 0;
+            return false;
+        }
         EntityId sid = SpawnCitizen(bt.CurrX + 2.8f, bt.CurrY, CitizenClass.Soldier);
         CitizenRoutines.Add(sid, new CitizenRoutineComponent { HomeEntity = bunkerId, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
         CombatUnits.Add(sid, new CombatUnitComponent
@@ -1455,6 +1495,7 @@ public sealed class SimulationWorld
         {
             units[i].IsSelected = 0;
             if (units[i].FactionId != 0) continue;
+            if (CitizenRoutines.Has(entities[i]) && CitizenRoutines.GetRef(entities[i]).Phase == RoutinePhase.Garrisoned) continue;
             bool matchClass = civilMode ? units[i].IsMilitarySelectable == 0 : units[i].IsMilitarySelectable != 0;
             if (!matchClass) continue;
 
@@ -1889,7 +1930,7 @@ public sealed class SimulationWorld
         EntityId plow = SpawnSnowplow(core, 4.5f, 4.5f);
         Vehicles.GetRef(plow).DriverEntity = drv0;
         Vehicles.GetRef(plow).IdleWarmToggle = 1;
-        EntityId ht = SpawnHalfTrack(-4.5f, 4.5f, factionId: 0);
+        EntityId ht = SpawnHalfTrack(4.5f, -4.5f, factionId: 0);
         ref VehicleComponent htv = ref Vehicles.GetRef(ht);
         htv.FuelType = FluidType.CommonDiesel;
         htv.DriverEntity = drv1;

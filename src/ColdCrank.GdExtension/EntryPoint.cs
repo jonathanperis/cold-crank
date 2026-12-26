@@ -53,6 +53,7 @@ public static unsafe class EntryPoint
             if (level == GdConstants.InitLevelScene)
             {
                 SimBridgeNode.UnregisterClass();
+                GdApi.ClearLoadedPointers();
             }
         }
         catch (Exception ex)

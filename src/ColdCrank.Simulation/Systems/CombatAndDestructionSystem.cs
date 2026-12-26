@@ -101,7 +101,7 @@ public static class CombatAndDestructionSystem
         }
 
         // Release any parked bunker garrison (35% wounded HP evac) and trapped trainee before stripping pools.
-        if (world.CombatUnits.Has(id) && b.DefId == (ushort)VisualKind.BuildingBunker)
+        if (world.CombatUnits.Has(id) && origDef == (ushort)VisualKind.BuildingBunker)
         {
             ReadOnlySpan<EntityId> gEnts = world.CitizenRoutines.Entities;
             for (int gi = 0; gi < gEnts.Length; gi++)
@@ -143,6 +143,19 @@ public static class CombatAndDestructionSystem
             if (dfc.QueueCount > 2 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot2, out float s2, out _, out _)) qRefund += s2 * 0.5f;
             if (dfc.QueueCount > 3 && BuildingCatalog.GetVehicleProductionSpec(dfc.QueueSlot3, out float s3, out _, out _)) qRefund += s3 * 0.5f;
             world.Economy.Steel += qRefund;
+        }
+        if (world.QueuedTrainStationEntity.IsValid && world.QueuedTrainStationEntity.Raw == id.Raw && world.QueuedTrainCount > 0)
+        {
+            if (b.FactionId == 0) world.Economy.Steel += world.QueuedTrainCount * 60f; // 50% of 120 Steel per queued train
+            world.QueuedTrainCount = 0;
+            world.QueuedTrainStationEntity = EntityId.None;
+            world.TrainBuildProgress = 0f;
+        }
+        if (world.NomadCampEntity.IsValid && world.NomadCampEntity.Raw == id.Raw)
+        {
+            world.Economy.Steel += 45f;
+            world.Economy.AdditiveReservePool += 25f;
+            world.NomadCampEntity = EntityId.None;
         }
         // Strip ALL functional building pools so ruins never keep pumping, cooking, housing, conducting, or shooting.
         world.OilWells.Remove(id);
@@ -388,7 +401,11 @@ public static class CombatAndDestructionSystem
         for (int i = 0; i < cEnts.Length; i++)
         {
             if (world.Citizens.GetRef(cEnts[i]).Class != CitizenClass.Driver) continue;
-            if (world.CitizenRoutines.Has(cEnts[i]) && world.CitizenRoutines.GetRef(cEnts[i]).WorkplaceEntity.IsValid) continue; // Avoid double-booking active shift Drivers.
+            if (world.CitizenRoutines.Has(cEnts[i]))
+            {
+                ref readonly CitizenRoutineComponent drt = ref world.CitizenRoutines.GetRef(cEnts[i]);
+                if (drt.WorkplaceEntity.IsValid || drt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.Garrisoned || drt.ColdState >= ColdStage.Freezing) continue;
+            }
             bool taken = false;
             Span<VehicleComponent> vehs = world.Vehicles.Data;
             for (int vi = 0; vi < vehs.Length; vi++)
@@ -718,6 +735,7 @@ public static class CombatAndDestructionSystem
             EntityId id = uEntities[i];
             ref CombatUnitComponent u = ref world.CombatUnits.GetRef(id);
             if (u.CurrentHp <= 0f) continue;
+            if (world.CitizenRoutines.Has(id) && world.CitizenRoutines.GetRef(id).Phase == RoutinePhase.Garrisoned) continue;
             if (world.Buildings.Has(id) && (world.Buildings.GetRef(id).DefId == (ushort)VisualKind.BuildingRuined || world.Buildings.GetRef(id).CurrentHp <= 0f)) continue;
             ref SimTransform2D tr = ref world.Transforms.GetRef(id);
             u.CooldownTimer = MathF.Max(0f, u.CooldownTimer - dt);
@@ -909,12 +927,6 @@ public static class CombatAndDestructionSystem
                     if (tu.FactionId != 0)
                     {
                         world.Milestones.TotalRaidersDestroyed++;
-                        if (world.NomadCampEntity.IsValid && target.Raw == world.NomadCampEntity.Raw)
-                        {
-                            world.Economy.Steel += 45f;
-                            world.Economy.AdditiveReservePool += 25f;
-                            world.NomadCampEntity = EntityId.None;
-                        }
                     }
                     else if (world.Citizens.Has(target))
                     {
@@ -1054,7 +1066,7 @@ public static class CombatAndDestructionSystem
             ref readonly CitizenComponent c = ref world.Citizens.GetRef(cid);
             if (c.Class is not (CitizenClass.Engineer or CitizenClass.Worker)) continue;
             ref CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(cid);
-            if (rt.WorkplaceEntity.IsValid || rt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training) continue;
+            if (rt.WorkplaceEntity.IsValid || rt.Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.Garrisoned) continue;
             ref SimTransform2D tr = ref world.Transforms.GetRef(cid);
             float dx = tx - tr.CurrX;
             float dy = ty - tr.CurrY;
@@ -1160,6 +1172,7 @@ public static class CombatAndDestructionSystem
         {
             ref readonly CitizenComponent c = ref world.Citizens.GetRef(cEnts[i]);
             if (c.Class is not (CitizenClass.Engineer or CitizenClass.Worker)) continue;
+            if (world.CitizenRoutines.Has(cEnts[i]) && world.CitizenRoutines.GetRef(cEnts[i]).Phase == RoutinePhase.Garrisoned) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(cEnts[i]);
             if (((tr.CurrX - x) * (tr.CurrX - x)) + ((tr.CurrY - y) * (tr.CurrY - y)) <= rSq) return true;
         }
@@ -1174,6 +1187,7 @@ public static class CombatAndDestructionSystem
         {
             ref readonly CitizenComponent c = ref world.Citizens.GetRef(cEnts[i]);
             if (c.Class != CitizenClass.Soldier && c.IsMilitia == 0) continue;
+            if (world.CitizenRoutines.Has(cEnts[i]) && world.CitizenRoutines.GetRef(cEnts[i]).Phase == RoutinePhase.Garrisoned) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(cEnts[i]);
             if (((tr.CurrX - x) * (tr.CurrX - x)) + ((tr.CurrY - y) * (tr.CurrY - y)) <= rSq) return true;
         }

@@ -56,7 +56,7 @@ Regular garrison infantry are *Cold Crank*'s mobile line of defense against Noma
   - `top` (`+Z`): `0.9879`
 - **Projection, White-Leak & ORM Calibration:** `coverage_pct = 54.7%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.2` · `v2_fallback_gain = [0.85, 0.85, 0.85]` · `lid_orm_median = [0.0, 0.902, 0.0021]` · `project_emissive = false` · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (**`luma > 0.95: 1 px`**, `luma > 0.90: 6 px`, **`0 px > 0.90`** across `helmet_top`, `coat_front`, `coat_back`, `rucksack`, `rifle_front`, `pants`, and `boots`!) · `coat_skirt_front = 0.269` (rifle-occluded wool shadow) vs `coat_skirt_back = 0.330` (frost-dusted rear skirt).
 - **Legacy Texture Hygiene:** All `6` legacy `cit_soldier_texture_*.png{,.import}` files already pruned; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
-- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=487145 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.274 tick=57`).
+- **Godot Verification (archived pre-Wave-2A studio gate):** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=487145 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.274 tick=57`; post-Wave-2A runtime validates `47` `.glb`s after pruning archived VFX meshes `part_fire_plume` and `part_smoke_puff`).
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

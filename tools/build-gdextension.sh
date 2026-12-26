@@ -17,7 +17,7 @@ dotnet tool restore
 EXTRA_CSHARPC_ARGS=""
 CC_WRAPPER_DIR=""
 TMP_DIR=""
-trap 'rm -rf ${TMP_DIR:+"$TMP_DIR"} ${CC_WRAPPER_DIR:+"$CC_WRAPPER_DIR"}' EXIT
+trap '[[ -n "$TMP_DIR" ]] && rm -rf "$TMP_DIR"; [[ -n "$CC_WRAPPER_DIR" ]] && rm -rf "$CC_WRAPPER_DIR"' EXIT
 if [[ "$(uname -s)" == "Linux" ]]; then
   CC_WRAPPER_DIR="$(mktemp -d)"
   REAL_CLANG="$(command -v clang-18 || command -v clang)"

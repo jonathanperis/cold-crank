@@ -1201,14 +1201,24 @@ public static class SimSaveSerializer
             {
                 throw new InvalidDataException($"Invalid DistrictPolicy DistrictId {distId}.");
             }
+            byte bp = r.ReadByte();
+            byte lp = r.ReadByte();
+            byte rp = r.ReadByte();
+            byte ss = r.ReadByte();
+            byte ap = r.ReadByte();
+            if (bp > (byte)BlizzardProtocol.AutoInjectAdditive || lp > (byte)LogisticsPriority.Critical ||
+                rp > (byte)RuinPolicy.AutoFortify || ss > (byte)DistrictSecurityState.Evacuate)
+            {
+                throw new InvalidDataException($"Invalid DistrictPolicy enum bytes ({bp},{lp},{rp},{ss}).");
+            }
             DistrictPolicy p = new()
             {
                 DistrictId = distId,
-                BlizzardProtocol = (BlizzardProtocol)r.ReadByte(),
-                DefaultLogisticsPriority = (LogisticsPriority)r.ReadByte(),
-                RuinPolicy = (RuinPolicy)r.ReadByte(),
-                SecurityState = (DistrictSecurityState)r.ReadByte(),
-                AutoPurgeTriggered = r.ReadByte(),
+                BlizzardProtocol = (BlizzardProtocol)bp,
+                DefaultLogisticsPriority = (LogisticsPriority)lp,
+                RuinPolicy = (RuinPolicy)rp,
+                SecurityState = (DistrictSecurityState)ss,
+                AutoPurgeTriggered = ap,
             };
             if (i < world.DistrictPolicies.Length)
             {
@@ -1732,10 +1742,16 @@ public static class SimSaveSerializer
         // Validate cross-entity target references (either None or alive).
         if (world.NomadCampEntity.IsValid && !world.Entities.IsAlive(world.NomadCampEntity))
             throw new InvalidDataException($"Dead NomadCampEntity {world.NomadCampEntity}.");
-        if (world.QueuedTrainStationEntity.IsValid && !world.Entities.IsAlive(world.QueuedTrainStationEntity))
-            throw new InvalidDataException($"Dead QueuedTrainStationEntity {world.QueuedTrainStationEntity}.");
+        if (world.QueuedTrainStationEntity.IsValid)
+        {
+            if (!world.Entities.IsAlive(world.QueuedTrainStationEntity) || !world.Buildings.Has(world.QueuedTrainStationEntity) ||
+                world.Buildings.GetRef(world.QueuedTrainStationEntity).DefId != (ushort)VisualKind.BuildingTrainStation)
+                throw new InvalidDataException($"Invalid QueuedTrainStationEntity {world.QueuedTrainStationEntity}.");
+        }
         if (world.QueuedTrainCount > 3)
             throw new InvalidDataException($"Invalid QueuedTrainCount {world.QueuedTrainCount}.");
+        if (!float.IsFinite(world.TrainBuildProgress) || world.TrainBuildProgress < 0f)
+            throw new InvalidDataException($"Invalid TrainBuildProgress {world.TrainBuildProgress}.");
         for (int f = 0; f < world.FactionDiplomacy.Length; f++)
         {
             EntityId oe = world.FactionDiplomacy[f].OutpostEntity;

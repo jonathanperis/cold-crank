@@ -23,7 +23,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
     private readonly delegate* unmanaged[Cdecl]<nint, byte*, byte> _setAchievement;
     private readonly delegate* unmanaged[Cdecl]<nint, byte> _storeStats;
     private readonly delegate* unmanaged[Cdecl]<nint> _getRemoteStorage;
-    private bool _nativeActive;
+    private volatile bool _nativeActive;
     private bool _shutdownDone;
     private readonly object _lifecycleLock = new();
 
@@ -54,7 +54,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
                 string localPath = Path.Combine(probeDirs[d], names[i]);
                 if (File.Exists(localPath) && NativeLibrary.TryLoad(localPath, out _libHandle)) break;
             }
-            if (_libHandle == 0 && NativeLibrary.TryLoad(names[i], out _libHandle)) break;
+            if (!OperatingSystem.IsWindows() && _libHandle == 0 && NativeLibrary.TryLoad(names[i], out _libHandle)) break;
         }
         if (_libHandle == 0) return;
 
@@ -97,14 +97,26 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
     }
 
     public uint AppId => _appId;
-    public bool HasRemoteStorage => _nativeActive && _getRemoteStorage != null && _getRemoteStorage() != 0;
+    public bool HasRemoteStorage
+    {
+        get
+        {
+            lock (_lifecycleLock)
+            {
+                return _nativeActive && _getRemoteStorage != null && _getRemoteStorage() != 0;
+            }
+        }
+    }
     public string PlatformName => _nativeActive ? "SteamPlatformServices" : "NullPlatformServices";
     public bool IsSteamActive => _nativeActive;
     public string GetSaveDirectoryHint() => "user://saves/";
 
     public void RunCallbacks()
     {
-        if (_nativeActive && _apiRunCallbacks != null) _apiRunCallbacks();
+        lock (_lifecycleLock)
+        {
+            if (_nativeActive && _apiRunCallbacks != null) _apiRunCallbacks();
+        }
     }
 
     public void Shutdown()
@@ -127,17 +139,20 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
             {
                 if (string.Equals(_unlocked[i], achievementId, StringComparison.Ordinal)) return;
             }
-            if (_nativeActive && _getUserStats != null && _setAchievement != null && _storeStats != null)
+            lock (_lifecycleLock)
             {
-                nint stats = _getUserStats();
-                if (stats == 0) return;
-                byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(achievementId + "\0");
-                bool ok;
-                fixed (byte* p = utf8)
+                if (_nativeActive && _getUserStats != null && _setAchievement != null && _storeStats != null)
                 {
-                    ok = _setAchievement(stats, p) != 0;
+                    nint stats = _getUserStats();
+                    if (stats == 0) return;
+                    byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(achievementId + "\0");
+                    bool ok;
+                    fixed (byte* p = utf8)
+                    {
+                        ok = _setAchievement(stats, p) != 0;
+                    }
+                    if (!ok || _storeStats(stats) == 0) return;
                 }
-                if (!ok || _storeStats(stats) == 0) return;
             }
             _unlocked.Add(achievementId);
         }

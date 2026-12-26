@@ -237,6 +237,7 @@ internal static unsafe class GdApi
             || ClassdbRegisterExtensionClass3 == null || ClassdbUnregisterExtensionClass == null
             || ClassdbRegisterExtensionClassMethod == null || ClassdbConstructObject == null || ObjectSetInstance == null)
         {
+            ClearLoadedPointers();
             return false;
         }
 
@@ -266,6 +267,7 @@ internal static unsafe class GdApi
             || VariantFromPackedByteArray == null || VariantFromPackedFloat32Array == null
             || BoolFromVariant == null || IntFromVariant == null || FloatFromVariant == null || PackedByteArrayFromVariant == null)
         {
+            ClearLoadedPointers();
             return false;
         }
 
@@ -297,7 +299,7 @@ internal static unsafe class GdApi
         return ok;
     }
 
-    private static void ClearLoadedPointers()
+    internal static void ClearLoadedPointers()
     {
         Library = null;
         PrintError = null;
@@ -589,6 +591,11 @@ internal static unsafe class GdApi
         PackedByteArrayFromVariant(&temp, (GdVariant*)argPtr);
         try
         {
+            long len = GetPackedByteArraySize(&temp);
+            if (len < 0 || len > 16L * 1024L * 1024L)
+            {
+                return false;
+            }
             bytes = ReadManagedBytesFromPacked(&temp);
             return true;
         }

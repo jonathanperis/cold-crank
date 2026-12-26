@@ -802,7 +802,7 @@ public static class CitizenRoutineSystem
                 {
                     int i = nextW++;
                     if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
-                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank or RoutinePhase.Garrisoned) continue;
                     ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
                     if (cc.Class != CitizenClass.Worker || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
                     routines[i].WorkplaceEntity = sEntities[w];
@@ -815,7 +815,7 @@ public static class CitizenRoutineSystem
                 {
                     int i = nextD++;
                     if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
-                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank or RoutinePhase.Garrisoned) continue;
                     ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
                     if (cc.Class != CitizenClass.Driver || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
                     routines[i].WorkplaceEntity = sEntities[w];
@@ -828,7 +828,7 @@ public static class CitizenRoutineSystem
                 {
                     int i = nextE++;
                     if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
-                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank or RoutinePhase.Garrisoned) continue;
                     ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
                     if (cc.Class != CitizenClass.Engineer || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
                     routines[i].WorkplaceEntity = sEntities[w];

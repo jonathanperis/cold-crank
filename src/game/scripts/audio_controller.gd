@@ -67,6 +67,8 @@ var _music_bus_idx: int = -1
 var _pause_lpf_amb: AudioEffectLowPassFilter = null
 var _pause_lpf_sfx: AudioEffectLowPassFilter = null
 var _pause_lpf_mus: AudioEffectLowPassFilter = null
+var _master_limiter: AudioEffectLimiter = null
+var _master_bus_idx: int = -1
 var _cur_lpf_hz: float = 20500.0
 var _listener_pos: Vector3 = Vector3.ZERO
 
@@ -149,38 +151,45 @@ func _ready() -> void:
 	_apply_ambience_mix()
 
 
+func _remove_bus_effect_ref(bus_idx: int, eff: AudioEffect) -> void:
+	if bus_idx < 0 or bus_idx >= AudioServer.bus_count or eff == null:
+		return
+	for i in range(AudioServer.get_bus_effect_count(bus_idx) - 1, -1, -1):
+		if AudioServer.get_bus_effect(bus_idx, i) == eff:
+			AudioServer.remove_bus_effect(bus_idx, i)
+
+
 func _exit_tree() -> void:
-	if _amb_bus_idx >= 0 and _pause_lpf_amb != null:
-		for i in range(AudioServer.get_bus_effect_count(_amb_bus_idx) - 1, -1, -1):
-			if AudioServer.get_bus_effect(_amb_bus_idx, i) == _pause_lpf_amb:
-				AudioServer.remove_bus_effect(_amb_bus_idx, i)
-	if _sfx_bus_idx >= 0 and _pause_lpf_sfx != null:
-		for i in range(AudioServer.get_bus_effect_count(_sfx_bus_idx) - 1, -1, -1):
-			if AudioServer.get_bus_effect(_sfx_bus_idx, i) == _pause_lpf_sfx:
-				AudioServer.remove_bus_effect(_sfx_bus_idx, i)
-	if _music_bus_idx >= 0 and _pause_lpf_mus != null:
-		for i in range(AudioServer.get_bus_effect_count(_music_bus_idx) - 1, -1, -1):
-			if AudioServer.get_bus_effect(_music_bus_idx, i) == _pause_lpf_mus:
-				AudioServer.remove_bus_effect(_music_bus_idx, i)
+	_remove_bus_effect_ref(_amb_bus_idx, _pause_lpf_amb)
+	_remove_bus_effect_ref(_sfx_bus_idx, _pause_lpf_sfx)
+	_remove_bus_effect_ref(_music_bus_idx, _pause_lpf_mus)
+	_remove_bus_effect_ref(_master_bus_idx, _master_limiter)
 	_pause_lpf_amb = null
 	_pause_lpf_sfx = null
 	_pause_lpf_mus = null
+	_master_limiter = null
 
 
 func _ensure_audio_buses() -> void:
+	_master_bus_idx = AudioServer.get_bus_index(BUS_MASTER)
+	if _master_bus_idx >= 0 and _master_bus_idx < AudioServer.bus_count and _master_limiter == null:
+		_master_limiter = AudioEffectLimiter.new()
+		_master_limiter.ceiling_db = -0.8
+		_master_limiter.threshold_db = -3.0
+		AudioServer.add_bus_effect(_master_bus_idx, _master_limiter)
 	_amb_bus_idx = _ensure_bus(BUS_AMBIENCE)
 	_sfx_bus_idx = _ensure_bus(BUS_SFX)
 	_ui_bus_idx = _ensure_bus(BUS_UI)
 	_music_bus_idx = _ensure_bus(BUS_MUSIC)
-	if _amb_bus_idx >= 0 and AudioServer.get_bus_effect_count(_amb_bus_idx) == 0:
+	if _amb_bus_idx >= 0 and _amb_bus_idx < AudioServer.bus_count and _pause_lpf_amb == null:
 		_pause_lpf_amb = AudioEffectLowPassFilter.new()
 		_pause_lpf_amb.cutoff_hz = 20500.0
 		AudioServer.add_bus_effect(_amb_bus_idx, _pause_lpf_amb)
-	if _sfx_bus_idx >= 0 and AudioServer.get_bus_effect_count(_sfx_bus_idx) == 0:
+	if _sfx_bus_idx >= 0 and _sfx_bus_idx < AudioServer.bus_count and _pause_lpf_sfx == null:
 		_pause_lpf_sfx = AudioEffectLowPassFilter.new()
 		_pause_lpf_sfx.cutoff_hz = 20500.0
 		AudioServer.add_bus_effect(_sfx_bus_idx, _pause_lpf_sfx)
-	if _music_bus_idx >= 0 and AudioServer.get_bus_effect_count(_music_bus_idx) == 0:
+	if _music_bus_idx >= 0 and _music_bus_idx < AudioServer.bus_count and _pause_lpf_mus == null:
 		_pause_lpf_mus = AudioEffectLowPassFilter.new()
 		_pause_lpf_mus.cutoff_hz = 20500.0
 		AudioServer.add_bus_effect(_music_bus_idx, _pause_lpf_mus)
@@ -437,16 +446,16 @@ func _process(delta: float) -> void:
 func _apply_ambience_mix() -> void:
 	_mix_dirty = false
 	var master_idx := AudioServer.get_bus_index(BUS_MASTER)
-	if master_idx >= 0:
+	if master_idx >= 0 and master_idx < AudioServer.bus_count:
 		AudioServer.set_bus_volume_db(master_idx, _master_db)
-	if _amb_bus_idx >= 0:
+	if _amb_bus_idx >= 0 and _amb_bus_idx < AudioServer.bus_count:
 		var duck_db := -6.0 if _paused else (-4.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 		AudioServer.set_bus_volume_db(_amb_bus_idx, duck_db)
-	if _sfx_bus_idx >= 0:
+	if _sfx_bus_idx >= 0 and _sfx_bus_idx < AudioServer.bus_count:
 		AudioServer.set_bus_volume_db(_sfx_bus_idx, 0.0)
-	if _ui_bus_idx >= 0:
+	if _ui_bus_idx >= 0 and _ui_bus_idx < AudioServer.bus_count:
 		AudioServer.set_bus_volume_db(_ui_bus_idx, 0.0)
-	if _music_bus_idx >= 0:
+	if _music_bus_idx >= 0 and _music_bus_idx < AudioServer.bus_count:
 		AudioServer.set_bus_volume_db(_music_bus_idx, -2.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 	# Immediately push Music volume slider updates to every converged OST player!
 	for stem in _ost_players.keys():

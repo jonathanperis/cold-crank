@@ -55,6 +55,17 @@ const OVERLAY_COLORS := {
 	4: EMERALD,
 	5: RED,
 }
+const OVERLAY_COLORS_CB := {
+	1: Color(0.90, 0.62, 0.0, 1.0),   # Okabe-Ito orange
+	2: Color(0.34, 0.71, 0.91, 1.0),  # Okabe-Ito sky blue
+	3: Color(0.80, 0.86, 0.92, 1.0),  # high-contrast frost white
+	4: Color(0.00, 0.62, 0.45, 1.0),  # Okabe-Ito bluish green
+	5: Color(0.84, 0.37, 0.00, 1.0),  # Okabe-Ito vermilion
+}
+
+
+func _overlay_color(fm: int) -> Color:
+	return OVERLAY_COLORS_CB[fm] if colorblind_mode else OVERLAY_COLORS[fm]
 
 
 func _ready() -> void:
@@ -143,14 +154,21 @@ func set_active_overlay(mode: int) -> void:
 func _refresh_overlay_btns() -> void:
 	for fm in _f_btns.keys():
 		var btn: Button = _f_btns[fm]
-		var col: Color = OVERLAY_COLORS[fm]
+		var col: Color = _overlay_color(fm)
 		if fm == active_overlay:
-			btn.add_theme_stylebox_override("normal", _f_sb_active_by_mode[fm])
-			btn.add_theme_stylebox_override("hover", _f_sb_hover_by_mode[fm])
+			var sb_a: StyleBoxFlat = _f_sb_active_by_mode[fm]
+			sb_a.border_color = col
+			sb_a.bg_color = col * Color(0.28, 0.28, 0.28, 0.98)
+			btn.add_theme_stylebox_override("normal", sb_a)
+			var sb_h: StyleBoxFlat = _f_sb_hover_by_mode[fm]
+			sb_h.border_color = col
+			btn.add_theme_stylebox_override("hover", sb_h)
 			btn.add_theme_color_override("font_color", col.lightened(0.35))
 		else:
 			btn.add_theme_stylebox_override("normal", _f_sb_idle)
-			btn.add_theme_stylebox_override("hover", _f_sb_hover_by_mode[fm])
+			var sb_h2: StyleBoxFlat = _f_sb_hover_by_mode[fm]
+			sb_h2.border_color = col
+			btn.add_theme_stylebox_override("hover", sb_h2)
 			btn.add_theme_color_override("font_color", Color(0.80, 0.86, 0.92))
 
 
@@ -313,7 +331,7 @@ func _draw() -> void:
 	for i in range(5):
 		var fm := i + 1
 		var lx := 28.0 + float(i) * 39.0
-		var col: Color = OVERLAY_COLORS[fm]
+		var col: Color = _overlay_color(fm)
 		var is_on := (fm == active_overlay)
 		if is_on:
 			_append_quad(pts, cols, Rect2(lx - 12, 36.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
@@ -358,9 +376,12 @@ func _draw() -> void:
 			var fcol := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else Color(1.0, 0.62, 0.18, 0.98)
 			_append_diamond(pts, cols, bp, 7.0, Color(fcol.r, fcol.g, fcol.b, 0.42))
 			_append_diamond(pts, cols, bp, 3.3, fcol)
-		else:
+		elif kind == 3:
 			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 4.0), Vector2(10.4, 8.0)), Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
 			_append_quad(pts, cols, Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
+		elif kind == 5:
+			var dcol := Color(0.94, 0.89, 0.26, 0.52) if colorblind_mode else Color(0.80, 0.72, 0.42, 0.48)
+			_append_diamond(pts, cols, bp, 2.8, dcol)
 
 	_append_diamond(pts, cols, c, 2.2, AMBER)
 	if pts.size() >= 3:
@@ -391,7 +412,7 @@ func _draw() -> void:
 	draw_multiline(ret_pts, Color(0.90, 0.98, 1.0, 0.85), 1.4)
 
 	if active_overlay > 0 and OVERLAY_KEYS.has(active_overlay):
-		var ocol: Color = OVERLAY_COLORS[active_overlay]
+		var ocol: Color = _overlay_color(active_overlay)
 		draw_rect(Rect2(44, 219, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
 		draw_rect(Rect2(44, 219, 124, 18), ocol, false, 1.2)
 		draw_string(f_bold, Vector2(46, 232), tr(OVERLAY_KEYS[active_overlay]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, ocol.lightened(0.25))

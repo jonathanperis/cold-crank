@@ -14,8 +14,9 @@ fi
 SNIPER_IMAGE="debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9"
 docker image inspect "$SNIPER_IMAGE" >/dev/null 2>&1 || docker pull "$SNIPER_IMAGE"
 
-SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-/tmp/coldcrank-debian11-sysroot}"
-if [[ ! -f "$SYSROOT/usr/include/stdio.h" || ! -f "$SYSROOT/lib/x86_64-linux-gnu/libc.so.6" ]]; then
+SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/coldcrank-debian11-sysroot}"
+READY_SENTINEL="$SYSROOT/.ready"
+if [[ ! -f "$READY_SENTINEL" || ! -f "$SYSROOT/usr/include/stdio.h" || ! -f "$SYSROOT/lib/x86_64-linux-gnu/libc.so.6" ]]; then
   echo "[sniper] Extracting Debian 11 (GLIBC 2.31) sysroot -> $SYSROOT ..."
   rm -rf "$SYSROOT"
   mkdir -p "$SYSROOT"
@@ -83,6 +84,7 @@ if fixed != txt:
     open(p, "w").write(fixed)
 PY
 fi
+touch "$READY_SENTINEL"
 
 echo "[sniper] Verifying sysroot GLIBC baseline..."
 docker run --rm "$SNIPER_IMAGE" bash -c 'ldd --version | head -n 1'
@@ -116,7 +118,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 EOF
-clang-18 -O1 --sysroot="$SYSROOT" \
+REAL_CLANG="$(command -v clang-18 || command -v clang)"
+"$REAL_CLANG" -O1 --sysroot="$SYSROOT" \
   -B"$SYSROOT/usr/lib/gcc/x86_64-linux-gnu/10" \
   -L"$SYSROOT/usr/lib/gcc/x86_64-linux-gnu/10" \
   -L"$SYSROOT/usr/lib/x86_64-linux-gnu" \

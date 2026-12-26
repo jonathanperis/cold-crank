@@ -61,13 +61,14 @@ internal static class Program
             RunTest("Wave5LegacyV1V2V3SaveMigrationAndCorruptFuzz", TestWave5LegacyV1V2V3SaveMigrationAndCorruptFuzz);
             RunTest("Wave5LocalizationAllowlistAndPlatformSafety", TestWave5LocalizationAllowlistAndPlatformSafety);
             RunTest("Wave6DHardeningRegressions", TestWave6DHardeningRegressions);
+            RunTest("Wave6FHardeningRegressions", TestWave6FHardeningRegressions);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/49)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/50)");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (49/49)");
+        Console.WriteLine("ALL_TESTS_PASSED (50/50)");
         return 0;
     }
 
@@ -2302,7 +2303,8 @@ internal static class Program
         graph.RefreshTopology(pw);
         Assert(!graph.IsEntityConnectedToAnyBuildingDef(pw, addTank, (ushort)VisualKind.BuildingValve, (ushort)VisualKind.BuildingValve),
             "Rival FactionId != 0 valve must never connect to player pipe network.");
-        pw.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingValve, 0, factionId: 0); // player valve
+        EntityId pValve = pw.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingValve, 0, factionId: 0); // player valve
+        pw.Valves.GetRef(pValve).InjectedFluid = FluidType.AdditiveDiesel;
         EntityId gelPipe = pw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingPipe, 0, factionId: 0);
         pw.PipeNodes.GetRef(gelPipe).IsGelified = 1;
         pw.PipeNodes.GetRef(gelPipe).CurrentFluid = FluidType.CommonDiesel;
@@ -2314,6 +2316,11 @@ internal static class Program
         pw.StepRealTime(0.2);
         Assert(pw.DieselReservoirs.GetRef(addTank).CurrentVolume > 1.1f && pw.PipeNodes.GetRef(gelPipe).IsGelified == 1,
             $"Sub-2L Additive reserve vaporized without purging (vol={pw.DieselReservoirs.GetRef(addTank).CurrentVolume}, gel={pw.PipeNodes.GetRef(gelPipe).IsGelified}).");
+        // Positive control: 2.1L Additive DOES execute Pass 0.5 purge, spend 2.0L, and thaw the gelified pipe.
+        pw.DieselReservoirs.GetRef(addTank).CurrentVolume = 2.1f;
+        pw.StepRealTime(0.2);
+        Assert(pw.PipeNodes.GetRef(gelPipe).IsGelified == 0 && pw.DieselReservoirs.GetRef(addTank).CurrentVolume < 0.2f,
+            $"Pass 0.5 positive control failed (vol={pw.DieselReservoirs.GetRef(addTank).CurrentVolume}, gel={pw.PipeNodes.GetRef(gelPipe).IsGelified}).");
 
         // 3. Bunker garrison parks the REAL citizen entity (preserves HP, Class, IsMilitia — zero infinite heal/promotion)
         SimulationWorld bw = new(20260606UL, enableM3: true);
@@ -2349,6 +2356,10 @@ internal static class Program
         ColdCrank.Simulation.Data.LocalizationTable.ResetToEnglish();
 
         // 6. Save serializer enforces 16MB cap and secondary entity ref/count bounds
+        bool rejectedOversize = false;
+        try { _ = SimSaveSerializer.LoadFromBytes(new byte[(16 * 1024 * 1024) + 1]); }
+        catch (InvalidDataException) { rejectedOversize = true; }
+        Assert(rejectedOversize, "LoadFromBytes must reject payloads exceeding 16 MB.");
         byte[] valid = SimSaveSerializer.SaveToBytes(bw);
         Assert(valid.Length < 16 * 1024 * 1024, "Test save must stay well under 16 MB.");
         bw.NomadCampEntity = new EntityId(999999u);
@@ -2366,5 +2377,85 @@ internal static class Program
         try { _ = SimSaveSerializer.LoadFromBytes(badTrain); }
         catch (InvalidDataException) { threwTrain = true; }
         Assert(threwTrain, "LoadFromBytes must reject QueuedTrainCount > 3.");
+    }
+
+    private static void TestWave6FHardeningRegressions()
+    {
+        // 1. Pass 4 dual-fluid zero-vaporization: Refinery + AdditiveRefinery + ReserveTank(119L Common)
+        SimulationWorld fw = new(20260610UL, enableM2: true);
+        EntityId refCommon = fw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingRefinery, 0, factionId: 0);
+        EntityId tank = fw.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingReserveTank, 0, factionId: 0);
+        EntityId refAdd = fw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingAdditiveRefinery, 0, factionId: 0);
+        fw.DieselReservoirs.GetRef(refCommon).Fluid = FluidType.CommonDiesel;
+        fw.DieselReservoirs.GetRef(refCommon).CurrentVolume = 40f;
+        fw.DieselReservoirs.GetRef(refCommon).MaxVolume = 180f;
+        fw.DieselReservoirs.GetRef(tank).Fluid = FluidType.CommonDiesel;
+        fw.DieselReservoirs.GetRef(tank).CurrentVolume = 119f;
+        fw.DieselReservoirs.GetRef(tank).MaxVolume = 180f;
+        fw.DieselReservoirs.GetRef(refAdd).Fluid = FluidType.AdditiveDiesel;
+        fw.DieselReservoirs.GetRef(refAdd).CurrentVolume = 25f;
+        fw.DieselReservoirs.GetRef(refAdd).MaxVolume = 180f;
+        fw.Commands.Enqueue(SimCommand.SetAmbientTemp(-15f));
+        float beforeTotal = fw.DieselReservoirs.GetRef(refCommon).CurrentVolume
+            + fw.DieselReservoirs.GetRef(tank).CurrentVolume
+            + fw.DieselReservoirs.GetRef(refAdd).CurrentVolume;
+        fw.StepRealTime(0.4);
+        float afterTotal = fw.DieselReservoirs.GetRef(refCommon).CurrentVolume
+            + fw.DieselReservoirs.GetRef(tank).CurrentVolume
+            + fw.DieselReservoirs.GetRef(refAdd).CurrentVolume;
+        Assert(afterTotal >= beforeTotal - 0.5f,
+            $"Pass 4 dual-fluid network must not vaporize mixed fluids (before={beforeTotal:F2}, after={afterTotal:F2}).");
+
+        // 2. Bunker collapse evacuates Garrisoned citizens cleanly (alive, Phase != Garrisoned)
+        SimulationWorld bw = new(20260611UL, enableM3: true);
+        EntityId bnk = bw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        EntityId mil = bw.SpawnCitizen(2.0f, 0.0f, CitizenClass.Soldier, isMilitia: false);
+        Assert(bw.GarrisonBunkerImmediate(bnk), "GarrisonBunkerImmediate must park Soldier.");
+        Assert(bw.CitizenRoutines.GetRef(mil).Phase == RoutinePhase.Garrisoned, "Soldier must be Garrisoned.");
+        CombatAndDestructionSystem.CollapseBuildingIntoRuin(bw, bnk);
+        Assert(bw.Entities.IsAlive(mil) && bw.CitizenRoutines.GetRef(mil).Phase != RoutinePhase.Garrisoned,
+            "Collapsing a garrisoned bunker must evacuate citizens alive with Phase != Garrisoned.");
+
+        // 3. Hospital admission, workforce assignment, and StepCombatUnits skip Garrisoned citizens
+        SimulationWorld gw = new(20260612UL, enableM3: true);
+        EntityId bnk2 = gw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        EntityId hosp = gw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingHospital, 0, factionId: 0);
+        EntityId foundry = gw.SpawnBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry, 0, factionId: 0);
+        EntityId garSol = gw.SpawnCitizen(2.0f, 0.0f, CitizenClass.Soldier, isMilitia: false);
+        Assert(gw.GarrisonBunkerImmediate(bnk2), "Soldier must garrison bunker 2.");
+        gw.Citizens.GetRef(garSol).BodyTemp = 28.0f;
+        gw.Citizens.GetRef(garSol).Health = 35.0f;
+        gw.CitizenRoutines.GetRef(garSol).ColdState = ColdStage.SevereHypothermia;
+        gw.StepRealTime(1.0);
+        Assert(gw.CitizenRoutines.GetRef(garSol).Phase == RoutinePhase.Garrisoned
+            && gw.Hospitals.GetRef(hosp).OccupiedBeds == 0
+            && gw.ShiftSchedules.GetRef(foundry).PresentWorkers == 0,
+            $"Hospital/workforce/combat must skip Garrisoned citizen (phase={gw.CitizenRoutines.GetRef(garSol).Phase}, beds={gw.Hospitals.GetRef(hosp).OccupiedBeds}).");
+
+        // 4. Nomad Camp collapse awards bounty (+45 Steel / +25 Additive) and clears NomadCampEntity
+        SimulationWorld nw = new(20260613UL, enableM3: true);
+        EntityId camp = nw.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingRivalOutpost, 0, factionId: 1);
+        nw.NomadCampEntity = camp;
+        float st0 = nw.Economy.Steel;
+        float ad0 = nw.Economy.AdditiveReservePool;
+        CombatAndDestructionSystem.CollapseBuildingIntoRuin(nw, camp);
+        Assert(!nw.NomadCampEntity.IsValid, "Collapsing Nomad camp must clear NomadCampEntity.");
+        Assert(nw.Economy.Steel >= st0 + 44.5f && nw.Economy.AdditiveReservePool >= ad0 + 24.5f,
+            $"Nomad camp collapse must award +45 Steel / +25 Additive (dSteel={nw.Economy.Steel - st0:F1}, dAdd={nw.Economy.AdditiveReservePool - ad0:F1}).");
+
+        // 5. QueueVehicleProductionImmediate bool return + TrainStation 50% queued-train refund
+        SimulationWorld tw = new(20260614UL, enableM5: true);
+        EntityId sta = tw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingTrainStation, 0, factionId: 0);
+        tw.Economy.Steel = 200f;
+        Assert(!tw.QueueVehicleProductionImmediate(EntityId.None, (byte)VisualKind.VehicleArmoredTrain),
+            "QueueVehicleProductionImmediate must return false for invalid entity.");
+        Assert(tw.QueueVehicleProductionImmediate(sta, (byte)VisualKind.VehicleArmoredTrain),
+            "QueueVehicleProductionImmediate must return true when Steel >= 120.");
+        Assert(!tw.QueueVehicleProductionImmediate(sta, (byte)VisualKind.VehicleArmoredTrain),
+            "QueueVehicleProductionImmediate must return false when remaining Steel (80) < 120.");
+        float preDem = tw.Economy.Steel;
+        Assert(tw.DemolishBuildingImmediate(sta), "Demolishing player TrainStation must succeed.");
+        Assert(tw.Economy.Steel >= preDem + 60f,
+            $"Demolishing TrainStation with 1 queued train must refund at least 60 Steel train refund (dSteel={tw.Economy.Steel - preDem:F1}).");
     }
 }

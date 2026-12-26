@@ -10,6 +10,10 @@ for arg in "$@"; do
   case "$arg" in
     --skip-build) SKIP_BUILD=1 ;;
     --release) RELEASE_MODE=1 ;;
+    *)
+      echo "ERROR: unknown argument: $arg (expected --skip-build or --release)" >&2
+      exit 1
+      ;;
   esac
 done
 
@@ -98,12 +102,14 @@ if [[ "$RID" == "linux-x64" ]] && [[ "$RELEASE_MODE" -eq 1 ]]; then
     echo "ERROR: --release requires readelf to verify ELF portability (DT_RELR / GLIBC <= 2.31)." >&2
     exit 1
   fi
-  RELR_COUNT="$(readelf -d "$LIB_PATH" | grep -c 'RELR' || true)"
+  RELR_DUMP="$(readelf -d "$LIB_PATH")"
+  RELR_COUNT="$(printf '%s\n' "$RELR_DUMP" | grep -c 'RELR' || true)"
   if [[ "$RELR_COUNT" -ne 0 ]]; then
     echo "ERROR: --release rejected DT_RELR in $LIB_PATH (count=$RELR_COUNT)" >&2
     exit 1
   fi
-  HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]' || true)"
+  SYMS_DUMP="$(readelf --dyn-syms -W "$LIB_PATH")"
+  HIGH_GLIBC="$(printf '%s\n' "$SYMS_DUMP" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]' || true)"
   if [[ -n "$HIGH_GLIBC" ]]; then
     echo "ERROR: --release rejected symbols exceeding GLIBC_2.31 in $LIB_PATH" >&2
     echo "$HIGH_GLIBC" >&2
@@ -133,13 +139,39 @@ if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TE
     fi
     if [[ -f "$STAGE_DIR/coldcrank.pck" ]]; then
       python3 - "$STAGE_DIR/coldcrank.pck" <<'PY'
-import re, sys
-data = open(sys.argv[1], "rb").read()
-hits = sorted(set(m.decode("ascii", "ignore") for m in re.findall(rb"verify_(?:m[0-9]b?|e2e)[A-Za-z0-9_]*\.gd", data)))
+import re, struct, sys
+pck_path = sys.argv[1]
+pat = re.compile(r"(?:^|/)verify_[^/]*\.(?:gd|gdc|remap)$")
+hits = []
+with open(pck_path, "rb") as f:
+    magic = f.read(4)
+    if magic != b"GDPC":
+        print(f"ERROR: invalid PCK magic: {magic!r}", file=sys.stderr)
+        sys.exit(1)
+    fmt_ver, _vmaj, _vmin, _vpat = struct.unpack("<IIII", f.read(16))
+    if fmt_ver >= 3:
+        _flags = struct.unpack("<I", f.read(4))[0]
+        _file_base = struct.unpack("<Q", f.read(8))[0]
+        dir_offset = struct.unpack("<Q", f.read(8))[0]
+        f.seek(dir_offset)
+    elif fmt_ver == 2:
+        _flags = struct.unpack("<I", f.read(4))[0]
+        _file_base = struct.unpack("<Q", f.read(8))[0]
+        f.seek(16 * 4, 1)
+    else:
+        f.seek(16 * 4, 1)
+    file_count = struct.unpack("<I", f.read(4))[0]
+    for _ in range(file_count):
+        plen = struct.unpack("<I", f.read(4))[0]
+        raw_p = f.read(plen).rstrip(b"\x00").decode("utf-8", "replace")
+        # Offset (8) + size (8) + md5 (16) + flags (4 for fmt_ver >= 2)
+        f.seek(36 if fmt_ver >= 2 else 32, 1)
+        if pat.search(raw_p):
+            hits.append(raw_p)
 if hits:
-    print("ERROR: test script leaked into PCK:", hits, file=sys.stderr)
+    print("ERROR: test script leaked into GDPC directory table:", sorted(hits), file=sys.stderr)
     sys.exit(1)
-print("PCK_EXCLUDE_VERIFY_OK hits=0")
+print(f"PCK_EXCLUDE_VERIFY_OK fmt=v{fmt_ver} entries={file_count} hits=0")
 PY
     fi
     SMOKE_LOG="$(find "$SMOKE_UD" -name 'coldcrank.log' | head -n 1 || true)"
@@ -147,6 +179,12 @@ PY
       echo "$SMOKE_OUT" >&2
       rm -rf "$SMOKE_UD"
       echo "ERROR: exported Linux binary did not confirm ColdCrankSimBridge initialization!" >&2
+      exit 1
+    fi
+    if grep -E 'ERROR:|FATAL:' "$SMOKE_LOG"; then
+      echo "$SMOKE_OUT" >&2
+      rm -rf "$SMOKE_UD"
+      echo "ERROR: exported Linux binary coldcrank.log contained ERROR/FATAL lines!" >&2
       exit 1
     fi
     rm -rf "$SMOKE_UD"

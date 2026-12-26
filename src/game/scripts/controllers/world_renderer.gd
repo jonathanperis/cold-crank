@@ -1070,6 +1070,7 @@ func update_surface_texture(force: bool = false) -> void:
 	last_surface_bytes = bytes
 	main.urban_dressing.rebuild_streetlamps(bytes, surf_rev, win_origin_x, win_origin_y)
 	main.urban_dressing.rebuild_urban_dressing(bytes, cached_arch_bufs, last_bld_rev, win_origin_x, win_origin_y)
+	main.urban_dressing.rebuild_pipe_valve_wheels(cached_art_bufs, cached_arch_bufs, bytes)
 
 
 func update_overlay_texture(overlay_mode: int) -> void:

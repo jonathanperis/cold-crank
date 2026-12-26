@@ -84,18 +84,9 @@ func create_sim_bridge() -> bool:
 func sync_sim_localization() -> void:
 	if main.sim == null:
 		return
-	var fa := FileAccess.open("res://localization/strings.csv", FileAccess.READ)
-	if fa == null:
-		return
 	var lines := PackedStringArray()
-	while not fa.eof_reached():
-		var row := fa.get_line()
-		if row.begins_with("SIM_"):
-			var comma := row.find(",")
-			if comma > 0:
-				var key := row.substr(0, comma)
-				lines.append(key + "\t" + TranslationServer.translate(key))
-	fa.close()
+	for key in SimLocaleKeys.SIM_KEYS:
+		lines.append(key + "\t" + TranslationServer.translate(key))
 	if lines.size() > 0:
 		main.sim.apply_localization_utf8(("\n".join(lines) + "\n").to_utf8_buffer())
 
@@ -141,6 +132,8 @@ func save_settings() -> void:
 	cfg.set_value("audio", "music_scale", clampf(atm.music_scale, 0.0, 1.5))
 	var preset: String = atm.current_graphics_preset if VALID_PRESETS.has(atm.current_graphics_preset) else "High"
 	cfg.set_value("graphics", "preset", preset)
+	cfg.set_value("graphics", "fullscreen", bool(atm.current_fullscreen))
+	cfg.set_value("graphics", "vsync", bool(atm.current_vsync))
 	cfg.set_value("ui", "scale", clampf(hud.ui_scale, 1.0, 1.5))
 	cfg.set_value("ui", "colorblind", bool(hud.colorblind_mode))
 	var loc := TranslationServer.get_locale()
@@ -150,10 +143,23 @@ func save_settings() -> void:
 	_save_cfg_atomic(cfg, SETTINGS_PATH)
 
 
+func _load_cfg_capped(cfg: ConfigFile, path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var fa := FileAccess.open(path, FileAccess.READ)
+	if fa == null:
+		return false
+	var length := fa.get_length()
+	fa.close()
+	if length <= 0 or length > 256 * 1024:
+		return false
+	return cfg.load(path) == OK
+
+
 func load_settings() -> void:
 	var atm = main.atmosphere
 	var hud = main.hud_coord
-	if not FileAccess.file_exists(SETTINGS_PATH):
+	if not FileAccess.file_exists(SETTINGS_PATH) and not FileAccess.file_exists(SETTINGS_PATH + ".bak"):
 		if OS.has_feature("steamos") or OS.get_environment("SteamDeck") == "1":
 			atm.apply_graphics_preset("Steam Deck")
 			hud.ui_scale = 1.25
@@ -162,13 +168,8 @@ func load_settings() -> void:
 		hud.sync_settings_widgets()
 		return
 	var cfg := ConfigFile.new()
-	var s_len := 0
-	var s_fa := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
-	if s_fa != null:
-		s_len = s_fa.get_length()
-		s_fa.close()
-	if s_len > 256 * 1024 or cfg.load(SETTINGS_PATH) != OK:
-		if FileAccess.file_exists(SETTINGS_PATH + ".bak") and cfg.load(SETTINGS_PATH + ".bak") == OK:
+	if not _load_cfg_capped(cfg, SETTINGS_PATH):
+		if _load_cfg_capped(cfg, SETTINGS_PATH + ".bak"):
 			log_event("WARN: recovered settings.cfg from .bak")
 		else:
 			log_event("WARN: failed to parse settings.cfg, keeping defaults.")
@@ -184,6 +185,8 @@ func load_settings() -> void:
 	if not VALID_PRESETS.has(preset):
 		preset = "High"
 	atm.apply_graphics_preset(preset)
+	atm.apply_display_mode(bool(cfg.get_value("graphics", "fullscreen", false)))
+	atm.apply_vsync(bool(cfg.get_value("graphics", "vsync", true)))
 	hud.ui_scale = clampf(float(cfg.get_value("ui", "scale", 1.0)), 1.0, 1.5)
 	if main.get_window() != null:
 		main.get_window().content_scale_factor = hud.ui_scale
@@ -197,16 +200,10 @@ func load_settings() -> void:
 
 func _load_achievements_local() -> void:
 	_local_achievements.clear()
-	if not FileAccess.file_exists(ACH_PATH):
+	if not FileAccess.file_exists(ACH_PATH) and not FileAccess.file_exists(ACH_PATH + ".bak"):
 		return
-	var a_fa := FileAccess.open(ACH_PATH, FileAccess.READ)
-	if a_fa != null:
-		var alen := a_fa.get_length()
-		a_fa.close()
-		if alen > 256 * 1024:
-			return
 	var cfg := ConfigFile.new()
-	if cfg.load(ACH_PATH) == OK or (FileAccess.file_exists(ACH_PATH + ".bak") and cfg.load(ACH_PATH + ".bak") == OK):
+	if _load_cfg_capped(cfg, ACH_PATH) or _load_cfg_capped(cfg, ACH_PATH + ".bak"):
 		if cfg.has_section("unlocked"):
 			for k in cfg.get_section_keys("unlocked"):
 				if ALL_ACH_IDS.has(k) and bool(cfg.get_value("unlocked", k, false)):
@@ -247,17 +244,35 @@ func toggle_system_menu() -> void:
 		main.sim.set_speed(main.input_ctrl.last_active_speed)
 
 
+func is_ironman() -> bool:
+	return main.sim != null and main.sim.has_method("get_difficulty") and int(main.sim.get_difficulty()) == 2
+
+
+func clear_ironman_autosave() -> void:
+	for p in ["user://saves/autosave_0.ccsv", "user://saves/autosave_0.ccsv.bak", "user://saves/autosave_0.meta.json", "user://saves/autosave_0.meta.json.bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
 func tick_autosave(delta: float) -> void:
 	if faulted or main.sim == null or main.hud_coord.title_open or main.hud_coord.system_open:
 		return
+	if is_ironman() and main.sim.has_method("get_match_status"):
+		var ms: PackedFloat32Array = main.sim.get_match_status()
+		if ms.size() > 0 and int(ms[0]) == 2:
+			clear_ironman_autosave()
+			return
 	if main.sim.get_speed() <= 0:
 		return
 	sync_achievements_local()
 	_autosave_accum += delta
 	if _autosave_accum >= AUTOSAVE_INTERVAL_S:
 		_autosave_accum = 0.0
-		_autosave_cursor = (_autosave_cursor % AUTOSAVE_SLOTS) + 1
-		_write_atomic_save("user://saves/autosave_%d.ccsv" % _autosave_cursor, "autosave_%d" % _autosave_cursor)
+		if is_ironman():
+			_write_atomic_save("user://saves/autosave_0.ccsv", "autosave_0")
+		else:
+			_autosave_cursor = (_autosave_cursor % AUTOSAVE_SLOTS) + 1
+			_write_atomic_save("user://saves/autosave_%d.ccsv" % _autosave_cursor, "autosave_%d" % _autosave_cursor)
 
 
 func get_slot_meta_label(slot_idx: int) -> String:
@@ -336,9 +351,9 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 
 
 func save_slot(slot_idx: int) -> bool:
-	if main.sim == null or slot_idx < 1 or slot_idx > 3:
+	if faulted or main.sim == null or slot_idx < 1 or slot_idx > 3:
 		return false
-	if main.sim.has_method("get_difficulty") and main.sim.get_difficulty() == 2:
+	if is_ironman():
 		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 		return false
@@ -409,7 +424,7 @@ func _reset_client_after_load() -> void:
 
 
 func _load_save_path(path: String, label: String) -> bool:
-	if main.sim == null:
+	if faulted or main.sim == null:
 		return false
 	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
 		main.hud_coord.show_toast(tr("UI_SAVE_EMPTY") % label)
@@ -431,9 +446,9 @@ func _load_save_path(path: String, label: String) -> bool:
 
 
 func load_slot(slot_idx: int) -> bool:
-	if slot_idx < 1 or slot_idx > 3:
+	if faulted or slot_idx < 1 or slot_idx > 3:
 		return false
-	if main.sim != null and main.sim.has_method("get_difficulty") and main.sim.get_difficulty() == 2:
+	if is_ironman():
 		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 		return false
@@ -441,11 +456,20 @@ func load_slot(slot_idx: int) -> bool:
 
 
 func load_latest_autosave() -> bool:
+	if faulted:
+		return false
+	if is_ironman() and not main.hud_coord.title_open:
+		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
+		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
+		return false
 	var best_path := ""
 	var best_time := -1
-	for i in range(1, AUTOSAVE_SLOTS + 1):
-		var p := "user://saves/autosave_%d.ccsv" % i
-		var check_p := p if FileAccess.file_exists(p) else (p + ".bak" if FileAccess.file_exists(p + ".bak") else "")
+	var candidates: Array[String] = ["user://saves/autosave_0.ccsv"]
+	if not is_ironman() or main.hud_coord.title_open:
+		for i in range(1, AUTOSAVE_SLOTS + 1):
+			candidates.append("user://saves/autosave_%d.ccsv" % i)
+	for p: String in candidates:
+		var check_p: String = p if FileAccess.file_exists(p) else (p + ".bak" if FileAccess.file_exists(p + ".bak") else "")
 		if check_p.is_empty():
 			continue
 		var t := FileAccess.get_modified_time(check_p)

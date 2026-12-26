@@ -15,6 +15,7 @@ var _wrk_vals := ["0", "0", "0", "0"]
 var _morale_pct: float = 75.0
 var _morale_text: String = "75%"
 var colorblind_mode: bool = false
+var _prev_add: float = -1.0
 var _last_eco: PackedFloat32Array = PackedFloat32Array()
 var _last_extra_tip: String = ""
 var res_labels: Dictionary = {}
@@ -79,8 +80,12 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var am_tr: int = _trend_dir(eco[26]) if eco.size() >= 31 else 0
 
+	var add_tr := 0
+	if _prev_add >= 0.0:
+		add_tr = _trend_dir(add_tot - _prev_add)
+	_prev_add = add_tot
 	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, "%.0f" % eco[5], "%.0f" % am]
-	var next_tr := [_trend_dir(eco[17]), 0, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
+	var next_tr := [_trend_dir(eco[17]), add_tr, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
 	var next_wrk := ["%d" % int(eco[7]), "%d" % int(eco[8]), "%d" % int(eco[9]), "%d" % int(eco[10])]
 	var next_mor := clampf(eco[6], 0.0, 100.0)
 	var next_mor_txt := "%.0f%%" % next_mor
@@ -235,7 +240,8 @@ func _draw() -> void:
 			pts.append(Vector2(tx - 3.4, ty + 2.6 * tr_dir))
 			pts.append(Vector2(tx + 3.4, ty + 2.6 * tr_dir))
 			cols.append(t_col); cols.append(t_col); cols.append(t_col)
-	var m_col := col_pos if _morale_pct >= 75.0 else (AMBER if _morale_pct >= 55.0 else col_neg)
+	var col_mid := Color(0.94, 0.89, 0.26) if colorblind_mode else AMBER
+	var m_col := col_pos if _morale_pct >= 75.0 else (col_mid if _morale_pct >= 55.0 else col_neg)
 	var lit_segs := int(roundf(clampf(_morale_pct / 100.0, 0.0, 1.0) * 8.0))
 	for si in range(8):
 		var sx := 240.0 + float(si) * 5.6
