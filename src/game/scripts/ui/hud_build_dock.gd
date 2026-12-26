@@ -2,12 +2,8 @@ extends Control
 
 ## Bottom-Center Custom-Drawn Trapezoidal Brutalist Build Dock + 3D Miniature Sockets
 ## + Floating Hover Spec Card.
-## Zero blurry 9-slice stretching; pixel-sharp chamfered cast-iron chassis hosting:
-##   - Welded top-left Category Nameplate Tab
-##   - 5 Category icon sockets with glowing amber bottom LED strip
-##   - Up to 7 58x58 recessed 3D miniature sockets (ico_bld_<kind>.png) with Steel cost pill
-##     (crimson when unaffordable), brass hotkey keycap (Q..U), and active amber brackets
-##   - Contextual Inspector slot seamlessly swapping in when a structure/valve/ruin is selected.
+## Static chassis/bevels/trough/rivets baked once into SubViewport chrome layer;
+## icons loaded from shared HudAtlas; StyleBoxFlat instances cached once in _ready().
 
 signal category_selected(cat_idx: int)
 signal build_item_selected(kind: int)
@@ -80,6 +76,14 @@ var _current_steel: float = 999.0
 var _inspect_mode: bool = false
 var _hovered_item: Dictionary = {}
 var _hovered_slot_idx: int = -1
+var _hovered_cat_idx: int = -1
+var _chrome_baked: bool = false
+var _cat_rects: Array[Rect2] = []
+var _item_rects: Array[Rect2] = []
+var _sep_rect: Rect2 = Rect2()
+var _cat_icon_texs: Array[Texture2D] = []
+var _item_icon_texs: Array[Texture2D] = []
+var _active_items: Array = []
 
 var build_row: HBoxContainer = null
 var items_row: HBoxContainer = null
@@ -89,23 +93,34 @@ var _hover_card: PanelContainer = null
 var _hover_title: Label = null
 var _hover_cost: Label = null
 var _hover_desc: Label = null
-var _ico_cache: Dictionary = {}
+
+var _sb_cat_active_n: StyleBoxFlat = null
+var _sb_cat_active_h: StyleBoxFlat = null
+var _sb_cat_active_p: StyleBoxFlat = null
+var _sb_cat_idle_n: StyleBoxFlat = null
+var _sb_cat_idle_h: StyleBoxFlat = null
+var _sb_cat_idle_p: StyleBoxFlat = null
+var _sb_sock_active: StyleBoxFlat = null
+var _sb_sock_idle: StyleBoxFlat = null
+var _sb_sock_hover: StyleBoxFlat = null
+var _sb_sock_pressed: StyleBoxFlat = null
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(768, 96)
 	size = Vector2(768, 96)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
 		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
 		_semi_font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font
+	_cache_styleboxes()
 
+	# Kept empty/hidden for coordinator compatibility; build buttons are 3-phase batched in _draw().
 	build_row = HBoxContainer.new()
 	build_row.position = Vector2(36, 28)
 	build_row.size = Vector2(696, 60)
-	build_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	build_row.add_theme_constant_override("separation", 6)
+	build_row.visible = false
 	build_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(build_row)
 
@@ -118,7 +133,36 @@ func _ready() -> void:
 	inspect_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(inspect_row)
 
+	mouse_exited.connect(_on_dock_mouse_exited)
 	_build_hover_card()
+	_chrome_baked = HudAtlas.make_chrome_bake_layer(self, size, _draw_static_chrome) != null
+
+
+func _make_socket_sb(bg: Color, border: Color, border_w: int = 1, top_w: int = 2) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.border_width_top = top_w
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = 3
+	sb.content_margin_right = 3
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 3
+	return sb
+
+
+func _cache_styleboxes() -> void:
+	_sb_cat_active_n = _make_socket_sb(Color(0.22, 0.16, 0.08, 0.98), AMBER, 2, 2)
+	_sb_cat_active_h = _make_socket_sb(Color(0.28, 0.20, 0.10, 0.98), BRASS_HI, 2, 2)
+	_sb_cat_active_p = _make_socket_sb(Color(0.32, 0.22, 0.09, 0.98), BRASS_HI, 2, 2)
+	_sb_cat_idle_n = _make_socket_sb(Color(0.08, 0.10, 0.13, 0.98), Color(0.28, 0.34, 0.41, 0.95), 1, 2)
+	_sb_cat_idle_h = _make_socket_sb(Color(0.13, 0.18, 0.23, 0.98), CYAN, 1, 2)
+	_sb_cat_idle_p = _make_socket_sb(Color(0.20, 0.15, 0.08, 0.98), AMBER, 2, 2)
+	_sb_sock_active = _make_socket_sb(Color(0.20, 0.14, 0.06, 0.98), AMBER, 2, 2)
+	_sb_sock_idle = _make_socket_sb(Color(0.055, 0.068, 0.088, 0.98), Color(0.32, 0.38, 0.46, 0.95), 1, 2)
+	_sb_sock_hover = _make_socket_sb(Color(0.10, 0.15, 0.21, 0.98), CYAN, 2, 2)
+	_sb_sock_pressed = _make_socket_sb(Color(0.26, 0.18, 0.08, 0.98), AMBER, 2, 2)
 
 
 func _build_hover_card() -> void:
@@ -179,210 +223,102 @@ func _build_hover_card() -> void:
 
 func configure_categories(p_categories: Array[Dictionary]) -> void:
 	_categories = p_categories
-	for c in build_row.get_children():
-		c.queue_free()
 	_cat_btns.clear()
-
+	_cat_icon_texs.clear()
 	for c_idx in range(_categories.size()):
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(46, 52)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.tooltip_text = CAT_TITLES[c_idx] if c_idx < CAT_TITLES.size() else tr(_categories[c_idx]["name"])
-		var ip: String = "res://assets/ui/" + String(CAT_ICONS[c_idx])
-		if ResourceLoader.exists(ip):
-			btn.icon = load(ip) as Texture2D
-			btn.expand_icon = true
-			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_apply_cat_style(btn, c_idx == _active_cat)
-		var captured := c_idx
-		btn.pressed.connect(func(): category_selected.emit(captured))
-		build_row.add_child(btn)
-		_cat_btns.append(btn)
-
-	# Machined vertical steel divider separating categories from 3D miniature build sockets
-	var sep_holder := Control.new()
-	sep_holder.custom_minimum_size = Vector2(12, 48)
-	sep_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sep_bar := ColorRect.new()
-	sep_bar.color = Color(0.36, 0.42, 0.50, 0.90)
-	sep_bar.position = Vector2(5, 4)
-	sep_bar.size = Vector2(2, 40)
-	sep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sep_holder.add_child(sep_bar)
-	build_row.add_child(sep_holder)
-
-	items_row = HBoxContainer.new()
-	items_row.add_theme_constant_override("separation", 5)
-	items_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	items_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	build_row.add_child(items_row)
-
+		var icon_name := String(CAT_ICONS[c_idx]) if c_idx < CAT_ICONS.size() else ""
+		_cat_icon_texs.append(HudAtlas.get_icon(icon_name) if not icon_name.is_empty() else null)
 	populate_items(_active_cat)
 
 
-func _make_socket_sb(bg: Color, border: Color, border_w: int = 1, top_w: int = 2) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(border_w)
-	sb.border_width_top = top_w
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 3
-	sb.content_margin_right = 3
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	return sb
-
-
-func _apply_cat_style(btn: Button, active: bool) -> void:
-	if active:
-		btn.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.22, 0.16, 0.08, 0.98), AMBER, 2, 2))
-		btn.add_theme_stylebox_override("hover", _make_socket_sb(Color(0.28, 0.20, 0.10, 0.98), BRASS_HI, 2, 2))
-		btn.add_theme_stylebox_override("pressed", _make_socket_sb(Color(0.32, 0.22, 0.09, 0.98), BRASS_HI, 2, 2))
-	else:
-		btn.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.08, 0.10, 0.13, 0.98), Color(0.28, 0.34, 0.41, 0.95), 1, 2))
-		btn.add_theme_stylebox_override("hover", _make_socket_sb(Color(0.13, 0.18, 0.23, 0.98), CYAN, 1, 2))
-		btn.add_theme_stylebox_override("pressed", _make_socket_sb(Color(0.20, 0.15, 0.08, 0.98), AMBER, 2, 2))
-	btn.modulate = Color.WHITE
-
-
-func _load_tex(path: String) -> Texture2D:
-	if not _ico_cache.has(path):
-		_ico_cache[path] = load(path) as Texture2D if ResourceLoader.exists(path) else null
-	return _ico_cache[path]
+func _compute_layout_rects() -> void:
+	_cat_rects.clear()
+	_item_rects.clear()
+	var n_cats := _categories.size()
+	var n_items := _active_items.size()
+	var cats_w := float(n_cats) * 46.0 + float(maxi(0, n_cats - 1)) * 6.0
+	var sep_gap := 6.0 + 12.0 + 6.0
+	var items_w := float(n_items) * 58.0 + float(maxi(0, n_items - 1)) * 5.0
+	var total_w := cats_w + sep_gap + items_w
+	var x := 36.0 + (696.0 - total_w) * 0.5
+	for _ci in range(n_cats):
+		_cat_rects.append(Rect2(x, 32.0, 46.0, 52.0))
+		x += 52.0
+	_sep_rect = Rect2(x + 5.0, 38.0, 2.0, 40.0)
+	x += 18.0
+	for _ii in range(n_items):
+		_item_rects.append(Rect2(x, 29.0, 58.0, 58.0))
+		x += 63.0
 
 
 func populate_items(cat_idx: int) -> void:
 	_active_cat = clampi(cat_idx, 0, maxi(0, _categories.size() - 1))
-	for i in range(_cat_btns.size()):
-		_apply_cat_style(_cat_btns[i], i == _active_cat)
-		for child in _cat_btns[i].get_children():
-			child.queue_free()
-		if i == _active_cat:
-			var led := ColorRect.new()
-			led.color = AMBER
-			led.anchor_left = 0.20
-			led.anchor_right = 0.80
-			led.anchor_top = 1.0
-			led.anchor_bottom = 1.0
-			led.offset_top = -3
-			led.offset_bottom = -1
-			led.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_cat_btns[i].add_child(led)
-
-	if items_row == null or _categories.is_empty():
-		return
-	for ch in items_row.get_children():
-		ch.queue_free()
+	_active_items = []
+	_item_icon_texs.clear()
 	_hide_hover_card()
-
-	var items: Array = _categories[_active_cat]["items"]
-	for i_idx in range(items.size()):
-		var item: Dictionary = items[i_idx]
-		var kind: int = item["kind"]
-		var cost: float = float(item["cost"])
-		var hk: String = HOTKEYS[i_idx] if i_idx < HOTKEYS.size() else ""
-		var can_afford := _current_steel >= cost
-		var is_active := (kind == _active_build_kind)
-
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(58, 58)
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.set_meta("bld_kind", kind)
-		btn.set_meta("bld_cost", cost)
-		if is_active:
-			btn.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.20, 0.14, 0.06, 0.98), AMBER, 2, 2))
-		else:
-			btn.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.055, 0.068, 0.088, 0.98), Color(0.32, 0.38, 0.46, 0.95), 1, 2))
-		btn.add_theme_stylebox_override("hover", _make_socket_sb(Color(0.10, 0.15, 0.21, 0.98), CYAN, 2, 2))
-		btn.add_theme_stylebox_override("pressed", _make_socket_sb(Color(0.26, 0.18, 0.08, 0.98), AMBER, 2, 2))
-
-		# Real 3D transparent miniature centered inside recessed spotlight cavity
-		var tex := _load_tex("res://assets/ui/ico_bld_%d.png" % kind)
-		if tex != null:
-			var pic := TextureRect.new()
-			pic.texture = tex
-			pic.set_anchors_preset(Control.PRESET_FULL_RECT)
-			pic.offset_left = 4
-			pic.offset_top = 4
-			pic.offset_right = -4
-			pic.offset_bottom = -4
-			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			if not can_afford:
-				pic.modulate = Color(0.75, 0.62, 0.62, 0.85)
-			btn.add_child(pic)
-
-		# Top-left compact Steel cost pill (turns coral when unaffordable)
-		var cost_bg := ColorRect.new()
-		cost_bg.name = "CostBg"
-		cost_bg.color = Color(0.03, 0.04, 0.06, 0.90) if can_afford else Color(0.36, 0.08, 0.06, 0.92)
-		cost_bg.position = Vector2(2, 2)
-		cost_bg.size = Vector2(21 if cost >= 10.0 else 15, 14)
-		cost_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.add_child(cost_bg)
-		var cost_lbl := Label.new()
-		cost_lbl.name = "CostLbl"
-		cost_lbl.text = "%.0f" % cost
-		cost_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-		cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		if _bold_font != null:
-			cost_lbl.add_theme_font_override("font", _bold_font)
-		cost_lbl.add_theme_font_size_override("font_size", 10)
-		cost_lbl.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98) if can_afford else CORAL.lightened(0.25))
-		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cost_bg.add_child(cost_lbl)
-
-		# Bottom-right beveled brass hotkey chip (Q..U)
-		if not hk.is_empty():
-			var key_bg := ColorRect.new()
-			key_bg.color = Color(0.16, 0.12, 0.06, 0.96)
-			key_bg.anchor_left = 1.0
-			key_bg.anchor_right = 1.0
-			key_bg.anchor_top = 1.0
-			key_bg.anchor_bottom = 1.0
-			key_bg.offset_left = -17
-			key_bg.offset_right = -2
-			key_bg.offset_top = -17
-			key_bg.offset_bottom = -2
-			key_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			btn.add_child(key_bg)
-			var key_rim := ReferenceRect.new()
-			key_rim.set_anchors_preset(Control.PRESET_FULL_RECT)
-			key_rim.border_color = BRASS * Color(1, 1, 1, 0.78)
-			key_rim.border_width = 1.0
-			key_rim.editor_only = false
-			key_rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			key_bg.add_child(key_rim)
-			var key_lbl := Label.new()
-			key_lbl.text = hk
-			key_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-			key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			key_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			if _semi_font != null:
-				key_lbl.add_theme_font_override("font", _semi_font)
-			key_lbl.add_theme_font_size_override("font_size", 10)
-			key_lbl.add_theme_color_override("font_color", BRASS_HI)
-			key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			key_bg.add_child(key_lbl)
-
-		var captured_item: Dictionary = item
-		var captured_idx: int = i_idx
-		var captured_hk: String = hk
-		btn.pressed.connect(func(): build_item_selected.emit(kind))
-		btn.mouse_entered.connect(func(): show_hover_for_slot(captured_idx, captured_item, captured_hk))
-		btn.mouse_exited.connect(_hide_hover_card)
-		items_row.add_child(btn)
-
+	if not _categories.is_empty():
+		_active_items = _categories[_active_cat]["items"]
+		for item_d in _active_items:
+			var kind: int = item_d["kind"]
+			_item_icon_texs.append(HudAtlas.get_icon("ico_bld_%d.png" % kind))
+	_compute_layout_rects()
 	queue_redraw()
+
+
+func _on_dock_mouse_exited() -> void:
+	var dirty := (_hovered_cat_idx != -1) or (_hovered_slot_idx != -1)
+	_hovered_cat_idx = -1
+	_hide_hover_card()
+	if dirty:
+		queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _inspect_mode:
+		return
+	if event is InputEventMouseMotion:
+		var pos: Vector2 = event.position
+		var hit_cat := -1
+		for ci in range(_cat_rects.size()):
+			if _cat_rects[ci].has_point(pos):
+				hit_cat = ci
+				break
+		var hit_slot := -1
+		if hit_cat == -1:
+			for si in range(_item_rects.size()):
+				if _item_rects[si].has_point(pos):
+					hit_slot = si
+					break
+		var dirty := (hit_cat != _hovered_cat_idx) or (hit_slot != _hovered_slot_idx)
+		_hovered_cat_idx = hit_cat
+		if hit_slot != -1 and hit_slot < _active_items.size():
+			var item_d: Dictionary = _active_items[hit_slot]
+			var hk: String = HOTKEYS[hit_slot] if hit_slot < HOTKEYS.size() else ""
+			if hit_slot != _hovered_slot_idx:
+				show_hover_for_slot(hit_slot, item_d, hk)
+		elif _hovered_slot_idx != -1:
+			_hide_hover_card()
+		if dirty:
+			queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		var pos: Vector2 = event.position
+		for ci in range(_cat_rects.size()):
+			if _cat_rects[ci].has_point(pos):
+				category_selected.emit(ci)
+				accept_event()
+				return
+		for si in range(_item_rects.size()):
+			if _item_rects[si].has_point(pos) and si < _active_items.size():
+				var kind: int = _active_items[si]["kind"]
+				build_item_selected.emit(kind)
+				accept_event()
+				return
 
 
 func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	_hovered_slot_idx = slot_idx
 	_hovered_item = item
-	if _hover_card == null or items_row == null:
+	if _hover_card == null:
 		return
 	var kind: int = item["kind"]
 	var cost: float = float(item["cost"])
@@ -395,8 +331,8 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	_hover_card.visible = true
 	_hover_card.reset_size()
 	var card_w := maxf(260.0, _hover_card.size.x)
-	var target_x := 290.0 + float(slot_idx) * 63.0 - card_w * 0.45
-	target_x = clampf(target_x, 8.0, size.x - card_w - 8.0)
+	var anchor_x := (_item_rects[slot_idx].get_center().x) if slot_idx < _item_rects.size() else (290.0 + float(slot_idx) * 63.0)
+	var target_x := clampf(anchor_x - card_w * 0.5, 8.0, size.x - card_w - 8.0)
 	_hover_card.position = Vector2(target_x, -_hover_card.size.y - 8.0)
 
 
@@ -411,48 +347,46 @@ func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mo
 	var dirty_kind := (p_active_build_kind != _active_build_kind)
 	var dirty_mode := (_inspect_mode != p_inspect_mode)
 	var steel_flip := false
+	for item_d in _active_items:
+		var cost: float = float(item_d["cost"])
+		if (_current_steel >= cost) != (p_steel >= cost):
+			steel_flip = true
+			break
 	_current_steel = p_steel
 	_active_build_kind = p_active_build_kind
 	_inspect_mode = p_inspect_mode
-	build_row.visible = not p_inspect_mode
+	build_row.visible = false
 	inspect_row.visible = p_inspect_mode
 	if p_inspect_mode:
 		_hide_hover_card()
-
-	if items_row != null:
-		for ch in items_row.get_children():
-			if ch is Button and ch.has_meta("bld_cost"):
-				var c_val: float = float(ch.get_meta("bld_cost"))
-				var k_val: int = int(ch.get_meta("bld_kind"))
-				var can := _current_steel >= c_val
-				var lbl := ch.get_node_or_null("CostBg/CostLbl") as Label
-				var bg := ch.get_node_or_null("CostBg") as ColorRect
-				if lbl != null and bg != null:
-					var was_can := bg.color.r < 0.2
-					if was_can != can:
-						steel_flip = true
-						bg.color = Color(0.03, 0.04, 0.06, 0.90) if can else Color(0.36, 0.08, 0.06, 0.92)
-						lbl.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98) if can else CORAL.lightened(0.25))
-				if dirty_kind:
-					var active := (k_val == _active_build_kind)
-					if active:
-						ch.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.20, 0.14, 0.06, 0.98), AMBER, 2, 2))
-					else:
-						ch.add_theme_stylebox_override("normal", _make_socket_sb(Color(0.055, 0.068, 0.088, 0.98), Color(0.32, 0.38, 0.46, 0.95), 1, 2))
+		_hovered_cat_idx = -1
 	if dirty_kind or steel_flip or dirty_mode:
 		queue_redraw()
 
 
-func _draw_rivet(p: Vector2, r: float = 2.6) -> void:
-	draw_circle(p + Vector2(0.6, 1.0), r + 0.5, Color(0, 0, 0, 0.72))
-	draw_circle(p, r, Color(0.32, 0.37, 0.44, 1.0))
-	draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.45, Color(0.86, 0.92, 0.98, 0.92))
+static func _append_quad(pts: PackedVector2Array, cols: PackedColorArray, rect: Rect2, col: Color) -> void:
+	var tl := rect.position
+	var tr := Vector2(rect.end.x, rect.position.y)
+	var br := rect.end
+	var bl := Vector2(rect.position.x, rect.end.y)
+	pts.append(tl); pts.append(tr); pts.append(br)
+	pts.append(tl); pts.append(br); pts.append(bl)
+	for _k in range(6):
+		cols.append(col)
 
 
-func _draw() -> void:
-	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
+static func _append_framed_box(pts: PackedVector2Array, cols: PackedColorArray, rect: Rect2, bg: Color, border: Color, bw: float = 1.0, top_w: float = 2.0) -> void:
+	_append_quad(pts, cols, rect, border)
+	_append_quad(pts, cols, Rect2(rect.position.x + bw, rect.position.y + top_w, rect.size.x - bw * 2.0, rect.size.y - top_w - bw), bg)
 
-	# Trapezoidal chamfered cast-iron battleship dock silhouette (zero 9-slice stretching!)
+
+static func _draw_rivet_on(ci: CanvasItem, p: Vector2, r: float = 2.6) -> void:
+	ci.draw_circle(p + Vector2(0.6, 1.0), r + 0.5, Color(0, 0, 0, 0.72))
+	ci.draw_circle(p, r, Color(0.32, 0.37, 0.44, 1.0))
+	ci.draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.45, Color(0.86, 0.92, 0.98, 0.92))
+
+
+func _draw_static_chrome(ci: CanvasItem) -> void:
 	var w := size.x
 	var h := size.y
 	var hull := PackedVector2Array([
@@ -464,32 +398,105 @@ func _draw() -> void:
 	var sh := PackedVector2Array()
 	for p in hull:
 		sh.append(p + Vector2(2, 4))
-	draw_colored_polygon(sh, Color(0, 0, 0, 0.60))
-	draw_colored_polygon(hull, STEEL_DARK)
-
-	# Upper bevel band + body sheen
-	var body_band := PackedVector2Array([
+	ci.draw_colored_polygon(sh, Color(0, 0, 0, 0.60))
+	ci.draw_colored_polygon(hull, STEEL_DARK)
+	ci.draw_colored_polygon(PackedVector2Array([
 		Vector2(24, 22), Vector2(w - 29, 22), Vector2(w - 6, 46), Vector2(6, 46),
-	])
-	draw_colored_polygon(body_band, STEEL_TOP)
-	draw_rect(Rect2(6, 46, w - 12, h - 50), STEEL_BODY)
-	# Subtle recessed floor trough under socket row
-	draw_rect(Rect2(24, 26, w - 48, h - 34), Color(0.038, 0.048, 0.062, 0.75))
-	draw_rect(Rect2(24, 26, w - 48, h - 34), Color(0.24, 0.30, 0.37, 0.85), false, 1.0)
-
-	# Crisp outer bevel & frost-lit top rim
+	]), STEEL_TOP)
+	ci.draw_rect(Rect2(6, 46, w - 12, h - 50), STEEL_BODY)
+	ci.draw_rect(Rect2(24, 26, w - 48, h - 34), Color(0.038, 0.048, 0.062, 0.75))
+	ci.draw_rect(Rect2(24, 26, w - 48, h - 34), Color(0.24, 0.30, 0.37, 0.85), false, 1.0)
 	var closed := PackedVector2Array()
 	closed.append_array(hull)
 	closed.append(hull[0])
-	draw_polyline(closed, Color(0.02, 0.03, 0.04, 1.0), 2.5)
-	draw_polyline(PackedVector2Array([Vector2(31, 2), Vector2(213, 2), Vector2(225, 22), Vector2(w - 29, 22)]), RIM_HI * Color(1, 1, 1, 0.72), 1.5)
-	draw_line(Vector2(6, h - 6), Vector2(w - 6, h - 6), Color(0.03, 0.04, 0.05, 0.9), 2.0)
+	ci.draw_polyline(closed, Color(0.02, 0.03, 0.04, 1.0), 2.5)
+	ci.draw_polyline(PackedVector2Array([Vector2(31, 2), Vector2(213, 2), Vector2(225, 22), Vector2(w - 29, 22)]), RIM_HI * Color(1, 1, 1, 0.72), 1.5)
+	ci.draw_line(Vector2(6, h - 6), Vector2(w - 6, h - 6), Color(0.03, 0.04, 0.05, 0.9), 2.0)
+	for rp in [Vector2(34, 11), Vector2(210, 11), Vector2(14, 83), Vector2(w - 14, 83), Vector2(14, 52), Vector2(w - 14, 52)]:
+		_draw_rivet_on(ci, rp, 2.4)
 
-	# Welded Category Nameplate Tab
+
+func _draw() -> void:
+	if not _chrome_baked:
+		_draw_static_chrome(self)
+
+	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
 	var tab_txt: String = "STRUCTURE INSPECTOR" if _inspect_mode else (String(CAT_TITLES[_active_cat]) if _active_cat < CAT_TITLES.size() else "BUILD")
 	var tab_col := CYAN if _inspect_mode else AMBER
-	draw_rect(Rect2(38, 4, 168, 15), Color(0.055, 0.068, 0.088, 0.95))
-	draw_string(f_bold, Vector2(38, 16), tab_txt, HORIZONTAL_ALIGNMENT_CENTER, 168, 12, tab_col)
 
-	for rp in [Vector2(34, 11), Vector2(210, 11), Vector2(14, 83), Vector2(w - 14, 83), Vector2(14, 52), Vector2(w - 14, 52)]:
-		_draw_rivet(rp, 2.4)
+	# Phase 1: Single batched triangle array for nameplate + all cat/item sockets, borders, pills, LED
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	_append_quad(pts, cols, Rect2(38, 4, 168, 15), Color(0.055, 0.068, 0.088, 0.95))
+
+	if not _inspect_mode:
+		for ci in range(_cat_rects.size()):
+			var cr := _cat_rects[ci]
+			var active := (ci == _active_cat)
+			var hovered := (ci == _hovered_cat_idx)
+			var c_bg := Color(0.22, 0.16, 0.08, 0.98) if active else (Color(0.13, 0.18, 0.23, 0.98) if hovered else Color(0.08, 0.10, 0.13, 0.98))
+			var c_bd := (BRASS_HI if hovered else AMBER) if active else (CYAN if hovered else Color(0.28, 0.34, 0.41, 0.95))
+			_append_framed_box(pts, cols, cr, c_bg, c_bd, 2.0 if active else 1.0, 2.0)
+			if active:
+				_append_quad(pts, cols, Rect2(cr.position.x + cr.size.x * 0.20, cr.end.y - 3.0, cr.size.x * 0.60, 2.0), AMBER)
+
+		if _sep_rect.size.x > 0.0:
+			_append_quad(pts, cols, _sep_rect, Color(0.36, 0.42, 0.50, 0.90))
+
+		for si in range(_item_rects.size()):
+			if si >= _active_items.size():
+				break
+			var ir := _item_rects[si]
+			var item_d: Dictionary = _active_items[si]
+			var kind: int = item_d["kind"]
+			var cost: float = float(item_d["cost"])
+			var can_afford := _current_steel >= cost
+			var is_active := (kind == _active_build_kind)
+			var is_hov := (si == _hovered_slot_idx)
+			var s_bg := Color(0.20, 0.14, 0.06, 0.98) if is_active else (Color(0.10, 0.15, 0.21, 0.98) if is_hov else Color(0.055, 0.068, 0.088, 0.98))
+			var s_bd := AMBER if is_active else (CYAN if is_hov else Color(0.32, 0.38, 0.46, 0.95))
+			_append_framed_box(pts, cols, ir, s_bg, s_bd, 2.0 if (is_active or is_hov) else 1.0, 2.0)
+			var cost_w := 21.0 if cost >= 10.0 else 15.0
+			_append_quad(pts, cols, Rect2(ir.position.x + 2.0, ir.position.y + 2.0, cost_w, 14.0), Color(0.03, 0.04, 0.06, 0.90) if can_afford else Color(0.36, 0.08, 0.06, 0.92))
+			if si < HOTKEYS.size():
+				var hk_rect := Rect2(ir.end.x - 17.0, ir.end.y - 17.0, 15.0, 15.0)
+				_append_framed_box(pts, cols, hk_rect, Color(0.16, 0.12, 0.06, 0.96), BRASS * Color(1, 1, 1, 0.78), 1.0, 1.0)
+
+	if pts.size() >= 3:
+		var idx := PackedInt32Array()
+		idx.resize(pts.size())
+		for ii in range(pts.size()):
+			idx[ii] = ii
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
+
+	# Phase 2: All HudAtlas icons batched into 1 texture draw call
+	if not _inspect_mode:
+		for ci in range(_cat_rects.size()):
+			var ctex: Texture2D = _cat_icon_texs[ci] if ci < _cat_icon_texs.size() else null
+			if ctex != null:
+				var cr := _cat_rects[ci]
+				var pad := 7.0
+				draw_texture_rect(ctex, Rect2(cr.position.x + pad, cr.position.y + pad + 2.0, cr.size.x - pad * 2.0, cr.size.y - pad * 2.0 - 4.0), false)
+		for si in range(_item_rects.size()):
+			if si >= _active_items.size():
+				break
+			var itex: Texture2D = _item_icon_texs[si] if si < _item_icon_texs.size() else null
+			if itex != null:
+				var ir := _item_rects[si]
+				var can_afford := _current_steel >= float(_active_items[si]["cost"])
+				var tint := Color.WHITE if can_afford else Color(0.75, 0.62, 0.62, 0.85)
+				draw_texture_rect(itex, Rect2(ir.position.x + 4.0, ir.position.y + 4.0, ir.size.x - 8.0, ir.size.y - 8.0), false, tint)
+
+	# Phase 3: All strings batched with single font atlas into 1 draw call
+	draw_string(f_bold, Vector2(38, 16), tab_txt, HORIZONTAL_ALIGNMENT_CENTER, 168, 12, tab_col)
+	if not _inspect_mode:
+		for si in range(_item_rects.size()):
+			if si >= _active_items.size():
+				break
+			var ir := _item_rects[si]
+			var cost: float = float(_active_items[si]["cost"])
+			var can_afford := _current_steel >= cost
+			var cost_w := 21.0 if cost >= 10.0 else 15.0
+			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if can_afford else CORAL.lightened(0.25))
+			if si < HOTKEYS.size():
+				draw_string(f_bold, Vector2(ir.end.x - 17.0, ir.end.y - 6.0), HOTKEYS[si], HORIZONTAL_ALIGNMENT_CENTER, 15.0, 10, BRASS_HI)

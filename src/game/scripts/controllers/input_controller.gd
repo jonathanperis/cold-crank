@@ -1,0 +1,336 @@
+extends Node
+
+## Manages keyboard/mouse input, build mode & grid snapping, screen-space rotated
+## box selection, single-click combat selection + roof fallback, right-click RTS
+## orders, sticky-drag release, follow camera, and overlay toggles.
+
+const SQUARE_PLOT_SIZE := 8
+
+var main: Node3D = null
+var build_items_flat: Array[Dictionary] = []
+var build_cat_index: int = 0
+var build_mode: bool = false
+var build_index: int = 0
+var rotation_step_45: int = 0
+var last_active_speed: int = 1
+var overlay_mode: int = 0
+var additive_diesel: bool = false
+var climate_cycle_idx: int = 0
+var local_alarm_on: bool = false
+
+var selected_entity_raw: int = 0
+var follow_entity_raw: int = 0
+var is_drag_painting: bool = false
+var last_drag_tile: Vector2i = Vector2i(99999, 99999)
+var box_selecting: bool = false
+var box_civil_mode: bool = false
+var box_start: Vector2 = Vector2.ZERO
+
+
+func setup(p_main: Node3D, categories: Array[Dictionary]) -> void:
+	main = p_main
+	build_items_flat.clear()
+	for cat in categories:
+		for item in cat["items"]:
+			build_items_flat.append(item)
+
+
+func get_active_build_item() -> Dictionary:
+	if build_index >= 0 and build_index < build_items_flat.size():
+		return build_items_flat[build_index]
+	return build_items_flat[0]
+
+
+func select_build_item_by_kind(target_kind: int) -> void:
+	clear_selection()
+	for fi in range(build_items_flat.size()):
+		if int(build_items_flat[fi]["kind"]) == target_kind:
+			build_index = fi
+			break
+	build_mode = true
+
+
+func snap_build_tile(raw_tile: Vector2i, kind: int) -> Vector2i:
+	if Input.is_key_pressed(KEY_SHIFT) or kind >= 100:
+		return raw_tile
+	if kind in [22, 23, 31, 44]:
+		return Vector2i(int(roundf(float(raw_tile.x) / 4.0)) * 4, int(roundf(float(raw_tile.y) / 4.0)) * 4)
+	return Vector2i(int(roundf(float(raw_tile.x) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE, int(roundf(float(raw_tile.y) / float(SQUARE_PLOT_SIZE))) * SQUARE_PLOT_SIZE)
+
+
+func handle_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			is_drag_painting = false
+			if box_selecting:
+				finish_box_select(mb.position)
+
+
+func handle_unhandled_input(event: InputEvent) -> void:
+	if main.sim == null:
+		return
+	var hud = main.hud_coord
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if not k.pressed or k.echo:
+			return
+		var focus := main.get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
+		if hud.title_open:
+			return
+		if hud.system_open and k.keycode != KEY_ESCAPE and k.keycode != KEY_F10:
+			return
+		match k.keycode:
+			KEY_SPACE: toggle_pause()
+			KEY_Z: set_speed(1)
+			KEY_X: set_speed(2)
+			KEY_C: set_speed(4)
+			KEY_MINUS: step_speed(-1)
+			KEY_EQUAL: step_speed(1)
+			KEY_HOME: main._camera_rig.position = Vector3(0.0, 0.0, -3.0)
+			KEY_F1: toggle_overlay(1)
+			KEY_F2: toggle_overlay(2)
+			KEY_F3: toggle_overlay(3)
+			KEY_F4: toggle_overlay(4)
+			KEY_F5: toggle_overlay(5)
+			KEY_F9:
+				if OS.is_debug_build():
+					main.sim.spawn_nomad_raid()
+					main.world_renderer.overlay_dirty = true
+			KEY_TAB: hud.milestones_open = not hud.milestones_open
+			KEY_Y: hud.diplo_open = not hud.diplo_open
+			KEY_F10: main.session_ctrl.toggle_system_menu()
+			KEY_S:
+				if k.ctrl_pressed or k.meta_pressed:
+					main.session_ctrl.save_slot(1)
+			KEY_L:
+				if k.ctrl_pressed or k.meta_pressed:
+					main.session_ctrl.load_slot(1)
+			KEY_G:
+				local_alarm_on = not local_alarm_on
+				main.sim.toggle_district_alarm(0, local_alarm_on)
+				main.world_renderer.overlay_dirty = true
+			KEY_M:
+				main.sim.toggle_militia_mobilization()
+				main.world_renderer.overlay_dirty = true
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
+				var g_idx := int(k.keycode - KEY_1) + 1
+				if k.ctrl_pressed or k.meta_pressed:
+					main.sim.save_control_group(g_idx)
+				elif main.sim.recall_control_group(g_idx) > 0:
+					clear_selection()
+			KEY_B:
+				if not build_mode:
+					build_mode = true
+				else:
+					build_index = (build_index + 1) % build_items_flat.size()
+			KEY_R:
+				if build_mode:
+					rotation_step_45 = (rotation_step_45 + 2) % 8
+			KEY_ESCAPE:
+				if hud.system_open:
+					main.session_ctrl.toggle_system_menu()
+				elif hud.milestones_open:
+					hud.milestones_open = false
+				elif hud.diplo_open:
+					hud.diplo_open = false
+				elif build_mode:
+					build_mode = false
+				elif selected_entity_raw != 0:
+					clear_selection()
+				else:
+					main.session_ctrl.toggle_system_menu()
+			KEY_V:
+				if OS.is_debug_build():
+					additive_diesel = not additive_diesel
+					main.sim.toggle_additive_diesel(additive_diesel)
+					main.world_renderer.overlay_dirty = true
+			KEY_K:
+				if OS.is_debug_build():
+					var temps := [-15.0, -30.0, -45.0, -62.0]
+					climate_cycle_idx = (climate_cycle_idx + 1) % temps.size()
+					main.sim.set_ambient_temp(temps[climate_cycle_idx])
+					main.world_renderer.overlay_dirty = true
+			KEY_P:
+				main.sim.trigger_engineer_purge(selected_entity_raw)
+				main.world_renderer.overlay_dirty = true
+	elif event is InputEventMouseMotion:
+		if hud.title_open or hud.system_open:
+			return
+		var mm := event as InputEventMouseMotion
+		if box_selecting and not build_mode:
+			hud.update_box_select_ui(box_start, mm.position, box_civil_mode)
+			return
+		if is_drag_painting and build_mode:
+			var kind: int = get_active_build_item()["kind"]
+			var tile: Vector2i = snap_build_tile(main._camera_rig.screen_to_ground_tile(mm.position), kind)
+			if tile != last_drag_tile:
+				last_drag_tile = tile
+				if kind >= 100:
+					main.sim.place_road(tile.x, tile.y, kind - 100)
+					main.world_renderer.update_surface_texture(true)
+					main.world_renderer.overlay_dirty = true
+					main.world_renderer.refresh_visuals()
+				elif kind == 22 or kind == 31:
+					main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
+					main.world_renderer.overlay_dirty = true
+					main.world_renderer.refresh_visuals()
+	elif event is InputEventMouseButton:
+		if hud.title_open or hud.system_open:
+			return
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			is_drag_painting = false
+			if box_selecting:
+				finish_box_select(mb.position)
+			return
+		if not mb.pressed:
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			is_drag_painting = false
+			if build_mode:
+				build_mode = false
+			elif main.sim.get_selected_combat_count() > 0:
+				var order_pos: Vector3 = main._camera_rig.screen_to_ground_pos(mb.position)
+				main.sim.issue_rts_order(order_pos.x, order_pos.z)
+			else:
+				clear_selection()
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if build_mode:
+				var kind: int = get_active_build_item()["kind"]
+				var tile: Vector2i = snap_build_tile(main._camera_rig.screen_to_ground_tile(mb.position), kind)
+				if kind >= 100:
+					main.sim.place_road(tile.x, tile.y, kind - 100)
+					main.world_renderer.update_surface_texture(true)
+					is_drag_painting = true
+					last_drag_tile = tile
+				else:
+					var is_full_bld: bool = not (kind in [22, 23, 31, 44])
+					var wr = main.world_renderer
+					var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, wr.last_surface_bytes, wr.win_origin_x, wr.win_origin_y) >= 35
+					if on_road or not main.sim.can_place_building(tile.x, tile.y, kind):
+						hud.show_toast("Blocked: overlaps road, vehicle, or building footprint.")
+					else:
+						main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
+					if kind == 22 or kind == 31:
+						is_drag_painting = true
+						last_drag_tile = tile
+				main.world_renderer.overlay_dirty = true
+				main.world_renderer.refresh_visuals()
+			else:
+				box_selecting = true
+				box_civil_mode = mb.alt_pressed
+				box_start = mb.position
+				hud.update_box_select_ui(box_start, mb.position, box_civil_mode)
+
+
+func clear_selection() -> void:
+	selected_entity_raw = 0
+	follow_entity_raw = 0
+	if main._selection_ring != null:
+		main._selection_ring.visible = false
+	main.world_renderer.selection_dirty = true
+	if main.sim != null:
+		main.sim.clear_combat_selection()
+
+
+func finish_box_select(end_pos: Vector2) -> void:
+	box_selecting = false
+	main.hud_coord.hide_box_select_ui()
+	if end_pos.distance_to(box_start) >= 10.0:
+		var tl := Vector2(minf(box_start.x, end_pos.x), minf(box_start.y, end_pos.y))
+		var sz := Vector2(absf(end_pos.x - box_start.x), absf(end_pos.y - box_start.y))
+		var screen_rect := Rect2(tl, sz)
+		var packed_units: PackedByteArray = main.sim.get_selectable_units_packed(box_civil_mode)
+		var sel_ids := PackedByteArray()
+		for ui in range(packed_units.size() / 12):
+			var off := ui * 12
+			var wp := Vector3(packed_units.decode_float(off + 4), 0.8, packed_units.decode_float(off + 8))
+			if main._camera_rig.is_world_pos_behind_camera(wp):
+				continue
+			if screen_rect.has_point(main._camera_rig.unproject_world_pos(wp)):
+				var o_sel := sel_ids.size()
+				sel_ids.resize(o_sel + 4)
+				sel_ids.encode_u32(o_sel, packed_units.decode_u32(off))
+		var count: int = main.sim.select_units_packed(sel_ids)
+		main.world_renderer.selection_dirty = true
+		if count > 0:
+			selected_entity_raw = 0
+			follow_entity_raw = 0
+			main._selection_ring.visible = false
+		return
+	var hit: Vector3 = main._camera_rig.screen_to_ground_pos(end_pos)
+	var ent: int = main.sim.get_selectable_entity_at_world(hit.x, hit.z)
+	if ent == 0:
+		var roof_hit: Vector3 = main._camera_rig.screen_to_plane_pos(end_pos, 1.6)
+		ent = main.sim.get_selectable_entity_at_world(roof_hit.x, roof_hit.z)
+	if ent != 0:
+		selected_entity_raw = ent
+		follow_entity_raw = 0
+		var ekind: int = main.sim.get_entity_kind(ent)
+		if ekind == 2:
+			var one := PackedByteArray(); one.resize(4); one.encode_u32(0, ent)
+			main.sim.select_units_packed(one)
+		else:
+			main.sim.clear_combat_selection()
+		main.world_renderer.selection_dirty = true
+		var epos: PackedFloat32Array = main.sim.get_entity_world_pos(ent)
+		if epos.size() == 2:
+			main._selection_ring.scale = Vector3(0.55, 1.0, 0.55) if ekind == 1 else Vector3(1.0, 1.0, 1.0)
+			main._selection_ring.position = Vector3(epos[0], 0.17, epos[1])
+		main._selection_ring.visible = true
+	else:
+		clear_selection()
+
+
+func update_selection_ring_and_follow(delta: float) -> void:
+	if main._camera_rig != null:
+		var out_vis: bool = main.hud_coord.outcome_panel != null and main.hud_coord.outcome_panel.visible
+		main._camera_rig.input_blocked = main.hud_coord.title_open or main.hud_coord.system_open or out_vis
+	if selected_entity_raw != 0:
+		var pos: PackedFloat32Array = main.sim.get_entity_world_pos(selected_entity_raw)
+		if pos.size() == 2:
+			var kind_sel: int = main.sim.get_entity_kind(selected_entity_raw)
+			main._selection_ring.scale = Vector3(0.55, 1.0, 0.55) if kind_sel == 1 else Vector3(1.0, 1.0, 1.0)
+			main._selection_ring.visible = true
+			main._selection_ring.position = Vector3(pos[0], 0.17, pos[1])
+			if follow_entity_raw == selected_entity_raw:
+				main._camera_rig.position = main._camera_rig.position.lerp(Vector3(pos[0], 0.0, pos[1]), minf(1.0, delta * 6.0))
+		else:
+			clear_selection()
+
+
+func toggle_pause() -> void:
+	if main.sim.get_speed() == 0:
+		main.sim.set_speed(last_active_speed)
+	else:
+		last_active_speed = main.sim.get_speed()
+		main.sim.set_speed(0)
+
+
+func set_speed(speed_code: int) -> void:
+	last_active_speed = speed_code
+	main.sim.set_speed(speed_code)
+
+
+func step_speed(dir: int) -> void:
+	var levels := [0, 1, 2, 4]
+	var idx := levels.find(main.sim.get_speed())
+	if idx < 0: idx = 1
+	idx = clampi(idx + dir, 0, levels.size() - 1)
+	if levels[idx] > 0: last_active_speed = levels[idx]
+	main.sim.set_speed(levels[idx])
+
+
+func toggle_overlay(mode: int) -> void:
+	overlay_mode = 0 if overlay_mode == mode else mode
+	main.world_renderer.overlay_dirty = true
+	main.world_renderer.update_overlay_texture(overlay_mode)
+
+
+func jump_to_first_alert() -> void:
+	var tgt: PackedFloat32Array = main.sim.get_alert_target_tile(0)
+	if tgt.size() == 2:
+		main._camera_rig.position = Vector3(tgt[0], 0.0, tgt[1])
