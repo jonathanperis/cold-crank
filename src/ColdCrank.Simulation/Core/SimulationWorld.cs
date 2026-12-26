@@ -58,12 +58,94 @@ public sealed class SimulationWorld
 
     // M8 Infinite Procedural Frontier & Sandbox Victory/Defeat state
     public readonly bool IsM8Enabled;
+    public byte IsSandboxMode;
     public byte MatchOutcome;
     public byte EndlessContinueAccepted;
     public int StreamedFrontierChunks;
 
     public readonly CityEconomyState Economy = new();
     public readonly PipelineNetworkGraph PipelineGraph = new();
+    public readonly SpatialCollisionGrid CollisionGrid = new();
+    public readonly NavigationGrid Navigation = new();
+    public int NavTopologyVersion { get; private set; }
+
+    // Lazy O(1) rail lookup cache (invalidated on building spawn/collapse/rebuild/load)
+    private const int RailTableSize = 4096;
+    private const int RailTableMask = RailTableSize - 1;
+    private readonly long[] _railKeys = new long[RailTableSize];
+    private readonly byte[] _railUsed = new byte[RailTableSize];
+    private bool _railDirty = true;
+    private int _railBuiltBldCount = -1;
+
+    public void BumpNavTopologyVersion()
+    {
+        NavTopologyVersion++;
+    }
+
+    internal void MarkRailIndexDirty()
+    {
+        _railDirty = true;
+    }
+
+    internal void MarkAllCachesDirty()
+    {
+        NavTopologyVersion++;
+        _railDirty = true;
+        PipelineGraph.MarkTopologyDirty();
+        CollisionGrid.InvalidateBuildings();
+        Navigation.Invalidate();
+    }
+
+    private static int HashRailTile(long key)
+    {
+        ulong u = (ulong)key;
+        u ^= u >> 30;
+        u *= 0xBF58476D1CE4E5B9UL;
+        u ^= u >> 27;
+        return (int)(u & RailTableMask);
+    }
+
+    public bool IsOperationalRailAt(int tileX, int tileY)
+    {
+        ReadOnlySpan<EntityId> bEntities = Buildings.Entities;
+        if (_railDirty || _railBuiltBldCount != bEntities.Length)
+        {
+            Array.Clear(_railUsed, 0, RailTableSize);
+            Span<BuildingComponent> buildings = Buildings.Data;
+            for (int i = 0; i < bEntities.Length; i++)
+            {
+                if (buildings[i].DefId is not ((ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation))
+                    continue;
+                if ((buildings[i].Flags & BuildingFlags.IsRubble) != 0) continue;
+                ref readonly SimTransform2D tr = ref Transforms.GetRef(bEntities[i]);
+                long key = ((long)(int)MathF.Floor(tr.CurrX) << 32) | (uint)(int)MathF.Floor(tr.CurrY);
+                int idx = HashRailTile(key);
+                for (int probe = 0; probe < RailTableSize; probe++)
+                {
+                    int slot = (idx + probe) & RailTableMask;
+                    if (_railUsed[slot] == 0)
+                    {
+                        _railKeys[slot] = key;
+                        _railUsed[slot] = 1;
+                        break;
+                    }
+                    if (_railKeys[slot] == key) break;
+                }
+            }
+            _railDirty = false;
+            _railBuiltBldCount = bEntities.Length;
+        }
+
+        long qKey = ((long)tileX << 32) | (uint)tileY;
+        int qIdx = HashRailTile(qKey);
+        for (int probe = 0; probe < RailTableSize; probe++)
+        {
+            int slot = (qIdx + probe) & RailTableMask;
+            if (_railUsed[slot] == 0) return false;
+            if (_railKeys[slot] == qKey) return true;
+        }
+        return false;
+    }
     public readonly ClimateState Climate = new();
     public readonly AudioEventQueue AudioEvents = new();
     public readonly CombatVfxQueue CombatVfx = new();
@@ -112,9 +194,14 @@ public sealed class SimulationWorld
 
     internal void SetAmbientTempInternal(float tempCelsius)
     {
-        if (MathF.Abs(AmbientTempC - tempCelsius) > 0.0001f)
+        if (!float.IsFinite(tempCelsius))
         {
-            AmbientTempC = tempCelsius;
+            return;
+        }
+        float clamped = Math.Clamp(tempCelsius, -120f, 60f);
+        if (MathF.Abs(AmbientTempC - clamped) > 0.0001f)
+        {
+            AmbientTempC = clamped;
             Chunks.MarkAllThermalDirty();
         }
     }
@@ -228,6 +315,10 @@ public sealed class SimulationWorld
                     ushort defId = (ushort)cmd.Float0;
                     int districtId = cmd.Arg2 & 0xFFFF;
                     byte factionId = (byte)((cmd.Arg2 >> 16) & 0xFF);
+                    if (!BuildingCatalog.IsValidBuildingKind(defId))
+                    {
+                        break;
+                    }
                     if (IsM1Enabled)
                     {
                         if (!CanPlaceBuildingAt(cmd.Arg0, cmd.Arg1, defId))
@@ -262,6 +353,7 @@ public sealed class SimulationWorld
                     if (Valves.Has(ve))
                     {
                         Valves.GetRef(ve).IsOpen = cmd.Flag0;
+                        PipelineGraph.MarkGroupsDirty();
                     }
                     break;
                 }
@@ -282,6 +374,7 @@ public sealed class SimulationWorld
                     if (Valves.Has(ve))
                     {
                         Valves.GetRef(ve).InjectedFluid = cmd.Flag0 != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
+                        PipelineGraph.MarkGroupsDirty();
                     }
                     break;
                 }
@@ -297,12 +390,12 @@ public sealed class SimulationWorld
                 }
 
                 case SimCommandKind.SetAmbientTemp:
-                    Climate.ManualTempOverride = IsM2Enabled ? (byte)1 : (byte)0;
-                    if (MathF.Abs(AmbientTempC - cmd.Float0) > 0.0001f)
+                    if (!float.IsFinite(cmd.Float0))
                     {
-                        AmbientTempC = cmd.Float0;
-                        Chunks.MarkAllThermalDirty();
+                        break;
                     }
+                    Climate.ManualTempOverride = IsM2Enabled ? (byte)1 : (byte)0;
+                    SetAmbientTempInternal(cmd.Float0);
                     break;
 
                 case SimCommandKind.SetDistrictBlizzardPolicy:
@@ -442,6 +535,41 @@ public sealed class SimulationWorld
         ExportSnapshot();
     }
 
+    public bool DestroyEntityAndComponents(EntityId id)
+    {
+        if (!id.IsValid)
+        {
+            return false;
+        }
+        Transforms.Remove(id);
+        Buildings.Remove(id);
+        HeatEmitters.Remove(id);
+        Citizens.Remove(id);
+        DieselReservoirs.Remove(id);
+        ShiftSchedules.Remove(id);
+        GreenhouseThermals.Remove(id);
+        Canteens.Remove(id);
+        OilWells.Remove(id);
+        Valves.Remove(id);
+        PipeNodes.Remove(id);
+        Housings.Remove(id);
+        CitizenRoutines.Remove(id);
+        Vehicles.Remove(id);
+        ChemicalPlants.Remove(id);
+        Hospitals.Remove(id);
+        TrainingCenters.Remove(id);
+        CitizenProfiles.Remove(id);
+        Rubbles.Remove(id);
+        ChemicalFires.Remove(id);
+        CombatUnits.Remove(id);
+        DualFactories.Remove(id);
+        M5UnitKinds.Remove(id);
+        ArmoredTrains.Remove(id);
+        Artilleries.Remove(id);
+        DiplomaticConvoys.Remove(id);
+        return Entities.Destroy(id);
+    }
+
     public EntityId SpawnBuilding(int tileX, int tileY, ushort defId, int districtId = 0, byte rotationStep45 = 0, byte factionId = 0)
     {
         EntityId id = Entities.Create();
@@ -494,6 +622,7 @@ public sealed class SimulationWorld
             AttachM1BuildingComponents(id, tileX, tileY, (VisualKind)defId);
         }
 
+        MarkAllCachesDirty();
         return id;
     }
 
@@ -1119,6 +1248,7 @@ public sealed class SimulationWorld
 
     public void PopulateSandboxMetropolisScenario()
     {
+        IsSandboxMode = 1;
         // Realistic starting reserves aligned with engine caps (no infinite cheat pools):
         // 6 OilWells + 4 Refineries + 3 ChemPlants + 3 AdditiveRefineries sustain multi-day play,
         // then genuinely collapse toward Cold Crank implosion once core deposits deplete to their 20% floor.
@@ -1226,6 +1356,7 @@ public sealed class SimulationWorld
         EntityId foundry1 = SpawnBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         EntityId gh1 = SpawnBuilding(8, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         EntityId canteen1 = SpawnBuilding(16, 0, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        if (Canteens.Has(canteen1)) Canteens.GetRef(canteen1).RawFoodBuffer = 90f;
         EntityId housing4 = SpawnBuilding(24, 0, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId housing5 = SpawnBuilding(32, 0, (ushort)VisualKind.BuildingHousing, districtId: 0);
         SpawnSandboxRuin(40, 0, (ushort)VisualKind.BuildingReserveTank, districtId: 0, withFire: true);
@@ -1251,6 +1382,7 @@ public sealed class SimulationWorld
         EntityId housing8 = SpawnBuilding(-24, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId housing9 = SpawnBuilding(-16, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId canteen2 = SpawnBuilding(-8, 16, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        if (Canteens.Has(canteen2)) Canteens.GetRef(canteen2).RawFoodBuffer = 90f;
         EntityId gh3 = SpawnBuilding(8, 16, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         EntityId hosp2 = SpawnBuilding(16, 16, (ushort)VisualKind.BuildingHospital, districtId: 0);
         EntityId boiler4 = SpawnBuilding(24, 16, (ushort)VisualKind.BuildingBoiler, districtId: 0);
@@ -1632,6 +1764,7 @@ public sealed class SimulationWorld
             chunk.Surface[idx].SnowDepth = 0;
         }
         chunk.DirtySurface = true;
+        BumpNavTopologyVersion();
     }
 
     private static bool IsLinearInfra(ushort defId) =>
@@ -1647,16 +1780,22 @@ public sealed class SimulationWorld
 
     public EntityId FindBuildingAtTile(int tileX, int tileY, int searchRadius = 2)
     {
+        if (searchRadius < 0)
+        {
+            return EntityId.None;
+        }
+
         ReadOnlySpan<EntityId> entities = Buildings.Entities;
-        int bestDistSq = (searchRadius * searchRadius) + 1;
+        long sr = searchRadius;
+        long bestDistSq = (sr * sr) + 1L;
         EntityId best = EntityId.None;
 
         for (int i = 0; i < entities.Length; i++)
         {
             ref readonly SimTransform2D tr = ref Transforms.GetRef(entities[i]);
-            int dx = (int)tr.CurrX - tileX;
-            int dy = (int)tr.CurrY - tileY;
-            int dSq = (dx * dx) + (dy * dy);
+            long dx = (long)(int)tr.CurrX - tileX;
+            long dy = (long)(int)tr.CurrY - tileY;
+            long dSq = (dx * dx) + (dy * dy);
             if (dSq < bestDistSq)
             {
                 bestDistSq = dSq;
@@ -1692,6 +1831,7 @@ public sealed class SimulationWorld
         EntityId core = SpawnBuilding(16, -16, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
         EntityId greenhouse = SpawnBuilding(8, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         EntityId canteen = SpawnBuilding(8, 8, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        if (Canteens.Has(canteen)) Canteens.GetRef(canteen).RawFoodBuffer = Economy.RawFood;
         EntityId foundry = SpawnBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         SpawnBuilding(-8, 3, (ushort)VisualKind.BuildingPipe, districtId: 0);
         EntityId garage = SpawnBuilding(-8, -16, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
@@ -2127,6 +2267,7 @@ public sealed class SimulationWorld
         EntityId core = SpawnBuilding(16, -16, (ushort)VisualKind.BuildingExpeditionCore, districtId: 0);
         EntityId greenhouse = SpawnBuilding(8, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
         EntityId canteen = SpawnBuilding(8, 8, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        if (Canteens.Has(canteen)) Canteens.GetRef(canteen).RawFoodBuffer = Economy.RawFood;
         EntityId foundry = SpawnBuilding(-8, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         SpawnBuilding(-8, 3, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
         EntityId garage = SpawnBuilding(-8, -16, (ushort)VisualKind.BuildingSnowplowGarage, districtId: 0);
@@ -2322,15 +2463,24 @@ public sealed class SimulationWorld
             }
 
             SurfaceCell[] surface = chunk.Surface;
+            bool snowBucketCrossed = false;
             for (int i = 0; i < surface.Length; i++)
             {
                 if (IsM1Enabled && surface[i].RoadTier == 3)
                 {
+                    if ((surface[i].SnowDepth >> 4) != 0) snowBucketCrossed = true;
                     surface[i].SnowDepth = 0; // Heated corridors prevent snow buildup.
                     continue;
                 }
-                int next = surface[i].SnowDepth + increment;
-                surface[i].SnowDepth = next > 255 ? (byte)255 : (byte)next;
+                byte prev = surface[i].SnowDepth;
+                int next = prev + increment;
+                byte clamped = next > 255 ? (byte)255 : (byte)next;
+                if ((prev >> 4) != (clamped >> 4)) snowBucketCrossed = true;
+                surface[i].SnowDepth = clamped;
+            }
+            if (snowBucketCrossed)
+            {
+                BumpNavTopologyVersion();
             }
             chunk.DirtySurface = true;
         }
@@ -2640,6 +2790,7 @@ public sealed class SimulationWorld
             h.MixFloat(b.CurrentHp);
             h.MixFloat(b.MaxHp);
             h.MixByte((byte)b.Band);
+            if (IsM1Enabled) h.MixFloat(b.OutputBuffer);
         }
 
         h.MixInt32(HeatEmitters.Count);
@@ -2713,6 +2864,15 @@ public sealed class SimulationWorld
                 h.MixFloat(v.Fuel);
                 h.MixByte(v.Active);
                 h.MixFloat(v.TilesCleared);
+            }
+            h.MixInt32(CitizenRoutines.Count);
+            for (int i = 0; i < CitizenRoutines.Count; i++)
+            {
+                h.MixUInt32(CitizenRoutines.Entities[i].Raw);
+                ref readonly CitizenRoutineComponent rc = ref CitizenRoutines.Data[i];
+                h.MixUInt32(rc.HaulTargetEntity.Raw);
+                h.MixFloat(rc.CarriedSteel);
+                h.MixFloat(rc.CarriedRawFood);
             }
         }
 
@@ -2864,6 +3024,7 @@ public sealed class SimulationWorld
 
         if (IsM8Enabled)
         {
+            h.MixByte(IsSandboxMode);
             h.MixByte(MatchOutcome);
             h.MixByte(EndlessContinueAccepted);
             h.MixInt32(StreamedFrontierChunks);

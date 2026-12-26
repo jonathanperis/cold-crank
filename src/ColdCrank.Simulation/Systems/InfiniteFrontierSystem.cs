@@ -119,7 +119,7 @@ public static class InfiniteFrontierSystem
             return;
         }
 
-        if (world.MatchOutcome == OutcomeVictory || world.EndlessContinueAccepted != 0)
+        if (world.IsSandboxMode != 0 || world.MatchOutcome == OutcomeVictory || world.EndlessContinueAccepted != 0)
         {
             return;
         }

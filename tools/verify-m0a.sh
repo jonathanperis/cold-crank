@@ -43,8 +43,8 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     if [[ -z "${CSHARPC_LIBLLVM:-}" ]]; then
       NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
       for search_root in \
-        "$NUGET_ROOT/csharpc.osx-arm64/0.2.0-alpha" \
-        "$NUGET_ROOT/csharpc.sdk/0.2.0-alpha" \
+        "$NUGET_ROOT/csharpc.osx-arm64/0.2.1-alpha" \
+        "$NUGET_ROOT/csharpc.sdk/0.2.1-alpha" \
         "$HOME/.dotnet/tools"; do
         if [[ -d "$search_root" ]]; then
           FOUND_LLVM="$(find "$search_root" -maxdepth 6 -name 'libLLVM*.dylib' 2>/dev/null | head -n 1 || true)"
@@ -69,7 +69,7 @@ echo "[3/5] Running dotnet reference suite..."
 dotnet run --no-build --project src/ColdCrank.SimTests/ColdCrank.SimTests.csproj -c Release > "$OUT_DIR/dotnet.out"
 cat "$OUT_DIR/dotnet.out"
 
-echo "[4/5] Publishing native binary via csharpc 0.2.0-alpha..."
+echo "[4/5] Publishing native binary via csharpc 0.2.1-alpha..."
 if dotnet --list-runtimes | grep -qE '^Microsoft\.NETCore\.App 11\.[0-9]+\.[0-9]+ \['; then
   PUB_DIR_ARG="$PUB_DIR"
   case "$(uname -s)" in
@@ -86,7 +86,7 @@ if dotnet --list-runtimes | grep -qE '^Microsoft\.NETCore\.App 11\.[0-9]+\.[0-9]
   rm -rf "$PUB_DIR"
   dotnet publish src/ColdCrank.SimTests/ColdCrank.SimTests.csproj -c Release -p:PublishCsharpc=true ${CSHARPC_SDK_PROPS[@]+"${CSHARPC_SDK_PROPS[@]}"} -o "$PUB_DIR_ARG" --nologo
 else
-  echo "Warning: Csharpc.Sdk 0.2.0-alpha requires Microsoft.NETCore.App 11.0.0+ GA, but this host only has prerelease .NET 11."
+  echo "Warning: Csharpc.Sdk 0.2.1-alpha requires Microsoft.NETCore.App 11.0.0+ GA, but this host only has prerelease .NET 11."
   echo "         Falling back locally to 'dotnet tool run csharpc' with CSHARPC_NO_GENERATORS=1 (upstream CS8034 workaround in NativeAOT CLI)."
   rm -rf "$PUB_DIR" && mkdir -p "$PUB_DIR"
   CSHARPC_NO_GENERATORS=1 dotnet tool run csharpc -- src/ColdCrank.SimTests/ColdCrank.SimTests.csproj -c Release -O2 ${EXTRA_CSHARPC_ARGS:+$EXTRA_CSHARPC_ARGS} -o "$PUB_DIR/$EXE_NAME"

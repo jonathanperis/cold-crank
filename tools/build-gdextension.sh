@@ -34,8 +34,8 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     if [[ -z "${CSHARPC_LIBLLVM:-}" ]]; then
       NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
       for search_root in \
-        "$NUGET_ROOT/csharpc.osx-arm64/0.2.0-alpha" \
-        "$NUGET_ROOT/csharpc.sdk/0.2.0-alpha" \
+        "$NUGET_ROOT/csharpc.osx-arm64/0.2.1-alpha" \
+        "$NUGET_ROOT/csharpc.sdk/0.2.1-alpha" \
         "$HOME/.dotnet/tools"; do
         if [[ -d "$search_root" ]]; then
           FOUND_LLVM="$(find "$search_root" -maxdepth 6 -name 'libLLVM*.dylib' 2>/dev/null | head -n 1 || true)"

@@ -185,9 +185,10 @@ public static class SnowplowVehicleSystem
                 if (dist > 0.2f)
                 {
                     float step = MathF.Min(dist, v.Speed * dt);
-                    tr.CurrX += (dx / dist) * step;
-                    tr.CurrY += (dy / dist) * step;
-                    tr.RotationStep45 = ComputeRotationStep45(dx, dy);
+                    world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, v.TargetX, v.TargetY, avoidRubble: true, out float ndx, out float ndy);
+                    tr.CurrX += ndx * step;
+                    tr.CurrY += ndy * step;
+                    tr.RotationStep45 = ComputeRotationStep45(ndx, ndy);
                     v.Fuel = MathF.Max(0f, v.Fuel - (0.08f * dt));
 
                     int cleared = ClearSnowSwath(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
@@ -313,6 +314,10 @@ public static class SnowplowVehicleSystem
                 {
                     chunk.Surface[idx].SnowDepth = 0;
                     chunk.DirtySurface = true;
+                    if ((depth >> 4) != 0)
+                    {
+                        world.BumpNavTopologyVersion();
+                    }
                     if (depth >= 6)
                     {
                         cleared++;

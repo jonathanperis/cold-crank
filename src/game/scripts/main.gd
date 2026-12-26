@@ -795,6 +795,8 @@ func _update_audio_and_fire_lights(delta: float) -> void:
 	_flicker_time += delta
 	if _audio != null:
 		_audio.set_state(sim.get_speed() == 0, sim.get_climate_tier())
+		if _camera_rig != null:
+			_audio.set_zoom(_camera_rig.zoom_t)
 		var evs: PackedFloat32Array = sim.drain_audio_events()
 		var n := evs.size() / 4
 		for i in range(n):
@@ -1901,11 +1903,16 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 		m.set_shader_parameter("blizzard_wind", blizzard_factor)
 
 	# Follow-camera & live selection ring tracking for moving citizens/vehicles.
+	if _camera_rig != null:
+		_camera_rig.input_blocked = _hud_title_open or _hud_system_open or (_hud_outcome_panel != null and _hud_outcome_panel.visible)
 	if _selected_entity_raw != 0:
 		var pos: PackedFloat32Array = sim.get_entity_world_pos(_selected_entity_raw)
 		if pos.size() == 2:
+			var kind_sel: int = sim.get_entity_kind(_selected_entity_raw)
+			var is_cit := kind_sel >= 10 and kind_sel <= 14
+			_selection_ring.scale = Vector3(0.55, 1.0, 0.55) if is_cit else Vector3(1.0, 1.0, 1.0)
 			_selection_ring.visible = true
-			_selection_ring.position = Vector3(pos[0], 0.2, pos[1])
+			_selection_ring.position = Vector3(pos[0], 0.14, pos[1])
 			if _follow_entity_raw == _selected_entity_raw:
 				_camera_rig.position = _camera_rig.position.lerp(Vector3(pos[0], 0.0, pos[1]), minf(1.0, delta * 6.0))
 		else:
@@ -2058,6 +2065,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var k := event as InputEventKey
 		if not k.pressed or k.echo:
 			return
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return
+		if _hud_title_open:
+			return
+		if _hud_system_open and k.keycode != KEY_ESCAPE and k.keycode != KEY_F10:
+			return
 		match k.keycode:
 			KEY_SPACE: _toggle_pause()
 			KEY_Z: _set_speed(1)
@@ -2133,6 +2147,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				sim.trigger_engineer_purge(_selected_entity_raw)
 				_overlay_dirty = true
 	elif event is InputEventMouseMotion:
+		if _hud_title_open or _hud_system_open:
+			return
 		var mm := event as InputEventMouseMotion
 		if _box_selecting and not _build_mode:
 			_update_box_select_ui(mm.position)
@@ -2152,6 +2168,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_overlay_dirty = true
 					_refresh_visuals()
 	elif event is InputEventMouseButton:
+		if _hud_title_open or _hud_system_open:
+			return
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			_is_drag_painting = false
@@ -2239,7 +2257,10 @@ func _finish_box_select(end_pos: Vector2) -> void:
 		_follow_entity_raw = 0
 		var epos: PackedFloat32Array = sim.get_entity_world_pos(ent)
 		if epos.size() == 2:
-			_selection_ring.position = Vector3(epos[0], 0.2, epos[1])
+			var ekind: int = sim.get_entity_kind(ent)
+			var eis_cit := ekind >= 10 and ekind <= 14
+			_selection_ring.scale = Vector3(0.55, 1.0, 0.55) if eis_cit else Vector3(1.0, 1.0, 1.0)
+			_selection_ring.position = Vector3(epos[0], 0.14, epos[1])
 		_selection_ring.visible = true
 	else:
 		_clear_selection()
@@ -2571,7 +2592,8 @@ func _build_hud() -> void:
 			var pos: PackedFloat32Array = sim.get_entity_world_pos(cid)
 			if pos.size() == 2:
 				_camera_rig.position = Vector3(pos[0], 0.0, pos[1])
-				_selection_ring.position = Vector3(pos[0], 0.2, pos[1])
+				_selection_ring.scale = Vector3(0.55, 1.0, 0.55)
+				_selection_ring.position = Vector3(pos[0], 0.14, pos[1])
 				_selection_ring.visible = true
 	)
 	_hud_gameplay_root.add_child(_hud_voices_btn)
@@ -2892,8 +2914,8 @@ func _build_hud() -> void:
 	_hud_system_panel.anchor_bottom = 0.5
 	_hud_system_panel.offset_left = -275
 	_hud_system_panel.offset_right = 275
-	_hud_system_panel.offset_top = -270
-	_hud_system_panel.offset_bottom = 220
+	_hud_system_panel.offset_top = -286
+	_hud_system_panel.offset_bottom = 204
 	_hud_system_panel.visible = false
 	layer.add_child(_hud_system_panel)
 
@@ -3263,8 +3285,8 @@ func _build_hud() -> void:
 		_hud_build_dock.anchor_right = 0.5
 		_hud_build_dock.anchor_top = 1.0
 		_hud_build_dock.anchor_bottom = 1.0
-		_hud_build_dock.offset_left = -274
-		_hud_build_dock.offset_right = 494
+		_hud_build_dock.offset_left = -332
+		_hud_build_dock.offset_right = 436
 		_hud_build_dock.offset_top = -104
 		_hud_build_dock.offset_bottom = -8
 		_hud_gameplay_root.add_child(_hud_build_dock)

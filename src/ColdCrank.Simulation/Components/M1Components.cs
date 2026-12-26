@@ -23,6 +23,7 @@ public enum RoutinePhase : byte
     Hospitalized = 8,
     PurgingColdCrank = 9,
     Training = 10,
+    HaulingCargo = 11,
 }
 
 public enum ColdStage : byte
@@ -108,12 +109,15 @@ public struct CitizenRoutineComponent
     public EntityId WorkplaceEntity;
     public EntityId HospitalEntity;
     public EntityId PurgeTargetEntity;
+    public EntityId HaulTargetEntity;
     public ShiftPhase AssignedShift;
     public RoutinePhase Phase;
     public ColdStage ColdState;
     public float ColdResistanceTimer;
     public float ShiftFatigue;
     public float PurgeProgress;
+    public float CarriedSteel;
+    public float CarriedRawFood;
     public int DelayedTicksThisShift;
 }
 

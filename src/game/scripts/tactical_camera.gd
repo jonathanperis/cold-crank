@@ -9,6 +9,7 @@ extends Node3D
 
 var zoom_t: float = 0.05
 var yaw_rad: float = 0.55
+var input_blocked: bool = false
 var _dragging_yaw: bool = false
 
 @onready var _camera: Camera3D = $Camera3D
@@ -18,7 +19,21 @@ func _ready() -> void:
 	_apply_transform()
 
 
+func _is_input_blocked() -> bool:
+	if input_blocked:
+		return true
+	var vp := get_viewport()
+	if vp != null:
+		var focus := vp.gui_get_focus_owner()
+		if focus is LineEdit or focus is TextEdit:
+			return true
+	return false
+
+
 func _process(delta: float) -> void:
+	if _is_input_blocked():
+		_dragging_yaw = false
+		return
 	var pan := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		pan.y -= 1.0
@@ -47,6 +62,9 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_input_blocked():
+		_dragging_yaw = false
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:

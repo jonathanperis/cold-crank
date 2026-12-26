@@ -96,11 +96,11 @@ public sealed class CityEconomyState
     public sbyte TrendChemicals;
     public sbyte TrendAmmo;
 
-    private float _prevSteel;
-    private float _prevDiesel;
-    private float _prevFood;
-    private float _prevChemicals;
-    private float _prevAmmo;
+    internal float PrevSteel;
+    internal float PrevDiesel;
+    internal float PrevFood;
+    internal float PrevChemicals;
+    internal float PrevAmmo;
 
     public readonly int[] ThoughtHistogram = new int[16];
     public readonly AlertEntry[] Alerts = new AlertEntry[MaxAlerts];
@@ -108,11 +108,11 @@ public sealed class CityEconomyState
 
     public void SeedTrendBaselines()
     {
-        _prevSteel = Steel;
-        _prevDiesel = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
-        _prevFood = RawFood + HotMeals;
-        _prevChemicals = Chemicals;
-        _prevAmmo = Ammo;
+        PrevSteel = Steel;
+        PrevDiesel = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
+        PrevFood = RawFood + HotMeals;
+        PrevChemicals = Chemicals;
+        PrevAmmo = Ammo;
         TrendSteel = 0;
         TrendDiesel = 0;
         TrendFood = 0;
@@ -125,17 +125,17 @@ public sealed class CityEconomyState
         float dieselNow = CommonDieselStored + AdditiveDieselStored + AdditiveReservePool;
         float foodNow = RawFood + HotMeals;
 
-        TrendSteel = ComputeTrend(Steel, _prevSteel, 0.05f);
-        TrendDiesel = ComputeTrend(dieselNow, _prevDiesel, 0.1f);
-        TrendFood = ComputeTrend(foodNow, _prevFood, 0.05f);
-        TrendChemicals = ComputeTrend(Chemicals, _prevChemicals, 0.05f);
-        TrendAmmo = ComputeTrend(Ammo, _prevAmmo, 0.05f);
+        TrendSteel = ComputeTrend(Steel, PrevSteel, 0.05f);
+        TrendDiesel = ComputeTrend(dieselNow, PrevDiesel, 0.1f);
+        TrendFood = ComputeTrend(foodNow, PrevFood, 0.05f);
+        TrendChemicals = ComputeTrend(Chemicals, PrevChemicals, 0.05f);
+        TrendAmmo = ComputeTrend(Ammo, PrevAmmo, 0.05f);
 
-        _prevSteel = Steel;
-        _prevDiesel = dieselNow;
-        _prevFood = foodNow;
-        _prevChemicals = Chemicals;
-        _prevAmmo = Ammo;
+        PrevSteel = Steel;
+        PrevDiesel = dieselNow;
+        PrevFood = foodNow;
+        PrevChemicals = Chemicals;
+        PrevAmmo = Ammo;
     }
 
     private static sbyte ComputeTrend(float now, float prev, float eps)

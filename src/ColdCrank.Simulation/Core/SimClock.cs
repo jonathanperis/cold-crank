@@ -66,7 +66,7 @@ public sealed class SimClock
 
     public int ConsumeFixedTicks(double realDeltaSeconds)
     {
-        if (Speed == SimSpeed.Paused)
+        if (Speed == SimSpeed.Paused || !double.IsFinite(realDeltaSeconds))
         {
             return 0;
         }

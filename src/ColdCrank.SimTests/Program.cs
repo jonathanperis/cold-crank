@@ -42,8 +42,16 @@ internal static class Program
             RunTest("M8InfiniteFrontierSaveLoadParity", TestM8InfiniteFrontierSaveLoadParity);
             RunTest("CollisionAndSquareBuildingSystem", TestCollisionAndSquareBuildingSystem);
             RunTest("SandboxMetropolisAll49AssetsParity", TestSandboxMetropolisAll49AssetsParity);
+            RunTest("P0CorruptAndOomSaveHardening", TestP0CorruptAndOomSaveHardening);
+            RunTest("P0V2CompressedSaveParityAndRatio", TestP0V2CompressedSaveParityAndRatio);
+            RunTest("P1NumericAndCatalogValidationGuards", TestP1NumericAndCatalogValidationGuards);
+            RunTest("P1EntityId12BitGenerationChurn", TestP1EntityId12BitGenerationChurn);
+            RunTest("P1SpatialHashAndPipelineO1Determinism", TestP1SpatialHashAndPipelineO1Determinism);
+            RunTest("P1ObstacleAwareFlowFieldAndAStar", TestP1ObstacleAwareFlowFieldAndAStar);
+            RunTest("P1PhysicalLogisticsNoTeleportation", TestP1PhysicalLogisticsNoTeleportation);
+            RunTest("P2SandboxModeNoPassiveDay4Victory", TestP2SandboxModeNoPassiveDay4Victory);
 
-            Console.WriteLine("ALL_TESTS_PASSED (31/31)");
+            Console.WriteLine("ALL_TESTS_PASSED (39/39)");
             return 0;
         }
         catch (Exception ex)
@@ -101,7 +109,7 @@ internal static class Program
         // Recycle slot and verify generation incremented.
         EntityId recycled = registry.Create();
         Assert(recycled.Index == stale9.Index, "LIFO recycle should reuse slot 9.");
-        Assert(recycled.Generation == (byte)(stale9.Generation + 1), "Recycled entity must increment generation.");
+        Assert(recycled.Generation == (ushort)(stale9.Generation + 1), "Recycled entity must increment generation.");
         Assert(registry.IsAlive(recycled), "Recycled entity must be alive.");
         Assert(!registry.IsAlive(stale9), "Old handle must remain dead after recycle.");
         Assert(!pool.Has(recycled), "New generation must not inherit old component.");
@@ -1290,5 +1298,290 @@ internal static class Program
             $"gel={collapse.Economy.GelifiedPipesCount} diesel={(collapse.Economy.CommonDieselStored + collapse.Economy.AdditiveDieselStored):F1} oil={collapse.Economy.CrudeOil:F1}");
         Assert(collapse.Economy.StarvedBuildingsCount >= 3,
             $"Depleted city must genuinely starve >=3 buildings, got {collapse.Economy.StarvedBuildingsCount}.");
+    }
+
+    private static void TestP0CorruptAndOomSaveHardening()
+    {
+        static bool Rejects(byte[] payload)
+        {
+            try
+            {
+                _ = SimSaveSerializer.LoadFromBytes(payload);
+                return false;
+            }
+            catch (InvalidDataException)
+            {
+                return true;
+            }
+        }
+
+        // 1. Truncated / bad magic / bad version
+        Assert(Rejects([]), "Empty save must be rejected.");
+        Assert(Rejects(new byte[16]), "Zeroed header must be rejected.");
+
+        SimulationWorld baseWorld = new(0xAABBCCDDEEFFUL, enableM1: true);
+        baseWorld.PopulateM1StarterCity();
+        byte[] valid = SimSaveSerializer.SaveToBytes(baseWorld);
+        Assert(Rejects(valid[..40]), "Truncated v2 save must be rejected.");
+
+        // 2. Huge entity cap (5M) with tiny stream must throw before allocating
+        byte[] oom = (byte[])valid.Clone();
+        // Header v2: magic(4) + ver(2) + feat(1) + seed(8) + tick(8) + speed(1) + acc(8) + ambient(4) + rng(8) = 44
+        // EntityRegistry: nextIndex(4) + aliveCount(4) + cap(4) -> cap offset = 52
+        BitConverter.GetBytes(5_000_000).CopyTo(oom, 52);
+        Assert(Rejects(oom), "Huge EntityRegistry cap=5M must be rejected without OOM.");
+
+        // 3. Non-finite ambient temp (+Inf / NaN) in header must be rejected
+        byte[] infTemp = (byte[])valid.Clone();
+        BitConverter.GetBytes(float.PositiveInfinity).CopyTo(infTemp, 32);
+        Assert(Rejects(infTemp), "+Infinity AmbientTempC in save must be rejected.");
+
+        byte[] nanAcc = (byte[])valid.Clone();
+        BitConverter.GetBytes(double.NaN).CopyTo(nanAcc, 24);
+        Assert(Rejects(nanAcc), "NaN Clock accumulator in save must be rejected.");
+
+        // 4. Negative chunkCount must be rejected cleanly
+        byte[] negChunks = (byte[])valid.Clone();
+        int cap = baseWorld.Entities.Capacity;
+        int chunksOff = 44 + 12 + (cap * 2) + cap + 4 + 0;
+        BitConverter.GetBytes(-5).CopyTo(negChunks, chunksOff);
+        Assert(Rejects(negChunks), "Negative chunkCount must be rejected.");
+    }
+
+    private static void TestP0V2CompressedSaveParityAndRatio()
+    {
+        SimulationWorld world = new(0x998877665544UL, enableM8: true);
+        world.PopulateM8InfiniteFrontierScenario();
+        // Stream ring=5 frontier (169 chunks!)
+        for (int cy = -5; cy <= 5; cy++)
+        {
+            for (int cx = -5; cx <= 5; cx++)
+            {
+                world.Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy));
+            }
+        }
+        world.StepFixedTicks(30);
+        int chunks = world.Chunks.ChunkCount;
+        Assert(chunks >= 121, $"Expected >=121 chunks, got {chunks}.");
+
+        byte[] bytes = SimSaveSerializer.SaveToBytes(world);
+        Assert(bytes.Length < 2_000_000, $"v2 compressed save at {chunks} chunks must be < 2.0 MB, got {bytes.Length} bytes.");
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(bytes);
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "v2 compressed save/load hash mismatch.");
+        world.StepFixedTicks(20);
+        loaded.StepFixedTicks(20);
+        Assert(loaded.ComputeStateHash() == world.ComputeStateHash(), "v2 post-load continuation mismatch.");
+        Console.WriteLine($"V2_SAVE_COMPRESSION chunks={chunks} bytes={bytes.Length}");
+    }
+
+    private static void TestP1NumericAndCatalogValidationGuards()
+    {
+        SimulationWorld world = new(0x11223344UL, enableM1: true);
+        world.PopulateM1StarterCity();
+
+        float before = world.AmbientTempC;
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(float.PositiveInfinity));
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(float.NaN));
+        world.StepRealTime(0.0);
+        Assert(MathF.Abs(world.AmbientTempC - before) < 0.001f, "Non-finite ambient temp must be ignored.");
+
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(-999f));
+        world.StepRealTime(0.0);
+        Assert(world.AmbientTempC == -120f, $"Ambient temp must clamp low to -120C, got {world.AmbientTempC}.");
+
+        world.EnqueueCommand(SimCommand.SetAmbientTemp(999f));
+        world.StepRealTime(0.0);
+        Assert(world.AmbientTempC == 60f, $"Ambient temp must clamp high to 60C, got {world.AmbientTempC}.");
+
+        long tickBefore = world.Clock.Tick;
+        Assert(world.Clock.ConsumeFixedTicks(double.NaN) == 0, "NaN delta must consume 0 ticks.");
+        Assert(world.Clock.ConsumeFixedTicks(double.PositiveInfinity) == 0, "+Inf delta must consume 0 ticks.");
+        Assert(world.Clock.Tick == tickBefore, "Clock tick must remain unchanged on non-finite delta.");
+
+        Assert(!world.FindBuildingAtTile(-999999, 999999, 2).IsValid, "Far FindBuildingAtTile must not overflow int and hit live entity.");
+        Assert(!world.FindBuildingAtTile(0, 0, -5).IsValid, "Negative searchRadius must return EntityId.None.");
+
+        world.Economy.Steel = 999f;
+        Assert(!world.CanPlaceBuildingAt(24, 16, 9999), "Invalid building defId=9999 must be rejected.");
+        Assert(!world.CanPlaceBuildingAt(24, 16, (ushort)VisualKind.BuildingRuined), "BuildingRuined must not be constructible.");
+        Assert(!world.CanPlaceBuildingAt(24, 16, (ushort)VisualKind.CitizenWorker), "Non-building VisualKind must be rejected.");
+    }
+
+    private static void TestP1EntityId12BitGenerationChurn()
+    {
+        EntityRegistry reg = new(16);
+        EntityId first = reg.Create();
+        ushort prevGen = first.Generation;
+        Assert(prevGen == 1, "Initial generation must be 1.");
+
+        // Destroy and re-create same slot 4094 times -> reaches MaxGeneration 4095 without premature wrap!
+        EntityId cur = first;
+        for (int i = 0; i < 4094; i++)
+        {
+            Assert(reg.Destroy(cur), $"Destroy failed at cycle {i}.");
+            Assert(!reg.IsAlive(first), $"Stale handle collided early at cycle {i}.");
+            cur = reg.Create();
+            Assert(cur.Index == first.Index, "LIFO recycle should reuse slot 1.");
+            Assert(cur.Generation == (ushort)(prevGen + 1), $"Expected gen {prevGen + 1}, got {cur.Generation}.");
+            prevGen = cur.Generation;
+        }
+        Assert(cur.Generation == EntityId.MaxGeneration, $"Expected max generation 4095, got {cur.Generation}.");
+
+        // Next recycle wraps cleanly to 1 (never 0) and continue through 100k churn cycles.
+        reg.Destroy(cur);
+        cur = reg.Create();
+        Assert(cur.Generation == 1, $"Expected wrap to 1 after 4095, got {cur.Generation}.");
+
+        for (int i = 0; i < 100_000; i++)
+        {
+            reg.Destroy(cur);
+            cur = reg.Create();
+            Assert(cur.Generation is >= 1 and <= EntityId.MaxGeneration, "Generation out of 12-bit range.");
+        }
+    }
+
+    private static void TestP1SpatialHashAndPipelineO1Determinism()
+    {
+        static SimulationWorld BuildDense()
+        {
+            SimulationWorld w = new(0x71717171UL, enableM1: true);
+            for (int r = 0; r < 20; r++)
+            {
+                for (int c = 0; c < 25; c++)
+                {
+                    w.SpawnBuilding(c * 4, r * 4, (ushort)VisualKind.BuildingPipe, districtId: 0);
+                }
+            }
+            for (int i = 0; i < 500; i++)
+            {
+                float x = (i % 25) * 0.45f;
+                float y = (i / 25) * 0.45f;
+                EntityId cid = w.SpawnCitizen(x, y, CitizenClass.Worker);
+                w.CitizenRoutines.Add(cid, new CitizenRoutineComponent { Phase = RoutinePhase.CommutingToWork });
+            }
+            return w;
+        }
+
+        SimulationWorld a = BuildDense();
+        SimulationWorld b = BuildDense();
+        a.StepFixedTicks(10);
+        b.StepFixedTicks(10);
+        Assert(a.ComputeStateHash() == b.ComputeStateHash(), "Spatial-hashed pipes + 500 citizens must stay deterministic.");
+        Assert(a.PipeNodes.Count == 500, "Expected 500 pipe nodes.");
+    }
+
+    private static void TestP1ObstacleAwareFlowFieldAndAStar()
+    {
+        SimulationWorld w = new(0x45454545UL, enableM3: true);
+        // Build a solid wall at x=10 across y=-10..10 blocking straight path from (5,0) to (15,0).
+        for (int y = -10; y <= 10; y += 2)
+        {
+            w.SpawnBuilding(10, y, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        }
+        // Lay a cleared plowed road detour north around y=-14
+        for (int x = 5; x <= 15; x++)
+        {
+            w.SetRoadTile(x, -14, 3);
+        }
+        // Put deep snow along direct path and southern bypass
+        ChunkCoord cc0 = new(0, 0);
+        WorldChunk ch0 = w.Chunks.GetOrCreateChunk(cc0);
+        for (int y = 0; y <= 14; y++)
+        {
+            for (int x = 6; x <= 14; x++)
+            {
+                ch0.Surface[WorldChunk.CellIndex(x, y)].SnowDepth = 220;
+            }
+        }
+        w.BumpNavTopologyVersion();
+
+        // Citizen flow field must steer perpendicular around solid wall (not straight +X into x=10!)
+        w.Navigation.GetCitizenMoveDirection(w, 7.5f, 0.5f, 15.5f, 0.5f, out float cdx, out float cdy);
+        Assert(MathF.Abs(cdy) > 0.25f, $"FlowField citizen must detour around wall, got dir=({cdx:F2},{cdy:F2}).");
+
+        // Vehicle A* must also detour around rubble / wall
+        ch0.Surface[WorldChunk.CellIndex(10, 1)].RubbleLevel = 200;
+        w.BumpNavTopologyVersion();
+        w.Navigation.GetVehicleMoveDirection(w, 7.5f, 0.5f, 15.5f, 0.5f, avoidRubble: true, out float vdx, out float vdy);
+        Assert(MathF.Abs(vdy) > 0.25f, $"A* vehicle must detour around wall/rubble, got dir=({vdx:F2},{vdy:F2}).");
+    }
+
+    private static void TestP1PhysicalLogisticsNoTeleportation()
+    {
+        // 1. Armored Train receives ZERO free +15f fuel at shuttle ends when no supply building is adjacent!
+        SimulationWorld trainWorld = new(0x31313131UL, enableM5: true);
+        trainWorld.LayRailLine(-8, 8, -24, factionId: 0);
+        EntityId trn = trainWorld.SpawnArmoredTrain(6, -24, -8, 8, factionId: 0, FluidType.AdditiveDiesel);
+        trainWorld.Vehicles.GetRef(trn).Fuel = 40f;
+        trainWorld.StepFixedTicks(30); // Crosses east end (x=8) with NO station/tank/refinery nearby
+        Assert(trainWorld.Vehicles.GetRef(trn).Fuel < 40f, $"Train must NOT gain free fuel without adjacent supply (got {trainWorld.Vehicles.GetRef(trn).Fuel:F2}).");
+
+        // With an adjacent TrainStation reservoir, train draws REAL Diesel from the station!
+        EntityId stn = trainWorld.SpawnBuilding(-8, -24, (ushort)VisualKind.BuildingTrainStation, districtId: 0, factionId: 0);
+        trainWorld.DieselReservoirs.GetRef(stn).CurrentVolume = 60f;
+        trainWorld.Transforms.GetRef(trn).CurrX = -4f;
+        trainWorld.ArmoredTrains.GetRef(trn).Direction = -1;
+        trainWorld.Vehicles.GetRef(trn).Fuel = 40f;
+        float stnBefore = trainWorld.DieselReservoirs.GetRef(stn).CurrentVolume;
+        trainWorld.StepFixedTicks(10);
+        Assert(trainWorld.Vehicles.GetRef(trn).Fuel > 40f && trainWorld.DieselReservoirs.GetRef(stn).CurrentVolume < stnBefore,
+            "Train must draw real Diesel from adjacent TrainStation.");
+
+        // 2. Artillery does NOT resupply ammo when isolated far from AmmoFactory/Core/Station/HalfTrack
+        SimulationWorld artWorld = new(0x32323232UL, enableM5: true);
+        artWorld.Economy.Ammo = 100f;
+        EntityId art = artWorld.SpawnArtillery(40f, 40f, factionId: 0, fireOnRadarBlip: true);
+        artWorld.CombatUnits.GetRef(art).Ammo = 6f;
+        artWorld.StepFixedTicks(20);
+        Assert(MathF.Abs(artWorld.CombatUnits.GetRef(art).Ammo - 6f) < 0.01f, "Isolated artillery must NOT teleport ammo.");
+
+        // Bringing a friendly HalfTrack nearby enables real physical resupply!
+        artWorld.SpawnHalfTrack(45f, 40f, factionId: 0);
+        artWorld.StepFixedTicks(20);
+        Assert(artWorld.CombatUnits.GetRef(art).Ammo > 6.5f && artWorld.Economy.Ammo < 100f,
+            "Artillery near friendly HalfTrack must resupply ammo physically.");
+
+        // 3. Foundry produces into OutputBuffer (not instant global Steel), Greenhouse harvests into OutputBuffer (not global RawFood)
+        SimulationWorld logWorld = new(0x33333333UL, enableM1: true);
+        logWorld.Economy.Steel = 10f;
+        EntityId fnd = logWorld.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId gh = logWorld.SpawnBuilding(12, 0, (ushort)VisualKind.BuildingGreenhouse, districtId: 0);
+        EntityId ctn = logWorld.SpawnBuilding(24, 0, (ushort)VisualKind.BuildingCanteen, districtId: 0);
+        EntityId home = logWorld.SpawnBuilding(0, 10, (ushort)VisualKind.BuildingHousing, districtId: 0);
+        logWorld.Canteens.GetRef(ctn).RawFoodBuffer = 0f;
+        logWorld.Canteens.GetRef(ctn).HotMealsBuffer = 0f;
+        logWorld.Economy.RawFood = 100f; // stale value must NOT teleport into canteen!
+        for (int i = 0; i < 3; i++)
+        {
+            EntityId w1 = logWorld.SpawnCitizen(0f, 0f, CitizenClass.Worker);
+            logWorld.CitizenRoutines.Add(w1, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = fnd, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        }
+        for (int i = 0; i < 2; i++)
+        {
+            EntityId w2 = logWorld.SpawnCitizen(12f, 0f, CitizenClass.Worker);
+            logWorld.CitizenRoutines.Add(w2, new CitizenRoutineComponent { HomeEntity = home, WorkplaceEntity = gh, AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.Working });
+        }
+        logWorld.StepFixedTicks(50);
+        Assert(logWorld.Buildings.GetRef(fnd).OutputBuffer > 0.5f, "Foundry must buffer Steel locally before hauling.");
+        Assert(MathF.Abs(logWorld.Economy.Steel - 10f) < 0.01f, "Steel must NOT teleport instantly into global stockpile.");
+        Assert(logWorld.Canteens.GetRef(ctn).HotMealsBuffer == 0f, "Canteen must NOT cook from global RawFood without physical delivery.");
+        Assert(logWorld.Buildings.GetRef(gh).OutputBuffer >= 1f || logWorld.Economy.RawFood < 50f, "Greenhouse output must stay physical.");
+    }
+
+    private static void TestP2SandboxModeNoPassiveDay4Victory()
+    {
+        SimulationWorld sandbox = new(0xC01DC2A45A4DB07UL, enableM8: true);
+        sandbox.PopulateSandboxMetropolisScenario();
+        Assert(sandbox.IsSandboxMode == 1, "Sandbox Metropolis must set IsSandboxMode=1.");
+        sandbox.Milestones.SurvivedFirstBlizzard = 1;
+        sandbox.M5Milestones.RivalOutpostCapturedIntact = 1;
+        InfiniteFrontierSystem.EvaluateMatchOutcome(sandbox);
+        Assert(sandbox.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing,
+            "Sandbox Metropolis must stay Ongoing and never passively trigger Victory.");
+
+        // Ensure IsSandboxMode persists across v2 save/load!
+        byte[] saved = SimSaveSerializer.SaveToBytes(sandbox);
+        SimulationWorld reloaded = SimSaveSerializer.LoadFromBytes(saved);
+        Assert(reloaded.IsSandboxMode == 1, "IsSandboxMode must persist across v2 save/load.");
     }
 }

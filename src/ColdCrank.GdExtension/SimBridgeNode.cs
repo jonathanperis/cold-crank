@@ -16,6 +16,10 @@ internal sealed class SimBridgeState
 {
     public SimulationWorld World = new(0xC01DCAFE12345678UL);
     public IPlatformServices Platform = PlatformResolver.SelectDefault();
+    public float[] DetailScratch = new float[16 * 256];
+    public byte[] PipeVisited = new byte[256];
+    public int[] PipeParent = new int[256];
+    public int[] PipeBestDist = new int[256];
 }
 
 internal static unsafe class SimBridgeNode
@@ -122,10 +126,6 @@ internal static unsafe class SimBridgeNode
     private const int MethodAcceptEndlessContinue = 82;
     private const int MethodInitSandboxMetropolis = 83;
 
-    private static float[] s_detailScratch = new float[16 * 256];
-    private static byte[] s_pipeVisited = new byte[256];
-    private static int[] s_pipeParent = new int[256];
-    private static int[] s_pipeBestDist = new int[256];
 
     public static void RegisterClass()
     {
@@ -601,6 +601,8 @@ internal static unsafe class SimBridgeNode
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void* CreateInstance(void* userdata)
     {
+        try
+        {
         int slot = -1;
         for (int i = 0; i < MaxInstances; i++)
         {
@@ -630,15 +632,26 @@ internal static unsafe class SimBridgeNode
         GdApi.DestroyStringName(&className);
 
         return obj;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void FreeInstance(void* userdata, void* instance)
     {
-        int slot = (int)(nint)instance - 1;
-        if (slot >= 0 && slot < MaxInstances)
+        try
         {
-            s_slots[slot] = null;
+            int slot = (int)(nint)instance - 1;
+            if (slot >= 0 && slot < MaxInstances)
+            {
+                s_slots[slot] = null;
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -669,6 +682,8 @@ internal static unsafe class SimBridgeNode
         }
 
         int methodId = (int)(nint)methodUserdata;
+        try
+        {
         switch (methodId)
         {
             case MethodInitDemoWorld:
@@ -1034,7 +1049,7 @@ internal static unsafe class SimBridgeNode
                 state.World.EnqueueCommand(SimCommand.PlaceBuilding(
                     (int)GdApi.ReadVariantInt(args[0]),
                     (int)GdApi.ReadVariantInt(args[1]),
-                    (ushort)GdApi.ReadVariantInt(args[2]),
+                    GdApi.ReadVariantInt(args[2]) >= 0 && GdApi.ReadVariantInt(args[2]) <= ushort.MaxValue ? (ushort)GdApi.ReadVariantInt(args[2]) : (ushort)0,
                     districtId: 0,
                     rotationStep45: (byte)(GdApi.ReadVariantInt(args[3]) & 7)));
                 state.World.StepRealTime(0.0);
@@ -1127,12 +1142,16 @@ internal static unsafe class SimBridgeNode
                 break;
 
             case MethodCanPlaceBuilding:
+            {
                 if (argCount < 3) { rError->Error = GdConstants.CallErrorTooFewArguments; rError->Expected = 3; return; }
-                GdApi.SetReturnBool(rReturn, state.World.CanPlaceBuildingAt(
+                long defRaw = GdApi.ReadVariantInt(args[2]);
+                bool canPlace = defRaw >= 0 && defRaw <= ushort.MaxValue && state.World.CanPlaceBuildingAt(
                     (int)GdApi.ReadVariantInt(args[0]),
                     (int)GdApi.ReadVariantInt(args[1]),
-                    (ushort)GdApi.ReadVariantInt(args[2])));
+                    (ushort)defRaw);
+                GdApi.SetReturnBool(rReturn, canPlace);
                 break;
+            }
 
             case MethodGetDetailMultiMeshBuffer:
             {
@@ -1237,6 +1256,12 @@ internal static unsafe class SimBridgeNode
                 rError->Error = GdConstants.CallErrorInvalidMethod;
                 break;
         }
+        }
+        catch
+        {
+            GdApi.SetReturnNil(rReturn);
+            rError->Error = GdConstants.CallErrorInvalidMethod;
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -1249,6 +1274,8 @@ internal static unsafe class SimBridgeNode
         }
 
         int methodId = (int)(nint)methodUserdata;
+        try
+        {
         switch (methodId)
         {
             case MethodInitDemoWorld:
@@ -1437,7 +1464,7 @@ internal static unsafe class SimBridgeNode
                 state.World.EnqueueCommand(SimCommand.PlaceBuilding(
                     (int)(*(long*)args[0]),
                     (int)(*(long*)args[1]),
-                    (ushort)(*(long*)args[2]),
+                    *(long*)args[2] >= 0 && *(long*)args[2] <= ushort.MaxValue ? (ushort)(*(long*)args[2]) : (ushort)0,
                     districtId: 0,
                     rotationStep45: (byte)((*(long*)args[3]) & 7)));
                 state.World.StepRealTime(0.0);
@@ -1504,11 +1531,14 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildInspectorText(state.World, (uint)(*(long*)args[0])));
                 break;
             case MethodCanPlaceBuilding:
-                *(byte*)rRet = state.World.CanPlaceBuildingAt(
+            {
+                long defRaw = *(long*)args[2];
+                *(byte*)rRet = (defRaw >= 0 && defRaw <= ushort.MaxValue && state.World.CanPlaceBuildingAt(
                     (int)(*(long*)args[0]),
                     (int)(*(long*)args[1]),
-                    (ushort)(*(long*)args[2])) ? (byte)1 : (byte)0;
+                    (ushort)defRaw)) ? (byte)1 : (byte)0;
                 break;
+            }
             case MethodGetDetailMultiMeshBuffer:
                 FillDetailMultiMesh(state, (GdPackedFloat32Array*)rRet);
                 break;
@@ -1545,6 +1575,85 @@ internal static unsafe class SimBridgeNode
                     (int)(*(long*)args[2]),
                     (int)(*(long*)args[3]),
                     (GdPackedByteArray*)rRet);
+                break;
+        }
+        }
+        catch
+        {
+            WriteSafeDefaultPtrReturn(methodId, rRet);
+        }
+    }
+
+    private static void WriteSafeDefaultPtrReturn(int methodId, void* rRet)
+    {
+        if (rRet == null) return;
+        switch (methodId)
+        {
+            case MethodBoxSelectUnits:
+            case MethodRecallControlGroup:
+            case MethodGetSelectedCombatCount:
+            case MethodApplyLocalizationUtf8:
+            case MethodGetEntityKind:
+            case MethodStreamFrontierAround:
+            case MethodGetClimateTier:
+            case MethodGetDistrictBlizzardPolicy:
+            case MethodGetSelectableEntityAtWorld:
+            case MethodFindCitizenWithTopThought:
+            case MethodGetEntityAtTile:
+            case MethodGetTick:
+            case MethodGetSpeed:
+            case MethodGetDayNumber:
+            case MethodGetShiftPhase:
+            case MethodGetAliveEntities:
+            case MethodGetBuildingCount:
+            case MethodGetCitizenCount:
+            case MethodGetVehicleCount:
+            case MethodGetActiveChunkCount:
+                *(long*)rRet = 0L;
+                break;
+            case MethodLoadPortableBytes:
+            case MethodIssueDiplomacyAction:
+            case MethodCanPlaceBuilding:
+                *(byte*)rRet = 0;
+                break;
+            case MethodGetOpticalVisibility:
+            case MethodGetAmbientTemp:
+            case MethodGetInterpolationAlpha:
+                *(double*)rRet = 0.0;
+                break;
+            case MethodGetMilestonesSummary:
+            case MethodGetDiplomacySummary:
+            case MethodGetAchievementsUnlocked:
+            case MethodGetActiveDepositsSummary:
+            case MethodGetForecastString:
+            case MethodGetCityVoicesSummary:
+            case MethodGetStateHashHex:
+            case MethodGetPlatformName:
+            case MethodGetClockString:
+            case MethodGetAlertSummary:
+            case MethodGetSelectedInspectorText:
+                GdApi.SetReturnManagedStringPtr((GdString*)rRet, string.Empty);
+                break;
+            case MethodDrainAudioEvents:
+            case MethodGetActiveFirePositions:
+            case MethodGetArchetypeMultiMeshBuffer:
+            case MethodGetArticulatedMultiMeshBuffer:
+            case MethodGetM5StatusSnapshot:
+            case MethodDrainCombatVfx:
+            case MethodGetMatchStatus:
+            case MethodGetEntityWorldPos:
+            case MethodGetDetailMultiMeshBuffer:
+            case MethodGetAlertTargetTile:
+            case MethodGetEconomySnapshot:
+            case MethodGetBuildingMultiMeshBuffer:
+            case MethodGetCitizenMultiMeshBuffer:
+            case MethodGetVehicleMultiMeshBuffer:
+                GdApi.ResizePackedFloat32((GdPackedFloat32Array*)rRet, 0);
+                break;
+            case MethodSavePortableBytes:
+            case MethodGetOverlayRgba8:
+            case MethodGetSurfaceRgba8:
+                GdApi.ResizePackedByte((GdPackedByteArray*)rRet, 0);
                 break;
         }
     }
@@ -2348,30 +2457,30 @@ internal static unsafe class SimBridgeNode
         dst[1] = tr.CurrY;
     }
 
-    private static void EmitDetail(ref int count, float x, float y, float z, float sx, float sy, float sz, float rotRad, float r, float g, float b, float a)
+    private static void EmitDetail(SimBridgeState state, ref int count, float x, float y, float z, float sx, float sy, float sz, float rotRad, float r, float g, float b, float a)
     {
         int needed = (count + 1) * 16;
-        if (needed > s_detailScratch.Length)
+        if (needed > state.DetailScratch.Length)
         {
-            float[] grown = new float[s_detailScratch.Length * 2];
-            Array.Copy(s_detailScratch, grown, count * 16);
-            s_detailScratch = grown;
+            float[] grown = new float[state.DetailScratch.Length * 2];
+            Array.Copy(state.DetailScratch, grown, count * 16);
+            state.DetailScratch = grown;
         }
 
-        fixed (float* p = s_detailScratch)
+        fixed (float* p = state.DetailScratch)
         {
             WriteTransformAndColor(p + (count * 16), x, y, z, sx, sy, sz, rotRad, r, g, b, a);
         }
         count++;
     }
 
-    private static void EmitLocalDetail(ref int count, float ox, float oz, float rotRad, float lx, float ly, float lz, float sx, float sy, float sz, float r, float g, float b, float a)
+    private static void EmitLocalDetail(SimBridgeState state, ref int count, float ox, float oz, float rotRad, float lx, float ly, float lz, float sx, float sy, float sz, float r, float g, float b, float a)
     {
         float c = MathF.Cos(rotRad);
         float s = MathF.Sin(rotRad);
         float wx = ox + (c * lx) + (s * lz);
         float wz = oz - (s * lx) + (c * lz);
-        EmitDetail(ref count, wx, ly, wz, sx, sy, sz, rotRad, r, g, b, a);
+        EmitDetail(state, ref count, wx, ly, wz, sx, sy, sz, rotRad, r, g, b, a);
     }
 
     private static void FillDetailMultiMesh(SimBridgeState state, GdPackedFloat32Array* arr)
@@ -2410,7 +2519,7 @@ internal static unsafe class SimBridgeNode
                 else if (pNodes[i].IsGelified != 0 || pNodes[j].IsGelified != 0) { pr = 0.722f; pg = 0.902f; pb = 1.0f; pa = 0.80f; }
                 else if (pNodes[i].CurrentFluid == FluidType.AdditiveDiesel || pNodes[j].CurrentFluid == FluidType.AdditiveDiesel) { pr = 0.247f; pg = 0.820f; pb = 0.910f; pa = 0.80f; }
 
-                EmitDetail(ref count, (x0 + x1) * 0.5f, 1.05f, (z0 + z1) * 0.5f, len, 0.38f, 0.42f, angle, pr, pg, pb, pa);
+                EmitDetail(state, ref count, (x0 + x1) * 0.5f, 1.05f, (z0 + z1) * 0.5f, len, 0.38f, 0.42f, angle, pr, pg, pb, pa);
             }
         }
 
@@ -2431,44 +2540,44 @@ internal static unsafe class SimBridgeNode
             switch ((VisualKind)buildings[i].DefId)
             {
                 case VisualKind.BuildingBoiler:
-                    EmitLocalDetail(ref count, ox, oz, rot, -0.95f, 7.6f, -0.85f, 1.05f, 4.6f, 1.05f, 0.13f, 0.15f, 0.17f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0.95f, 6.8f, -0.85f, 0.85f, 3.2f, 0.85f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -0.95f, 7.6f, -0.85f, 1.05f, 4.6f, 1.05f, 0.13f, 0.15f, 0.17f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0.95f, 6.8f, -0.85f, 0.85f, 3.2f, 0.85f, 0.16f, 0.18f, 0.20f, 1f);
                     if (!starved)
                     {
                         float fr = additive ? 0.247f : 0.949f, fg = additive ? 0.820f : 0.624f, fb = additive ? 0.910f : 0.239f;
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.85f, 1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.85f, -1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.85f, 1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.85f, -1.82f, 2.2f, 1.1f, 0.22f, fr, fg, fb, 0.80f);
                     }
                     break;
 
                 case VisualKind.BuildingExpeditionCore:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.2f, 1.8f, 2.2f, 0.18f, 0.21f, 0.24f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.2f, 1.8f, 2.2f, 0.18f, 0.21f, 0.24f, 1f);
                     if (!starved)
                     {
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 2.02f, 1.8f, 1.0f, 0.2f, 0.949f, 0.624f, 0.239f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.4f, 2.02f, 1.8f, 1.0f, 0.2f, 0.949f, 0.624f, 0.239f, 0.80f);
                     }
                     break;
 
                 case VisualKind.BuildingOilWell:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 7.6f, 0f, 1.15f, 5.0f, 1.15f, 0.11f, 0.12f, 0.14f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 9.8f, 0f, 2.6f, 0.45f, 0.7f, 0.22f, 0.18f, 0.16f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 7.6f, 0f, 1.15f, 5.0f, 1.15f, 0.11f, 0.12f, 0.14f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 9.8f, 0f, 2.6f, 0.45f, 0.7f, 0.22f, 0.18f, 0.16f, 1f);
                     break;
 
                 case VisualKind.BuildingRefinery:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.2f, 6.2f, -0.4f, 1.3f, 3.6f, 1.3f, 0.17f, 0.19f, 0.22f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 5.6f, 0.3f, 1.15f, 2.8f, 1.15f, 0.24f, 0.18f, 0.14f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.4f, 0.4f, 0.5f, 0.38f, 0.27f, 0.18f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.0f, 1.72f, 2.4f, 0.55f, 0.18f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.2f, 6.2f, -0.4f, 1.3f, 3.6f, 1.3f, 0.17f, 0.19f, 0.22f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.1f, 5.6f, 0.3f, 1.15f, 2.8f, 1.15f, 0.24f, 0.18f, 0.14f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 5.2f, 0f, 2.4f, 0.4f, 0.5f, 0.38f, 0.27f, 0.18f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.0f, 1.72f, 2.4f, 0.55f, 0.18f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingReserveTank:
                 {
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 4.15f, 0f, 3.45f, 0.48f, 3.45f, 0.15f, 0.17f, 0.19f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 4.15f, 0f, 3.45f, 0.48f, 3.45f, 0.15f, 0.17f, 0.19f, 1f);
                     bool lowRes = world.DieselReservoirs.Has(id) && world.DieselReservoirs.GetRef(id).CountdownSeconds < 40f;
                     float br = lowRes ? 0.851f : additive ? 0.247f : 0.949f;
                     float bg = lowRes ? 0.220f : additive ? 0.820f : 0.624f;
                     float bb = lowRes ? 0.161f : additive ? 0.910f : 0.239f;
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.4f, 0f, 3.32f, 0.38f, 3.32f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.4f, 0f, 3.32f, 0.38f, 3.32f, br, bg, bb, 0.80f);
                     break;
                 }
 
@@ -2481,52 +2590,52 @@ internal static unsafe class SimBridgeNode
                         else if (v.InjectedFluid == FluidType.AdditiveDiesel || additive) { vr = 0.247f; vg = 0.820f; vb = 0.910f; }
                         else if (v.Priority == LogisticsPriority.Critical) { vr = 0.949f; vg = 0.624f; vb = 0.239f; }
                         else if (v.Priority == LogisticsPriority.Low) { vr = 0.427f; vg = 0.502f; vb = 0.569f; }
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.1f, 0f, 0.85f, 0.85f, 0.85f, vr, vg, vb, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.1f, 0f, 0.85f, 0.85f, 0.85f, vr, vg, vb, 0.80f);
                     }
                     break;
 
                 case VisualKind.BuildingHeatedPipe:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, 0f, 1.75f, 0.35f, 1.75f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.35f, 0f, 1.75f, 0.35f, 1.75f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingChemicalPlant:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.0f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.114f, 0.557f, 0.659f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0.9f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.247f, 0.820f, 0.910f, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 6.2f, -0.9f, 0.9f, 3.4f, 0.9f, 0.14f, 0.16f, 0.19f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.0f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0.9f, 4.4f, 0.2f, 1.4f, 2.8f, 1.4f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 6.2f, -0.9f, 0.9f, 3.4f, 0.9f, 0.14f, 0.16f, 0.19f, 1f);
                     break;
 
                 case VisualKind.BuildingAdditiveRefinery:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 5.8f, 0f, 1.2f, 3.4f, 1.2f, 0.114f, 0.557f, 0.659f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 5.2f, 0f, 1.0f, 2.6f, 1.0f, 0.17f, 0.20f, 0.24f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.2f, 1.72f, 2.8f, 0.65f, 0.20f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.1f, 5.8f, 0f, 1.2f, 3.4f, 1.2f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.1f, 5.2f, 0f, 1.0f, 2.6f, 1.0f, 0.17f, 0.20f, 0.24f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.2f, 1.72f, 2.8f, 0.65f, 0.20f, 0.247f, 0.820f, 0.910f, 0.80f);
                     break;
 
                 case VisualKind.BuildingHospital:
                     // Original industrial medical emblem (white/amber bars on dark slate plate — NO Red Cross, Geneva compliance!)
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.55f, 0f, 2.1f, 0.42f, 2.1f, 0.15f, 0.18f, 0.21f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.82f, 0f, 1.4f, 0.20f, 0.42f, 0.949f, 0.624f, 0.239f, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.82f, 0f, 0.42f, 0.20f, 1.4f, 0.949f, 0.624f, 0.239f, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.7f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.55f, 0f, 2.1f, 0.42f, 2.1f, 0.15f, 0.18f, 0.21f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.82f, 0f, 1.4f, 0.20f, 0.42f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.82f, 0f, 0.42f, 0.20f, 1.4f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.7f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
                     break;
 
                 case VisualKind.BuildingTechSchool:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.8f, 0f, 3.6f, 0.45f, 2.6f, 0.114f, 0.557f, 0.659f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.6f, 1.52f, 2.8f, 0.55f, 0.16f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.8f, 0f, 3.6f, 0.45f, 2.6f, 0.114f, 0.557f, 0.659f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.6f, 1.52f, 2.8f, 0.55f, 0.16f, 0.247f, 0.820f, 0.910f, 0.80f);
                     break;
 
                 case VisualKind.BuildingDrivingCenter:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.3f, 0f, 3.8f, 0.45f, 2.8f, 0.24f, 0.20f, 0.16f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, 1.62f, 2.8f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.3f, 0f, 3.8f, 0.45f, 2.8f, 0.24f, 0.20f, 0.16f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.35f, 1.62f, 2.8f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingHousing:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 4.18f, 0f, 4.4f, 0.35f, 3.0f, 0.16f, 0.18f, 0.21f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 4.18f, 0f, 4.4f, 0.35f, 3.0f, 0.16f, 0.18f, 0.21f, 1f);
                     if (tileTemp >= -2f)
                     {
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.55f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.85f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.55f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.85f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.55f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.85f, 1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.55f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.85f, -1.43f, 3.2f, 0.48f, 0.14f, 1.0f, 0.824f, 0.490f, 0.80f);
                     }
                     break;
 
@@ -2534,74 +2643,74 @@ internal static unsafe class SimBridgeNode
                 {
                     bool frozen = world.GreenhouseThermals.Has(id) && world.GreenhouseThermals.GetRef(id).IsFrozen != 0;
                     float gr = frozen ? 0.722f : 0.949f, gg = frozen ? 0.902f : 0.74f, gb = frozen ? 1.0f : 0.36f;
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.65f, 0f, 4.1f, 0.35f, 0.45f, 0.18f, 0.21f, 0.23f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.25f, 1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.25f, -1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.65f, 0f, 4.1f, 0.35f, 0.45f, 0.18f, 0.21f, 0.23f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.25f, 1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.25f, -1.62f, 3.1f, 0.8f, 0.16f, gr, gg, gb, 0.80f);
                     break;
                 }
 
                 case VisualKind.BuildingCanteen:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0.9f, 3.6f, 0f, 0.65f, 2.2f, 0.65f, 0.18f, 0.20f, 0.22f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.15f, 1.43f, 2.2f, 0.65f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0.9f, 3.6f, 0f, 0.65f, 2.2f, 0.65f, 0.18f, 0.20f, 0.22f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.15f, 1.43f, 2.2f, 0.65f, 0.16f, 1.0f, 0.824f, 0.490f, 0.80f);
                     break;
 
                 case VisualKind.BuildingSteelFoundry:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.3f, 6.2f, -1.1f, 0.95f, 3.0f, 0.95f, 0.12f, 0.13f, 0.15f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.1f, 4.45f, 0f, 1.5f, 1.25f, 3.6f, 0.15f, 0.17f, 0.19f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.3f, 6.2f, -1.1f, 0.95f, 3.0f, 0.95f, 0.12f, 0.13f, 0.15f, 1f);
                     if (!starved)
                     {
-                        EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.15f, 1.82f, 1.8f, 1.05f, 0.18f, 1.0f, 0.42f, 0.10f, 0.80f);
+                        EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.15f, 1.82f, 1.8f, 1.05f, 0.18f, 1.0f, 0.42f, 0.10f, 0.80f);
                     }
                     break;
 
                 case VisualKind.BuildingSnowplowGarage:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.35f, 0f, 4.4f, 0.55f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.45f, 1.72f, 2.6f, 0.35f, 0.18f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.35f, 0f, 4.4f, 0.55f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.45f, 1.72f, 2.6f, 0.35f, 0.18f, 1.0f, 0.824f, 0.490f, 0.80f);
                     break;
 
                 case VisualKind.BuildingRadar:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 7.6f, 0f, 5.2f, 0.55f, 0.42f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 7.6f, 0f, 5.2f, 0.55f, 0.42f, 0.247f, 0.820f, 0.910f, 0.80f);
                     break;
 
                 case VisualKind.BuildingBunker:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.05f, 0f, 3.1f, 0.42f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.35f, -1.42f, 2.1f, 0.28f, 0.24f, 0.949f, 0.624f, 0.239f, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.7f, 0.45f, 0f, 0.55f, 0.72f, 2.9f, 0.36f, 0.33f, 0.27f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.05f, 0f, 3.1f, 0.42f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.35f, -1.42f, 2.1f, 0.28f, 0.24f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.7f, 0.45f, 0f, 0.55f, 0.72f, 2.9f, 0.36f, 0.33f, 0.27f, 1f);
                     break;
 
                 case VisualKind.BuildingBarracks:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.1f, 3.9f, 0f, 1.1f, 1.4f, 2.4f, 0.16f, 0.19f, 0.17f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.6f, 5.4f, 1.0f, 0.22f, 3.8f, 0.22f, 0.28f, 0.31f, 0.34f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.1f, 3.9f, 0f, 1.1f, 1.4f, 2.4f, 0.16f, 0.19f, 0.17f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.6f, 5.4f, 1.0f, 0.22f, 3.8f, 0.22f, 0.28f, 0.31f, 0.34f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 1.4f, 1.62f, 2.6f, 0.55f, 0.16f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingMilitiaArmory:
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.25f, 0f, 3.6f, 0.45f, 2.8f, 0.15f, 0.16f, 0.18f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.55f, 1.45f, 3.0f, 0.32f, 0.18f, 0.851f, 0.220f, 0.161f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.25f, 0f, 3.6f, 0.45f, 2.8f, 0.15f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.55f, 1.45f, 3.0f, 0.32f, 0.18f, 0.851f, 0.220f, 0.161f, 0.80f);
                     break;
 
                 case VisualKind.BuildingAmmoFactory:
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.2f, 4.3f, 0f, 1.5f, 2.2f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.2f, 6.2f, -0.9f, 0.85f, 3.6f, 0.85f, 0.12f, 0.13f, 0.15f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0.3f, 1.8f, 1.72f, 2.2f, 0.85f, 0.20f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.2f, 4.3f, 0f, 1.5f, 2.2f, 3.1f, 0.14f, 0.16f, 0.18f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.2f, 6.2f, -0.9f, 0.85f, 3.6f, 0.85f, 0.12f, 0.13f, 0.15f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0.3f, 1.8f, 1.72f, 2.2f, 0.85f, 0.20f, 0.949f, 0.624f, 0.239f, 0.80f);
                     break;
 
                 case VisualKind.BuildingDualFactory:
                 {
                     bool mil = !world.DualFactories.Has(id) || world.DualFactories.GetRef(id).MilitaryMode != 0;
                     float dr = mil ? 0.851f : 0.949f, dg = mil ? 0.29f : 0.624f, db = mil ? 0.20f : 0.239f;
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 2.65f, 1.85f, 3.6f, 0.38f, 0.20f, dr, dg, db, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.25f, 4.0f, 0f, 1.6f, 1.2f, 3.6f, 0.16f, 0.18f, 0.20f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 2.65f, 1.85f, 3.6f, 0.38f, 0.20f, dr, dg, db, 0.80f);
                     break;
                 }
 
                 case VisualKind.BuildingRuined:
                 {
                     // Jagged dark rubble chunks + glowing Blueprint hologram outline matching RuinDestiny.
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.0f, 0.95f, -0.6f, 1.5f, 1.8f, 1.4f, 0.20f, 0.19f, 0.18f, 1f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.1f, 0.65f, 0.8f, 1.4f, 1.2f, 1.2f, 0.26f, 0.24f, 0.22f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.0f, 0.95f, -0.6f, 1.5f, 1.8f, 1.4f, 0.20f, 0.19f, 0.18f, 1f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.1f, 0.65f, 0.8f, 1.4f, 1.2f, 1.2f, 0.26f, 0.24f, 0.22f, 1f);
                     float br = 0.247f, bg = 0.820f, bb = 0.910f; // Reconstruct = Cyan
                     if (world.Rubbles.Has(id))
                     {
@@ -2610,12 +2719,12 @@ internal static unsafe class SimBridgeNode
                         else if (ruinDest == RuinDestiny.FortifyBunker) { br = 0.45f; bg = 0.72f; bb = 0.38f; }
                     }
                     // Hologram corner posts + top perimeter ring
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, -1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.0f, -1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
-                    EmitLocalDetail(ref count, ox, oz, rot, 0f, 3.0f, 1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.75f, 1.6f, -1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, -1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 1.75f, 1.6f, 1.45f, 0.16f, 2.8f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.0f, -1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0f, 3.0f, 1.45f, 3.65f, 0.16f, 0.16f, br, bg, bb, 0.80f);
                     break;
                 }
             }
@@ -2623,10 +2732,10 @@ internal static unsafe class SimBridgeNode
             // Damage/Critical structural scorch + rising dark damage plume
             if (buildings[i].DefId != (ushort)VisualKind.BuildingRuined && buildings[i].Band is IntegrityBand.Damaged or IntegrityBand.Critical)
             {
-                EmitLocalDetail(ref count, ox, oz, rot, 0.4f, 4.9f, 0.2f, 1.1f, 1.1f, 1.1f, 0.10f, 0.10f, 0.11f, 1f);
+                EmitLocalDetail(state, ref count, ox, oz, rot, 0.4f, 4.9f, 0.2f, 1.1f, 1.1f, 1.1f, 0.10f, 0.10f, 0.11f, 1f);
                 if (buildings[i].Band == IntegrityBand.Critical)
                 {
-                    EmitLocalDetail(ref count, ox, oz, rot, 0.55f, 6.4f, 0.1f, 1.4f, 1.5f, 1.4f, 0.949f, 0.40f, 0.10f, 0.80f);
+                    EmitLocalDetail(state, ref count, ox, oz, rot, 0.55f, 6.4f, 0.1f, 1.4f, 1.5f, 1.4f, 0.949f, 0.40f, 0.10f, 0.80f);
                 }
             }
         }
@@ -2650,35 +2759,35 @@ internal static unsafe class SimBridgeNode
                 if (cu.FactionId != 0)
                 {
                     // Nomad Raider: spiked steel bumper + bright yellow twin headlights!
-                    EmitLocalDetail(ref count, px, pz, rot, 1.42f, 0.55f, 0f, 0.55f, 0.65f, 1.95f, 0.18f, 0.14f, 0.12f, 1f);
-                    EmitLocalDetail(ref count, px, pz, rot, -0.35f, 1.75f, 0f, 0.95f, 0.55f, 1.1f, 0.30f, 0.18f, 0.13f, 1f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 1.42f, 0.55f, 0f, 0.55f, 0.65f, 1.95f, 0.18f, 0.14f, 0.12f, 1f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, -0.35f, 1.75f, 0f, 0.95f, 0.55f, 1.1f, 0.30f, 0.18f, 0.13f, 1f);
                     if (active)
                     {
-                        EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.95f, -0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
-                        EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.95f, 0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
+                        EmitLocalDetail(state, ref count, px, pz, rot, 1.35f, 0.95f, -0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
+                        EmitLocalDetail(state, ref count, px, pz, rot, 1.35f, 0.95f, 0.55f, 0.28f, 0.28f, 0.28f, 0.98f, 0.85f, 0.22f, 0.80f);
                     }
                 }
                 else if (cu.IsMilitarySelectable != 0)
                 {
                     // Half-Track: armored turret, main barrel & cyan beacon
-                    EmitLocalDetail(ref count, px, pz, rot, -0.1f, 1.85f, 0f, 1.35f, 0.72f, 1.25f, 0.16f, 0.19f, 0.22f, 1f);
-                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.92f, 0f, 1.8f, 0.22f, 0.22f, 0.12f, 0.14f, 0.16f, 1f);
-                    EmitLocalDetail(ref count, px, pz, rot, -0.2f, 2.35f, 0f, 0.55f, 0.22f, 0.55f, 0.247f, 0.820f, 0.910f, 0.80f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, -0.1f, 1.85f, 0f, 1.35f, 0.72f, 1.25f, 0.16f, 0.19f, 0.22f, 1f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 1.25f, 1.92f, 0f, 1.8f, 0.22f, 0.22f, 0.12f, 0.14f, 0.16f, 1f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, -0.2f, 2.35f, 0f, 0.55f, 0.22f, 0.55f, 0.247f, 0.820f, 0.910f, 0.80f);
                 }
                 else
                 {
                     // Rubble Tractor: wide industrial dozer blade & warm amber cabin beacon
-                    EmitLocalDetail(ref count, px, pz, rot, 1.45f, 0.65f, 0f, 0.55f, 1.1f, 2.65f, 0.22f, 0.20f, 0.16f, 1f);
-                    EmitLocalDetail(ref count, px, pz, rot, 0f, 2.0f, 0f, 0.65f, 0.28f, 0.65f, 0.949f, 0.624f, 0.239f, 0.80f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 1.45f, 0.65f, 0f, 0.55f, 1.1f, 2.65f, 0.22f, 0.20f, 0.16f, 1f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 0f, 2.0f, 0f, 0.65f, 0.28f, 0.65f, 0.949f, 0.624f, 0.239f, 0.80f);
                 }
             }
             else
             {
-                EmitLocalDetail(ref count, px, pz, rot, 1.35f, 0.62f, 0f, 0.65f, 1.05f, 2.35f, 0.18f, 0.20f, 0.22f, 1f);
+                EmitLocalDetail(state, ref count, px, pz, rot, 1.35f, 0.62f, 0f, 0.65f, 1.05f, 2.35f, 0.18f, 0.20f, 0.22f, 1f);
                 if (active)
                 {
-                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, -0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
-                    EmitLocalDetail(ref count, px, pz, rot, 1.25f, 1.15f, 0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 1.25f, 1.15f, -0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
+                    EmitLocalDetail(state, ref count, px, pz, rot, 1.25f, 1.15f, 0.5f, 0.25f, 0.28f, 0.28f, 1.0f, 0.824f, 0.490f, 0.80f);
                 }
             }
         }
@@ -2693,12 +2802,12 @@ internal static unsafe class SimBridgeNode
             float fz = tr.CurrY + 0.5f;
             float pulse = 0.85f + 0.25f * MathF.Sin((world.Clock.Tick * 0.6f) + i);
             float rad = Math.Clamp(fires[i].RadiusTiles * 0.62f, 1.2f, 3.2f) * pulse;
-            EmitDetail(ref count, fx, 1.25f, fz, rad, 2.5f * pulse, rad, 0.35f, 0.98f, 0.45f, 0.10f, 0.80f);
-            EmitDetail(ref count, fx + 0.25f, 2.6f, fz - 0.15f, rad * 0.65f, 2.2f, rad * 0.65f, 0.9f, 1.0f, 0.78f, 0.22f, 0.80f);
+            EmitDetail(state, ref count, fx, 1.25f, fz, rad, 2.5f * pulse, rad, 0.35f, 0.98f, 0.45f, 0.10f, 0.80f);
+            EmitDetail(state, ref count, fx + 0.25f, 2.6f, fz - 0.15f, rad * 0.65f, 2.2f, rad * 0.65f, 0.9f, 1.0f, 0.78f, 0.22f, 0.80f);
             // Rising charcoal smoke column
-            EmitDetail(ref count, fx + 0.4f, 4.4f, fz - 0.2f, rad * 1.1f, 2.1f, rad * 1.1f, 0.2f, 0.12f, 0.12f, 0.13f, 1f);
-            EmitDetail(ref count, fx + 1.0f, 6.8f, fz - 0.5f, rad * 1.45f, 2.4f, rad * 1.45f, 0.6f, 0.15f, 0.15f, 0.17f, 1f);
-            EmitDetail(ref count, fx + 1.9f, 9.4f, fz - 0.9f, rad * 1.85f, 2.6f, rad * 1.85f, 1.1f, 0.20f, 0.21f, 0.23f, 1f);
+            EmitDetail(state, ref count, fx + 0.4f, 4.4f, fz - 0.2f, rad * 1.1f, 2.1f, rad * 1.1f, 0.2f, 0.12f, 0.12f, 0.13f, 1f);
+            EmitDetail(state, ref count, fx + 1.0f, 6.8f, fz - 0.5f, rad * 1.45f, 2.4f, rad * 1.45f, 0.6f, 0.15f, 0.15f, 0.17f, 1f);
+            EmitDetail(state, ref count, fx + 1.9f, 9.4f, fz - 0.9f, rad * 1.85f, 2.6f, rad * 1.85f, 1.1f, 0.20f, 0.21f, 0.23f, 1f);
         }
 
         // 5. Hollow RTS selection frame brackets under selected friendly CombatUnits (Cyan=military, Amber=civil)
@@ -2717,10 +2826,10 @@ internal static unsafe class SimBridgeNode
             float half = world.Buildings.Has(uid) ? 1.95f : world.Vehicles.Has(uid) ? 1.65f : 1.05f;
             float thick = 0.16f;
             float span = half * 2f;
-            EmitDetail(ref count, ux, 0.16f, uz - half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
-            EmitDetail(ref count, ux, 0.16f, uz + half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
-            EmitDetail(ref count, ux - half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
-            EmitDetail(ref count, ux + half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(state, ref count, ux, 0.16f, uz - half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(state, ref count, ux, 0.16f, uz + half, span, 0.12f, thick, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(state, ref count, ux - half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
+            EmitDetail(state, ref count, ux + half, 0.16f, uz, thick, 0.12f, span, 0f, sr, sg, sb, 0.80f);
         }
 
         int totalFloats = count * 16;
@@ -2731,7 +2840,7 @@ internal static unsafe class SimBridgeNode
         }
 
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
-        fixed (float* src = s_detailScratch)
+        fixed (float* src = state.DetailScratch)
         {
             Buffer.MemoryCopy(src, dst, (long)totalFloats * sizeof(float), (long)totalFloats * sizeof(float));
         }
@@ -3341,29 +3450,29 @@ internal static unsafe class SimBridgeNode
         if (t < 0f) t = 0f;
         else if (t > 1f) t = 1f;
 
-        if (t < 0.35f)
+        if (t < 0.38f)
         {
-            float k = t / 0.35f;
-            dst[0] = (byte)(27 + (k * 35f));
-            dst[1] = (byte)(48 + (k * 64f));
-            dst[2] = (byte)(86 + (k * 64f));
+            float k = t / 0.38f;
+            dst[0] = (byte)(16 + (k * 20f));
+            dst[1] = (byte)(36 + (k * 42f));
+            dst[2] = (byte)(68 + (k * 48f));
         }
-        else if (t < 0.65f)
+        else if (t < 0.68f)
         {
-            float k = (t - 0.35f) / 0.30f;
-            dst[0] = (byte)(62 + (k * 128f));
-            dst[1] = (byte)(112 + (k * 48f));
-            dst[2] = (byte)(150 - (k * 65f));
+            float k = (t - 0.38f) / 0.30f;
+            dst[0] = (byte)(36 + (k * 116f));
+            dst[1] = (byte)(78 + (k * 24f));
+            dst[2] = (byte)(116 - (k * 64f));
         }
         else
         {
-            float k = (t - 0.65f) / 0.35f;
-            dst[0] = (byte)(190 + (k * 65f));
-            dst[1] = (byte)(160 + (k * 50f));
-            dst[2] = (byte)(85 + (k * 40f));
+            float k = (t - 0.68f) / 0.32f;
+            dst[0] = (byte)(152 + (k * 66f));
+            dst[1] = (byte)(102 + (k * 20f));
+            dst[2] = (byte)(52 - (k * 8f));
         }
 
-        dst[3] = temp > ambient + 1f ? (byte)205 : (byte)155;
+        dst[3] = temp > ambient + 2f ? (byte)168 : (byte)68;
     }
 
     private static void WriteTransformAndColor(
@@ -3410,7 +3519,7 @@ internal static unsafe class SimBridgeNode
         dst[18] = 0;
     }
 
-    private static void CopyScratchToPacked(int count, GdPackedFloat32Array* arr)
+    private static void CopyScratchToPacked(SimBridgeState state, int count, GdPackedFloat32Array* arr)
     {
         int totalFloats = count * 16;
         GdApi.ResizePackedFloat32(arr, totalFloats);
@@ -3419,7 +3528,7 @@ internal static unsafe class SimBridgeNode
             return;
         }
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
-        fixed (float* src = s_detailScratch)
+        fixed (float* src = state.DetailScratch)
         {
             Buffer.MemoryCopy(src, dst, (long)totalFloats * sizeof(float), (long)totalFloats * sizeof(float));
         }
@@ -3481,9 +3590,9 @@ internal static unsafe class SimBridgeNode
                     RoutinePhase ph = world.CitizenRoutines.GetRef(cid).Phase;
                     moving = ph is RoutinePhase.AtHome or RoutinePhase.Hospitalized ? 0.0f : 1.0f;
                 }
-                EmitDetail(ref count, px, 0.0f, pz, 0.88f, 0.88f, 0.88f, rotRad, stateCode, 0f, varSeed, moving);
+                EmitDetail(state, ref count, px, 0.0f, pz, 0.88f, 0.88f, 0.88f, rotRad, stateCode, 0f, varSeed, moving);
             }
-            CopyScratchToPacked(count, arr);
+            CopyScratchToPacked(state, count, arr);
             return;
         }
 
@@ -3517,9 +3626,9 @@ internal static unsafe class SimBridgeNode
                 float stateCode = gel ? 0.75f : (vehs[i].Active == 0 ? 0.50f : (vehs[i].FuelType == FluidType.AdditiveDiesel ? 0.25f : 0.0f));
                 float varSeed = (((uint)vid.Index * 2654435761u) & 255u) / 255f;
                 float py = kind is (int)VisualKind.VehicleArmoredTrain or (int)VisualKind.VehicleConsortiumTrain ? 0.226f : 0.0f;
-                EmitDetail(ref count, px, py, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, vehs[i].Active != 0 ? 1f : 0f);
+                EmitDetail(state, ref count, px, py, pz, 1f, 1f, 1f, rotRad, stateCode, 0f, varSeed, vehs[i].Active != 0 ? 1f : 0f);
             }
-            CopyScratchToPacked(count, arr);
+            CopyScratchToPacked(state, count, arr);
             return;
         }
 
@@ -3540,9 +3649,9 @@ internal static unsafe class SimBridgeNode
                 _ => 0.0f,
             };
             float varSeed = (((uint)bid.Index * 2654435761u) & 255u) / 255f;
-            EmitDetail(ref count, tr.CurrX + 0.5f, 0.0f, tr.CurrY + 0.5f, 1f, 1f, 1f, rotRad, stateCode, dmg, varSeed, 1f);
+            EmitDetail(state, ref count, tr.CurrX + 0.5f, 0.0f, tr.CurrY + 0.5f, 1f, 1f, 1f, rotRad, stateCode, dmg, varSeed, 1f);
         }
-        CopyScratchToPacked(count, arr);
+        CopyScratchToPacked(state, count, arr);
     }
 
     private static float AimAngleToNearestHostile(SimulationWorld world, float ox, float oz, byte myFaction, float fallbackRad)
@@ -3577,7 +3686,7 @@ internal static unsafe class SimBridgeNode
             || defId == (ushort)VisualKind.BuildingValve;
     }
 
-    private static void EmitOrthogonalPipeRun(ref int count, int x0, int z0, int x1, int z1, float sc, bool trimStart = false, bool trimEnd = false)
+    private static void EmitOrthogonalPipeRun(SimBridgeState state, ref int count, int x0, int z0, int x1, int z1, float sc, bool trimStart = false, bool trimEnd = false)
     {
         if (x0 != x1)
         {
@@ -3590,7 +3699,7 @@ internal static unsafe class SimBridgeNode
             {
                 float cx = x0 + 0.5f + dir * (s + 0.5f);
                 // saddle grounded at Y=0, pipe centerline at +0.232m -> 2.280m coaxial with risers/elbows
-                EmitDetail(ref count, cx, 2.048f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
+                EmitDetail(state, ref count, cx, 2.048f, z0 + 0.5f, 1.0f, 1.0f, 1.0f, 0f, sc, 0f, 0.5f, 1f);
             }
         }
         else if (z0 != z1)
@@ -3604,7 +3713,7 @@ internal static unsafe class SimBridgeNode
             {
                 float cz = z0 + 0.5f + dir * (s + 0.5f);
                 // saddle grounded at Y=0, pipe centerline at +0.232m -> 2.280m coaxial with risers/elbows
-                EmitDetail(ref count, x0 + 0.5f, 2.048f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
+                EmitDetail(state, ref count, x0 + 0.5f, 2.048f, cz, 1.0f, 1.0f, 1.0f, MathF.PI * 0.5f, sc, 0f, 0.5f, 1f);
             }
         }
     }
@@ -3628,7 +3737,7 @@ internal static unsafe class SimBridgeNode
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bid);
                     bool active = (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0 && (buildings[i].Flags & BuildingFlags.Understaffed) == 0;
                     float ang = active ? ((world.Clock.Tick + alpha) * 0.14f) : -tr.RotationStep45 * (MathF.PI / 4f);
-                    EmitDetail(ref count, tr.CurrX + 0.5f, 3.218f, tr.CurrY + 0.5f, 1f, 1f, 1f, ang, active ? 0.25f : 0.50f, 0f, 0.5f, 1f);
+                    EmitDetail(state, ref count, tr.CurrX + 0.5f, 3.218f, tr.CurrY + 0.5f, 1f, 1f, 1f, ang, active ? 0.25f : 0.50f, 0f, 0.5f, 1f);
                 }
                 break;
             }
@@ -3657,7 +3766,7 @@ internal static unsafe class SimBridgeNode
                     float ox = MathF.Cos(baseRot) * aftOffset;
                     float oz = -MathF.Sin(baseRot) * aftOffset;
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
-                    EmitDetail(ref count, px + ox, ty, pz + oz, tsc, tsc, tsc, aim, gel ? 0.75f : (wantFaction == 0 ? 0.25f : 0.0f), 0f, 0.3f, 1f);
+                    EmitDetail(state, ref count, px + ox, ty, pz + oz, tsc, tsc, tsc, aim, gel ? 0.75f : (wantFaction == 0 ? 0.25f : 0.0f), 0f, 0.3f, 1f);
                 }
                 break;
             }
@@ -3668,17 +3777,17 @@ internal static unsafe class SimBridgeNode
                 Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
                 int n = pEntities.Length;
                 if (n < 2) break;
-                if (s_pipeVisited.Length < n)
+                if (state.PipeVisited.Length < n)
                 {
-                    s_pipeVisited = new byte[n * 2];
-                    s_pipeParent = new int[n * 2];
-                    s_pipeBestDist = new int[n * 2];
+                    state.PipeVisited = new byte[n * 2];
+                    state.PipeParent = new int[n * 2];
+                    state.PipeBestDist = new int[n * 2];
                 }
                 for (int i = 0; i < n; i++)
                 {
-                    s_pipeVisited[i] = 0;
-                    s_pipeParent[i] = -1;
-                    s_pipeBestDist[i] = int.MaxValue;
+                    state.PipeVisited[i] = 0;
+                    state.PipeParent[i] = -1;
+                    state.PipeBestDist[i] = int.MaxValue;
                 }
 
                 ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
@@ -3688,9 +3797,9 @@ internal static unsafe class SimBridgeNode
                     int best = int.MaxValue;
                     for (int i = 0; i < n; i++)
                     {
-                        if (s_pipeVisited[i] == 0 && s_pipeBestDist[i] < best)
+                        if (state.PipeVisited[i] == 0 && state.PipeBestDist[i] < best)
                         {
-                            best = s_pipeBestDist[i];
+                            best = state.PipeBestDist[i];
                             u = i;
                         }
                     }
@@ -3698,15 +3807,15 @@ internal static unsafe class SimBridgeNode
                     {
                         for (int i = 0; i < n; i++)
                         {
-                            if (s_pipeVisited[i] == 0) { u = i; break; }
+                            if (state.PipeVisited[i] == 0) { u = i; break; }
                         }
                         if (u < 0) break;
                     }
-                    s_pipeVisited[u] = 1;
+                    state.PipeVisited[u] = 1;
                     ref readonly SimTransform2D tu = ref world.Transforms.GetRef(pEntities[u]);
                     int ux = (int)tu.CurrX, uy = (int)tu.CurrY;
 
-                    int pIdx = s_pipeParent[u];
+                    int pIdx = state.PipeParent[u];
                     if (pIdx >= 0)
                     {
                         ref readonly SimTransform2D tp = ref world.Transforms.GetRef(pEntities[pIdx]);
@@ -3746,28 +3855,28 @@ internal static unsafe class SimBridgeNode
                         bool seg2 = (ex != x1 || ez != z1);
                         if (seg1 && seg2)
                         {
-                            EmitOrthogonalPipeRun(ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: false);
-                            EmitOrthogonalPipeRun(ref count, ex, ez, x1, z1, sc, trimStart: false, trimEnd: trimEndNode);
+                            EmitOrthogonalPipeRun(state, ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: false);
+                            EmitOrthogonalPipeRun(state, ref count, ex, ez, x1, z1, sc, trimStart: false, trimEnd: trimEndNode);
                         }
                         else if (seg1)
                         {
-                            EmitOrthogonalPipeRun(ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
+                            EmitOrthogonalPipeRun(state, ref count, x0, z0, ex, ez, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
                         }
                         else
                         {
-                            EmitOrthogonalPipeRun(ref count, ex, ez, x1, z1, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
+                            EmitOrthogonalPipeRun(state, ref count, ex, ez, x1, z1, sc, trimStart: trimStartNode, trimEnd: trimEndNode);
                         }
                     }
 
                     for (int v = 0; v < n; v++)
                     {
-                        if (s_pipeVisited[v] != 0) continue;
+                        if (state.PipeVisited[v] != 0) continue;
                         ref readonly SimTransform2D tv = ref world.Transforms.GetRef(pEntities[v]);
                         int distM = Math.Abs(ux - (int)tv.CurrX) + Math.Abs(uy - (int)tv.CurrY);
-                        if (distM > 0 && distM <= 8 && distM < s_pipeBestDist[v])
+                        if (distM > 0 && distM <= 8 && distM < state.PipeBestDist[v])
                         {
-                            s_pipeBestDist[v] = distM;
-                            s_pipeParent[v] = u;
+                            state.PipeBestDist[v] = distM;
+                            state.PipeParent[v] = u;
                         }
                     }
                 }
@@ -3787,14 +3896,14 @@ internal static unsafe class SimBridgeNode
                     float bg = rd == RuinDestiny.Cannibalize ? 0.52f : rd == RuinDestiny.FortifyBunker ? 0.62f : 0.58f;
                     float bb = rd == RuinDestiny.Cannibalize ? 0.18f : rd == RuinDestiny.FortifyBunker ? 0.30f : 0.68f;
                     // Low 0.52m corner surveyor stakes + thin ground ribbons
-                    EmitDetail(ref count, ox - 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
-                    EmitDetail(ref count, ox + 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
-                    EmitDetail(ref count, ox - 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
-                    EmitDetail(ref count, ox + 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
-                    EmitDetail(ref count, ox, 0.08f, oz - 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
-                    EmitDetail(ref count, ox, 0.08f, oz + 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
-                    EmitDetail(ref count, ox - 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
-                    EmitDetail(ref count, ox + 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(state, ref count, ox - 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(state, ref count, ox + 1.65f, 0.26f, oz - 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(state, ref count, ox - 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(state, ref count, ox + 1.65f, 0.26f, oz + 1.40f, 0.07f, 0.52f, 0.07f, 0f, br, bg, bb, 0.62f);
+                    EmitDetail(state, ref count, ox, 0.08f, oz - 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(state, ref count, ox, 0.08f, oz + 1.40f, 3.34f, 0.05f, 0.05f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(state, ref count, ox - 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
+                    EmitDetail(state, ref count, ox + 1.65f, 0.08f, oz, 0.05f, 0.05f, 2.84f, 0f, br, bg, bb, 0.45f);
                 }
                 break;
             }
@@ -3816,10 +3925,10 @@ internal static unsafe class SimBridgeNode
                     float half = world.Buildings.Has(uid) ? 2.05f : world.Vehicles.Has(uid) ? 1.75f : 0.95f;
                     float thick = 0.14f;
                     float span = half * 2f;
-                    EmitDetail(ref count, ux, 0.14f, uz - half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(ref count, ux, 0.14f, uz + half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(ref count, ux - half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
-                    EmitDetail(ref count, ux + half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux, 0.14f, uz - half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux, 0.14f, uz + half, span, 0.10f, thick, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux - half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
+                    EmitDetail(state, ref count, ux + half, 0.14f, uz, thick, 0.10f, span, 0f, sr, sg, sb, 0.80f);
                 }
                 break;
             }
@@ -3833,8 +3942,8 @@ internal static unsafe class SimBridgeNode
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fireEntities[i]);
                     float s = Math.Clamp(fires[i].RadiusTiles * 0.85f, 1.35f, 3.0f);
                     float seed = ((i * 73) & 255) / 255f;
-                    EmitDetail(ref count, tr.CurrX + 0.5f, s * 0.72f, tr.CurrY + 0.5f, s * 1.15f, s * 1.45f, s, 0f, 0f, 0.2f, seed, 1.15f);
-                    EmitDetail(ref count, tr.CurrX + 0.95f, s * 0.45f, tr.CurrY + 0.35f, s * 0.72f, s * 0.95f, s, 0f, 0f, 0.5f, (seed + 0.37f) % 1.0f, 0.95f);
+                    EmitDetail(state, ref count, tr.CurrX + 0.5f, s * 0.72f, tr.CurrY + 0.5f, s * 1.15f, s * 1.45f, s, 0f, 0f, 0.2f, seed, 1.15f);
+                    EmitDetail(state, ref count, tr.CurrX + 0.95f, s * 0.45f, tr.CurrY + 0.35f, s * 0.72f, s * 0.95f, s, 0f, 0f, 0.5f, (seed + 0.37f) % 1.0f, 0.95f);
                 }
                 break;
             }
@@ -3852,7 +3961,7 @@ internal static unsafe class SimBridgeNode
                         float s = 0.90f + p * 2.25f;
                         float fade = MathF.Min(1f, p / 0.07f) * MathF.Min(1f, (1f - p) / 0.28f);
                         float seed = ((i * 31 + k * 67) & 255) / 255f;
-                        EmitDetail(ref count, tr.CurrX + 0.5f + p * 5.2f, 1.55f + p * 6.8f, tr.CurrY + 0.5f - p * 1.8f, s, s, s, 0f, p < 0.22f ? 0.9f : 0f, 0.95f, seed, fade);
+                        EmitDetail(state, ref count, tr.CurrX + 0.5f + p * 5.2f, 1.55f + p * 6.8f, tr.CurrY + 0.5f - p * 1.8f, s, s, s, 0f, p < 0.22f ? 0.9f : 0f, 0.95f, seed, fade);
                     }
                 }
                 ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
@@ -3897,7 +4006,7 @@ internal static unsafe class SimBridgeNode
                                 float seed = ((i * 19 + k * 89 + st * 47) & 255) / 255f;
                                 float ember = (hasEmber && p < 0.12f) ? 1.0f : 0.0f;
                                 float darkTint = crit ? 0.97f : (boiler || foundry || dual) ? 0.94f : 0.84f;
-                                EmitDetail(ref count, sx0 + p * 6.4f, baseY + p * 3.8f, sz0 - p * 2.1f, s, s, s, 0f, ember, darkTint, seed, fade);
+                                EmitDetail(state, ref count, sx0 + p * 6.4f, baseY + p * 3.8f, sz0 - p * 2.1f, s, s, s, 0f, ember, darkTint, seed, fade);
                             }
                         }
                     }
@@ -3916,7 +4025,7 @@ internal static unsafe class SimBridgeNode
                             float s = 0.28f + p * 0.65f;
                             float fade = MathF.Min(1f, p / 0.12f) * MathF.Min(1f, (1f - p) / 0.35f) * 0.45f;
                             float seed = ((i * 53 + k * 37) & 255) / 255f;
-                            EmitDetail(ref count, sx0 + p * 2.1f, baseY + p * 2.2f, sz0 - p * 0.8f, s, s, s, 0f, 0f, 0.18f, seed, fade);
+                            EmitDetail(state, ref count, sx0 + p * 2.1f, baseY + p * 2.2f, sz0 - p * 0.8f, s, s, s, 0f, 0f, 0.18f, seed, fade);
                         }
                     }
                 }
@@ -3939,7 +4048,7 @@ internal static unsafe class SimBridgeNode
                         float s = 0.42f + p * 1.25f;
                         float fade = MathF.Min(1f, p / 0.08f) * MathF.Min(1f, (1f - p) / 0.30f) * 0.88f;
                         float seed = ((i * 41 + k * 53) & 255) / 255f;
-                        EmitDetail(ref count, px + aftX * (1.1f + p * 3.4f) + p * 2.2f, baseY + p * 4.2f, pz + aftZ * (1.1f + p * 3.4f) - p * 1.0f, s, s, s, 0f, p < 0.22f ? 0.75f : 0f, 0.88f, seed, fade);
+                        EmitDetail(state, ref count, px + aftX * (1.1f + p * 3.4f) + p * 2.2f, baseY + p * 4.2f, pz + aftZ * (1.1f + p * 3.4f) - p * 1.0f, s, s, s, 0f, p < 0.22f ? 0.75f : 0f, 0.88f, seed, fade);
                     }
                 }
                 break;
@@ -3963,7 +4072,7 @@ internal static unsafe class SimBridgeNode
                     float aim = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                     float ty = mkData[i].Kind == VisualKind.VehicleMediumTank ? 0.87f : 0.84f;
-                    EmitDetail(ref count, px, ty, pz, 0.82f, 0.82f, 0.82f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);
+                    EmitDetail(state, ref count, px, ty, pz, 0.82f, 0.82f, 0.82f, aim, gel ? 0.75f : (fId == 0 ? 0.25f : 1.0f), 0f, 0.4f, 1f);
                 }
                 break;
             }
@@ -3988,13 +4097,13 @@ internal static unsafe class SimBridgeNode
                     float wid = isTrain ? 4.2f : 3.3f;
                     float off = isTrain ? 5.6f : 3.8f;
                     float poolY = isTrain ? 0.36f : 0.21f;
-                    EmitDetail(ref count, px + fx * off, poolY, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 1.0f : 0.62f);
+                    EmitDetail(state, ref count, px + fx * off, poolY, pz + fz * off, len, 1f, wid, rot, isRaider ? 1.0f : 0.0f, 0f, 0f, vehs[i].Active != 0 ? 1.0f : 0.62f);
                 }
                 break;
             }
         }
 
-        CopyScratchToPacked(count, arr);
+        CopyScratchToPacked(state, count, arr);
     }
 
     private static void FillAndDrainCombatVfx(SimBridgeState state, GdPackedFloat32Array* arr)

@@ -59,16 +59,120 @@ public static class M5WarfareAndDiplomacySystem
 
     private static bool IsOperationalRailAt(SimulationWorld world, int tileX, int tileY)
     {
+        return world.IsOperationalRailAt(tileX, tileY);
+    }
+
+    private static void TryRefuelTrainFromAdjacentSupply(
+        SimulationWorld world, byte factionId, float tx, float ty, ref VehicleComponent v, float dt)
+    {
+        if (v.Fuel >= v.MaxFuel - 0.01f) return;
+        const float maxRangeSq = 4.5f * 4.5f;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length && v.Fuel < v.MaxFuel - 0.01f; i++)
+        {
+            ref readonly BuildingComponent b = ref buildings[i];
+            if (b.FactionId != factionId || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId is not (
+                (ushort)VisualKind.BuildingTrainStation or
+                (ushort)VisualKind.BuildingReserveTank or
+                (ushort)VisualKind.BuildingRefinery or
+                (ushort)VisualKind.BuildingAdditiveRefinery))
+            {
+                continue;
+            }
+            EntityId bid = bEntities[i];
+            if (!world.DieselReservoirs.Has(bid)) continue;
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bid);
+            float dx = bt.CurrX - tx;
+            float dy = bt.CurrY - ty;
+            if ((dx * dx) + (dy * dy) > maxRangeSq) continue;
+
+            ref DieselReservoir res = ref world.DieselReservoirs.GetRef(bid);
+            if (res.CurrentVolume <= 0.1f) continue;
+            float take = MathF.Min(v.MaxFuel - v.Fuel, MathF.Min(res.CurrentVolume, 12f * dt));
+            v.Fuel += take;
+            res.CurrentVolume -= take;
+            v.FuelType = res.Fluid;
+        }
+    }
+
+    private static void TransferTrainSteelCargo(SimulationWorld world, ref ArmoredTrainComponent train, float tx, float ty)
+    {
+        if (train.FactionId != 0) return;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        const float loadRangeSq = 12f * 12f;
+        const float unloadRangeSq = 6f * 6f;
+
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            ref BuildingComponent b = ref buildings[i];
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer > 0.01f && train.CargoSteel < 40f)
+            {
+                ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+                float dx = bt.CurrX - tx;
+                float dy = bt.CurrY - ty;
+                if ((dx * dx) + (dy * dy) <= loadRangeSq)
+                {
+                    float take = MathF.Min(40f - train.CargoSteel, b.OutputBuffer);
+                    b.OutputBuffer -= take;
+                    train.CargoSteel += take;
+                }
+            }
+            else if (b.DefId == (ushort)VisualKind.BuildingTrainStation && train.CargoSteel > 0.01f)
+            {
+                ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+                float dx = bt.CurrX - tx;
+                float dy = bt.CurrY - ty;
+                if ((dx * dx) + (dy * dy) <= unloadRangeSq)
+                {
+                    world.Economy.Steel += train.CargoSteel;
+                    world.Economy.TotalSteelProduced += train.CargoSteel;
+                    train.CargoSteel = 0f;
+                }
+            }
+        }
+    }
+
+    private static bool IsNearPhysicalAmmoSupply(SimulationWorld world, byte factionId, float ax, float ay, float radius)
+    {
+        float rSq = radius * radius;
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
         {
-            if (buildings[i].DefId is not ((ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation))
+            ref readonly BuildingComponent b = ref buildings[i];
+            if (b.FactionId != factionId || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId is not (
+                (ushort)VisualKind.BuildingAmmoFactory or
+                (ushort)VisualKind.BuildingExpeditionCore or
+                (ushort)VisualKind.BuildingTrainStation))
+            {
                 continue;
-            if ((buildings[i].Flags & BuildingFlags.IsRubble) != 0) continue;
-            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
-            if ((int)MathF.Floor(tr.CurrX) == tileX && (int)MathF.Floor(tr.CurrY) == tileY)
-                return true;
+            }
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            float dx = bt.CurrX - ax;
+            float dy = bt.CurrY - ay;
+            if ((dx * dx) + (dy * dy) <= rSq) return true;
+        }
+
+        ReadOnlySpan<EntityId> vEntities = world.Vehicles.Entities;
+        Span<VehicleComponent> vehs = world.Vehicles.Data;
+        for (int i = 0; i < vEntities.Length; i++)
+        {
+            EntityId vid = vEntities[i];
+            if (vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified) continue;
+            if (!world.CombatUnits.Has(vid)) continue;
+            ref readonly CombatUnitComponent cu = ref world.CombatUnits.GetRef(vid);
+            if (cu.FactionId != factionId || cu.CurrentHp <= 0f || cu.IsMilitarySelectable == 0) continue;
+            if (world.ArmoredTrains.Has(vid) || world.Artilleries.Has(vid)) continue;
+            if (world.M5UnitKinds.Has(vid) && world.M5UnitKinds.GetRef(vid).Kind != VisualKind.VehicleHalfTrack) continue;
+            ref readonly SimTransform2D vt = ref world.Transforms.GetRef(vid);
+            float dx = vt.CurrX - ax;
+            float dy = vt.CurrY - ay;
+            if ((dx * dx) + (dy * dy) <= rSq) return true;
         }
         return false;
     }
@@ -127,6 +231,11 @@ public static class M5WarfareAndDiplomacySystem
                     world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.ArmoredTrainHalted, tid.Raw, checkTileX);
                     world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 90);
                 }
+                if (MathF.Abs(tr.CurrY - railY) <= 1f)
+                {
+                    TryRefuelTrainFromAdjacentSupply(world, train.FactionId, tr.CurrX, tr.CurrY, ref v, dt);
+                    TransferTrainSteelCargo(world, ref train, tr.CurrX, tr.CurrY);
+                }
                 continue;
             }
 
@@ -137,6 +246,10 @@ public static class M5WarfareAndDiplomacySystem
             tr.CurrY = railY;
             tr.RotationStep45 = dir >= 0 ? (byte)0 : (byte)4;
             v.Fuel = MathF.Max(0f, v.Fuel - (0.06f * dt));
+
+            // Physical supply refuel while passing/docked at operational same-faction Station/Tank/Refinery
+            TryRefuelTrainFromAdjacentSupply(world, train.FactionId, tr.CurrX, tr.CurrY, ref v, dt);
+            TransferTrainSteelCargo(world, ref train, tr.CurrX, tr.CurrY);
 
             if (train.FactionId == 0)
             {
@@ -160,20 +273,11 @@ public static class M5WarfareAndDiplomacySystem
             {
                 train.Direction = -1;
                 world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
-                if (train.FactionId == 0)
-                {
-                    // Player train delivers physical Cargo on return loop when docked at station.
-                    v.Fuel = MathF.Min(v.MaxFuel, v.Fuel + 15f);
-                }
             }
             else if (tr.CurrX <= train.RailMinX + 0.5f)
             {
                 train.Direction = 1;
                 world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
-                if (train.FactionId == 0)
-                {
-                    v.Fuel = MathF.Min(v.MaxFuel, v.Fuel + 15f);
-                }
             }
         }
     }
@@ -228,8 +332,9 @@ public static class M5WarfareAndDiplomacySystem
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(aid);
             art.SalvoTimer = MathF.Max(0f, art.SalvoTimer - dt);
 
-            // Physical ammo resupply for player artillery when near supply buildings.
-            if (art.FactionId == 0 && cu.Ammo < cu.MaxAmmo && world.Economy.Ammo >= art.AmmoPerSalvo)
+            // Physical ammo resupply for player artillery strictly within supply radius of AmmoFactory/Core/Station/HalfTrack.
+            if (art.FactionId == 0 && cu.Ammo < cu.MaxAmmo && world.Economy.Ammo >= art.AmmoPerSalvo
+                && IsNearPhysicalAmmoSupply(world, art.FactionId, tr.CurrX, tr.CurrY, 14f))
             {
                 float take = MathF.Min(cu.MaxAmmo - cu.Ammo, 1.5f * dt);
                 cu.Ammo += take;
@@ -455,9 +560,10 @@ public static class M5WarfareAndDiplomacySystem
                 tr.PrevX = tr.CurrX;
                 tr.PrevY = tr.CurrY;
                 float step = MathF.Min(dist, v.Speed * dt);
-                tr.CurrX += (dx / dist) * step;
-                tr.CurrY += (dy / dist) * step;
-                float angle = MathF.Atan2(dy, dx);
+                world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, conv.TargetX, conv.TargetY, avoidRubble: true, out float ndx, out float ndy);
+                tr.CurrX += ndx * step;
+                tr.CurrY += ndy * step;
+                float angle = MathF.Atan2(ndy, ndx);
                 tr.RotationStep45 = (byte)(((int)MathF.Round(angle / (MathF.PI / 4f)) + 8) & 7);
                 continue;
             }
@@ -479,11 +585,7 @@ public static class M5WarfareAndDiplomacySystem
             world.M5Milestones.TotalDiplomaticDeals++;
             world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.DiplomaticConvoyArrived, cid.Raw, fi);
 
-            world.DiplomaticConvoys.Remove(cid);
-            world.M5UnitKinds.Remove(cid);
-            world.Vehicles.Remove(cid);
-            world.Transforms.Remove(cid);
-            world.Entities.Destroy(cid);
+            world.DestroyEntityAndComponents(cid);
         }
     }
 

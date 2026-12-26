@@ -2,7 +2,9 @@ namespace ColdCrank.Simulation.Ecs;
 
 public sealed class EntityRegistry
 {
-    private byte[] _generations;
+    public const int MaxEntityCap = (int)EntityId.IndexMask;
+
+    private ushort[] _generations;
     private bool[] _alive;
     private int[] _freeIndices;
     private int _freeCount;
@@ -13,8 +15,8 @@ public sealed class EntityRegistry
 
     public EntityRegistry(int initialCapacity = 256)
     {
-        int cap = initialCapacity < 16 ? 16 : initialCapacity;
-        _generations = new byte[cap];
+        int cap = initialCapacity < 16 ? 16 : initialCapacity > MaxEntityCap ? MaxEntityCap : initialCapacity;
+        _generations = new ushort[cap];
         _alive = new bool[cap];
         _freeIndices = new int[cap];
         _nextIndex = 1; // Reserve index 0 for EntityId.None.
@@ -29,10 +31,16 @@ public sealed class EntityRegistry
         }
         else
         {
+            if (_nextIndex > MaxEntityCap)
+            {
+                throw new InvalidOperationException($"EntityRegistry exhausted 20-bit index space ({MaxEntityCap}).");
+            }
             index = _nextIndex++;
             if (index >= _generations.Length)
             {
-                Grow(_generations.Length * 2);
+                int grown = _generations.Length * 2;
+                if (grown > MaxEntityCap + 1) grown = MaxEntityCap + 1;
+                Grow(grown);
             }
 
             if (_generations[index] == 0)
@@ -55,10 +63,10 @@ public sealed class EntityRegistry
 
         int index = entity.Index;
         _alive[index] = false;
-        byte nextGen = (byte)(_generations[index] + 1);
-        if (nextGen == 0)
+        ushort nextGen = (ushort)(_generations[index] + 1);
+        if (nextGen == 0 || nextGen > EntityId.MaxGeneration)
         {
-            nextGen = 1; // Never wrap back to generation 0.
+            nextGen = 1; // Never wrap back to generation 0 or exceed 12 bits.
         }
         _generations[index] = nextGen;
 
@@ -86,7 +94,7 @@ public sealed class EntityRegistry
 
     private void Grow(int newCapacity)
     {
-        byte[] newGen = new byte[newCapacity];
+        ushort[] newGen = new ushort[newCapacity];
         bool[] newAlive = new bool[newCapacity];
         Array.Copy(_generations, newGen, _generations.Length);
         Array.Copy(_alive, newAlive, _alive.Length);
@@ -99,7 +107,10 @@ public sealed class EntityRegistry
         w.Write(_nextIndex);
         w.Write(AliveCount);
         w.Write(_generations.Length);
-        w.Write(_generations);
+        for (int i = 0; i < _generations.Length; i++)
+        {
+            w.Write(_generations[i]);
+        }
         for (int i = 0; i < _alive.Length; i++)
         {
             w.Write(_alive[i] ? (byte)1 : (byte)0);
@@ -111,22 +122,96 @@ public sealed class EntityRegistry
         }
     }
 
-    internal void LoadFrom(BinaryReader r)
+    internal void LoadFrom(BinaryReader r, bool v2Generations = true)
     {
-        _nextIndex = r.ReadInt32();
-        AliveCount = r.ReadInt32();
+        long remaining = r.BaseStream.Length - r.BaseStream.Position;
+        if (remaining < 16)
+        {
+            throw new InvalidDataException("Truncated EntityRegistry header.");
+        }
+
+        int nextIndex = r.ReadInt32();
+        int aliveCount = r.ReadInt32();
         int cap = r.ReadInt32();
-        _generations = r.ReadBytes(cap);
-        _alive = new bool[cap];
+
+        if (cap < 1 || cap > MaxEntityCap + 1)
+        {
+            throw new InvalidDataException($"Invalid EntityRegistry capacity: {cap}.");
+        }
+        if (nextIndex < 1 || nextIndex > cap)
+        {
+            throw new InvalidDataException($"Invalid EntityRegistry nextIndex: {nextIndex} (cap={cap}).");
+        }
+        if (aliveCount < 0 || aliveCount >= nextIndex)
+        {
+            throw new InvalidDataException($"Invalid EntityRegistry aliveCount: {aliveCount} (nextIndex={nextIndex}).");
+        }
+
+        long genBytes = cap * (v2Generations ? 2L : 1L);
+        long aliveBytes = cap * 1L;
+        if (r.BaseStream.Length - r.BaseStream.Position < genBytes + aliveBytes + 4L)
+        {
+            throw new InvalidDataException($"Truncated EntityRegistry arrays for cap={cap}.");
+        }
+
+        ushort[] generations = new ushort[cap];
+        if (v2Generations)
+        {
+            for (int i = 0; i < cap; i++)
+            {
+                ushort g = r.ReadUInt16();
+                if (g > EntityId.MaxGeneration)
+                {
+                    throw new InvalidDataException($"Invalid entity generation {g} at index {i}.");
+                }
+                generations[i] = g;
+            }
+        }
+        else
+        {
+            for (int i = 0; i < cap; i++)
+            {
+                generations[i] = r.ReadByte();
+            }
+        }
+
+        bool[] alive = new bool[cap];
         for (int i = 0; i < cap; i++)
         {
-            _alive[i] = r.ReadByte() != 0;
+            byte flag = r.ReadByte();
+            if (flag > 1)
+            {
+                throw new InvalidDataException($"Invalid alive flag {flag} at index {i}.");
+            }
+            alive[i] = flag != 0;
         }
-        _freeCount = r.ReadInt32();
-        _freeIndices = new int[Math.Max(cap, _freeCount + 16)];
-        for (int i = 0; i < _freeCount; i++)
+
+        int freeCount = r.ReadInt32();
+        if (freeCount < 0 || freeCount > cap)
         {
-            _freeIndices[i] = r.ReadInt32();
+            throw new InvalidDataException($"Invalid EntityRegistry freeCount: {freeCount} (cap={cap}).");
         }
+        if (r.BaseStream.Length - r.BaseStream.Position < (long)freeCount * 4L)
+        {
+            throw new InvalidDataException($"Truncated EntityRegistry free list for freeCount={freeCount}.");
+        }
+
+        int[] freeIndices = new int[Math.Max(cap, freeCount + 16)];
+        for (int i = 0; i < freeCount; i++)
+        {
+            int idx = r.ReadInt32();
+            if (idx < 1 || idx >= nextIndex)
+            {
+                throw new InvalidDataException($"Invalid free entity index {idx} (nextIndex={nextIndex}).");
+            }
+            freeIndices[i] = idx;
+        }
+
+        _nextIndex = nextIndex;
+        AliveCount = aliveCount;
+        _generations = generations;
+        _alive = alive;
+        _freeCount = freeCount;
+        _freeIndices = freeIndices;
     }
 }

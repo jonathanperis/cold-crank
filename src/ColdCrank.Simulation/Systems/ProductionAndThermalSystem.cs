@@ -34,14 +34,18 @@ public static class ProductionAndThermalSystem
 
             buildings[i].Flags &= ~BuildingFlags.Understaffed;
             BuildingDef def = BuildingCatalog.Get(VisualKind.BuildingSteelFoundry);
-            float produced = def.SteelProducePerSec * staffRatio * dt;
-            world.Economy.Steel += produced;
-            world.Economy.TotalSteelProduced += produced;
+            const float foundryBufferCap = 60f;
+            if (buildings[i].OutputBuffer < foundryBufferCap)
+            {
+                float produced = MathF.Min(foundryBufferCap - buildings[i].OutputBuffer, def.SteelProducePerSec * staffRatio * dt);
+                buildings[i].OutputBuffer += produced;
+            }
         }
 
-        // 2. Heated Greenhouses (with thermal inertia before crop freezes)
+        // 2. Heated Greenhouses (with thermal inertia before crop freezes -> physical OutputBuffer)
         ReadOnlySpan<EntityId> gEntities = world.GreenhouseThermals.Entities;
         Span<GreenhouseThermal> greenhouses = world.GreenhouseThermals.Data;
+        float totalRawFood = 0f;
         for (int i = 0; i < gEntities.Length; i++)
         {
             EntityId id = gEntities[i];
@@ -62,13 +66,17 @@ public static class ProductionAndThermalSystem
                 if (staffRatio > 0.01f)
                 {
                     b.Flags &= ~BuildingFlags.Understaffed;
-                    float grown = 0.45f * staffRatio * dt;
-                    gh.CropProgress += grown;
-                    if (gh.CropProgress >= 1f)
+                    const float ghBufferCap = 40f;
+                    if (b.OutputBuffer < ghBufferCap)
                     {
-                        float harvest = MathF.Floor(gh.CropProgress);
-                        gh.CropProgress -= harvest;
-                        world.Economy.RawFood += harvest;
+                        float grown = 0.45f * staffRatio * dt;
+                        gh.CropProgress += grown;
+                        if (gh.CropProgress >= 1f)
+                        {
+                            float harvest = MathF.Floor(gh.CropProgress);
+                            gh.CropProgress -= harvest;
+                            b.OutputBuffer = MathF.Min(ghBufferCap, b.OutputBuffer + harvest);
+                        }
                     }
                 }
                 else
@@ -90,9 +98,11 @@ public static class ProductionAndThermalSystem
                     id.Raw,
                     gh.InertiaSeconds);
             }
+
+            totalRawFood += b.OutputBuffer;
         }
 
-        // 3. District Canteens (Raw Food -> Hot Meals buffer)
+        // 3. District Canteens (cook strictly from physical per-canteen RawFoodBuffer -> HotMealsBuffer)
         ReadOnlySpan<EntityId> cEntities = world.Canteens.Entities;
         Span<CanteenComponent> canteens = world.Canteens.Data;
         float totalHotMeals = 0f;
@@ -105,16 +115,25 @@ public static class ProductionAndThermalSystem
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
             float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);
-            if (fueled && staffRatio > 0.01f && world.Economy.RawFood > 0f && canteen.HotMealsBuffer < canteen.MaxBuffer)
+            if (fueled && staffRatio > 0.01f && canteen.RawFoodBuffer > 0f && canteen.HotMealsBuffer < canteen.MaxBuffer)
             {
-                float convert = MathF.Min(world.Economy.RawFood, MathF.Min(canteen.MaxBuffer - canteen.HotMealsBuffer, 0.9f * staffRatio * dt));
-                world.Economy.RawFood -= convert;
+                float convert = MathF.Min(canteen.RawFoodBuffer, MathF.Min(canteen.MaxBuffer - canteen.HotMealsBuffer, 0.9f * staffRatio * dt));
+                canteen.RawFoodBuffer -= convert;
                 canteen.HotMealsBuffer += convert;
             }
 
+            totalRawFood += canteen.RawFoodBuffer;
             totalHotMeals += canteen.HotMealsBuffer;
         }
 
+        // Read-only HUD telemetry sum (no global raw food pool teleportation!)
+        Span<CitizenRoutineComponent> routines = world.CitizenRoutines.Data;
+        for (int i = 0; i < routines.Length; i++)
+        {
+            totalRawFood += routines[i].CarriedRawFood;
+        }
+
+        world.Economy.RawFood = totalRawFood;
         world.Economy.HotMeals = totalHotMeals;
     }
 }

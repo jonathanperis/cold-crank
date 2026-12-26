@@ -102,6 +102,31 @@ public static class VisibilityAndRadarSystem
         {
             return ch.Visibility[WorldChunk.CellIndex(lx, ly)];
         }
+
+        // Unloaded chunk fallback: operational player Radar Towers still detect contacts across chunk seams.
+        const long rSq = (long)RadarRadiusTiles * RadarRadiusTiles;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            if (buildings[i].FactionId != 0 || buildings[i].DefId != (ushort)VisualKind.BuildingRadar)
+            {
+                continue;
+            }
+            bool fueled = (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0;
+            bool staffed = !world.ShiftSchedules.Has(bEntities[i]) || world.ShiftSchedules.GetRef(bEntities[i]).PresentEngineers >= 1;
+            if (!fueled || !staffed)
+            {
+                continue;
+            }
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
+            long dx = (long)(int)tr.CurrX - tileX;
+            long dy = (long)(int)tr.CurrY - tileY;
+            if ((dx * dx) + (dy * dy) <= rSq)
+            {
+                return new VisibilityCell { RadarMask = 255 };
+            }
+        }
         return default;
     }
 

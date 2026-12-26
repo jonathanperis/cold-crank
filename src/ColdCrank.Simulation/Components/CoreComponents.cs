@@ -115,6 +115,7 @@ public struct BuildingComponent
     public float CurrentHp;
     public float MaxHp;
     public IntegrityBand Band;
+    public float OutputBuffer;
 }
 
 public struct HeatEmitterComponent

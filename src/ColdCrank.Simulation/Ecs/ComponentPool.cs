@@ -27,14 +27,19 @@ public sealed class ComponentPool<T> where T : unmanaged
 
     public bool Has(EntityId entity)
     {
+        return TryGetDenseIndex(entity) >= 0;
+    }
+
+    public int TryGetDenseIndex(EntityId entity)
+    {
         int index = entity.Index;
         if (index <= 0 || index >= _sparse.Length)
         {
-            return false;
+            return -1;
         }
 
         int denseIdx = _sparse[index];
-        return denseIdx >= 0 && denseIdx < _count && _denseEntities[denseIdx].Raw == entity.Raw;
+        return denseIdx >= 0 && denseIdx < _count && _denseEntities[denseIdx].Raw == entity.Raw ? denseIdx : -1;
     }
 
     public void Add(EntityId entity, in T value)

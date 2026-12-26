@@ -35,6 +35,58 @@ public static class CitizenRoutineSystem
         float moraleSum = 0f;
         bool isM2 = world.IsM2Enabled;
 
+        // Pre-scan ready player producers and gelified targets ONCE per tick (avoids O(C*B) / O(E*P) scans at 5k citizens).
+        Span<int> readyProducers = stackalloc int[64];
+        int readyCount = 0;
+        bool readyOverflow = false;
+        {
+            ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+            Span<BuildingComponent> bData = world.Buildings.Data;
+            for (int bi = 0; bi < bEnts.Length; bi++)
+            {
+                ref readonly BuildingComponent b = ref bData[bi];
+                if (b.FactionId != 0) continue;
+                bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
+                          || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+                if (!ready) continue;
+                if (readyCount < readyProducers.Length)
+                {
+                    readyProducers[readyCount++] = bi;
+                }
+                else
+                {
+                    readyOverflow = true;
+                    break;
+                }
+            }
+        }
+
+        bool anyGelifiedTarget = false;
+        if (isM2)
+        {
+            Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
+            for (int pi = 0; pi < pNodes.Length; pi++)
+            {
+                if (pNodes[pi].IsGelified != 0)
+                {
+                    anyGelifiedTarget = true;
+                    break;
+                }
+            }
+            if (!anyGelifiedTarget)
+            {
+                Span<VehicleComponent> vehs = world.Vehicles.Data;
+                for (int vi = 0; vi < vehs.Length; vi++)
+                {
+                    if (vehs[vi].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
+                    {
+                        anyGelifiedTarget = true;
+                        break;
+                    }
+                }
+            }
+        }
+
         for (int i = 0; i < entities.Length; i++)
         {
             EntityId id = entities[i];
@@ -95,7 +147,7 @@ public static class CitizenRoutineSystem
             // Active Engineer purge of gelified pipes / Cold-Crank-stalled vehicles (M2).
             if (isM2 && cit.Class == CitizenClass.Engineer)
             {
-                if (TryStepEngineerPurge(world, id, ref rt, ref cit, ref tr, dt, hasProfile, isMethodical))
+                if (TryStepEngineerPurge(world, id, ref rt, ref cit, ref tr, dt, hasProfile, isMethodical, anyGelifiedTarget))
                 {
                     if (rt.ColdState >= ColdStage.Freezing) hypothermiaCount++;
                     moraleSum += cit.Morale;
@@ -143,6 +195,14 @@ public static class CitizenRoutineSystem
             if (cell.RoadTier == 3) // Heated corridor protects walking citizens.
             {
                 localTemp += 14f;
+            }
+
+            // Active physical cargo hauling (Invariant #3: Steel & RawFood travel on foot instead of teleporting!)
+            if (cit.Class == CitizenClass.Worker && TryStepCargoHaul(world, ref rt, ref cit, ref tr, cell, dt, readyProducers, readyCount, readyOverflow))
+            {
+                if (rt.ColdState >= ColdStage.Freezing) hypothermiaCount++;
+                moraleSum += cit.Morale;
+                continue;
             }
 
             // Determine target entity & phase (ColdSensitive seeks shelter earlier!).
@@ -333,8 +393,9 @@ public static class CitizenRoutineSystem
                     float hungerPenalty = cit.Hunger > 70f ? 0.80f : 1f;
                     float speed = baseSpeed * snowPenalty * coldPenalty * hungerPenalty;
                     float step = MathF.Min(dist, speed * dt);
-                    tr.CurrX += (dx / dist) * step;
-                    tr.CurrY += (dy / dist) * step;
+                    world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, tgt.CurrX, tgt.CurrY, out float dirX, out float dirY);
+                    tr.CurrX += dirX * step;
+                    tr.CurrY += dirY * step;
                 }
             }
 
@@ -489,21 +550,22 @@ public static class CitizenRoutineSystem
                 if (hc.Occupied < hc.Capacity) hc.Occupied++;
             }
         }
+        int nextHousing = 0;
+        ReadOnlySpan<EntityId> hEntities = world.Housings.Entities;
         for (int i = 0; i < cEntities.Length; i++)
         {
             if (routines[i].HomeEntity.IsValid && world.Entities.IsAlive(routines[i].HomeEntity))
             {
                 continue;
             }
-            ReadOnlySpan<EntityId> hEntities = world.Housings.Entities;
-            for (int h = 0; h < hEntities.Length; h++)
+            while (nextHousing < hEntities.Length && housings[nextHousing].Occupied >= housings[nextHousing].Capacity)
             {
-                if (housings[h].Occupied < housings[h].Capacity)
-                {
-                    routines[i].HomeEntity = hEntities[h];
-                    housings[h].Occupied++;
-                    break;
-                }
+                nextHousing++;
+            }
+            if (nextHousing < hEntities.Length)
+            {
+                routines[i].HomeEntity = hEntities[nextHousing];
+                housings[nextHousing].Occupied++;
             }
         }
 
@@ -531,7 +593,7 @@ public static class CitizenRoutineSystem
                 continue;
             }
 
-            int idx = IndexOfEntity(sEntities, wp);
+            int idx = world.ShiftSchedules.TryGetDenseIndex(wp);
             if (idx < 0) continue;
 
             CitizenClass cls = world.Citizens.GetRef(cEntities[i]).Class;
@@ -551,9 +613,11 @@ public static class CitizenRoutineSystem
         }
 
         // Assign idle reserve citizens: Day shifts first, then Night shifts (skip Night if OneShift12h).
+        // Use monotonic per-class cursors so total assignment across all workplaces stays O(C + S) while preserving exact ascending index order.
         for (int pass = 0; pass < 2; pass++)
         {
             ShiftPhase targetShift = pass == 0 ? ShiftPhase.Day : ShiftPhase.Night;
+            int nextW = 0, nextD = 0, nextE = 0;
             for (int w = 0; w < sCount; w++)
             {
                 if (targetShift == ShiftPhase.Night && schedules[w].Mode == ShiftMode.OneShift12h)
@@ -568,56 +632,342 @@ public static class CitizenRoutineSystem
                 byte needE = world.IsM2Enabled ? schedules[w].RequiredEngineers : (byte)0;
                 byte haveE = targetShift == ShiftPhase.Day ? dayE[w] : nightE[w];
 
-                if (haveW >= needW && haveD >= needD && haveE >= needE)
+                while (haveW < needW && nextW < cEntities.Length)
                 {
-                    continue;
+                    int i = nextW++;
+                    if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
+                    if (cc.Class != CitizenClass.Worker || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
+                    routines[i].WorkplaceEntity = sEntities[w];
+                    routines[i].AssignedShift = targetShift;
+                    routines[i].Phase = RoutinePhase.CommutingToWork;
+                    haveW++;
+                    if (targetShift == ShiftPhase.Day) dayW[w] = haveW; else nightW[w] = haveW;
                 }
-
-                for (int i = 0; i < cEntities.Length && (haveW < needW || haveD < needD || haveE < needE); i++)
+                while (haveD < needD && nextD < cEntities.Length)
                 {
-                    if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity))
-                    {
-                        continue;
-                    }
-
-                    // Do not draft hungry, freezing, hospitalized, or training citizens.
-                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank)
-                    {
-                        continue;
-                    }
-                    if (world.Citizens.GetRef(cEntities[i]).Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing)
-                    {
-                        continue;
-                    }
-
-                    CitizenClass cls = world.Citizens.GetRef(cEntities[i]).Class;
-                    if (cls == CitizenClass.Worker && haveW < needW)
-                    {
-                        routines[i].WorkplaceEntity = sEntities[w];
-                        routines[i].AssignedShift = targetShift;
-                        routines[i].Phase = RoutinePhase.CommutingToWork;
-                        haveW++;
-                        if (targetShift == ShiftPhase.Day) dayW[w] = haveW; else nightW[w] = haveW;
-                    }
-                    else if (cls == CitizenClass.Driver && haveD < needD)
-                    {
-                        routines[i].WorkplaceEntity = sEntities[w];
-                        routines[i].AssignedShift = targetShift;
-                        routines[i].Phase = RoutinePhase.CommutingToWork;
-                        haveD++;
-                        if (targetShift == ShiftPhase.Day) dayD[w] = haveD; else nightD[w] = haveD;
-                    }
-                    else if (world.IsM2Enabled && cls == CitizenClass.Engineer && haveE < needE)
-                    {
-                        routines[i].WorkplaceEntity = sEntities[w];
-                        routines[i].AssignedShift = targetShift;
-                        routines[i].Phase = RoutinePhase.CommutingToWork;
-                        haveE++;
-                        if (targetShift == ShiftPhase.Day) dayE[w] = haveE; else nightE[w] = haveE;
-                    }
+                    int i = nextD++;
+                    if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
+                    if (cc.Class != CitizenClass.Driver || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
+                    routines[i].WorkplaceEntity = sEntities[w];
+                    routines[i].AssignedShift = targetShift;
+                    routines[i].Phase = RoutinePhase.CommutingToWork;
+                    haveD++;
+                    if (targetShift == ShiftPhase.Day) dayD[w] = haveD; else nightD[w] = haveD;
+                }
+                while (haveE < needE && nextE < cEntities.Length)
+                {
+                    int i = nextE++;
+                    if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
+                    if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank) continue;
+                    ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
+                    if (cc.Class != CitizenClass.Engineer || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
+                    routines[i].WorkplaceEntity = sEntities[w];
+                    routines[i].AssignedShift = targetShift;
+                    routines[i].Phase = RoutinePhase.CommutingToWork;
+                    haveE++;
+                    if (targetShift == ShiftPhase.Day) dayE[w] = haveE; else nightE[w] = haveE;
                 }
             }
         }
+    }
+
+    private static bool TryStepCargoHaul(
+        SimulationWorld world,
+        ref CitizenRoutineComponent rt,
+        ref CitizenComponent cit,
+        ref SimTransform2D tr,
+        SurfaceCell cell,
+        float dt,
+        ReadOnlySpan<int> readyProducers,
+        int readyCount,
+        bool readyOverflow)
+    {
+        // Don't interrupt severe hypothermia or hospital recovery.
+        if (rt.ColdState == ColdStage.SevereHypothermia)
+        {
+            return false;
+        }
+
+        // Already carrying physical cargo -> deliver to HaulTargetEntity.
+        if (rt.CarriedSteel > 0.01f || rt.CarriedRawFood > 0.01f)
+        {
+            bool carryingSteel = rt.CarriedSteel > 0.01f;
+            EntityId dst = rt.HaulTargetEntity;
+            if (!dst.IsValid || !world.Entities.IsAlive(dst) || !world.Buildings.Has(dst)
+                || world.Buildings.GetRef(dst).DefId == (ushort)VisualKind.BuildingRuined)
+            {
+                dst = carryingSteel
+                    ? FindNearestSteelDropoff(world, tr.CurrX, tr.CurrY, rt.HomeEntity)
+                    : FindNearestCanteenWithSpace(world, tr.CurrX, tr.CurrY);
+                rt.HaulTargetEntity = dst;
+            }
+            if (!dst.IsValid)
+            {
+                return false;
+            }
+
+            rt.Phase = RoutinePhase.HaulingCargo;
+            ref readonly SimTransform2D dtTr = ref world.Transforms.GetRef(dst);
+            float dist = Distance(tr.CurrX, tr.CurrY, dtTr.CurrX, dtTr.CurrY);
+            if (dist <= 3.5f)
+            {
+                if (carryingSteel)
+                {
+                    world.Economy.Steel += rt.CarriedSteel;
+                    world.Economy.TotalSteelProduced += rt.CarriedSteel;
+                    rt.CarriedSteel = 0f;
+                }
+                else if (world.Canteens.Has(dst))
+                {
+                    ref CanteenComponent c = ref world.Canteens.GetRef(dst);
+                    float space = MathF.Max(0f, c.MaxBuffer - c.RawFoodBuffer);
+                    float deposit = MathF.Min(rt.CarriedRawFood, space);
+                    c.RawFoodBuffer += deposit;
+                    rt.CarriedRawFood -= deposit;
+                    if (rt.CarriedRawFood > 0.01f)
+                    {
+                        EntityId alt = FindNearestCanteenWithSpace(world, tr.CurrX, tr.CurrY);
+                        if (alt.IsValid && alt != dst)
+                        {
+                            rt.HaulTargetEntity = alt;
+                            return true;
+                        }
+                        // All canteens full: hold remainder or drop safely next tick.
+                        rt.CarriedRawFood = 0f;
+                    }
+                }
+                else
+                {
+                    rt.CarriedRawFood = 0f;
+                }
+
+                rt.HaulTargetEntity = EntityId.None;
+                rt.Phase = rt.WorkplaceEntity.IsValid ? RoutinePhase.CommutingToWork : RoutinePhase.AtHome;
+                return true;
+            }
+
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
+            float baseSpeed = cell.RoadTier switch
+            {
+                3 => 3.8f,
+                2 => 3.6f,
+                1 => 2.8f,
+                _ => 2.0f,
+            };
+            float snowPenalty = MathF.Max(0.28f, 1f - ((cell.SnowDepth / 255f) * 0.68f));
+            float step = MathF.Min(dist, baseSpeed * snowPenalty * dt);
+            world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, dtTr.CurrX, dtTr.CurrY, out float dirX, out float dirY);
+            tr.CurrX += dirX * step;
+            tr.CurrY += dirY * step;
+            return true;
+        }
+
+        // Already walking to pick up cargo from a producer building.
+        if (rt.Phase == RoutinePhase.HaulingCargo && rt.HaulTargetEntity.IsValid)
+        {
+            EntityId src = rt.HaulTargetEntity;
+            if (!world.Entities.IsAlive(src) || !world.Buildings.Has(src))
+            {
+                rt.HaulTargetEntity = EntityId.None;
+                rt.Phase = RoutinePhase.AtHome;
+                return false;
+            }
+            ref BuildingComponent sb = ref world.Buildings.GetRef(src);
+            bool isFoundry = sb.DefId == (ushort)VisualKind.BuildingSteelFoundry;
+            bool isGh = sb.DefId == (ushort)VisualKind.BuildingGreenhouse;
+            float threshold = isFoundry ? 6f : 2f;
+            if ((!isFoundry && !isGh) || sb.OutputBuffer < threshold)
+            {
+                rt.HaulTargetEntity = EntityId.None;
+                rt.Phase = RoutinePhase.AtHome;
+                return false;
+            }
+
+            ref readonly SimTransform2D stTr = ref world.Transforms.GetRef(src);
+            float dist = Distance(tr.CurrX, tr.CurrY, stTr.CurrX, stTr.CurrY);
+            if (dist <= 3.5f)
+            {
+                if (isFoundry)
+                {
+                    EntityId drop = FindNearestSteelDropoff(world, stTr.CurrX, stTr.CurrY, rt.HomeEntity);
+                    if (drop.IsValid)
+                    {
+                        float take = MathF.Min(12f, sb.OutputBuffer);
+                        sb.OutputBuffer -= take;
+                        rt.CarriedSteel = take;
+                        rt.HaulTargetEntity = drop;
+                        return true;
+                    }
+                }
+                else
+                {
+                    EntityId canteen = FindNearestCanteenWithSpace(world, stTr.CurrX, stTr.CurrY);
+                    if (canteen.IsValid)
+                    {
+                        float take = MathF.Min(10f, sb.OutputBuffer);
+                        sb.OutputBuffer -= take;
+                        rt.CarriedRawFood = take;
+                        rt.HaulTargetEntity = canteen;
+                        return true;
+                    }
+                }
+                rt.HaulTargetEntity = EntityId.None;
+                rt.Phase = RoutinePhase.AtHome;
+                return false;
+            }
+
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
+            float baseSpeed = cell.RoadTier switch { 3 => 3.8f, 2 => 3.6f, 1 => 2.8f, _ => 2.0f };
+            float snowPenalty = MathF.Max(0.28f, 1f - ((cell.SnowDepth / 255f) * 0.68f));
+            float step = MathF.Min(dist, baseSpeed * snowPenalty * dt);
+            world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, stTr.CurrX, stTr.CurrY, out float dirX, out float dirY);
+            tr.CurrX += dirX * step;
+            tr.CurrY += dirY * step;
+            return true;
+        }
+
+        // Assigned Foundry / Greenhouse worker picks up output buffer directly when ready (keeps shift simple).
+        if (rt.Phase == RoutinePhase.Working && rt.WorkplaceEntity.IsValid && world.Buildings.Has(rt.WorkplaceEntity))
+        {
+            ref BuildingComponent wb = ref world.Buildings.GetRef(rt.WorkplaceEntity);
+            if (wb.DefId == (ushort)VisualKind.BuildingSteelFoundry && wb.OutputBuffer >= 6f)
+            {
+                EntityId drop = FindNearestSteelDropoff(world, tr.CurrX, tr.CurrY, rt.HomeEntity);
+                if (drop.IsValid)
+                {
+                    float take = MathF.Min(12f, wb.OutputBuffer);
+                    wb.OutputBuffer -= take;
+                    rt.CarriedSteel = take;
+                    rt.HaulTargetEntity = drop;
+                    rt.Phase = RoutinePhase.HaulingCargo;
+                    return true;
+                }
+            }
+            else if (wb.DefId == (ushort)VisualKind.BuildingGreenhouse && wb.OutputBuffer >= 2f)
+            {
+                EntityId canteen = FindNearestCanteenWithSpace(world, tr.CurrX, tr.CurrY);
+                if (canteen.IsValid)
+                {
+                    float take = MathF.Min(10f, wb.OutputBuffer);
+                    wb.OutputBuffer -= take;
+                    rt.CarriedRawFood = take;
+                    rt.HaulTargetEntity = canteen;
+                    rt.Phase = RoutinePhase.HaulingCargo;
+                    return true;
+                }
+            }
+        }
+
+        // Unassigned reserve workers help haul from the nearest ready Foundry or Greenhouse!
+        if ((!rt.WorkplaceEntity.IsValid || !world.Entities.IsAlive(rt.WorkplaceEntity)) && cit.Hunger < 70f)
+        {
+            EntityId producer = FindNearestReadyProducer(world, tr.CurrX, tr.CurrY, readyProducers, readyCount, readyOverflow);
+            if (producer.IsValid)
+            {
+                rt.HaulTargetEntity = producer;
+                rt.Phase = RoutinePhase.HaulingCargo;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static EntityId FindNearestReadyProducer(
+        SimulationWorld world,
+        float x,
+        float y,
+        ReadOnlySpan<int> readyProducers,
+        int readyCount,
+        bool readyOverflow)
+    {
+        if (readyCount == 0 && !readyOverflow)
+        {
+            return EntityId.None;
+        }
+
+        EntityId best = EntityId.None;
+        float bestDistSq = float.MaxValue;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+
+        if (!readyOverflow)
+        {
+            for (int ri = 0; ri < readyCount; ri++)
+            {
+                int i = readyProducers[ri];
+                ref readonly BuildingComponent b = ref buildings[i];
+                bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
+                          || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+                if (!ready) continue;
+                ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+                float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
+                if (dSq < bestDistSq) { bestDistSq = dSq; best = bEntities[i]; }
+            }
+            return best;
+        }
+
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            ref readonly BuildingComponent b = ref buildings[i];
+            if (b.FactionId != 0) continue;
+            bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
+                      || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+            if (!ready) continue;
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = bEntities[i]; }
+        }
+        return best;
+    }
+
+    private static EntityId FindNearestSteelDropoff(SimulationWorld world, float x, float y, EntityId fallbackHome)
+    {
+        EntityId best = EntityId.None;
+        float bestDistSq = float.MaxValue;
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            ref readonly BuildingComponent b = ref buildings[i];
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId is not (
+                (ushort)VisualKind.BuildingExpeditionCore or
+                (ushort)VisualKind.BuildingTrainStation or
+                (ushort)VisualKind.BuildingAmmoFactory or
+                (ushort)VisualKind.BuildingDualFactory))
+            {
+                continue;
+            }
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = bEntities[i]; }
+        }
+        return best.IsValid ? best : fallbackHome;
+    }
+
+    private static EntityId FindNearestCanteenWithSpace(SimulationWorld world, float x, float y)
+    {
+        EntityId best = EntityId.None;
+        float bestDistSq = float.MaxValue;
+        ReadOnlySpan<EntityId> cEntities = world.Canteens.Entities;
+        Span<CanteenComponent> canteens = world.Canteens.Data;
+        for (int i = 0; i < cEntities.Length; i++)
+        {
+            if (canteens[i].RawFoodBuffer >= canteens[i].MaxBuffer - 0.5f) continue;
+            EntityId cid = cEntities[i];
+            if (world.Buildings.Has(cid) && world.Buildings.GetRef(cid).DefId == (ushort)VisualKind.BuildingRuined) continue;
+            ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cid);
+            float dSq = ((ct.CurrX - x) * (ct.CurrX - x)) + ((ct.CurrY - y) * (ct.CurrY - y));
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = cid; }
+        }
+        return best;
     }
 
     private static bool TryStepEngineerPurge(
@@ -628,7 +978,8 @@ public static class CitizenRoutineSystem
         ref SimTransform2D tr,
         float dt,
         bool hasProfile,
-        bool isMethodical)
+        bool isMethodical,
+        bool anyGelifiedTarget)
     {
         // Validate existing purge target.
         if (rt.PurgeTargetEntity.IsValid)
@@ -648,6 +999,10 @@ public static class CitizenRoutineSystem
         else
         {
             // Idle/reserve Engineers automatically seek the nearest gelified pipe or stalled vehicle.
+            if (!anyGelifiedTarget)
+            {
+                return false;
+            }
             bool isReserve = !rt.WorkplaceEntity.IsValid || !world.Entities.IsAlive(rt.WorkplaceEntity);
             if (!isReserve)
             {
@@ -679,8 +1034,9 @@ public static class CitizenRoutineSystem
         if (dist > 2.2f)
         {
             float step = MathF.Min(dist, 3.6f * dt);
-            tr.CurrX += (dx / dist) * step;
-            tr.CurrY += (dy / dist) * step;
+            world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, targetTr.CurrX, targetTr.CurrY, out float dirX, out float dirY);
+            tr.CurrX += dirX * step;
+            tr.CurrY += dirY * step;
             return true;
         }
 

@@ -106,6 +106,7 @@ public static class CombatAndDestructionSystem
         });
 
         world.Milestones.TotalBuildingsDestroyed++;
+        world.MarkAllCachesDirty();
         world.AudioEvents.Emit(AudioCueKind.BuildingCollapse, world.Clock.Tick, tx, ty, cooldownTicks: 20);
 
         // Chemical fire strictly proportional to REAL stored diesel volume (anti-exploit: <8L => ZERO fire!).
@@ -286,11 +287,8 @@ public static class CombatAndDestructionSystem
                         }
                     }
                 }
-                world.HeatEmitters.Remove(fid);
                 world.Chunks.MarkThermalDirtyInRadius(fx, fy, fire.RadiusTiles + 2);
-                world.ChemicalFires.Remove(fid);
-                world.Transforms.Remove(fid);
-                world.Entities.Destroy(fid);
+                world.DestroyEntityAndComponents(fid);
                 continue;
             }
 
@@ -306,6 +304,7 @@ public static class CombatAndDestructionSystem
                     if (world.Chunks.TryGetChunk(c, out WorldChunk? ch) && ch != null)
                     {
                         int idx = WorldChunk.CellIndex(lx, ly);
+                        if ((ch.Surface[idx].SnowDepth >> 4) != 0) world.BumpNavTopologyVersion();
                         ch.Surface[idx].SnowDepth = 0;
                         ch.Surface[idx].FireIntensity = 220;
                         ch.DirtySurface = true;
@@ -376,10 +375,8 @@ public static class CombatAndDestructionSystem
                     {
                         world.Economy.Steel += rub.SalvageSteel;
                         ClearRubbleTile(world, (int)rtr.CurrX, (int)rtr.CurrY);
-                        world.Rubbles.Remove(rid);
-                        world.Buildings.Remove(rid);
-                        world.Transforms.Remove(rid);
-                        world.Entities.Destroy(rid);
+                        world.DestroyEntityAndComponents(rid);
+                        world.MarkAllCachesDirty();
                         world.Milestones.TotalRuinsCannibalized++;
                     }
                     break;
@@ -406,6 +403,7 @@ public static class CombatAndDestructionSystem
                             });
                         }
                         world.Rubbles.Remove(rid);
+                        world.MarkAllCachesDirty();
                         world.Milestones.TotalRuinsFortified++;
                     }
                     break;
@@ -439,6 +437,7 @@ public static class CombatAndDestructionSystem
                                 world.Chunks.MarkThermalDirtyInRadius((int)rtr.CurrX, (int)rtr.CurrY, world.HeatEmitters.GetRef(rid).RadiusTiles);
                             }
                             world.Rubbles.Remove(rid);
+                            world.MarkAllCachesDirty();
                             world.Milestones.TotalBuildingsRebuilt++;
                             world.Milestones.RebuiltFromBlueprint = 1;
                         }
@@ -472,6 +471,7 @@ public static class CombatAndDestructionSystem
         {
             ch.Surface[WorldChunk.CellIndex(lx, ly)].RubbleLevel = 0;
             ch.DirtySurface = true;
+            world.BumpNavTopologyVersion();
         }
     }
 
@@ -508,7 +508,7 @@ public static class CombatAndDestructionSystem
                     if (ruin.IsValid)
                     {
                         ref readonly SimTransform2D rt = ref world.Transforms.GetRef(ruin);
-                        MoveToward(ref tr, rt.CurrX, rt.CurrY, 4.5f, dt);
+                        MoveTowardNav(world, id, ref tr, rt.CurrX, rt.CurrY, 4.5f, dt, isVehicle: true, avoidRubble: false);
                     }
                     continue;
                 }
@@ -523,8 +523,10 @@ public static class CombatAndDestructionSystem
                     float dist = MathF.Sqrt(((u.MoveOrderX - tr.CurrX) * (u.MoveOrderX - tr.CurrX)) + ((u.MoveOrderY - tr.CurrY) * (u.MoveOrderY - tr.CurrY)));
                     if (dist > 0.6f)
                     {
-                        float spd = world.Vehicles.Has(id) ? 5.2f : 3.2f;
-                        MoveToward(ref tr, u.MoveOrderX, u.MoveOrderY, spd, dt);
+                        bool isVeh = world.Vehicles.Has(id);
+                        bool isTractor = isVeh && u.FactionId == 0 && u.IsMilitarySelectable == 0;
+                        float spd = isVeh ? 5.2f : 3.2f;
+                        MoveTowardNav(world, id, ref tr, u.MoveOrderX, u.MoveOrderY, spd, dt, isVehicle: isVeh, avoidRubble: isVeh && !isTractor);
                     }
                     else
                     {
@@ -585,10 +587,7 @@ public static class CombatAndDestructionSystem
                         tu.CurrentHp = tu.MaxHp * 0.35f;
                         continue;
                     }
-                    world.CombatUnits.Remove(target);
-                    world.Vehicles.Remove(target);
-                    world.Transforms.Remove(target);
-                    world.Entities.Destroy(target);
+                    world.DestroyEntityAndComponents(target);
                 }
             }
             else if (world.Buildings.Has(target))
@@ -682,16 +681,26 @@ public static class CombatAndDestructionSystem
         return best;
     }
 
-    private static void MoveToward(ref SimTransform2D tr, float tx, float ty, float speed, float dt)
+    private static void MoveTowardNav(SimulationWorld world, EntityId id, ref SimTransform2D tr, float tx, float ty, float speed, float dt, bool isVehicle, bool avoidRubble)
     {
         float dx = tx - tr.CurrX;
         float dy = ty - tr.CurrY;
         float dist = MathF.Sqrt((dx * dx) + (dy * dy));
         if (dist <= 0.1f) return;
         float step = MathF.Min(dist, speed * dt);
-        tr.CurrX += (dx / dist) * step;
-        tr.CurrY += (dy / dist) * step;
-        float angle = MathF.Atan2(dy, dx);
+        float ndx, ndy;
+        if (isVehicle)
+        {
+            world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, tx, ty, avoidRubble, out ndx, out ndy);
+        }
+        else
+        {
+            world.Navigation.GetCitizenMoveDirection(world, tr.CurrX, tr.CurrY, tx, ty, out ndx, out ndy);
+        }
+        _ = id;
+        tr.CurrX += ndx * step;
+        tr.CurrY += ndy * step;
+        float angle = MathF.Atan2(ndy, ndx);
         tr.RotationStep45 = (byte)(((int)MathF.Round(angle / (MathF.PI / 4f)) + 8) & 7);
     }
 

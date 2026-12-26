@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/tactical_camera.gd" id="2_cam"]
 [ext_resource type="Shader" path="res://shaders/snow_ground.gdshader" id="3_snow"]
 [ext_resource type="Shader" path="res://shaders/tactical_overlay.gdshader" id="4_overlay"]
+[ext_resource type="Shader" path="res://shaders/selection_bracket.gdshader" id="5_sel"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat_arctic"]
 sky_top_color = Color(0.32, 0.42, 0.50, 1)
@@ -85,14 +86,12 @@ albedo_color = Color(0.247, 0.82, 0.91, 0.45)
 material = SubResource("Mat_ghost")
 size = Vector3(3, 3, 3)
 
-[sub_resource type="StandardMaterial3D" id="Mat_select"]
-transparency = 1
-albedo_color = Color(0.247, 0.82, 0.91, 0.7)
-shading_mode = 0
+[sub_resource type="ShaderMaterial" id="Mat_select"]
+shader = ExtResource("5_sel")
 
-[sub_resource type="BoxMesh" id="Mesh_select"]
+[sub_resource type="PlaneMesh" id="Mesh_select"]
 material = SubResource("Mat_select")
-size = Vector3(4.6, 0.35, 4.6)
+size = Vector2(4.6, 4.6)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")

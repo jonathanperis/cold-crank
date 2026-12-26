@@ -1,0 +1,53 @@
+Cold Crank is licensed under two distinct licenses based on file category:
+
+1. Source Code — Dual-Licensed under MIT OR Apache-2.0
+-----------------------------------------------------
+Unless otherwise stated, all source code, shaders, scenes, build scripts, tools,
+localization tables, and configuration files are dual-licensed under either of:
+
+- Apache License, Version 2.0 (LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
+- MIT License (LICENSE-MIT or https://opensource.org/licenses/MIT)
+
+at your option.
+
+Scope:
+- ColdCrank.sln
+- .config/
+- .github/
+- src/ColdCrank.*/
+- src/game/scripts/
+- src/game/shaders/
+- src/game/scenes/
+- src/game/localization/
+- src/game/project.godot
+- src/game/export_presets.cfg
+- tools/
+
+SPDX-License-Identifier: MIT OR Apache-2.0
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the source code by you, as defined in the Apache-2.0 license,
+shall be dual-licensed as above, without any additional terms or conditions.
+
+2. Original Game Assets, Art, 3D Models, Audio & Lore — CC BY-NC-SA 4.0
+-----------------------------------------------------------------------
+All original non-code creative works — including 3D meshes (.glb), PBR textures,
+UI artwork, concept art, turnaround sheets, dossiers, audio files (.wav), and
+original game lore/design documents — are licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
+
+See LICENSE-ASSETS or https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Scope:
+- src/game/assets/ (excluding third-party fonts noted below)
+- docs/assets/
+- docs/concepts/
+- docs/01-*.md through docs/12-*.md
+
+SPDX-License-Identifier: CC-BY-NC-SA-4.0
+
+3. Third-Party Notices
+----------------------
+- Barlow Condensed fonts (src/game/assets/fonts/BarlowCondensed-*.ttf) are
+  licensed under the SIL Open Font License, Version 1.1.
+  See src/game/assets/fonts/OFL.txt.

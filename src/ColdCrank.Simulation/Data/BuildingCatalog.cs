@@ -66,6 +66,35 @@ public readonly struct BuildingDef
 
 public static class BuildingCatalog
 {
+    public static bool IsValidBuildingKind(ushort defId) => (VisualKind)defId is
+        VisualKind.BuildingBoiler or
+        VisualKind.BuildingHousing or
+        VisualKind.BuildingRefinery or
+        VisualKind.BuildingGreenhouse or
+        VisualKind.BuildingHospital or
+        VisualKind.BuildingRadar or
+        VisualKind.BuildingBunker or
+        VisualKind.BuildingExpeditionCore or
+        VisualKind.BuildingOilWell or
+        VisualKind.BuildingPipe or
+        VisualKind.BuildingValve or
+        VisualKind.BuildingReserveTank or
+        VisualKind.BuildingCanteen or
+        VisualKind.BuildingSteelFoundry or
+        VisualKind.BuildingSnowplowGarage or
+        VisualKind.BuildingChemicalPlant or
+        VisualKind.BuildingAdditiveRefinery or
+        VisualKind.BuildingHeatedPipe or
+        VisualKind.BuildingTechSchool or
+        VisualKind.BuildingDrivingCenter or
+        VisualKind.BuildingBarracks or
+        VisualKind.BuildingMilitiaArmory or
+        VisualKind.BuildingAmmoFactory or
+        VisualKind.BuildingDualFactory or
+        VisualKind.BuildingTrainStation or
+        VisualKind.BuildingRailTrack or
+        VisualKind.BuildingRivalOutpost;
+
     public static BuildingDef Get(VisualKind kind) => kind switch
     {
         VisualKind.BuildingBoiler => new(

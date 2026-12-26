@@ -9,6 +9,6 @@
     <ProjectReference Include="../ColdCrank.Simulation/ColdCrank.Simulation.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Csharpc.Sdk" Version="0.2.0-alpha" PrivateAssets="all" />
+    <PackageReference Include="Csharpc.Sdk" Version="0.2.1-alpha" PrivateAssets="all" />
   </ItemGroup>
 </Project>

@@ -25,8 +25,8 @@ func _init() -> void:
 	# 1. Exact M0a parity check executed through GDExtension C-ABI!
 	sim.init_m0a_parity_scenario()
 	var hash_hex: String = sim.get_state_hash_hex()
-	if hash_hex != "0x5175818CB3FBF04E":
-		_fail("Parity hash mismatch: expected 0x5175818CB3FBF04E, got " + hash_hex)
+	if hash_hex != "0xF8AD3A7E4D2607CA":
+		_fail("Parity hash mismatch: expected 0xF8AD3A7E4D2607CA, got " + hash_hex)
 		return
 	if sim.get_building_count() != 20 or sim.get_citizen_count() != 1000 or sim.get_active_chunk_count() != 9:
 		_fail("Unexpected entity/chunk counts: b=%d c=%d ch=%d" % [sim.get_building_count(), sim.get_citizen_count(), sim.get_active_chunk_count()])
