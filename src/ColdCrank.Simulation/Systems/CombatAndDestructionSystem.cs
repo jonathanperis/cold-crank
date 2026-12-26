@@ -59,8 +59,8 @@ public static class CombatAndDestructionSystem
         ref BuildingComponent b = ref world.Buildings.GetRef(id);
         ushort origDef = b.DefId;
         ref readonly SimTransform2D tr = ref world.Transforms.GetRef(id);
-        int tx = (int)tr.CurrX;
-        int ty = (int)tr.CurrY;
+        int tx = (int)MathF.Floor(tr.CurrX);
+        int ty = (int)MathF.Floor(tr.CurrY);
 
         float dieselVol = world.DieselReservoirs.Has(id) ? world.DieselReservoirs.GetRef(id).CurrentVolume : 0f;
         bool wasAmmoFactory = origDef == (ushort)VisualKind.BuildingAmmoFactory;
@@ -69,12 +69,28 @@ public static class CombatAndDestructionSystem
         b.CurrentHp = 0f;
         b.Band = IntegrityBand.Ruin;
         b.Flags = BuildingFlags.IsRubble | BuildingFlags.HasBlueprint;
+        b.OutputBuffer = 0f;
 
         if (world.HeatEmitters.Has(id))
         {
-            world.HeatEmitters.GetRef(id).Active = 0;
             world.Chunks.MarkThermalDirtyInRadius(tx, ty, world.HeatEmitters.GetRef(id).RadiusTiles);
+            world.HeatEmitters.Remove(id);
         }
+
+        // Strip ALL functional building pools so ruins never keep pumping, cooking, housing, conducting, or shooting.
+        world.OilWells.Remove(id);
+        world.PipeNodes.Remove(id);
+        world.Valves.Remove(id);
+        world.DieselReservoirs.Remove(id);
+        world.Housings.Remove(id);
+        world.Hospitals.Remove(id);
+        world.TrainingCenters.Remove(id);
+        world.Canteens.Remove(id);
+        world.GreenhouseThermals.Remove(id);
+        world.ShiftSchedules.Remove(id);
+        world.ChemicalPlants.Remove(id);
+        world.DualFactories.Remove(id);
+        world.CombatUnits.Remove(id);
 
         // Write physical rubble onto SurfaceGrid (provides cover + blocks heavy vehicles!).
         (ChunkCoord coord, int lx, int ly) = ChunkManager.WorldToChunk(tx, ty);
@@ -268,8 +284,8 @@ public static class CombatAndDestructionSystem
             EntityId fid = fEntities[i];
             ref ChemicalFireComponent fire = ref world.ChemicalFires.GetRef(fid);
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(fid);
-            int fx = (int)tr.CurrX;
-            int fy = (int)tr.CurrY;
+            int fx = (int)MathF.Floor(tr.CurrX);
+            int fy = (int)MathF.Floor(tr.CurrY);
 
             fire.RemainingSeconds -= dt;
             if (fire.RemainingSeconds <= 0f)
@@ -337,7 +353,7 @@ public static class CombatAndDestructionSystem
         for (int i = 0; i < bEntities.Length; i++)
         {
             ref BuildingComponent b = ref buildings[i];
-            if (b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
             if ((b.Flags & BuildingFlags.NeedsRepair) == 0) continue;
             if (world.Economy.ActiveRaidersCount > 0 && b.Band == IntegrityBand.Damaged) continue; // Wait or focus critical under fire!
             float repairRate = hasEngineer ? 4.5f : 1.5f;
@@ -361,9 +377,12 @@ public static class CombatAndDestructionSystem
         for (int i = rEntities.Length - 1; i >= 0; i--)
         {
             EntityId rid = rEntities[i];
+            if (world.Buildings.GetRef(rid).FactionId != 0) continue;
             ref RubbleComponent rub = ref world.Rubbles.GetRef(rid);
             ref readonly SimTransform2D rtr = ref world.Transforms.GetRef(rid);
             bool tractorNearby = IsTractorNear(world, rtr.CurrX, rtr.CurrY, 4.5f);
+            int rtx = (int)MathF.Floor(rtr.CurrX);
+            int rty = (int)MathF.Floor(rtr.CurrY);
 
             switch (rub.Destiny)
             {
@@ -374,7 +393,7 @@ public static class CombatAndDestructionSystem
                     if (rub.ClearProgress >= 100f)
                     {
                         world.Economy.Steel += rub.SalvageSteel;
-                        ClearRubbleTile(world, (int)rtr.CurrX, (int)rtr.CurrY);
+                        ClearRubbleTile(world, rtx, rty);
                         world.DestroyEntityAndComponents(rid);
                         world.MarkAllCachesDirty();
                         world.Milestones.TotalRuinsCannibalized++;
@@ -387,13 +406,26 @@ public static class CombatAndDestructionSystem
                     if (rub.RebuildProgress >= 100f && world.Economy.Steel >= 10f)
                     {
                         world.Economy.Steel -= 10f;
-                        ClearRubbleTile(world, (int)rtr.CurrX, (int)rtr.CurrY);
+                        ClearRubbleTile(world, rtx, rty);
                         ref BuildingComponent rb = ref world.Buildings.GetRef(rid);
                         rb.DefId = (ushort)VisualKind.BuildingBunker;
                         rb.CurrentHp = 100f;
                         rb.MaxHp = 100f;
                         rb.Band = IntegrityBand.Intact;
                         rb.Flags = BuildingFlags.Operational;
+                        world.OilWells.Remove(rid);
+                        world.PipeNodes.Remove(rid);
+                        world.Valves.Remove(rid);
+                        world.DieselReservoirs.Remove(rid);
+                        world.Housings.Remove(rid);
+                        world.Hospitals.Remove(rid);
+                        world.TrainingCenters.Remove(rid);
+                        world.Canteens.Remove(rid);
+                        world.GreenhouseThermals.Remove(rid);
+                        world.ShiftSchedules.Remove(rid);
+                        world.ChemicalPlants.Remove(rid);
+                        world.DualFactories.Remove(rid);
+                        world.HeatEmitters.Remove(rid);
                         if (!world.CombatUnits.Has(rid))
                         {
                             world.CombatUnits.Add(rid, new CombatUnitComponent
@@ -424,18 +456,14 @@ public static class CombatAndDestructionSystem
                         if (rub.RebuildProgress >= 100f && world.Economy.Steel >= cost)
                         {
                             world.Economy.Steel -= cost;
-                            ClearRubbleTile(world, (int)rtr.CurrX, (int)rtr.CurrY);
+                            ClearRubbleTile(world, rtx, rty);
                             ref BuildingComponent rb = ref world.Buildings.GetRef(rid);
                             rb.DefId = rub.OriginalDefId;
                             rb.CurrentHp = 100f;
                             rb.MaxHp = 100f;
                             rb.Band = IntegrityBand.Intact;
                             rb.Flags = BuildingFlags.Operational;
-                            if (world.HeatEmitters.Has(rid))
-                            {
-                                world.HeatEmitters.GetRef(rid).Active = 1;
-                                world.Chunks.MarkThermalDirtyInRadius((int)rtr.CurrX, (int)rtr.CurrY, world.HeatEmitters.GetRef(rid).RadiusTiles);
-                            }
+                            world.ReattachBuildingComponentsAfterRebuild(rid, rtx, rty, (VisualKind)rub.OriginalDefId, rb.FactionId);
                             world.Rubbles.Remove(rid);
                             world.MarkAllCachesDirty();
                             world.Milestones.TotalBuildingsRebuilt++;
@@ -489,6 +517,13 @@ public static class CombatAndDestructionSystem
             bool isBuilding = world.Buildings.Has(id);
             if (!isBuilding)
             {
+                bool isTrain = world.ArmoredTrains.Has(id);
+                if (!isTrain)
+                {
+                    tr.PrevX = tr.CurrX;
+                    tr.PrevY = tr.CurrY;
+                }
+
                 // Determine rubble cover bonus (55% damage reduction!).
                 SurfaceCell cell = world.Chunks.GetSurfaceAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
                 u.InCover = cell.RubbleLevel > 0 ? (byte)1 : (byte)0;
@@ -501,36 +536,42 @@ public static class CombatAndDestructionSystem
                     world.Economy.Ammo -= take;
                 }
 
-                // Rubble Tractor automatically clears active ruins when no manual order overrides.
-                if (u.FactionId == 0 && u.IsMilitarySelectable == 0 && world.Vehicles.Has(id) && u.HasMoveOrder == 0)
+                // Armored Trains are strictly rail-bound (never steered cross-country!).
+                if (isTrain)
                 {
-                    EntityId ruin = FindNearestRuin(world, tr.CurrX, tr.CurrY);
-                    if (ruin.IsValid)
-                    {
-                        ref readonly SimTransform2D rt = ref world.Transforms.GetRef(ruin);
-                        MoveTowardNav(world, id, ref tr, rt.CurrX, rt.CurrY, 4.5f, dt, isVehicle: true, avoidRubble: false);
-                    }
-                    continue;
+                    u.HasMoveOrder = 0;
                 }
-
-                // Move order for RTS units (if mobile and not gelified).
-                bool gelified = world.Vehicles.Has(id) &&
-                    world.Vehicles.GetRef(id).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
-                if (u.HasMoveOrder != 0 && !gelified)
+                else
                 {
-                    tr.PrevX = tr.CurrX;
-                    tr.PrevY = tr.CurrY;
-                    float dist = MathF.Sqrt(((u.MoveOrderX - tr.CurrX) * (u.MoveOrderX - tr.CurrX)) + ((u.MoveOrderY - tr.CurrY) * (u.MoveOrderY - tr.CurrY)));
-                    if (dist > 0.6f)
+                    // Rubble Tractor automatically clears active ruins when no manual order overrides.
+                    if (u.FactionId == 0 && u.IsMilitarySelectable == 0 && world.Vehicles.Has(id) && u.HasMoveOrder == 0)
                     {
-                        bool isVeh = world.Vehicles.Has(id);
-                        bool isTractor = isVeh && u.FactionId == 0 && u.IsMilitarySelectable == 0;
-                        float spd = isVeh ? 5.2f : 3.2f;
-                        MoveTowardNav(world, id, ref tr, u.MoveOrderX, u.MoveOrderY, spd, dt, isVehicle: isVeh, avoidRubble: isVeh && !isTractor);
+                        EntityId ruin = FindNearestRuin(world, tr.CurrX, tr.CurrY);
+                        if (ruin.IsValid)
+                        {
+                            ref readonly SimTransform2D rt = ref world.Transforms.GetRef(ruin);
+                            MoveTowardNav(world, id, ref tr, rt.CurrX, rt.CurrY, 4.5f, dt, isVehicle: true, avoidRubble: false);
+                        }
+                        continue;
                     }
-                    else
+
+                    // Move order for RTS units (if mobile and not gelified).
+                    bool gelified = world.Vehicles.Has(id) &&
+                        world.Vehicles.GetRef(id).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
+                    if (u.HasMoveOrder != 0 && !gelified)
                     {
-                        u.HasMoveOrder = 0;
+                        float dist = MathF.Sqrt(((u.MoveOrderX - tr.CurrX) * (u.MoveOrderX - tr.CurrX)) + ((u.MoveOrderY - tr.CurrY) * (u.MoveOrderY - tr.CurrY)));
+                        if (dist > 0.6f)
+                        {
+                            bool isVeh = world.Vehicles.Has(id);
+                            bool isTractor = isVeh && u.FactionId == 0 && u.IsMilitarySelectable == 0;
+                            float spd = isVeh ? 5.2f : 3.2f;
+                            MoveTowardNav(world, id, ref tr, u.MoveOrderX, u.MoveOrderY, spd, dt, isVehicle: isVeh, avoidRubble: isVeh && !isTractor);
+                        }
+                        else
+                        {
+                            u.HasMoveOrder = 0;
+                        }
                     }
                 }
             }
@@ -587,7 +628,7 @@ public static class CombatAndDestructionSystem
                         tu.CurrentHp = tu.MaxHp * 0.35f;
                         continue;
                     }
-                    world.DestroyEntityAndComponents(target);
+                    world.QueueDestroyEntity(target);
                 }
             }
             else if (world.Buildings.Has(target))
@@ -595,6 +636,7 @@ public static class CombatAndDestructionSystem
                 ApplyBuildingDamage(world, target, u.AttackDamage);
             }
         }
+        world.FlushPendingDestroys();
     }
 
     private static EntityId FindCombatTarget(SimulationWorld world, EntityId self, byte myFaction, float x, float y, float range)
@@ -659,6 +701,7 @@ public static class CombatAndDestructionSystem
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
         {
+            if (buildings[i].FactionId != 0 || buildings[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
             if (buildings[i].DefId is not ((ushort)VisualKind.BuildingAmmoFactory or (ushort)VisualKind.BuildingBarracks or (ushort)VisualKind.BuildingBunker or (ushort)VisualKind.BuildingMilitiaArmory))
                 continue;
             ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
@@ -700,8 +743,7 @@ public static class CombatAndDestructionSystem
         _ = id;
         tr.CurrX += ndx * step;
         tr.CurrY += ndy * step;
-        float angle = MathF.Atan2(ndy, ndx);
-        tr.RotationStep45 = (byte)(((int)MathF.Round(angle / (MathF.PI / 4f)) + 8) & 7);
+        tr.RotationStep45 = SimMath.QuantizeDirection8(ndx, ndy);
     }
 
     private static void UpdateM3Telemetry(SimulationWorld world)

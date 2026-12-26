@@ -15,7 +15,9 @@ echo "[1/3] Restoring dotnet local tools..."
 dotnet tool restore
 
 EXTRA_CSHARPC_ARGS=""
-if [[ "$(uname -s)" == "Darwin" ]]; then
+if [[ "$(uname -s)" == "Linux" ]]; then
+  EXTRA_CSHARPC_ARGS="--cpu x86-64 --linker-arg -Wl,-z,nopack-relative-relocs --linker-arg -Wl,-soname,libcoldcrank.so"
+elif [[ "$(uname -s)" == "Darwin" ]]; then
   LLVM18_PREFIX=""
   if command -v brew >/dev/null 2>&1; then
     CANDIDATE_PREFIX="$(brew --prefix llvm@18 2>/dev/null || true)"
@@ -71,14 +73,13 @@ if [[ "$IS_WIN" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
   OUT_DIR_ARG="$(cygpath -w "$OUT_DIR")"
 fi
 
-CSHARPC_SDK_PROPS=()
 if [[ -n "$EXTRA_CSHARPC_ARGS" ]]; then
-  CSHARPC_SDK_PROPS+=("-p:CsharpcArgs=$EXTRA_CSHARPC_ARGS")
+  export CsharpcArgs="$EXTRA_CSHARPC_ARGS"
 fi
 
 echo "[2/3] Publishing ColdCrank.GdExtension (NativeLib=Shared via Csharpc.Sdk)..."
-rm -f "$OUT_DIR/libcoldcrank.so" "$OUT_DIR/libcoldcrank.dylib" "$OUT_DIR/coldcrank.dll" "$OUT_DIR/coldcrank.lib" "$OUT_DIR/coldcrank.pdb"
-dotnet publish src/ColdCrank.GdExtension/ColdCrank.GdExtension.csproj -c Release -p:PublishCsharpc=true ${CSHARPC_SDK_PROPS[@]+"${CSHARPC_SDK_PROPS[@]}"} -o "$OUT_DIR_ARG" --nologo
+rm -f "$OUT_DIR/$LIB_NAME"
+dotnet publish src/ColdCrank.GdExtension/ColdCrank.GdExtension.csproj -c Release -p:PublishCsharpc=true -o "$OUT_DIR_ARG" --nologo
 
 LIB_PATH="$OUT_DIR/$LIB_NAME"
 if [[ ! -f "$LIB_PATH" ]]; then
@@ -149,3 +150,34 @@ else
 fi
 
 "$TEST_BIN" "$TEST_LIB_ARG"
+
+if [[ "$(uname -s)" == "Linux" ]] && command -v objdump >/dev/null 2>&1 && command -v readelf >/dev/null 2>&1; then
+  ZMM_COUNT="$(objdump -d "$LIB_PATH" | grep -c 'zmm' || true)"
+  YMM_COUNT="$(objdump -d "$LIB_PATH" | grep -c 'ymm' || true)"
+  RELR_COUNT="$(readelf -d "$LIB_PATH" | grep -c 'RELR' || true)"
+  SONAME_LINE="$(readelf -d "$LIB_PATH" | grep 'SONAME' || true)"
+  MAX_GLIBC="$(readelf -V "$LIB_PATH" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n 1 || true)"
+  echo "ELF_AUDIT zmm=$ZMM_COUNT ymm=$YMM_COUNT relr=$RELR_COUNT soname=[$SONAME_LINE] max_glibc=$MAX_GLIBC"
+  if [[ "$SONAME_LINE" != *"[libcoldcrank.so]"* ]]; then
+    echo "ERROR: expected SONAME [libcoldcrank.so], got [$SONAME_LINE]!" >&2
+    exit 1
+  fi
+  if [[ "$ZMM_COUNT" -gt 40 || "$YMM_COUNT" -gt 60 ]]; then
+    echo "ERROR: unexpected non-baseline AVX/AVX2/AVX-512 instructions (zmm=$ZMM_COUNT ymm=$YMM_COUNT)!" >&2
+    exit 1
+  fi
+  if [[ "${COLDCRANK_STRICT_GLIBC231:-0}" == "1" ]]; then
+    if [[ "$RELR_COUNT" -ne 0 ]]; then
+      echo "ERROR: DT_RELR found (breaks glibc < 2.36 / SteamOS sniper)!" >&2
+      exit 1
+    fi
+    HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|4[0-9])' || true)"
+    if [[ -n "$HIGH_GLIBC" ]]; then
+      echo "ERROR: symbols exceed GLIBC_2.31:" >&2
+      echo "$HIGH_GLIBC" >&2
+      exit 1
+    fi
+  elif [[ "$RELR_COUNT" -ne 0 ]]; then
+    echo "WARN: host linker emitted DT_RELR / $MAX_GLIBC (set COLDCRANK_STRICT_GLIBC231=1 in debian:11 sniper release builds; csharpc zmm/ymm stubs are XCR0-guarded)."
+  fi
+fi

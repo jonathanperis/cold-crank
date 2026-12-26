@@ -6,8 +6,8 @@ reloadable = false
 
 [libraries]
 
-macos.debug = "res://bin/libcoldcrank.dylib"
-macos.release = "res://bin/libcoldcrank.dylib"
+macos.debug.arm64 = "res://bin/libcoldcrank.dylib"
+macos.release.arm64 = "res://bin/libcoldcrank.dylib"
 linux.debug.x86_64 = "res://bin/libcoldcrank.so"
 linux.release.x86_64 = "res://bin/libcoldcrank.so"
 windows.debug.x86_64 = "res://bin/coldcrank.dll"

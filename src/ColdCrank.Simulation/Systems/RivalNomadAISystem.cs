@@ -30,11 +30,14 @@ public static class RivalNomadAISystem
         ThermalTier tier = ClimateState.ClassifyTemp(world.AmbientTempC);
         ReadOnlySpan<EntityId> uEntities = world.CombatUnits.Entities;
         Span<CombatUnitComponent> units = world.CombatUnits.Data;
+        uint firstHostileRaw = 0;
+        int hostileCount = 0;
         for (int i = 0; i < uEntities.Length; i++)
         {
             if (units[i].FactionId == 0 || units[i].CurrentHp <= 0f) continue;
             if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, units[i].FactionId, 0)) continue;
             EntityId rid = uEntities[i];
+            if (world.ArmoredTrains.Has(rid)) continue; // Rail-bound trains never use off-road Nomad AI.
             ref SimTransform2D tr = ref world.Transforms.GetRef(rid);
 
             if (world.Vehicles.Has(rid))
@@ -53,6 +56,7 @@ public static class RivalNomadAISystem
                 else if (v.FuelType == FluidType.AdditiveDiesel || world.AmbientTempC >= -20f)
                 {
                     v.EngineState = ColdCrankState.Running;
+                    if (v.Fuel > 0.05f) v.Active = 1;
                 }
 
                 if (v.Active != 0 && v.Fuel > 0.05f && units[i].HasMoveOrder == 0)
@@ -81,7 +85,13 @@ public static class RivalNomadAISystem
                 }
             }
 
-            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.NomadRaidIncoming, rid.Raw, world.Economy.ActiveRaidersCount);
+            if (firstHostileRaw == 0) firstHostileRaw = rid.Raw;
+            hostileCount++;
+        }
+
+        if (hostileCount > 0)
+        {
+            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.NomadRaidIncoming, firstHostileRaw, hostileCount);
         }
     }
 

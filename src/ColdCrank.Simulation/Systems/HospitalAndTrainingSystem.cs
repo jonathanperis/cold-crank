@@ -168,8 +168,16 @@ public static class HospitalAndTrainingSystem
             ref TrainingCenterComponent tc = ref centers[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(tid);
 
-            if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0)
+            // Release trapped trainee if building became starved or ruined.
+            if (b.DefId == (ushort)VisualKind.BuildingRuined || (b.Flags & BuildingFlags.StarvedOfFuel) != 0)
             {
+                if (tc.TraineeEntity.IsValid && world.CitizenRoutines.Has(tc.TraineeEntity))
+                {
+                    ref CitizenRoutineComponent trt = ref world.CitizenRoutines.GetRef(tc.TraineeEntity);
+                    trt.WorkplaceEntity = EntityId.None;
+                    trt.Phase = RoutinePhase.AtHome;
+                }
+                tc.TraineeEntity = EntityId.None;
                 continue;
             }
 
@@ -179,7 +187,9 @@ public static class HospitalAndTrainingSystem
                 ref readonly ShiftSchedule ws = ref world.ShiftSchedules.GetRef(tid);
                 hasInstructor = tc.TargetClass == CitizenClass.Engineer
                     ? ws.PresentEngineers >= 1
-                    : ws.PresentDrivers >= 1;
+                    : tc.TargetClass == CitizenClass.Soldier
+                        ? ws.PresentWorkers >= 1
+                        : ws.PresentDrivers >= 1;
             }
             tc.HasInstructor = hasInstructor ? (byte)1 : (byte)0;
 
@@ -193,8 +203,10 @@ public static class HospitalAndTrainingSystem
                 tc.TraineeEntity = EntityId.None;
                 tc.Progress = 0f;
 
-                int maxCap = tc.TargetClass == CitizenClass.Engineer ? 14 : 10;
-                int curCount = tc.TargetClass == CitizenClass.Engineer ? world.Economy.EngineerCount : world.Economy.DriverCount;
+                int maxCap = tc.TargetClass == CitizenClass.Engineer ? 14 : tc.TargetClass == CitizenClass.Soldier ? 16 : 10;
+                int curCount = tc.TargetClass == CitizenClass.Engineer ? world.Economy.EngineerCount
+                    : tc.TargetClass == CitizenClass.Soldier ? world.Economy.SoldierCount
+                    : world.Economy.DriverCount;
                 if (curCount < maxCap)
                 {
                     tc.TraineeEntity = FindAvailableWorkerTrainee(world);
@@ -239,6 +251,22 @@ public static class HospitalAndTrainingSystem
                 rt.WorkplaceEntity = EntityId.None;
                 rt.Phase = RoutinePhase.AtHome;
 
+                if (tc.TargetClass == CitizenClass.Soldier && !world.CombatUnits.Has(grad))
+                {
+                    world.CombatUnits.Add(grad, new CombatUnitComponent
+                    {
+                        FactionId = 0,
+                        IsMilitarySelectable = 1,
+                        MaxHp = 85f,
+                        CurrentHp = 85f,
+                        AttackDamage = 12f,
+                        AttackRange = 10f,
+                        AttackCooldown = 0.7f,
+                        Ammo = 24f,
+                        MaxAmmo = 24f,
+                    });
+                }
+
                 if (world.CitizenProfiles.Has(grad))
                 {
                     world.CitizenProfiles.GetRef(grad).PushThought(CitizenThoughtKind.PromotedSpecialist, world.Clock.Tick, force: true);
@@ -249,6 +277,7 @@ public static class HospitalAndTrainingSystem
                 tc.TrainedCount++;
                 world.Economy.TotalTrainedSpecialists++;
                 if (tc.TargetClass == CitizenClass.Engineer) world.Economy.EngineerCount++;
+                else if (tc.TargetClass == CitizenClass.Soldier) world.Economy.SoldierCount++;
                 else if (tc.TargetClass == CitizenClass.Driver) world.Economy.DriverCount++;
             }
         }

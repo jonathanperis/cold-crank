@@ -29,19 +29,18 @@ public sealed class NavigationGrid
     private static readonly float[] DirNormX = [0f, 1f, 0.70710677f, 0f, -0.70710677f, -1f, -0.70710677f, 0f, 0.70710677f];
     private static readonly float[] DirNormY = [0f, 0f, -0.70710677f, -1f, -0.70710677f, 0f, 0.70710677f, 1f, 0.70710677f];
 
-    // Open-addressed tile blocker set (bit0 = solid for citizens, bit1 = solid for vehicles)
-    private const int BlockerTableSize = 16384;
-    private const int BlockerTableMask = BlockerTableSize - 1;
-    private readonly long[] _blockerKeys = new long[BlockerTableSize];
-    private readonly byte[] _blockerFlags = new byte[BlockerTableSize];
-    private int _builtNavVersion = -1;
+    // Open-addressed dynamically resizing tile blocker set (bit0 = solid for citizens, bit1 = solid for vehicles)
+    private long[] _blockerKeys = new long[16384];
+    private byte[] _blockerFlags = new byte[16384];
+    private int _blockerCount;
+    private int _builtBldVersion = -1;
     private int _builtBldCount = -1;
 
     private struct FlowFieldEntry
     {
         public int GoalX;
         public int GoalY;
-        public int Version;
+        public long Version;
         public int LastUsed;
         public byte Valid;
         public byte[] Dirs; // length = WindowCells
@@ -49,14 +48,14 @@ public sealed class NavigationGrid
 
     private readonly FlowFieldEntry[] _flowCache = new FlowFieldEntry[MaxFlowFields];
     private readonly int[] _flowLookup = new int[FlowLookupSize]; // stores slot + 1
-    private int _flowLookupVer = -1;
+    private long _flowLookupVer = -1;
     private int _useClock;
 
     private struct AStarCacheEntry
     {
         public int Sx, Sy, Gx, Gy;
         public byte AvoidRubble;
-        public int Version;
+        public long Version;
         public byte Dir;
         public byte Valid;
     }
@@ -71,10 +70,12 @@ public sealed class NavigationGrid
     private readonly int[] _closedStamp = new int[WindowCells];
     private int _stamp;
 
-    // Binary min-heap keyed by (cost, tie, cellIdx)
-    private readonly int[] _heapCost = new int[WindowCells * 2];
-    private readonly int[] _heapTie = new int[WindowCells * 2];
-    private readonly int[] _heapCell = new int[WindowCells * 2];
+    // Indexed binary min-heap keyed by (cost, tie, cellIdx); bounded strictly to WindowCells.
+    private readonly int[] _heapCost = new int[WindowCells];
+    private readonly int[] _heapTie = new int[WindowCells];
+    private readonly int[] _heapCell = new int[WindowCells];
+    private readonly int[] _heapPos = new int[WindowCells];
+    private readonly int[] _heapStamp = new int[WindowCells];
     private int _heapSize;
 
     public NavigationGrid()
@@ -84,12 +85,21 @@ public sealed class NavigationGrid
 
     public void Invalidate()
     {
-        _builtNavVersion = -1;
+        _builtBldVersion = -1;
         _builtBldCount = -1;
         for (int i = 0; i < MaxFlowFields; i++) _flowCache[i].Valid = 0;
         Array.Clear(_flowLookup, 0, FlowLookupSize);
         _flowLookupVer = -1;
         for (int i = 0; i < MaxAStarCache; i++) _astarCache[i].Valid = 0;
+    }
+
+    private static int HashTile(long key, int mask)
+    {
+        ulong u = (ulong)key;
+        u ^= u >> 30;
+        u *= 0xBF58476D1CE4E5B9UL;
+        u ^= u >> 27;
+        return (int)(u & (ulong)mask);
     }
 
     private static int HashFlowKey(int gx, int gy)
@@ -101,24 +111,42 @@ public sealed class NavigationGrid
         return (int)(u & FlowLookupMask);
     }
 
-    private static int HashTile(long key)
+    private void GrowBlockerTable()
     {
-        ulong u = (ulong)key;
-        u ^= u >> 30;
-        u *= 0xBF58476D1CE4E5B9UL;
-        u ^= u >> 27;
-        return (int)(u & BlockerTableMask);
+        int newSize = _blockerKeys.Length * 2;
+        int newMask = newSize - 1;
+        long[] newKeys = new long[newSize];
+        byte[] newFlags = new byte[newSize];
+        for (int i = 0; i < _blockerKeys.Length; i++)
+        {
+            if (_blockerFlags[i] == 0) continue;
+            long key = _blockerKeys[i];
+            int idx = HashTile(key, newMask);
+            for (int probe = 0; probe < newSize; probe++)
+            {
+                int slot = (idx + probe) & newMask;
+                if (newFlags[slot] == 0)
+                {
+                    newKeys[slot] = key;
+                    newFlags[slot] = _blockerFlags[i];
+                    break;
+                }
+            }
+        }
+        _blockerKeys = newKeys;
+        _blockerFlags = newFlags;
     }
 
     private void EnsureBlockers(SimulationWorld world)
     {
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-        if (_builtNavVersion == world.NavTopologyVersion && _builtBldCount == bEntities.Length)
+        if (_builtBldVersion == world.BuildingTopologyVersion && _builtBldCount == bEntities.Length)
         {
             return;
         }
 
-        Array.Clear(_blockerFlags, 0, BlockerTableSize);
+        Array.Clear(_blockerFlags, 0, _blockerFlags.Length);
+        _blockerCount = 0;
         Span<BuildingComponent> bData = world.Buildings.Data;
 
         for (int bi = 0; bi < bEntities.Length; bi++)
@@ -154,21 +182,27 @@ public sealed class NavigationGrid
             }
         }
 
-        _builtNavVersion = world.NavTopologyVersion;
+        _builtBldVersion = world.BuildingTopologyVersion;
         _builtBldCount = bEntities.Length;
     }
 
     private void SetBlockerFlag(int x, int y, byte mask)
     {
-        long key = ((long)x << 32) | (uint)y;
-        int idx = HashTile(key);
-        for (int probe = 0; probe < BlockerTableSize; probe++)
+        if (_blockerCount * 2 >= _blockerKeys.Length)
         {
-            int slot = (idx + probe) & BlockerTableMask;
+            GrowBlockerTable();
+        }
+        int tableMask = _blockerKeys.Length - 1;
+        long key = ((long)x << 32) | (uint)y;
+        int idx = HashTile(key, tableMask);
+        for (int probe = 0; probe < _blockerKeys.Length; probe++)
+        {
+            int slot = (idx + probe) & tableMask;
             if (_blockerFlags[slot] == 0)
             {
                 _blockerKeys[slot] = key;
                 _blockerFlags[slot] = mask;
+                _blockerCount++;
                 return;
             }
             if (_blockerKeys[slot] == key)
@@ -181,11 +215,12 @@ public sealed class NavigationGrid
 
     private byte GetBlockerFlag(int x, int y)
     {
+        int tableMask = _blockerKeys.Length - 1;
         long key = ((long)x << 32) | (uint)y;
-        int idx = HashTile(key);
-        for (int probe = 0; probe < BlockerTableSize; probe++)
+        int idx = HashTile(key, tableMask);
+        for (int probe = 0; probe < _blockerKeys.Length; probe++)
         {
-            int slot = (idx + probe) & BlockerTableMask;
+            int slot = (idx + probe) & tableMask;
             byte f = _blockerFlags[slot];
             if (f == 0) return 0;
             if (_blockerKeys[slot] == key) return f;
@@ -195,9 +230,9 @@ public sealed class NavigationGrid
 
     private int GetTileMoveCost(SimulationWorld world, int tx, int ty, bool isVehicle, bool avoidRubble, int goalX, int goalY, int startX = int.MinValue, int startY = int.MinValue)
     {
-        // Allow stepping out of start / into goal building footprints.
-        bool isStartOrGoal = (Math.Abs(tx - goalX) <= 1 && Math.Abs(ty - goalY) <= 1) ||
-                             (startX != int.MinValue && Math.Abs(tx - startX) <= 1 && Math.Abs(ty - startY) <= 1);
+        // Allow stepping out of multi-tile start / into multi-tile goal building footprints (max half-extent ~2.3 tiles).
+        bool isStartOrGoal = (Math.Abs(tx - goalX) <= 2 && Math.Abs(ty - goalY) <= 2) ||
+                             (startX != int.MinValue && Math.Abs(tx - startX) <= 2 && Math.Abs(ty - startY) <= 2);
         if (!isStartOrGoal)
         {
             byte bf = GetBlockerFlag(tx, ty);
@@ -235,29 +270,60 @@ public sealed class NavigationGrid
         {
             Array.Clear(_openStamp, 0, WindowCells);
             Array.Clear(_closedStamp, 0, WindowCells);
+            Array.Clear(_heapStamp, 0, WindowCells);
             _stamp = 1;
         }
         return _stamp;
     }
 
-    private void HeapPush(int cost, int tie, int cell)
+    private void HeapSwap(int a, int b)
     {
-        int i = _heapSize++;
-        while (i > 0)
+        int ca = _heapCost[a], ta = _heapTie[a], ida = _heapCell[a];
+        int cb = _heapCost[b], tb = _heapTie[b], idb = _heapCell[b];
+        _heapCost[a] = cb; _heapTie[a] = tb; _heapCell[a] = idb; _heapPos[idb] = a;
+        _heapCost[b] = ca; _heapTie[b] = ta; _heapCell[b] = ida; _heapPos[ida] = b;
+    }
+
+    private bool HeapLess(int costA, int tieA, int cellA, int costB, int tieB, int cellB)
+    {
+        return costA < costB || (costA == costB && (tieA < tieB || (tieA == tieB && cellA < cellB)));
+    }
+
+    private void HeapPushOrDecrease(int cost, int tie, int cell, int stamp)
+    {
+        if (_heapStamp[cell] == stamp && _heapPos[cell] >= 0)
         {
-            int p = (i - 1) >> 1;
-            if (_heapCost[p] < cost || (_heapCost[p] == cost && (_heapTie[p] < tie || (_heapTie[p] == tie && _heapCell[p] <= cell))))
+            int pos = _heapPos[cell];
+            if (HeapLess(cost, tie, cell, _heapCost[pos], _heapTie[pos], cell))
             {
-                break;
+                _heapCost[pos] = cost;
+                _heapTie[pos] = tie;
+                while (pos > 0)
+                {
+                    int p = (pos - 1) >> 1;
+                    if (!HeapLess(_heapCost[pos], _heapTie[pos], _heapCell[pos], _heapCost[p], _heapTie[p], _heapCell[p]))
+                        break;
+                    HeapSwap(pos, p);
+                    pos = p;
+                }
             }
-            _heapCost[i] = _heapCost[p];
-            _heapTie[i] = _heapTie[p];
-            _heapCell[i] = _heapCell[p];
-            i = p;
+            return;
         }
+
+        int i = _heapSize++;
         _heapCost[i] = cost;
         _heapTie[i] = tie;
         _heapCell[i] = cell;
+        _heapPos[cell] = i;
+        _heapStamp[cell] = stamp;
+        while (i > 0)
+        {
+            int p = (i - 1) >> 1;
+            if (!HeapLess(_heapCost[i], _heapTie[i], _heapCell[i], _heapCost[p], _heapTie[p], _heapCell[p]))
+                break;
+            HeapSwap(i, p);
+            i = p;
+        }
     }
 
     private void HeapPop(out int cost, out int tie, out int cell)
@@ -265,12 +331,18 @@ public sealed class NavigationGrid
         cost = _heapCost[0];
         tie = _heapTie[0];
         cell = _heapCell[0];
+        _heapPos[cell] = -1;
         int last = --_heapSize;
         if (last <= 0) return;
 
         int lc = _heapCost[last];
         int lt = _heapTie[last];
         int li = _heapCell[last];
+        _heapCost[0] = lc;
+        _heapTie[0] = lt;
+        _heapCell[0] = li;
+        _heapPos[li] = 0;
+
         int i = 0;
         while (true)
         {
@@ -278,27 +350,49 @@ public sealed class NavigationGrid
             if (l >= last) break;
             int r = l + 1;
             int best = l;
-            if (r < last)
+            if (r < last && HeapLess(_heapCost[r], _heapTie[r], _heapCell[r], _heapCost[l], _heapTie[l], _heapCell[l]))
             {
-                if (_heapCost[r] < _heapCost[l] ||
-                    (_heapCost[r] == _heapCost[l] && (_heapTie[r] < _heapTie[l] ||
-                    (_heapTie[r] == _heapTie[l] && _heapCell[r] < _heapCell[l]))))
-                {
-                    best = r;
-                }
+                best = r;
             }
-            if (lc < _heapCost[best] || (lc == _heapCost[best] && (lt < _heapTie[best] || (lt == _heapTie[best] && li <= _heapCell[best]))))
+            if (!HeapLess(_heapCost[best], _heapTie[best], _heapCell[best], _heapCost[i], _heapTie[i], _heapCell[i]))
             {
                 break;
             }
-            _heapCost[i] = _heapCost[best];
-            _heapTie[i] = _heapTie[best];
-            _heapCell[i] = _heapCell[best];
+            HeapSwap(i, best);
             i = best;
         }
-        _heapCost[i] = lc;
-        _heapTie[i] = lt;
-        _heapCell[i] = li;
+    }
+
+    private void ProjectSubGoal(int fx, int fy, ref int gx, ref int gy, bool isVehicle)
+    {
+        int dx = gx - fx;
+        int dy = gy - fy;
+        int maxComp = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        if (maxComp <= WindowRadius - 2) return;
+        float scale = (float)(WindowRadius - 4) / maxComp;
+        int sgx = fx + (int)MathF.Round(dx * scale);
+        int sgy = fy + (int)MathF.Round(dy * scale);
+        byte blockBit = isVehicle ? (byte)2 : (byte)1;
+        if ((GetBlockerFlag(sgx, sgy) & blockBit) != 0)
+        {
+            for (int r = 1; r <= 2; r++)
+            {
+                for (int oy = -r; oy <= r; oy++)
+                {
+                    for (int ox = -r; ox <= r; ox++)
+                    {
+                        if ((GetBlockerFlag(sgx + ox, sgy + oy) & blockBit) == 0)
+                        {
+                            gx = sgx + ox;
+                            gy = sgy + oy;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        gx = sgx;
+        gy = sgy;
     }
 
     public void GetCitizenMoveDirection(
@@ -321,6 +415,8 @@ public sealed class NavigationGrid
         int fy = (int)MathF.Floor(fromY);
         int gx = (int)MathF.Floor(tgtX);
         int gy = (int)MathF.Floor(tgtY);
+        EnsureBlockers(world);
+        ProjectSubGoal(fx, fy, ref gx, ref gy, isVehicle: false);
         int lx = fx - gx + WindowRadius;
         int ly = fy - gy + WindowRadius;
         if ((uint)lx >= WindowSize || (uint)ly >= WindowSize)
@@ -330,12 +426,56 @@ public sealed class NavigationGrid
             return;
         }
 
-        EnsureBlockers(world);
         int slot = GetOrBuildFlowField(world, gx, gy);
-        byte dir = _flowCache[slot].Dirs[(ly * WindowSize) + lx];
+        byte[] dirs = _flowCache[slot].Dirs;
+        byte dir = dirs[(ly * WindowSize) + lx];
+        if (dir == 0)
+        {
+            // Adjacent-cell fallback (r=1..2) when standing inside a multi-tile building footprint:
+            // pick the valid exit cell closest to the goal (never blindly picking NW backwards!).
+            int bestOx = 0, bestOy = 0;
+            int bestDistSq = int.MaxValue;
+            for (int r = 1; r <= 2 && bestDistSq == int.MaxValue; r++)
+            {
+                for (int oy = -r; oy <= r; oy++)
+                {
+                    for (int ox = -r; ox <= r; ox++)
+                    {
+                        if (Math.Max(Math.Abs(ox), Math.Abs(oy)) != r) continue;
+                        int nx = lx + ox;
+                        int ny = ly + oy;
+                        if ((uint)nx < WindowSize && (uint)ny < WindowSize && dirs[(ny * WindowSize) + nx] is >= 1 and <= 8)
+                        {
+                            int dgx = (fx + ox) - gx;
+                            int dgy = (fy + oy) - gy;
+                            int dSq = (dgx * dgx) + (dgy * dgy);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                bestOx = ox;
+                                bestOy = oy;
+                            }
+                        }
+                    }
+                }
+            }
+            if (bestDistSq != int.MaxValue)
+            {
+                float nextCx = fx + bestOx + 0.5f;
+                float nextCy = fy + bestOy + 0.5f;
+                float ndx = nextCx - fromX;
+                float ndy = nextCy - fromY;
+                float nLen = MathF.Sqrt((ndx * ndx) + (ndy * ndy));
+                if (nLen > 0.05f)
+                {
+                    dirX = ndx / nLen;
+                    dirY = ndy / nLen;
+                    return;
+                }
+            }
+        }
         if (dir is >= 1 and <= 8)
         {
-            // Steer toward center of the next tile along the flow field for smooth lane centering.
             float nextCx = fx + DirX[dir] + 0.5f;
             float nextCy = fy + DirY[dir] + 0.5f;
             float ndx = nextCx - fromX;
@@ -358,7 +498,7 @@ public sealed class NavigationGrid
 
     private int GetOrBuildFlowField(SimulationWorld world, int gx, int gy)
     {
-        int ver = world.NavTopologyVersion;
+        long ver = ((long)world.BuildingTopologyVersion << 32) | (uint)world.SurfaceCostVersion;
         if (_flowLookupVer != ver)
         {
             Array.Clear(_flowLookup, 0, FlowLookupSize);
@@ -408,7 +548,7 @@ public sealed class NavigationGrid
         int goalLocal = (WindowRadius * WindowSize) + WindowRadius;
         _gScore[goalLocal] = 0;
         _openStamp[goalLocal] = stamp;
-        HeapPush(0, goalLocal, goalLocal);
+        HeapPushOrDecrease(0, goalLocal, goalLocal, stamp);
 
         int ox = gx - WindowRadius;
         int oy = gy - WindowRadius;
@@ -438,7 +578,6 @@ public sealed class NavigationGrid
                 int stepCost = GetTileMoveCost(world, nwx, nwy, isVehicle: false, avoidRubble: false, gx, gy);
                 if (stepCost < 0) continue;
 
-                // Prevent diagonal corner-cutting through solid building walls.
                 if (DirX[d] != 0 && DirY[d] != 0)
                 {
                     int c1 = GetTileMoveCost(world, nwx, wy, isVehicle: false, avoidRubble: false, gx, gy);
@@ -452,14 +591,13 @@ public sealed class NavigationGrid
                 {
                     _openStamp[nIdx] = stamp;
                     _gScore[nIdx] = newCost;
-                    // Flow direction points FROM neighbor BACK TO current cell (towards goal).
                     byte backDir = d switch
                     {
                         1 => 5, 2 => 6, 3 => 7, 4 => 8,
                         5 => 1, 6 => 2, 7 => 3, _ => 4,
                     };
                     dirs[nIdx] = backDir;
-                    HeapPush(newCost, nIdx, nIdx);
+                    HeapPushOrDecrease(newCost, nIdx, nIdx, stamp);
                 }
             }
         }
@@ -523,6 +661,8 @@ public sealed class NavigationGrid
         int sy = (int)MathF.Floor(fromY);
         int gx = (int)MathF.Floor(tgtX);
         int gy = (int)MathF.Floor(tgtY);
+        EnsureBlockers(world);
+        ProjectSubGoal(sx, sy, ref gx, ref gy, isVehicle: true);
         int glx = gx - sx + WindowRadius;
         int gly = gy - sy + WindowRadius;
         if ((uint)glx >= WindowSize || (uint)gly >= WindowSize)
@@ -532,8 +672,7 @@ public sealed class NavigationGrid
             return;
         }
 
-        EnsureBlockers(world);
-        int ver = world.NavTopologyVersion;
+        long ver = ((long)world.BuildingTopologyVersion << 32) | (uint)world.SurfaceCostVersion;
         byte ar = avoidRubble ? (byte)1 : (byte)0;
 
         for (int i = 0; i < MaxAStarCache; i++)
@@ -586,7 +725,7 @@ public sealed class NavigationGrid
         _openStamp[startIdx] = stamp;
 
         int startH = OctileH(sx, sy, gx, gy);
-        HeapPush(startH, startH, startIdx);
+        HeapPushOrDecrease(startH, startH, startIdx, stamp);
 
         int bestVisited = startIdx;
         int bestH = startH;
@@ -645,7 +784,7 @@ public sealed class NavigationGrid
                     _gScore[nIdx] = newG;
                     _parent[nIdx] = curIdx;
                     int h = OctileH(nwx, nwy, gx, gy);
-                    HeapPush(newG + h, h, nIdx);
+                    HeapPushOrDecrease(newG + h, h, nIdx, stamp);
                 }
             }
         }

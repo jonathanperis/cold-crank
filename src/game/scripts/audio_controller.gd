@@ -136,7 +136,8 @@ func _load_wav(path: String, enable_loop: bool) -> AudioStream:
 		var wav := res as AudioStreamWAV
 		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		wav.loop_begin = 0
-		wav.loop_end = maxi(0, int(wav.data.size() / 2))
+		# Use decoded length * mix_rate (works identically for QOA-compressed and PCM WAVs; data.size()/2 truncates QOA ~80%!)
+		wav.loop_end = maxi(0, int(round(wav.get_length() * float(wav.mix_rate))))
 	return res as AudioStream
 
 

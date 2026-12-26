@@ -140,7 +140,7 @@ public static class SnowplowVehicleSystem
             activeCount++;
 
             // Return to garage if fuel drops below 20%.
-            if (v.Fuel < v.MaxFuel * 0.20f && v.HomeGarage.IsValid)
+            if (v.Fuel < v.MaxFuel * 0.20f && v.HomeGarage.IsValid && world.Entities.IsAlive(v.HomeGarage) && world.Transforms.Has(v.HomeGarage))
             {
                 ref readonly SimTransform2D gt = ref world.Transforms.GetRef(v.HomeGarage);
                 v.TargetX = gt.CurrX;
@@ -158,11 +158,6 @@ public static class SnowplowVehicleSystem
                 else
                 {
                     v.HasTarget = 0;
-                    if (world.IsM2Enabled && tier >= ThermalTier.IntenseCold && v.FuelType == FluidType.CommonDiesel)
-                    {
-                        v.EngineState = ColdCrankState.IdlingWarm;
-                        v.Fuel = MathF.Max(0f, v.Fuel - (0.04f * dt));
-                    }
                 }
             }
 
@@ -316,7 +311,7 @@ public static class SnowplowVehicleSystem
                     chunk.DirtySurface = true;
                     if ((depth >> 4) != 0)
                     {
-                        world.BumpNavTopologyVersion();
+                        world.MarkSnowNavDirty();
                     }
                     if (depth >= 6)
                     {
@@ -331,8 +326,6 @@ public static class SnowplowVehicleSystem
 
     private static byte ComputeRotationStep45(float dx, float dy)
     {
-        float angle = MathF.Atan2(dy, dx);
-        int step = (int)MathF.Round(angle / (MathF.PI / 4f));
-        return (byte)((step + 8) & 7);
+        return SimMath.QuantizeDirection8(dx, dy);
     }
 }

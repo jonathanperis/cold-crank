@@ -176,6 +176,7 @@ public sealed class EntityRegistry
         }
 
         bool[] alive = new bool[cap];
+        int actualAlive = 0;
         for (int i = 0; i < cap; i++)
         {
             byte flag = r.ReadByte();
@@ -184,6 +185,22 @@ public sealed class EntityRegistry
                 throw new InvalidDataException($"Invalid alive flag {flag} at index {i}.");
             }
             alive[i] = flag != 0;
+            if (alive[i])
+            {
+                if (i == 0)
+                {
+                    throw new InvalidDataException("Entity slot 0 cannot be alive.");
+                }
+                if (generations[i] < 1)
+                {
+                    throw new InvalidDataException($"Alive entity index {i} has generation 0.");
+                }
+                actualAlive++;
+            }
+        }
+        if (actualAlive != aliveCount)
+        {
+            throw new InvalidDataException($"EntityRegistry aliveCount mismatch: header={aliveCount}, actual={actualAlive}.");
         }
 
         int freeCount = r.ReadInt32();
@@ -196,6 +213,7 @@ public sealed class EntityRegistry
             throw new InvalidDataException($"Truncated EntityRegistry free list for freeCount={freeCount}.");
         }
 
+        bool[] seenFree = new bool[nextIndex];
         int[] freeIndices = new int[Math.Max(cap, freeCount + 16)];
         for (int i = 0; i < freeCount; i++)
         {
@@ -204,6 +222,15 @@ public sealed class EntityRegistry
             {
                 throw new InvalidDataException($"Invalid free entity index {idx} (nextIndex={nextIndex}).");
             }
+            if (alive[idx])
+            {
+                throw new InvalidDataException($"Free list contains alive entity index {idx}.");
+            }
+            if (seenFree[idx])
+            {
+                throw new InvalidDataException($"Free list contains duplicate entity index {idx}.");
+            }
+            seenFree[idx] = true;
             freeIndices[i] = idx;
         }
 

@@ -188,9 +188,12 @@ public static class M5WarfareAndDiplomacySystem
             EntityId tid = entities[i];
             ref ArmoredTrainComponent train = ref trains[i];
             if (!world.Transforms.Has(tid) || !world.Vehicles.Has(tid)) continue;
+            if (world.CombatUnits.Has(tid) && world.CombatUnits.GetRef(tid).CurrentHp <= 0f) continue;
 
             ref SimTransform2D tr = ref world.Transforms.GetRef(tid);
             ref VehicleComponent v = ref world.Vehicles.GetRef(tid);
+            tr.PrevX = tr.CurrX;
+            tr.PrevY = tr.CurrY;
 
             // Symmetrical Cold Crank check: Common Diesel trains stall in Severe Blizzard (-40C)!
             if (v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.SevereBlizzard)
@@ -213,6 +216,21 @@ public static class M5WarfareAndDiplomacySystem
 
             float dir = train.Direction >= 0 ? 1f : -1f;
             float nextX = tr.CurrX + dir * v.Speed * dt;
+            // Reverse shuttle direction cleanly at intact corridor ends BEFORE probing off-end tiles!
+            if (dir > 0f && nextX >= train.RailMaxX - 0.5f && IsOperationalRailAt(world, (int)MathF.Floor(train.RailMaxX), train.RailY))
+            {
+                train.Direction = -1;
+                dir = -1f;
+                nextX = tr.CurrX + dir * v.Speed * dt;
+                world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
+            }
+            else if (dir < 0f && nextX <= train.RailMinX + 0.5f && IsOperationalRailAt(world, (int)MathF.Floor(train.RailMinX), train.RailY))
+            {
+                train.Direction = 1;
+                dir = 1f;
+                nextX = tr.CurrX + dir * v.Speed * dt;
+                world.AudioEvents.Emit(AudioCueKind.TrainHorn, world.Clock.Tick, tr.CurrX, tr.CurrY, cooldownTicks: 120);
+            }
             int checkTileX = (int)MathF.Floor(nextX + (dir * 0.65f));
             int railY = train.RailY;
 
@@ -391,8 +409,23 @@ public static class M5WarfareAndDiplomacySystem
                     {
                         CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, ue);
                     }
+                    else if (tu.CurrentHp <= 0f && !world.Buildings.Has(ue))
+                    {
+                        if (tu.FactionId != 0)
+                        {
+                            world.Milestones.TotalRaidersDestroyed++;
+                        }
+                        else if (world.Citizens.Has(ue))
+                        {
+                            world.Citizens.GetRef(ue).Health = 45f;
+                            tu.CurrentHp = tu.MaxHp * 0.35f;
+                            continue;
+                        }
+                        world.QueueDestroyEntity(ue);
+                    }
                 }
             }
+            world.FlushPendingDestroys();
 
             ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
             for (int b = 0; b < bEntities.Length; b++)
@@ -469,15 +502,36 @@ public static class M5WarfareAndDiplomacySystem
         if (!world.IsM5Enabled || factionId is < 1 or > 3) return false;
         switch (actionKind)
         {
-            case 1: // Nomad Tribute: 25 Diesel + 15 Steel -> physical convoy -> 180s Truce
+            case 1: // Nomad Tribute: 25 REAL reservoir Diesel + 15 Steel -> physical convoy -> 180s Truce
             {
                 if (world.Economy.Steel < 15f) return false;
-                float dslAvail = world.Economy.CommonDieselStored + world.Economy.AdditiveReservePool;
-                if (dslAvail < 25f) return false;
+                float resAvail = 0f;
+                ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
+                for (int i = 0; i < bEnts.Length; i++)
+                {
+                    ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
+                    if (bc.FactionId != 0 || bc.DefId == (ushort)VisualKind.BuildingRuined) continue;
+                    if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
+                    if (world.DieselReservoirs.Has(bEnts[i])) resAvail += world.DieselReservoirs.GetRef(bEnts[i]).CurrentVolume;
+                }
+                if (resAvail + world.Economy.AdditiveReservePool < 25f) return false;
                 world.Economy.Steel -= 15f;
-                float takeCommon = MathF.Min(25f, world.Economy.CommonDieselStored);
-                world.Economy.CommonDieselStored -= takeCommon;
-                world.Economy.AdditiveReservePool = MathF.Max(0f, world.Economy.AdditiveReservePool - (25f - takeCommon));
+                float needDsl = 25f;
+                for (int i = 0; i < bEnts.Length && needDsl > 0.001f; i++)
+                {
+                    ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
+                    if (bc.FactionId != 0 || bc.DefId == (ushort)VisualKind.BuildingRuined) continue;
+                    if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
+                    if (!world.DieselReservoirs.Has(bEnts[i])) continue;
+                    ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(bEnts[i]);
+                    float take = MathF.Min(needDsl, dr.CurrentVolume);
+                    dr.CurrentVolume -= take;
+                    needDsl -= take;
+                }
+                if (needDsl > 0.001f)
+                {
+                    world.Economy.AdditiveReservePool = MathF.Max(0f, world.Economy.AdditiveReservePool - needDsl);
+                }
                 SpawnDiplomaticConvoy(world, RivalFactionId.Nomads, 1, 15f, 25f, 0f, -40f, -10f);
                 return true;
             }
@@ -563,8 +617,7 @@ public static class M5WarfareAndDiplomacySystem
                 world.Navigation.GetVehicleMoveDirection(world, tr.CurrX, tr.CurrY, conv.TargetX, conv.TargetY, avoidRubble: true, out float ndx, out float ndy);
                 tr.CurrX += ndx * step;
                 tr.CurrY += ndy * step;
-                float angle = MathF.Atan2(ndy, ndx);
-                tr.RotationStep45 = (byte)(((int)MathF.Round(angle / (MathF.PI / 4f)) + 8) & 7);
+                tr.RotationStep45 = SimMath.QuantizeDirection8(ndx, ndy);
                 continue;
             }
 
@@ -627,6 +680,15 @@ public static class M5WarfareAndDiplomacySystem
         return false;
     }
 
+    public static bool CanPlayerCaptureOutpost(SimulationWorld world, EntityId outpostId)
+    {
+        if (!world.Buildings.Has(outpostId)) return false;
+        ref readonly BuildingComponent ob = ref world.Buildings.GetRef(outpostId);
+        if (ob.FactionId == 0 || ob.DefId == (ushort)VisualKind.BuildingRuined) return false;
+        bool starved = world.DieselReservoirs.Has(outpostId) && world.DieselReservoirs.GetRef(outpostId).CurrentVolume <= 1.0f;
+        return starved || HasFriendlyCombatNear(world, outpostId, 16f);
+    }
+
     public static bool CaptureOutpostIntact(SimulationWorld world, EntityId outpostId)
     {
         if (!world.Buildings.Has(outpostId)) return false;
@@ -655,6 +717,10 @@ public static class M5WarfareAndDiplomacySystem
             {
                 b.FactionId = 0;
                 b.DistrictId = 0;
+                if (world.CombatUnits.Has(bEntities[i]))
+                {
+                    world.CombatUnits.GetRef(bEntities[i]).FactionId = 0;
+                }
             }
         }
 

@@ -42,6 +42,8 @@ public sealed class SpatialCollisionGrid
     private int _bldEntryCount;
     internal int[] BldStamp = new int[256];
     internal int QueryStamp;
+    private int[] _pointBldStamp = new int[256];
+    private int _pointQueryStamp;
 
     // Vehicle grid (rebuilt each ResolveAll)
     internal readonly int[] VehHead = new int[VehTableSize];
@@ -80,7 +82,7 @@ public sealed class SpatialCollisionGrid
     internal void EnsureSolidBuildings(SimulationWorld world)
     {
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-        if (_builtNavVersion == world.NavTopologyVersion && _builtBldCount == bEntities.Length)
+        if (_builtNavVersion == world.BuildingTopologyVersion && _builtBldCount == bEntities.Length)
         {
             return;
         }
@@ -103,6 +105,7 @@ public sealed class SpatialCollisionGrid
             SolidHw = new float[cap];
             SolidHd = new float[cap];
             BldStamp = new int[cap];
+            _pointBldStamp = new int[cap];
         }
 
         Span<BuildingComponent> bData = world.Buildings.Data;
@@ -161,7 +164,7 @@ public sealed class SpatialCollisionGrid
         }
 
         SolidCount = sc;
-        _builtNavVersion = world.NavTopologyVersion;
+        _builtNavVersion = world.BuildingTopologyVersion;
         _builtBldCount = bEntities.Length;
     }
 
@@ -218,8 +221,26 @@ public sealed class SpatialCollisionGrid
         for (int i = 0; i < cn; i++)
         {
             EntityId cid = cEntities[i];
-            bool indoor = world.CitizenRoutines.Has(cid)
-                && world.CitizenRoutines.GetRef(cid).Phase is RoutinePhase.AtHome or RoutinePhase.Working or RoutinePhase.Hospitalized;
+            bool indoor = false;
+            if (world.CitizenRoutines.Has(cid))
+            {
+                ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(cid);
+                EntityId anchor = rt.Phase switch
+                {
+                    RoutinePhase.AtHome => rt.HomeEntity,
+                    RoutinePhase.Working or RoutinePhase.Training => rt.WorkplaceEntity,
+                    RoutinePhase.Hospitalized => rt.HospitalEntity,
+                    _ => EntityId.None,
+                };
+                if (anchor.IsValid && world.Transforms.Has(anchor))
+                {
+                    ref readonly SimTransform2D at = ref world.Transforms.GetRef(anchor);
+                    ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cid);
+                    float adx = ct.CurrX - at.CurrX;
+                    float ady = ct.CurrY - at.CurrY;
+                    indoor = ((adx * adx) + (ady * ady)) <= 16f;
+                }
+            }
             if (indoor)
             {
                 CitOutdoor[i] = 0;
@@ -253,13 +274,24 @@ public sealed class SpatialCollisionGrid
         return QueryStamp;
     }
 
+    internal int NextPointStamp()
+    {
+        _pointQueryStamp++;
+        if (_pointQueryStamp == int.MaxValue)
+        {
+            Array.Clear(_pointBldStamp, 0, _pointBldStamp.Length);
+            _pointQueryStamp = 1;
+        }
+        return _pointQueryStamp;
+    }
+
     internal bool IsPointBlocked(float x, float z, float radius)
     {
         int minCx = (int)MathF.Floor(x - radius) >> BldCellShift;
         int maxCx = (int)MathF.Floor(x + radius) >> BldCellShift;
         int minCz = (int)MathF.Floor(z - radius) >> BldCellShift;
         int maxCz = (int)MathF.Floor(z + radius) >> BldCellShift;
-        int stamp = NextStamp();
+        int stamp = NextPointStamp();
 
         for (int cz = minCz; cz <= maxCz; cz++)
         {
@@ -269,9 +301,9 @@ public sealed class SpatialCollisionGrid
                 while (entry != -1)
                 {
                     int si = BldNodeIdx[entry];
-                    if (BldStamp[si] != stamp)
+                    if (_pointBldStamp[si] != stamp)
                     {
-                        BldStamp[si] = stamp;
+                        _pointBldStamp[si] = stamp;
                         if (SolidDef[si] != (ushort)VisualKind.BuildingTrainStation &&
                             SpatialCollisionSystem.CircleIntersectsAabb(x, z, radius, SolidCx[si], SolidCz[si], SolidHw[si], SolidHd[si]))
                         {
@@ -381,9 +413,17 @@ public static class SpatialCollisionSystem
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(entities[i]);
             ushort otherDef = bData[i].DefId;
             bool bLin = IsLinearInfra(otherDef);
+            bool railPair = (defId == (ushort)VisualKind.BuildingRailTrack || otherDef == (ushort)VisualKind.BuildingRailTrack)
+                && (defId is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation)
+                && (otherDef is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation);
+            long dx = Math.Abs((long)(int)MathF.Floor(tr.CurrX) - tileX);
+            long dy = Math.Abs((long)(int)MathF.Floor(tr.CurrY) - tileY);
+            if (railPair)
+            {
+                if (defId == otherDef && dx == 0 && dy == 0) return false;
+                continue;
+            }
             int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 5;
-            long dx = Math.Abs((long)(int)tr.CurrX - tileX);
-            long dy = Math.Abs((long)(int)tr.CurrY - tileY);
             if (Math.Max(dx, dy) <= minClearance)
             {
                 return false;
@@ -849,6 +889,70 @@ public static class SpatialCollisionSystem
                             }
                         }
                         j = grid.CitNext[j];
+                    }
+                }
+            }
+        }
+
+        // Final solid-building clamp so crowd separation never shoves citizens through unrelated walls,
+        // while keeping the same doorway exemption as Pass 3a so workers/engineers/trainees can enter targets.
+        for (int ok = 0; ok < grid.OutdoorCount; ok++)
+        {
+            int ci = grid.OutdoorList[ok];
+            EntityId cid = cEntities[ci];
+            EntityId homeEnt = EntityId.None;
+            EntityId workEnt = EntityId.None;
+            EntityId hospEnt = EntityId.None;
+            EntityId purgeEnt = EntityId.None;
+            EntityId haulEnt = EntityId.None;
+            if (world.CitizenRoutines.Has(cid))
+            {
+                ref readonly CitizenRoutineComponent rc = ref world.CitizenRoutines.GetRef(cid);
+                homeEnt = rc.HomeEntity;
+                workEnt = rc.WorkplaceEntity;
+                hospEnt = rc.HospitalEntity;
+                purgeEnt = rc.PurgeTargetEntity;
+                haulEnt = rc.HaulTargetEntity;
+            }
+            ref SimTransform2D ct = ref world.Transforms.GetRef(cid);
+            int bMinCx = (int)MathF.Floor(ct.CurrX - CitizenRadius) >> 2;
+            int bMaxCx = (int)MathF.Floor(ct.CurrX + CitizenRadius) >> 2;
+            int bMinCz = (int)MathF.Floor(ct.CurrY - CitizenRadius) >> 2;
+            int bMaxCz = (int)MathF.Floor(ct.CurrY + CitizenRadius) >> 2;
+            int stamp = grid.NextStamp();
+            for (int cz = bMinCz; cz <= bMaxCz; cz++)
+            {
+                for (int cx = bMinCx; cx <= bMaxCx; cx++)
+                {
+                    int entry = grid.BldHead[SpatialCollisionGrid.HashBld(cx, cz)];
+                    while (entry != -1)
+                    {
+                        int si = grid.BldNodeIdx[entry];
+                        if (grid.BldStamp[si] != stamp)
+                        {
+                            grid.BldStamp[si] = stamp;
+                            EntityId bid = grid.SolidEnt[si];
+                            float bx = grid.SolidCx[si];
+                            float bz = grid.SolidCz[si];
+                            if (grid.SolidDef[si] == (ushort)VisualKind.BuildingTrainStation ||
+                                grid.SolidDef[si] == (ushort)VisualKind.BuildingCanteen)
+                            {
+                                entry = grid.BldNodeNext[entry];
+                                continue;
+                            }
+                            if (bid == homeEnt || bid == workEnt || bid == hospEnt || bid == purgeEnt || bid == haulEnt)
+                            {
+                                float hdx = ct.CurrX - bx;
+                                float hdz = ct.CurrY - bz;
+                                if ((hdx * hdx) + (hdz * hdz) <= doorSq)
+                                {
+                                    entry = grid.BldNodeNext[entry];
+                                    continue;
+                                }
+                            }
+                            ResolveCircleVsAabb(grid, ref ct.CurrX, ref ct.CurrY, CitizenRadius, bx, bz, grid.SolidHw[si], grid.SolidHd[si], out _, out _);
+                        }
+                        entry = grid.BldNodeNext[entry];
                     }
                 }
             }
