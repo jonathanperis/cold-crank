@@ -25,13 +25,48 @@ func _init() -> void:
 	# 1. Exact M0a parity check executed through GDExtension C-ABI!
 	sim.init_m0a_parity_scenario()
 	var hash_hex: String = sim.get_state_hash_hex()
-	if hash_hex != "0xF8AD3A7E4D2607CA":
-		_fail("Parity hash mismatch: expected 0xF8AD3A7E4D2607CA, got " + hash_hex)
+	if hash_hex != "0x529A3AFFA20167F6":
+		_fail("Parity hash mismatch: expected 0x529A3AFFA20167F6, got " + hash_hex)
 		return
 	if sim.get_building_count() != 20 or sim.get_citizen_count() != 1000 or sim.get_active_chunk_count() != 9:
 		_fail("Unexpected entity/chunk counts: b=%d c=%d ch=%d" % [sim.get_building_count(), sim.get_citizen_count(), sim.get_active_chunk_count()])
 		return
 	print("PASS gdext_m0a_parity hash=%s entities=%d chunks=%d platform=%s" % [hash_hex, sim.get_alive_entities(), sim.get_active_chunk_count(), sim.get_platform_name()])
+
+	# 1b. Typed ColdCrankSimBridge PtrCall path verification + ABI fuzz/safety checks
+	var typed_sim: ColdCrankSimBridge = sim
+	if typed_sim == null:
+		_fail("Could not bind ColdCrankSimBridge statically for PtrCall check.")
+		return
+	if typed_sim.get_tick() != 600 or typed_sim.get_building_count() != 20 or typed_sim.get_state_hash_hex() != "0x529A3AFFA20167F6":
+		_fail("Typed PtrCall returned unexpected state: tick=%d b=%d h=%s" % [typed_sim.get_tick(), typed_sim.get_building_count(), typed_sim.get_state_hash_hex()])
+		return
+	var surf_ok: PackedByteArray = typed_sim.get_surface_rgba8(-16, -16, 32, 32)
+	if surf_ok.size() != 32 * 32 * 4:
+		_fail("Typed PtrCall get_surface_rgba8 returned wrong size: %d" % surf_ok.size())
+		return
+	var huge_surf: PackedByteArray = typed_sim.get_surface_rgba8(0, 0, 50000, 50000)
+	var huge_ov: PackedByteArray = typed_sim.get_overlay_rgba8(1, 0, 0, 50000, 50000)
+	if huge_surf.size() != 0 or huge_ov.size() != 0:
+		_fail("Oversized texture request was not clamped to empty array: surf=%d ov=%d" % [huge_surf.size(), huge_ov.size()])
+		return
+	if typed_sim.load_portable_bytes(PackedByteArray([1, 2, 3, 4])):
+		_fail("Truncated portable save was accepted.")
+		return
+	typed_sim.set_ambient_temp(NAN)
+	if not is_finite(typed_sim.get_ambient_temp()):
+		_fail("Ambient temp became non-finite after NAN.")
+		return
+	typed_sim.set_ambient_temp(INF)
+	if not is_finite(typed_sim.get_ambient_temp()):
+		_fail("Ambient temp became non-finite after INF.")
+		return
+	if typed_sim.can_place_building(0, 0, 9999):
+		_fail("Invalid building defId 9999 was accepted.")
+		return
+	# Restore clean parity state for subsequent checks
+	sim.init_m0a_parity_scenario()
+	print("PASS gdext_typed_ptrcall_and_abi_fuzz")
 
 	# 2. MultiMesh buffer exact sizes & finiteness
 	var b_buf: PackedFloat32Array = sim.get_building_multimesh_buffer()

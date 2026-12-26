@@ -19,7 +19,7 @@ public sealed class ChunkManager
 
     public static WorldZone ComputeZone(ChunkCoord coord)
     {
-        int ring = Math.Max(Math.Abs(coord.X), Math.Abs(coord.Y));
+        long ring = Math.Max(Math.Abs((long)coord.X), Math.Abs((long)coord.Y));
         if (ring <= 1)
         {
             return WorldZone.Zone0Core;
@@ -48,6 +48,31 @@ public sealed class ChunkManager
         return _map.TryGetValue(coord, out chunk);
     }
 
+    public void ComputeChunkDeposits(ChunkCoord coord, out WorldZone zone, out ushort oil, out ushort ore, out ushort chem)
+    {
+        zone = ComputeZone(coord);
+        FixedRng rng = new(FixedRng.HashCoords(_worldSeed, coord.X, coord.Y));
+
+        oil = zone switch
+        {
+            WorldZone.Zone0Core => (ushort)rng.NextInt(250, 450),
+            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(450, 750),
+            _ => (ushort)rng.NextInt(750, 1200),
+        };
+        ore = zone switch
+        {
+            WorldZone.Zone0Core => (ushort)rng.NextInt(200, 400),
+            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(400, 700),
+            _ => (ushort)rng.NextInt(700, 1100),
+        };
+        chem = zone switch
+        {
+            WorldZone.Zone0Core => (ushort)rng.NextInt(0, 120),
+            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(200, 500),
+            _ => (ushort)rng.NextInt(500, 950),
+        };
+    }
+
     public WorldChunk GetOrCreateChunk(ChunkCoord coord)
     {
         if (_map.TryGetValue(coord, out WorldChunk? existing))
@@ -55,28 +80,24 @@ public sealed class ChunkManager
             return existing;
         }
 
+        ComputeChunkDeposits(coord, out WorldZone zone, out ushort oil, out ushort ore, out ushort chem);
+        return CreateChunkInternal(coord, zone, oil, ore, chem);
+    }
+
+    internal WorldChunk GetOrCreateChunkWithDeposits(ChunkCoord coord, ushort oil, ushort ore, ushort chem)
+    {
+        if (_map.TryGetValue(coord, out WorldChunk? existing))
+        {
+            return existing;
+        }
+
         WorldZone zone = ComputeZone(coord);
+        return CreateChunkInternal(coord, zone, oil, ore, chem);
+    }
+
+    private WorldChunk CreateChunkInternal(ChunkCoord coord, WorldZone zone, ushort oil, ushort ore, ushort chem)
+    {
         FixedRng rng = new(FixedRng.HashCoords(_worldSeed, coord.X, coord.Y));
-
-        ushort oil = zone switch
-        {
-            WorldZone.Zone0Core => (ushort)rng.NextInt(250, 450),
-            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(450, 750),
-            _ => (ushort)rng.NextInt(750, 1200),
-        };
-        ushort ore = zone switch
-        {
-            WorldZone.Zone0Core => (ushort)rng.NextInt(200, 400),
-            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(400, 700),
-            _ => (ushort)rng.NextInt(700, 1100),
-        };
-        ushort chem = zone switch
-        {
-            WorldZone.Zone0Core => (ushort)rng.NextInt(0, 120),
-            WorldZone.Zone1IndustrialBelt => (ushort)rng.NextInt(200, 500),
-            _ => (ushort)rng.NextInt(500, 950),
-        };
-
         WorldChunk chunk = new(coord, zone, oil, ore, chem);
         for (int i = 0; i < SimConstants.ChunkCellCount; i++)
         {

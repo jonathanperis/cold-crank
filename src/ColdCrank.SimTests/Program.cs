@@ -7,11 +7,12 @@ using ColdCrank.Simulation.World;
 
 internal static class Program
 {
+    private static int s_failedCount;
+
     private static int Main()
     {
-        try
-        {
-            RunTest("EcsGenerationalSparseSet", TestEcsGenerationalSparseSet);
+        s_failedCount = 0;
+        RunTest("EcsGenerationalSparseSet", TestEcsGenerationalSparseSet);
             RunTest("ChunkDeterminismAndZones", TestChunkDeterminismAndZones);
             RunTest("TacticalPauseAndShiftClock", TestTacticalPauseAndShiftClock);
             RunTest("ThermalHeatmapAndSnow", TestThermalHeatmapAndSnow);
@@ -50,21 +51,30 @@ internal static class Program
             RunTest("P1ObstacleAwareFlowFieldAndAStar", TestP1ObstacleAwareFlowFieldAndAStar);
             RunTest("P1PhysicalLogisticsNoTeleportation", TestP1PhysicalLogisticsNoTeleportation);
             RunTest("P2SandboxModeNoPassiveDay4Victory", TestP2SandboxModeNoPassiveDay4Victory);
+            RunTest("Wave1LargeSaveMinRecordBytesAndV3Crc", TestWave1LargeSaveMinRecordBytesAndV3Crc);
+            RunTest("Wave1RuinCleanupBarracksRailAndTrainSafety", TestWave1RuinCleanupBarracksRailAndTrainSafety);
 
-            Console.WriteLine("ALL_TESTS_PASSED (39/39)");
-            return 0;
-        }
-        catch (Exception ex)
+        if (s_failedCount > 0)
         {
-            Console.WriteLine("TEST_FAILURE: " + ex.Message);
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/41)");
             return 1;
         }
+        Console.WriteLine("ALL_TESTS_PASSED (41/41)");
+        return 0;
     }
 
     private static void RunTest(string name, Action test)
     {
-        test();
-        Console.WriteLine("PASS " + name);
+        try
+        {
+            test();
+            Console.WriteLine("PASS " + name);
+        }
+        catch (Exception ex)
+        {
+            s_failedCount++;
+            Console.WriteLine($"FAIL {name}: {ex.Message}");
+        }
     }
 
     private static void Assert(bool condition, string message)
@@ -351,8 +361,11 @@ internal static class Program
         static EntityId SetupDistrict(SimulationWorld w, bool withPlow)
         {
             for (int x = 0; x <= 20; x++) w.SetRoadTile(x, 0, 1);
-            var chunk = w.Chunks.GetOrCreateChunk(new ChunkCoord(0, 0));
-            for (int x = 0; x <= 20; x++) chunk.Surface[WorldChunk.CellIndex(x, 0)].SnowDepth = 220;
+            for (int cy = -1; cy <= 0; cy++)
+            {
+                var ch = w.Chunks.GetOrCreateChunk(new ChunkCoord(0, cy));
+                for (int i = 0; i < ch.Surface.Length; i++) ch.Surface[i].SnowDepth = 220;
+            }
 
             EntityId home = w.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing);
             EntityId boiler = w.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingBoiler);
@@ -371,8 +384,8 @@ internal static class Program
         EntityId cSlow = SetupDistrict(unplowed, withPlow: false);
         EntityId cFast = SetupDistrict(plowed, withPlow: true);
 
-        unplowed.StepFixedTicks(50);
-        plowed.StepFixedTicks(50);
+        unplowed.StepFixedTicks(100);
+        plowed.StepFixedTicks(100);
 
         Assert(plowed.Economy.TotalTilesPlowed > 10, "Snowplow must physically clear SurfaceGrid road tiles.");
         float xSlow = unplowed.Transforms.GetRef(cSlow).CurrX;
@@ -1579,9 +1592,112 @@ internal static class Program
         Assert(sandbox.MatchOutcome == InfiniteFrontierSystem.OutcomeOngoing,
             "Sandbox Metropolis must stay Ongoing and never passively trigger Victory.");
 
-        // Ensure IsSandboxMode persists across v2 save/load!
+        // Ensure IsSandboxMode persists across v3 save/load!
         byte[] saved = SimSaveSerializer.SaveToBytes(sandbox);
         SimulationWorld reloaded = SimSaveSerializer.LoadFromBytes(saved);
-        Assert(reloaded.IsSandboxMode == 1, "IsSandboxMode must persist across v2 save/load.");
+        Assert(reloaded.IsSandboxMode == 1, "IsSandboxMode must persist across v3 save/load.");
+    }
+
+    private static void TestWave1LargeSaveMinRecordBytesAndV3Crc()
+    {
+        SimulationWorld w = new(0x71717171UL, enableM8: true);
+        w.PopulateM5FrontierWarScenario();
+        w.StepFixedTicks(20);
+        w.EnqueueCommand(SimCommand.SetAmbientTemp(-37.00003f));
+        w.StepRealTime(0.0);
+        w.Climate.Forecast[0] = new ForecastSlot { StartShiftIndex = 2, TargetTempC = -48.5f, Tier = ThermalTier.SevereBlizzard };
+        w.Climate.Forecast[1] = new ForecastSlot { StartShiftIndex = 3, TargetTempC = -62.0f, Tier = ThermalTier.Whiteout };
+
+        byte[] saved = SimSaveSerializer.SaveToBytes(w);
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saved);
+        Assert(MathF.Abs(loaded.AmbientTempC - (-37.00003f)) < 1e-6f, $"Exact ambient temp mismatch: {loaded.AmbientTempC}");
+        Assert(loaded.Climate.Forecast[0].Tier == ThermalTier.SevereBlizzard && loaded.Climate.Forecast[1].Tier == ThermalTier.Whiteout,
+            "v3 Forecast slots must round-trip.");
+        Assert(loaded.ComputeStateHash() == w.ComputeStateHash(),
+            $"v3 round-trip hash mismatch: {w.ComputeStateHash():X16} != {loaded.ComputeStateHash():X16}");
+
+        // Single bit-flip in payload or CRC32 trailer must be rejected cleanly.
+        byte[] badPayload = (byte[])saved.Clone();
+        badPayload[badPayload.Length / 2] ^= 0x01;
+        bool rejectedPayload = false;
+        try { SimSaveSerializer.LoadFromBytes(badPayload); } catch { rejectedPayload = true; }
+        Assert(rejectedPayload, "Bit-flipped v3 payload must fail CRC32 check.");
+
+        byte[] badCrc = (byte[])saved.Clone();
+        badCrc[^1] ^= 0x80;
+        bool rejectedCrc = false;
+        try { SimSaveSerializer.LoadFromBytes(badCrc); } catch { rejectedCrc = true; }
+        Assert(rejectedCrc, "Bit-flipped v3 CRC trailer must fail CRC32 check.");
+    }
+
+    private static void TestWave1RuinCleanupBarracksRailAndTrainSafety()
+    {
+        // 1. UI selection and control groups must NOT change ComputeStateHash()
+        SimulationWorld w = new(0x82828282UL, enableM5: true);
+        w.PopulateM5FrontierWarScenario();
+        ulong h0 = w.ComputeStateHash();
+        w.BoxSelectUnits(-200f, -200f, 200f, 200f, false);
+        w.SaveControlGroup(1);
+        ulong h1 = w.ComputeStateHash();
+        Assert(h0 == h1, $"UI selection/control group must NOT alter state hash ({h0:X16} vs {h1:X16}).");
+
+        // 2. BuildChunkDepositsSummary must NOT create new chunks
+        int chunksBefore = w.Chunks.ChunkCount;
+        string depSummary = w.BuildChunkDepositsSummary(512, -512);
+        Assert(w.Chunks.ChunkCount == chunksBefore && depSummary.Length > 0,
+            $"BuildChunkDepositsSummary created chunks ({chunksBefore} -> {w.Chunks.ChunkCount}).");
+
+        // 3. Adjacent rail tracks & TrainStation on rail pass CanPlaceBuildingAt
+        w.LayRailLine(40, 44, 40, factionId: 0);
+        Assert(w.CanPlaceBuildingAt(45, 40, (ushort)VisualKind.BuildingRailTrack), "Adjacent rail track dx=1 must be allowed.");
+        Assert(w.CanPlaceBuildingAt(42, 40, (ushort)VisualKind.BuildingTrainStation), "TrainStation on rail must be allowed.");
+
+        // 4. CollapseBuildingIntoRuin strips functional pools
+        EntityId ow = w.SpawnBuilding(60, 60, (ushort)VisualKind.BuildingOilWell, districtId: 0, factionId: 0);
+        Assert(w.OilWells.Has(ow), "OilWell pool expected.");
+        CombatAndDestructionSystem.CollapseBuildingIntoRuin(w, ow);
+        Assert(!w.OilWells.Has(ow) && !w.PipeNodes.Has(ow) && !w.ShiftSchedules.Has(ow) && w.Rubbles.Has(ow),
+            "CollapseBuildingIntoRuin must strip all functional pools and add Rubble.");
+
+        // 5. Nomad Tribute must reject when player reservoirs have < 25f diesel
+        SimulationWorld dipW = new(0x83838383UL, enableM5: true);
+        dipW.PopulateM5FrontierWarScenario();
+        for (int i = 0; i < dipW.DieselReservoirs.Count; i++)
+        {
+            EntityId rid = dipW.DieselReservoirs.Entities[i];
+            if (dipW.Buildings.Has(rid) && dipW.Buildings.GetRef(rid).FactionId == 0)
+            {
+                dipW.DieselReservoirs.Data[i].CurrentVolume = 0f;
+            }
+        }
+        dipW.Economy.CommonDieselStored = 0f;
+        dipW.Economy.AdditiveDieselStored = 0f;
+        dipW.Economy.AdditiveReservePool = 0f;
+        bool tributeBlocked = !M5WarfareAndDiplomacySystem.IssueDiplomacyAction(dipW, 1, 1);
+        Assert(tributeBlocked, "Nomad Tribute must fail when player has < 25L real diesel.");
+
+        // 6. SimMath.QuantizeDirection8 covers all 8 directions without Atan2
+        Assert(SimMath.QuantizeDirection8(1f, 0f) == 0, "East must be 0.");
+        Assert(SimMath.QuantizeDirection8(1f, 1f) == 1, "SE must be 1.");
+        Assert(SimMath.QuantizeDirection8(0f, 1f) == 2, "South must be 2.");
+        Assert(SimMath.QuantizeDirection8(-1f, 0f) == 4, "West must be 4.");
+        Assert(SimMath.QuantizeDirection8(0f, -1f) == 6, "North must be 6.");
+
+        // 7. NavigationGrid clamped sub-goal beyond 48 tiles never throws
+        w.Navigation.GetCitizenMoveDirection(w, 0.5f, 0.5f, 120.5f, 0.5f, out float ndx, out float ndy);
+        Assert(float.IsFinite(ndx) && float.IsFinite(ndy) && (MathF.Abs(ndx) + MathF.Abs(ndy)) > 0.1f,
+            "NavigationGrid >48-tile sub-goal must return finite direction.");
+
+        // 8. Isolated Boiler+Valve cannot teleport Additive Diesel from global AdditiveReservePool
+        SimulationWorld isoAdd = new(0x84848484UL, enableM2: true);
+        isoAdd.Climate.AutoScheduleEnabled = 0;
+        isoAdd.Economy.AdditiveReservePool = 50f;
+        EntityId isoBoiler = isoAdd.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBoiler);
+        EntityId isoValve = isoAdd.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingValve);
+        isoAdd.Valves.GetRef(isoValve).InjectedFluid = FluidType.AdditiveDiesel;
+        isoAdd.DieselReservoirs.GetRef(isoBoiler).CurrentVolume = 10f;
+        isoAdd.StepFixedTicks(10);
+        Assert(MathF.Abs(isoAdd.Economy.AdditiveReservePool - 50f) < 0.01f,
+            $"Isolated Boiler+Valve must NOT draw from global AdditiveReservePool (left={isoAdd.Economy.AdditiveReservePool:F2}).");
     }
 }

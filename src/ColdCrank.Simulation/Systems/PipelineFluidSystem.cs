@@ -17,6 +17,7 @@ public static class PipelineFluidSystem
             EntityId id = oilEntities[i];
             ref OilWellComponent well = ref wells[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(id);
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
 
             float staffRatio = GetStaffRatio(world, id);
             if (staffRatio <= 0.01f)
@@ -157,18 +158,13 @@ public static class PipelineFluidSystem
         }
 
         ref readonly ShiftSchedule sched = ref world.ShiftSchedules.GetRef(building);
-        int req = sched.RequiredWorkers + sched.RequiredDrivers;
+        int req = sched.RequiredWorkers + sched.RequiredDrivers + (world.IsM2Enabled ? sched.RequiredEngineers : 0);
         if (req <= 0)
         {
             return 1f;
         }
 
-        int present = sched.PresentWorkers + sched.PresentDrivers;
-        if (world.IsM2Enabled)
-        {
-            req += sched.RequiredEngineers;
-            present += sched.PresentEngineers;
-        }
+        int present = sched.PresentWorkers + sched.PresentDrivers + (world.IsM2Enabled ? sched.PresentEngineers : 0);
         float ratio = (float)present / req;
         return ratio > 1f ? 1f : ratio;
     }
@@ -183,7 +179,7 @@ public static class PipelineFluidSystem
             EntityId id = cEntities[i];
             ref ChemicalPlantComponent plant = ref plants[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(id);
-            if ((b.Flags & BuildingFlags.StarvedOfFuel) != 0)
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined || (b.Flags & BuildingFlags.StarvedOfFuel) != 0)
             {
                 continue;
             }
@@ -240,14 +236,21 @@ public static class PipelineFluidSystem
             float produced = maxOut * factor;
             world.Economy.Chemicals -= chemNeed * factor;
             world.Economy.CrudeOil -= crudeNeed * factor;
-            world.Economy.AdditiveReservePool = MathF.Min(320f, world.Economy.AdditiveReservePool + produced);
             world.Economy.TotalAdditiveProduced += produced;
             world.Economy.TotalDieselProduced += produced;
+            float spillover = produced;
             if (world.DieselReservoirs.Has(id))
             {
                 ref DieselReservoir res = ref world.DieselReservoirs.GetRef(id);
                 res.Fluid = FluidType.AdditiveDiesel;
-                res.CurrentVolume = MathF.Min(res.MaxVolume, res.CurrentVolume + (produced * 0.35f));
+                float room = MathF.Max(0f, res.MaxVolume - res.CurrentVolume);
+                float localAdd = MathF.Min(room, spillover);
+                res.CurrentVolume += localAdd;
+                spillover -= localAdd;
+            }
+            if (spillover > 0f)
+            {
+                world.Economy.AdditiveReservePool = MathF.Min(320f, world.Economy.AdditiveReservePool + spillover);
             }
         }
 

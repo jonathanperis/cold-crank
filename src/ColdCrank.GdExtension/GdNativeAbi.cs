@@ -155,12 +155,16 @@ internal static unsafe class GdApi
     public static delegate* unmanaged[Cdecl]<void*, void*, GdClassMethodInfo*, void> ClassdbRegisterExtensionClassMethod;
     public static delegate* unmanaged[Cdecl]<void*, void*> ClassdbConstructObject;
     public static delegate* unmanaged[Cdecl]<void*, void*, void*, void> ObjectSetInstance;
+    public static delegate* unmanaged[Cdecl]<void*, void*, void*, void*, void> ObjectSetInstanceBinding;
+    public static delegate* unmanaged[Cdecl]<byte*, byte*, byte*, int, byte, void> PrintError;
 
     public static delegate* unmanaged[Cdecl]<void*, byte*, void> StringNameNewWithUtf8Chars;
     public static delegate* unmanaged[Cdecl]<void*, byte*, void> StringNewWithUtf8Chars;
+    public static delegate* unmanaged[Cdecl]<void*, byte*, long, void> StringNewWithUtf8CharsAndLen;
 
     public static delegate* unmanaged[Cdecl]<GdVariant*, void> VariantNewNil;
     public static delegate* unmanaged[Cdecl]<GdVariant*, void> VariantDestroy;
+    public static delegate* unmanaged[Cdecl]<GdVariant*, int> VariantGetType;
 
     public static delegate* unmanaged[Cdecl]<GdVariant*, void*, void> VariantFromBool;
     public static delegate* unmanaged[Cdecl]<GdVariant*, void*, void> VariantFromInt;
@@ -203,20 +207,38 @@ internal static unsafe class GdApi
         ClassdbRegisterExtensionClass3 = (delegate* unmanaged[Cdecl]<void*, void*, void*, GdClassCreationInfo3*, void>)Proc(getProc, "classdb_register_extension_class3\0"u8);
         ClassdbUnregisterExtensionClass = (delegate* unmanaged[Cdecl]<void*, void*, void>)Proc(getProc, "classdb_unregister_extension_class\0"u8);
         ClassdbRegisterExtensionClassMethod = (delegate* unmanaged[Cdecl]<void*, void*, GdClassMethodInfo*, void>)Proc(getProc, "classdb_register_extension_class_method\0"u8);
-        ClassdbConstructObject = (delegate* unmanaged[Cdecl]<void*, void*>)Proc(getProc, "classdb_construct_object\0"u8);
+        // Prefer classdb_construct_object2 (Godot 4.4+) and fall back to classdb_construct_object for 4.3 compatibility.
+        ClassdbConstructObject = (delegate* unmanaged[Cdecl]<void*, void*>)Proc(getProc, "classdb_construct_object2\0"u8);
+        if (ClassdbConstructObject == null)
+        {
+            ClassdbConstructObject = (delegate* unmanaged[Cdecl]<void*, void*>)Proc(getProc, "classdb_construct_object\0"u8);
+        }
         ObjectSetInstance = (delegate* unmanaged[Cdecl]<void*, void*, void*, void>)Proc(getProc, "object_set_instance\0"u8);
+        ObjectSetInstanceBinding = (delegate* unmanaged[Cdecl]<void*, void*, void*, void*, void>)Proc(getProc, "object_set_instance_binding\0"u8);
+        PrintError = (delegate* unmanaged[Cdecl]<byte*, byte*, byte*, int, byte, void>)Proc(getProc, "print_error\0"u8);
 
         StringNameNewWithUtf8Chars = (delegate* unmanaged[Cdecl]<void*, byte*, void>)Proc(getProc, "string_name_new_with_utf8_chars\0"u8);
         StringNewWithUtf8Chars = (delegate* unmanaged[Cdecl]<void*, byte*, void>)Proc(getProc, "string_new_with_utf8_chars\0"u8);
+        StringNewWithUtf8CharsAndLen = (delegate* unmanaged[Cdecl]<void*, byte*, long, void>)Proc(getProc, "string_new_with_utf8_chars_and_len\0"u8);
 
         VariantNewNil = (delegate* unmanaged[Cdecl]<GdVariant*, void>)Proc(getProc, "variant_new_nil\0"u8);
         VariantDestroy = (delegate* unmanaged[Cdecl]<GdVariant*, void>)Proc(getProc, "variant_destroy\0"u8);
+        VariantGetType = (delegate* unmanaged[Cdecl]<GdVariant*, int>)Proc(getProc, "variant_get_type\0"u8);
 
         var getVarFrom = (delegate* unmanaged[Cdecl]<int, delegate* unmanaged[Cdecl]<GdVariant*, void*, void>>)Proc(getProc, "get_variant_from_type_constructor\0"u8);
         var getVarTo = (delegate* unmanaged[Cdecl]<int, delegate* unmanaged[Cdecl]<void*, GdVariant*, void>>)Proc(getProc, "get_variant_to_type_constructor\0"u8);
         var getPtrCtor = (delegate* unmanaged[Cdecl]<int, int, delegate* unmanaged[Cdecl]<void*, void**, void>>)Proc(getProc, "variant_get_ptr_constructor\0"u8);
         var getPtrDtor = (delegate* unmanaged[Cdecl]<int, delegate* unmanaged[Cdecl]<void*, void>>)Proc(getProc, "variant_get_ptr_destructor\0"u8);
         var getBuiltin = (delegate* unmanaged[Cdecl]<int, void*, long, delegate* unmanaged[Cdecl]<void*, void**, void*, int, void>>)Proc(getProc, "variant_get_ptr_builtin_method\0"u8);
+
+        if (getVarFrom == null || getVarTo == null || getPtrCtor == null || getPtrDtor == null || getBuiltin == null
+            || StringNameNewWithUtf8Chars == null || (StringNewWithUtf8Chars == null && StringNewWithUtf8CharsAndLen == null)
+            || VariantNewNil == null || VariantDestroy == null || VariantGetType == null
+            || ClassdbRegisterExtensionClass3 == null || ClassdbUnregisterExtensionClass == null
+            || ClassdbRegisterExtensionClassMethod == null || ClassdbConstructObject == null || ObjectSetInstance == null)
+        {
+            return false;
+        }
 
         VariantFromBool = getVarFrom(GdConstants.VariantBool);
         VariantFromInt = getVarFrom(GdConstants.VariantInt);
@@ -238,6 +260,15 @@ internal static unsafe class GdApi
         PackedByteArrayDtor = getPtrDtor(GdConstants.VariantPackedByteArray);
         PackedFloat32ArrayDtor = getPtrDtor(GdConstants.VariantPackedFloat32Array);
 
+        if (StringNameDtor == null || StringDtor == null || PackedByteArrayDtor == null || PackedFloat32ArrayDtor == null
+            || PackedByteArrayCtor == null || PackedFloat32ArrayCtor == null
+            || VariantFromBool == null || VariantFromInt == null || VariantFromFloat == null || VariantFromString == null
+            || VariantFromPackedByteArray == null || VariantFromPackedFloat32Array == null
+            || BoolFromVariant == null || IntFromVariant == null || FloatFromVariant == null || PackedByteArrayFromVariant == null)
+        {
+            return false;
+        }
+
         GdStringName resizeName = default;
         NewStringName(&resizeName, "resize\0"u8);
         PackedByteArrayResize = getBuiltin(GdConstants.VariantPackedByteArray, &resizeName, GdConstants.PackedArrayResizeHash);
@@ -253,12 +284,7 @@ internal static unsafe class GdApi
         PackedByteArrayIndexConst = (delegate* unmanaged[Cdecl]<void*, long, byte*>)Proc(getProc, "packed_byte_array_operator_index_const\0"u8);
         PackedFloat32ArrayIndex = (delegate* unmanaged[Cdecl]<void*, long, float*>)Proc(getProc, "packed_float32_array_operator_index\0"u8);
 
-        return ClassdbRegisterExtensionClass3 != null
-            && ClassdbRegisterExtensionClassMethod != null
-            && ClassdbConstructObject != null
-            && ObjectSetInstance != null
-            && PackedByteArrayFromVariant != null
-            && PackedByteArrayResize != null
+        return PackedByteArrayResize != null
             && PackedByteArraySize != null
             && PackedFloat32ArrayResize != null
             && PackedByteArrayIndex != null
@@ -282,31 +308,59 @@ internal static unsafe class GdApi
         }
     }
 
+    public static void LogError(string message)
+    {
+        if (PrintError == null) return;
+        string safe = message ?? "unknown error";
+        int n = System.Text.Encoding.UTF8.GetByteCount(safe);
+        byte[] buf = new byte[n + 1];
+        System.Text.Encoding.UTF8.GetBytes(safe, buf);
+        buf[n] = 0;
+        fixed (byte* pMsg = buf)
+        fixed (byte* pFn = "ColdCrankSimBridge\0"u8)
+        fixed (byte* pFile = "SimBridgeNode.cs\0"u8)
+        {
+            PrintError(pMsg, pFn, pFile, 0, 1);
+        }
+    }
+
     public static void NewString(GdString* dest, ReadOnlySpan<byte> utf8NullTerm)
     {
         fixed (byte* p = utf8NullTerm)
         {
-            StringNewWithUtf8Chars(dest, p);
+            if (StringNewWithUtf8CharsAndLen != null)
+            {
+                long len = utf8NullTerm.Length > 0 && utf8NullTerm[^1] == 0 ? utf8NullTerm.Length - 1 : utf8NullTerm.Length;
+                StringNewWithUtf8CharsAndLen(dest, p, len);
+            }
+            else
+            {
+                StringNewWithUtf8Chars(dest, p);
+            }
         }
     }
 
     public static void DestroyStringName(GdStringName* value) => StringNameDtor(value);
     public static void DestroyString(GdString* value) => StringDtor(value);
 
-    public static void ResizePackedByte(GdPackedByteArray* arr, long count)
+    public static bool ResizePackedByte(GdPackedByteArray* arr, long count)
     {
+        if (arr == null || count < 0 || count > 256L * 1024L * 1024L) return false;
         long sizeArg = count;
         void* arg0 = &sizeArg;
         long ret = 0;
         PackedByteArrayResize(arr, &arg0, &ret, 1);
+        return ret == 0;
     }
 
-    public static void ResizePackedFloat32(GdPackedFloat32Array* arr, long count)
+    public static bool ResizePackedFloat32(GdPackedFloat32Array* arr, long count)
     {
+        if (arr == null || count < 0 || count > 64L * 1024L * 1024L) return false;
         long sizeArg = count;
         void* arg0 = &sizeArg;
         long ret = 0;
         PackedFloat32ArrayResize(arr, &arg0, &ret, 1);
+        return ret == 0;
     }
 
     public static void SetReturnNil(GdVariant* rReturn)
@@ -351,61 +405,128 @@ internal static unsafe class GdApi
         NewString(rRet, utf8NullTerm);
     }
 
-    public static void SetReturnManagedString(GdVariant* rReturn, string value)
+    public static void SetReturnManagedString(GdVariant* rReturn, string? value)
     {
-        int byteLen = System.Text.Encoding.UTF8.GetByteCount(value);
+        string safe = value ?? string.Empty;
+        int byteLen = System.Text.Encoding.UTF8.GetByteCount(safe);
         if (byteLen < 512)
         {
             Span<byte> buf = stackalloc byte[byteLen + 1];
-            System.Text.Encoding.UTF8.GetBytes(value, buf);
+            System.Text.Encoding.UTF8.GetBytes(safe, buf);
             buf[byteLen] = 0;
             SetReturnStringUtf8(rReturn, buf);
             return;
         }
 
         byte[] heap = new byte[byteLen + 1];
-        System.Text.Encoding.UTF8.GetBytes(value, heap);
+        System.Text.Encoding.UTF8.GetBytes(safe, heap);
         heap[byteLen] = 0;
         SetReturnStringUtf8(rReturn, heap);
     }
 
-    public static void SetReturnManagedStringPtr(GdString* rRet, string value)
+    public static void SetReturnManagedStringPtr(GdString* rRet, string? value)
     {
-        int byteLen = System.Text.Encoding.UTF8.GetByteCount(value);
+        if (rRet == null) return;
+        string safe = value ?? string.Empty;
+        int byteLen = System.Text.Encoding.UTF8.GetByteCount(safe);
         if (byteLen < 512)
         {
             Span<byte> buf = stackalloc byte[byteLen + 1];
-            System.Text.Encoding.UTF8.GetBytes(value, buf);
+            System.Text.Encoding.UTF8.GetBytes(safe, buf);
             buf[byteLen] = 0;
             SetReturnStringPtrUtf8(rRet, buf);
             return;
         }
 
         byte[] heap = new byte[byteLen + 1];
-        System.Text.Encoding.UTF8.GetBytes(value, heap);
+        System.Text.Encoding.UTF8.GetBytes(safe, heap);
         heap[byteLen] = 0;
         SetReturnStringPtrUtf8(rRet, heap);
     }
 
+    public static bool TryReadVariantInt(void* argPtr, out long value)
+    {
+        value = 0;
+        if (argPtr == null) return false;
+        int t = VariantGetType((GdVariant*)argPtr);
+        if (t == GdConstants.VariantInt)
+        {
+            long v = 0;
+            IntFromVariant(&v, (GdVariant*)argPtr);
+            value = v;
+            return true;
+        }
+        return false;
+    }
+
+    public static bool TryReadVariantFloat(void* argPtr, out double value)
+    {
+        value = 0;
+        if (argPtr == null) return false;
+        int t = VariantGetType((GdVariant*)argPtr);
+        if (t == GdConstants.VariantFloat)
+        {
+            double v = 0;
+            FloatFromVariant(&v, (GdVariant*)argPtr);
+            value = v;
+            return true;
+        }
+        if (t == GdConstants.VariantInt)
+        {
+            long lv = 0;
+            IntFromVariant(&lv, (GdVariant*)argPtr);
+            value = lv;
+            return true;
+        }
+        return false;
+    }
+
+    public static bool TryReadVariantBool(void* argPtr, out bool value)
+    {
+        value = false;
+        if (argPtr == null) return false;
+        int t = VariantGetType((GdVariant*)argPtr);
+        if (t == GdConstants.VariantBool)
+        {
+            byte v = 0;
+            BoolFromVariant(&v, (GdVariant*)argPtr);
+            value = v != 0;
+            return true;
+        }
+        return false;
+    }
+
+    public static bool TryReadVariantPackedByteArray(void* argPtr, out byte[] bytes)
+    {
+        bytes = [];
+        if (argPtr == null) return false;
+        if (VariantGetType((GdVariant*)argPtr) != GdConstants.VariantPackedByteArray) return false;
+        GdPackedByteArray temp = default;
+        PackedByteArrayFromVariant(&temp, (GdVariant*)argPtr);
+        try
+        {
+            bytes = ReadManagedBytesFromPacked(&temp);
+            return true;
+        }
+        finally
+        {
+            PackedByteArrayDtor(&temp);
+        }
+    }
+
     public static long ReadVariantInt(void* argPtr)
     {
-        long v = 0;
-        IntFromVariant(&v, (GdVariant*)argPtr);
-        return v;
+        return TryReadVariantInt(argPtr, out long v) ? v : 0;
     }
 
     public static double ReadVariantFloat(void* argPtr)
     {
-        double v = 0;
-        FloatFromVariant(&v, (GdVariant*)argPtr);
-        return v;
+        return TryReadVariantFloat(argPtr, out double v) ? v : 0.0;
     }
 
     public static bool ReadVariantBool(void* argPtr)
     {
-        byte v = 0;
-        BoolFromVariant(&v, (GdVariant*)argPtr);
-        return v != 0;
+        return TryReadVariantBool(argPtr, out bool v) && v;
     }
 
     public static long GetPackedByteArraySize(GdPackedByteArray* arr)
@@ -418,7 +539,7 @@ internal static unsafe class GdApi
     public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr)
     {
         long len = GetPackedByteArraySize(arr);
-        if (len <= 0 || len > int.MaxValue)
+        if (len <= 0 || len > 64L * 1024L * 1024L)
         {
             return [];
         }
@@ -437,11 +558,6 @@ internal static unsafe class GdApi
 
     public static byte[] ReadVariantPackedByteArray(void* argPtr)
     {
-        GdPackedByteArray temp = default;
-        PackedByteArrayCtor(&temp, null);
-        PackedByteArrayFromVariant(&temp, (GdVariant*)argPtr);
-        byte[] bytes = ReadManagedBytesFromPacked(&temp);
-        PackedByteArrayDtor(&temp);
-        return bytes;
+        return TryReadVariantPackedByteArray(argPtr, out byte[] bytes) ? bytes : [];
     }
 }

@@ -67,19 +67,50 @@ public sealed class SimulationWorld
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly SpatialCollisionGrid CollisionGrid = new();
     public readonly NavigationGrid Navigation = new();
-    public int NavTopologyVersion { get; private set; }
+    public int BuildingTopologyVersion { get; private set; }
+    public int SurfaceCostVersion { get; private set; }
+    public int NavTopologyVersion => BuildingTopologyVersion + SurfaceCostVersion;
+    private bool _snowNavDirty;
 
-    // Lazy O(1) rail lookup cache (invalidated on building spawn/collapse/rebuild/load)
-    private const int RailTableSize = 4096;
-    private const int RailTableMask = RailTableSize - 1;
-    private readonly long[] _railKeys = new long[RailTableSize];
-    private readonly byte[] _railUsed = new byte[RailTableSize];
+    private readonly List<EntityId> _pendingDestroy = new(32);
+
+    // Lazy O(1) dynamically resizing rail lookup cache (invalidated on building spawn/collapse/rebuild/load)
+    private long[] _railKeys = new long[4096];
+    private byte[] _railUsed = new byte[4096];
+    private int _railCount;
     private bool _railDirty = true;
     private int _railBuiltBldCount = -1;
 
     public void BumpNavTopologyVersion()
     {
-        NavTopologyVersion++;
+        SurfaceCostVersion++;
+    }
+
+    public void MarkSnowNavDirty()
+    {
+        _snowNavDirty = true;
+    }
+
+    public void QueueDestroyEntity(EntityId id)
+    {
+        if (id.IsValid)
+        {
+            _pendingDestroy.Add(id);
+        }
+    }
+
+    public void FlushPendingDestroys()
+    {
+        if (_pendingDestroy.Count == 0) return;
+        for (int i = 0; i < _pendingDestroy.Count; i++)
+        {
+            EntityId id = _pendingDestroy[i];
+            if (Entities.IsAlive(id))
+            {
+                DestroyEntityAndComponents(id);
+            }
+        }
+        _pendingDestroy.Clear();
     }
 
     internal void MarkRailIndexDirty()
@@ -89,20 +120,46 @@ public sealed class SimulationWorld
 
     internal void MarkAllCachesDirty()
     {
-        NavTopologyVersion++;
+        BuildingTopologyVersion++;
         _railDirty = true;
         PipelineGraph.MarkTopologyDirty();
         CollisionGrid.InvalidateBuildings();
         Navigation.Invalidate();
     }
 
-    private static int HashRailTile(long key)
+    private static int HashRailTile(long key, int mask)
     {
         ulong u = (ulong)key;
         u ^= u >> 30;
         u *= 0xBF58476D1CE4E5B9UL;
         u ^= u >> 27;
-        return (int)(u & RailTableMask);
+        return (int)(u & (ulong)mask);
+    }
+
+    private void GrowRailTable()
+    {
+        int newSize = _railKeys.Length * 2;
+        int newMask = newSize - 1;
+        long[] newKeys = new long[newSize];
+        byte[] newUsed = new byte[newSize];
+        for (int i = 0; i < _railKeys.Length; i++)
+        {
+            if (_railUsed[i] == 0) continue;
+            long key = _railKeys[i];
+            int idx = HashRailTile(key, newMask);
+            for (int probe = 0; probe < newSize; probe++)
+            {
+                int slot = (idx + probe) & newMask;
+                if (newUsed[slot] == 0)
+                {
+                    newKeys[slot] = key;
+                    newUsed[slot] = 1;
+                    break;
+                }
+            }
+        }
+        _railKeys = newKeys;
+        _railUsed = newUsed;
     }
 
     public bool IsOperationalRailAt(int tileX, int tileY)
@@ -110,23 +167,30 @@ public sealed class SimulationWorld
         ReadOnlySpan<EntityId> bEntities = Buildings.Entities;
         if (_railDirty || _railBuiltBldCount != bEntities.Length)
         {
-            Array.Clear(_railUsed, 0, RailTableSize);
+            Array.Clear(_railUsed, 0, _railUsed.Length);
+            _railCount = 0;
             Span<BuildingComponent> buildings = Buildings.Data;
             for (int i = 0; i < bEntities.Length; i++)
             {
                 if (buildings[i].DefId is not ((ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation))
                     continue;
                 if ((buildings[i].Flags & BuildingFlags.IsRubble) != 0) continue;
+                if (_railCount * 2 >= _railKeys.Length)
+                {
+                    GrowRailTable();
+                }
+                int mask = _railKeys.Length - 1;
                 ref readonly SimTransform2D tr = ref Transforms.GetRef(bEntities[i]);
                 long key = ((long)(int)MathF.Floor(tr.CurrX) << 32) | (uint)(int)MathF.Floor(tr.CurrY);
-                int idx = HashRailTile(key);
-                for (int probe = 0; probe < RailTableSize; probe++)
+                int idx = HashRailTile(key, mask);
+                for (int probe = 0; probe < _railKeys.Length; probe++)
                 {
-                    int slot = (idx + probe) & RailTableMask;
+                    int slot = (idx + probe) & mask;
                     if (_railUsed[slot] == 0)
                     {
                         _railKeys[slot] = key;
                         _railUsed[slot] = 1;
+                        _railCount++;
                         break;
                     }
                     if (_railKeys[slot] == key) break;
@@ -136,11 +200,12 @@ public sealed class SimulationWorld
             _railBuiltBldCount = bEntities.Length;
         }
 
+        int qMask = _railKeys.Length - 1;
         long qKey = ((long)tileX << 32) | (uint)tileY;
-        int qIdx = HashRailTile(qKey);
-        for (int probe = 0; probe < RailTableSize; probe++)
+        int qIdx = HashRailTile(qKey, qMask);
+        for (int probe = 0; probe < _railKeys.Length; probe++)
         {
-            int slot = (qIdx + probe) & RailTableMask;
+            int slot = (qIdx + probe) & qMask;
             if (_railUsed[slot] == 0) return false;
             if (_railKeys[slot] == qKey) return true;
         }
@@ -204,6 +269,16 @@ public sealed class SimulationWorld
             AmbientTempC = clamped;
             Chunks.MarkAllThermalDirty();
         }
+    }
+
+    internal void RestoreAmbientTempExact(float tempCelsius)
+    {
+        if (!float.IsFinite(tempCelsius))
+        {
+            return;
+        }
+        AmbientTempC = Math.Clamp(tempCelsius, -120f, 60f);
+        Chunks.MarkAllThermalDirty();
     }
 
     public void EnqueueCommand(in SimCommand command)
@@ -283,6 +358,12 @@ public sealed class SimulationWorld
             }
             UpdateThermalGrids();
             SpatialCollisionSystem.ResolveAll(this);
+            FlushPendingDestroys();
+            if (_snowNavDirty && (Clock.Tick % 10) == 0)
+            {
+                _snowNavDirty = false;
+                SurfaceCostVersion++;
+            }
         }
         else
         {
@@ -312,10 +393,14 @@ public sealed class SimulationWorld
 
                 case SimCommandKind.PlaceBuilding:
                 {
+                    if (!float.IsFinite(cmd.Float0) || cmd.Float0 < 0f || cmd.Float0 > ushort.MaxValue)
+                    {
+                        break;
+                    }
                     ushort defId = (ushort)cmd.Float0;
-                    int districtId = cmd.Arg2 & 0xFFFF;
+                    int districtId = Math.Clamp(cmd.Arg2 & 0xFFFF, 0, DistrictPolicies.Length - 1);
                     byte factionId = (byte)((cmd.Arg2 >> 16) & 0xFF);
-                    if (!BuildingCatalog.IsValidBuildingKind(defId))
+                    if (factionId > 3 || !BuildingCatalog.IsValidBuildingKind(defId))
                     {
                         break;
                     }
@@ -334,6 +419,10 @@ public sealed class SimulationWorld
                 case SimCommandKind.PlaceRoad:
                 {
                     byte roadTier = cmd.Flag0;
+                    if (roadTier > 3)
+                    {
+                        break;
+                    }
                     if (IsM1Enabled)
                     {
                         float cost = BuildingCatalog.GetRoadSteelCost(roadTier);
@@ -383,9 +472,17 @@ public sealed class SimulationWorld
                 {
                     float x = BitConverter.Int32BitsToSingle(cmd.Arg0);
                     float y = BitConverter.Int32BitsToSingle(cmd.Arg1);
+                    if (!SimMath.IsFiniteCoord(x) || !SimMath.IsFiniteCoord(y))
+                    {
+                        break;
+                    }
                     CitizenClass cls = (CitizenClass)(cmd.Flag0 & 0x03);
                     bool isMilitia = (cmd.Flag0 & 0x80) != 0;
-                    SpawnCitizen(x, y, cls, isMilitia);
+                    EntityId cid = SpawnCitizen(x, y, cls, isMilitia);
+                    if (IsM1Enabled && !CitizenRoutines.Has(cid))
+                    {
+                        CitizenRoutines.Add(cid, new CitizenRoutineComponent { AssignedShift = ShiftPhase.Day, Phase = RoutinePhase.AtHome });
+                    }
                     break;
                 }
 
@@ -478,8 +575,15 @@ public sealed class SimulationWorld
                     break;
                 }
                 case SimCommandKind.OrderUnitMoveAttack:
-                    IssueOrderToSelectedUnits(BitConverter.Int32BitsToSingle(cmd.Arg0), BitConverter.Int32BitsToSingle(cmd.Arg1));
+                {
+                    float ox = BitConverter.Int32BitsToSingle(cmd.Arg0);
+                    float oy = BitConverter.Int32BitsToSingle(cmd.Arg1);
+                    if (SimMath.IsFiniteCoord(ox) && SimMath.IsFiniteCoord(oy))
+                    {
+                        IssueOrderToSelectedUnits(ox, oy);
+                    }
                     break;
+                }
                 case SimCommandKind.ToggleMilitia:
                     ToggleEmergencyMilitia();
                     break;
@@ -506,7 +610,14 @@ public sealed class SimulationWorld
                     break;
                 }
                 case SimCommandKind.CaptureRivalOutpost:
-                    if (IsM5Enabled) M5WarfareAndDiplomacySystem.CaptureOutpostIntact(this, new EntityId((uint)cmd.Arg0));
+                    if (IsM5Enabled)
+                    {
+                        EntityId opId = new((uint)cmd.Arg0);
+                        if (M5WarfareAndDiplomacySystem.CanPlayerCaptureOutpost(this, opId))
+                        {
+                            M5WarfareAndDiplomacySystem.CaptureOutpostIntact(this, opId);
+                        }
+                    }
                     break;
             }
         }
@@ -541,6 +652,12 @@ public sealed class SimulationWorld
         {
             return false;
         }
+        bool wasBuilding = Buildings.Has(id);
+        if (HeatEmitters.Has(id) && Transforms.Has(id))
+        {
+            ref readonly SimTransform2D htr = ref Transforms.GetRef(id);
+            Chunks.MarkThermalDirtyInRadius((int)MathF.Floor(htr.CurrX), (int)MathF.Floor(htr.CurrY), HeatEmitters.GetRef(id).RadiusTiles);
+        }
         Transforms.Remove(id);
         Buildings.Remove(id);
         HeatEmitters.Remove(id);
@@ -567,7 +684,35 @@ public sealed class SimulationWorld
         ArmoredTrains.Remove(id);
         Artilleries.Remove(id);
         DiplomaticConvoys.Remove(id);
+        if (wasBuilding)
+        {
+            MarkAllCachesDirty();
+        }
         return Entities.Destroy(id);
+    }
+
+    internal void ReattachBuildingComponentsAfterRebuild(EntityId id, int tileX, int tileY, VisualKind kind, byte factionId)
+    {
+        if (kind == VisualKind.BuildingBoiler)
+        {
+            HeatEmitterComponent emitter = new() { HeatOutput = 45f, RadiusTiles = 10, Active = 1 };
+            if (IsM1Enabled)
+            {
+                BuildingDef bDef = BuildingCatalog.Get(VisualKind.BuildingBoiler);
+                emitter.HeatOutput = bDef.HeatOutput;
+                emitter.RadiusTiles = bDef.HeatRadius;
+            }
+            HeatEmitters.Add(id, emitter);
+            Chunks.MarkThermalDirtyInRadius(tileX, tileY, emitter.RadiusTiles);
+        }
+        if (IsM1Enabled)
+        {
+            AttachM1BuildingComponents(id, tileX, tileY, kind);
+            if (factionId != 0 && CombatUnits.Has(id))
+            {
+                CombatUnits.GetRef(id).FactionId = factionId;
+            }
+        }
     }
 
     public EntityId SpawnBuilding(int tileX, int tileY, ushort defId, int districtId = 0, byte rotationStep45 = 0, byte factionId = 0)
@@ -1678,14 +1823,26 @@ public sealed class SimulationWorld
     public string BuildChunkDepositsSummary(int tileX, int tileY)
     {
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk(tileX, tileY);
-        WorldChunk ch = Chunks.GetOrCreateChunk(cc);
-        string zName = ch.Zone switch
+        WorldZone zone;
+        ushort oil, ore, chem;
+        if (Chunks.TryGetChunk(cc, out WorldChunk? ch) && ch != null)
+        {
+            zone = ch.Zone;
+            oil = ch.OilDepositRichness;
+            ore = ch.OreDepositRichness;
+            chem = ch.ChemicalDepositRichness;
+        }
+        else
+        {
+            Chunks.ComputeChunkDeposits(cc, out zone, out oil, out ore, out chem);
+        }
+        string zName = zone switch
         {
             WorldZone.Zone0Core => "Zone 0 · Core",
             WorldZone.Zone1IndustrialBelt => "Zone 1 · Industrial Belt",
             _ => "Zone 2+ · Deep Frontier",
         };
-        return $"{zName} ({cc.X},{cc.Y}) | Oil {ch.OilDepositRichness} · Ore {ch.OreDepositRichness} · Chem {ch.ChemicalDepositRichness}";
+        return $"{zName} ({cc.X},{cc.Y}) | Oil {oil} · Ore {ore} · Chem {chem}";
     }
 
     public string BuildDiplomacySummary()
@@ -2480,7 +2637,7 @@ public sealed class SimulationWorld
             }
             if (snowBucketCrossed)
             {
-                BumpNavTopologyVersion();
+                MarkSnowNavDirty();
             }
             chunk.DirtySurface = true;
         }
@@ -2734,6 +2891,7 @@ public sealed class SimulationWorld
         h.MixByte((byte)Clock.Speed);
         h.MixByte((byte)Clock.CurrentShift);
         h.MixFloat(AmbientTempC);
+        h.MixUInt64(SimRng.State);
         h.MixInt32(Entities.AliveCount);
 
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
@@ -2744,6 +2902,7 @@ public sealed class SimulationWorld
             h.MixInt32(chunk.Coord.X);
             h.MixInt32(chunk.Coord.Y);
             h.MixByte((byte)chunk.Zone);
+            h.MixByte(chunk.IsDormant ? (byte)1 : (byte)0);
             h.MixUInt16(chunk.OilDepositRichness);
             h.MixUInt16(chunk.OreDepositRichness);
             h.MixUInt16(chunk.ChemicalDepositRichness);
@@ -2966,8 +3125,9 @@ public sealed class SimulationWorld
                 h.MixByte(cu.FactionId);
                 h.MixFloat(cu.CurrentHp);
                 h.MixFloat(cu.Ammo);
-                h.MixByte(cu.IsSelected);
-                h.MixUInt16(cu.ControlGroupMask);
+                h.MixByte(cu.HasMoveOrder);
+                h.MixUInt32(cu.TargetEntity.Raw);
+                h.MixByte(cu.InCover);
             }
             h.MixInt32(DualFactories.Count);
             for (int i = 0; i < DualFactories.Count; i++)

@@ -2086,8 +2086,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F4: _toggle_overlay(4)
 			KEY_F5: _toggle_overlay(5)
 			KEY_F9:
-				sim.spawn_nomad_raid()
-				_overlay_dirty = true
+				if OS.is_debug_build():
+					sim.spawn_nomad_raid()
+					_overlay_dirty = true
 			KEY_TAB:
 				_hud_milestones_open = not _hud_milestones_open
 			KEY_Y:
@@ -2126,6 +2127,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if _hud_system_open:
 					_toggle_system_menu()
+				elif _hud_milestones_open:
+					_hud_milestones_open = false
 				elif _hud_diplo_open:
 					_hud_diplo_open = false
 				elif _build_mode:
@@ -2135,14 +2138,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_toggle_system_menu()
 			KEY_V:
-				_additive_diesel = not _additive_diesel
-				sim.toggle_additive_diesel(_additive_diesel)
-				_overlay_dirty = true
+				if OS.is_debug_build():
+					_additive_diesel = not _additive_diesel
+					sim.toggle_additive_diesel(_additive_diesel)
+					_overlay_dirty = true
 			KEY_K:
-				var temps := [-15.0, -30.0, -45.0, -62.0]
-				_climate_cycle_idx = (_climate_cycle_idx + 1) % temps.size()
-				sim.set_ambient_temp(temps[_climate_cycle_idx])
-				_overlay_dirty = true
+				if OS.is_debug_build():
+					var temps := [-15.0, -30.0, -45.0, -62.0]
+					_climate_cycle_idx = (_climate_cycle_idx + 1) % temps.size()
+					sim.set_ambient_temp(temps[_climate_cycle_idx])
+					_overlay_dirty = true
 			KEY_P:
 				sim.trigger_engineer_purge(_selected_entity_raw)
 				_overlay_dirty = true

@@ -17,6 +17,7 @@ public static class SimSaveSerializer
     private const uint M8Tag = 0x384D4343U; // "CCM8" trailing footer
     private const ushort FormatVersionV1 = 1;
     private const ushort FormatVersionV2 = 2;
+    private const ushort FormatVersionV3 = 3;
 
     private const byte FeatM1 = 1 << 0;
     private const byte FeatM2 = 1 << 1;
@@ -44,7 +45,7 @@ public static class SimSaveSerializer
         if (world.IsSandboxMode != 0) featureMask |= FeatSandbox;
 
         w.Write(Magic);
-        w.Write(FormatVersionV2);
+        w.Write(FormatVersionV3);
         w.Write(featureMask);
         w.Write(world.Seed);
 
@@ -55,7 +56,7 @@ public static class SimSaveSerializer
         w.Write(world.AmbientTempC);
         w.Write(world.SimRng.State);
 
-        // Entities (v2 12-bit ushort generations)
+        // Entities (v2/v3 12-bit ushort generations)
         world.Entities.SaveTo(w);
 
         // Chunks (ordered deterministically, plane-separated RLE)
@@ -73,6 +74,7 @@ public static class SimSaveSerializer
             w.Write(ch.ChemicalDepositRichness);
             w.Write(ch.DirtyThermal ? (byte)1 : (byte)0);
             w.Write(ch.IsPopulated);
+            w.Write(ch.IsDormant ? (byte)1 : (byte)0);
 
             for (int i = 0; i < SimConstants.ChunkCellCount; i++) bytePlane[i] = ch.Surface[i].SnowDepth;
             WriteRleBytes(w, bytePlane);
@@ -98,6 +100,16 @@ public static class SimSaveSerializer
 
         WriteCoreAndM1ToM3Body(w, world, isV2: true);
 
+        // v3 forecast schedule persistence
+        w.Write(world.Climate.Forecast.Length);
+        for (int i = 0; i < world.Climate.Forecast.Length; i++)
+        {
+            ForecastSlot fs = world.Climate.Forecast[i];
+            w.Write(fs.StartShiftIndex);
+            w.Write(fs.TargetTempC);
+            w.Write((byte)fs.Tier);
+        }
+
         if (world.IsM5Enabled)
         {
             WriteM5Section(w, world);
@@ -111,7 +123,16 @@ public static class SimSaveSerializer
             w.Write(world.StreamedFrontierChunks);
         }
 
-        return ms.ToArray();
+        w.Flush();
+        byte[] payload = ms.ToArray();
+        uint crc = ComputeCrc32(payload);
+        byte[] withCrc = new byte[payload.Length + 4];
+        Buffer.BlockCopy(payload, 0, withCrc, 0, payload.Length);
+        withCrc[payload.Length] = (byte)(crc & 0xFF);
+        withCrc[payload.Length + 1] = (byte)((crc >> 8) & 0xFF);
+        withCrc[payload.Length + 2] = (byte)((crc >> 16) & 0xFF);
+        withCrc[payload.Length + 3] = (byte)((crc >> 24) & 0xFF);
+        return withCrc;
     }
 
     public static SimulationWorld LoadFromBytes(byte[] data)
@@ -128,9 +149,27 @@ public static class SimSaveSerializer
         if (magic != Magic) throw new InvalidDataException("Invalid Cold Crank save magic.");
         ushort ver = r.ReadUInt16();
 
+        if (ver == FormatVersionV3)
+        {
+            if (data.Length < 20)
+            {
+                throw new InvalidDataException("Save v3 payload is too short.");
+            }
+            int bodyLen = data.Length - 4;
+            uint storedCrc = (uint)data[bodyLen]
+                           | ((uint)data[bodyLen + 1] << 8)
+                           | ((uint)data[bodyLen + 2] << 16)
+                           | ((uint)data[bodyLen + 3] << 24);
+            uint computedCrc = ComputeCrc32(data.AsSpan(0, bodyLen));
+            if (storedCrc != computedCrc)
+            {
+                throw new InvalidDataException($"Save CRC32 mismatch: expected 0x{storedCrc:X8}, computed 0x{computedCrc:X8}.");
+            }
+            return LoadV2OrV3(r, isV3: true, bodyEndPos: bodyLen);
+        }
         if (ver == FormatVersionV2)
         {
-            return LoadV2(r);
+            return LoadV2OrV3(r, isV3: false, bodyEndPos: data.Length);
         }
         if (ver == FormatVersionV1)
         {
@@ -140,7 +179,22 @@ public static class SimSaveSerializer
         throw new InvalidDataException($"Unsupported save version {ver}.");
     }
 
-    private static SimulationWorld LoadV2(BinaryReader r)
+    private static uint ComputeCrc32(ReadOnlySpan<byte> data)
+    {
+        uint crc = 0xFFFFFFFFU;
+        for (int i = 0; i < data.Length; i++)
+        {
+            crc ^= data[i];
+            for (int b = 0; b < 8; b++)
+            {
+                uint mask = (uint)-(int)(crc & 1U);
+                crc = (crc >> 1) ^ (0xEDB88320U & mask);
+            }
+        }
+        return ~crc;
+    }
+
+    private static SimulationWorld LoadV2OrV3(BinaryReader r, bool isV3, long bodyEndPos)
     {
         EnsureRemainingBytes(r, 1 + 8 + 8 + 1 + 8 + 4 + 8);
         byte featureMask = r.ReadByte();
@@ -199,7 +253,7 @@ public static class SimSaveSerializer
         SimulationWorld world = new(seed, enableM1: m1, enableM2: m2, enableM3: m3, enableM5: m5, enableM8: m8);
         world.IsSandboxMode = sandbox ? (byte)1 : (byte)0;
         world.Clock.Restore(tick, speed, acc);
-        world.SetAmbientTempInternal(ambient);
+        world.RestoreAmbientTempExact(ambient);
         world.SimRng = new FixedRng(rngState);
         world.Entities.LoadFrom(r, v2Generations: true);
 
@@ -221,22 +275,28 @@ public static class SimSaveSerializer
 
         for (int c = 0; c < chunkCount; c++)
         {
-            EnsureRemainingBytes(r, 16);
+            EnsureRemainingBytes(r, isV3 ? 17 : 16);
             int cx = r.ReadInt32();
             int cy = r.ReadInt32();
-            _ = r.ReadUInt16(); // OilDepositRichness (deterministic from coord+seed)
-            _ = r.ReadUInt16(); // OreDepositRichness
-            _ = r.ReadUInt16(); // ChemicalDepositRichness
+            if (Math.Abs((long)cx) > 100_000 || Math.Abs((long)cy) > 100_000)
+            {
+                throw new InvalidDataException($"ChunkCoord out of range: ({cx},{cy}).");
+            }
+            ushort oil = r.ReadUInt16();
+            ushort ore = r.ReadUInt16();
+            ushort chem = r.ReadUInt16();
             byte dirtyThermal = r.ReadByte();
             byte isPopulated = r.ReadByte();
-            if (dirtyThermal > 1 || isPopulated > 1)
+            byte isDormant = isV3 ? r.ReadByte() : (byte)0;
+            if (dirtyThermal > 1 || isPopulated > 1 || isDormant > 1)
             {
                 throw new InvalidDataException("Invalid chunk boolean flag.");
             }
 
-            WorldChunk ch = world.Chunks.GetOrCreateChunk(new ChunkCoord(cx, cy));
+            WorldChunk ch = world.Chunks.GetOrCreateChunkWithDeposits(new ChunkCoord(cx, cy), oil, ore, chem);
             ch.DirtyThermal = dirtyThermal != 0;
             ch.IsPopulated = isPopulated;
+            ch.IsDormant = isDormant != 0;
 
             ReadRleBytes(r, pSnow);
             ReadRleBytes(r, pRubble);
@@ -273,6 +333,36 @@ public static class SimSaveSerializer
 
         ReadCoreAndM1ToM3Body(r, world, isV2: true);
 
+        if (isV3)
+        {
+            EnsureRemainingBytes(r, 4);
+            int fLen = r.ReadInt32();
+            if (fLen < 0 || fLen > 64)
+            {
+                throw new InvalidDataException($"Invalid Forecast length {fLen}.");
+            }
+            EnsureRemainingBytes(r, (long)fLen * 9L);
+            for (int i = 0; i < fLen; i++)
+            {
+                int startShift = r.ReadInt32();
+                float targetTemp = Math.Clamp(ReadFiniteFloat(r), -120f, 60f);
+                byte tierRaw = r.ReadByte();
+                if (tierRaw > (byte)ThermalTier.Whiteout)
+                {
+                    throw new InvalidDataException($"Invalid ForecastSlot ThermalTier {tierRaw}.");
+                }
+                if (i < world.Climate.Forecast.Length)
+                {
+                    world.Climate.Forecast[i] = new ForecastSlot
+                    {
+                        StartShiftIndex = startShift,
+                        TargetTempC = targetTemp,
+                        Tier = (ThermalTier)tierRaw,
+                    };
+                }
+            }
+        }
+
         if (world.IsM5Enabled)
         {
             ReadM5Section(r, world);
@@ -282,12 +372,18 @@ public static class SimSaveSerializer
         {
             EnsureRemainingBytes(r, 4 + 1 + 1 + 4);
             uint tag = r.ReadUInt32();
-            if (tag != M8Tag) throw new InvalidDataException("Missing CCM8 footer tag in v2 save.");
+            if (tag != M8Tag) throw new InvalidDataException("Missing CCM8 footer tag in save.");
             world.MatchOutcome = r.ReadByte();
             world.EndlessContinueAccepted = r.ReadByte();
             world.StreamedFrontierChunks = r.ReadInt32();
         }
 
+        if (isV3 && r.BaseStream.Position != bodyEndPos)
+        {
+            throw new InvalidDataException($"Trailing unexpected bytes in v3 save: pos={r.BaseStream.Position}, end={bodyEndPos}.");
+        }
+
+        ValidateCrossPoolInvariants(world);
         world.MarkAllCachesDirty();
         world.ExportSnapshot();
         return world;
@@ -468,7 +564,7 @@ public static class SimSaveSerializer
             throw new InvalidDataException($"AmbientTempC out of bounds: {ambient}.");
         }
         world.Clock.Restore(tick, speed, acc);
-        world.SetAmbientTempInternal(ambient);
+        world.RestoreAmbientTempExact(ambient);
         world.SimRng = new FixedRng(r.ReadUInt64());
     }
 
@@ -685,34 +781,55 @@ public static class SimSaveSerializer
 
     private static void ReadCoreAndM1ToM3Body(BinaryReader r, SimulationWorld world, bool isV2)
     {
-        ReadPool(r, world, world.Transforms, 17, static br => new SimTransform2D
+        ReadPool(r, world, world.Transforms, 17, static br =>
         {
-            PrevX = ReadFiniteFloat(br), PrevY = ReadFiniteFloat(br),
-            CurrX = ReadFiniteFloat(br), CurrY = ReadFiniteFloat(br),
-            RotationStep45 = br.ReadByte(),
+            float px = ReadFiniteCoord(br);
+            float py = ReadFiniteCoord(br);
+            float cx = ReadFiniteCoord(br);
+            float cy = ReadFiniteCoord(br);
+            return new SimTransform2D { PrevX = px, PrevY = py, CurrX = cx, CurrY = cy, RotationStep45 = br.ReadByte() };
         });
 
         if (isV2)
         {
-            ReadPool(r, world, world.Buildings, 21, static br => new BuildingComponent
+            ReadPool(r, world, world.Buildings, 21, static br =>
             {
-                DefId = br.ReadUInt16(), DistrictId = br.ReadInt32(), FactionId = br.ReadByte(), Flags = (BuildingFlags)br.ReadByte(),
-                CurrentHp = ReadFiniteFloat(br), MaxHp = ReadFiniteFloat(br), Band = (IntegrityBand)br.ReadByte(),
-                OutputBuffer = ReadFiniteFloat(br),
+                ushort defId = br.ReadUInt16();
+                int dist = br.ReadInt32();
+                byte fac = br.ReadByte();
+                if (dist < 0 || dist >= 8) throw new InvalidDataException($"Invalid building DistrictId {dist}.");
+                if (fac > 3) throw new InvalidDataException($"Invalid building FactionId {fac}.");
+                return new BuildingComponent
+                {
+                    DefId = defId, DistrictId = dist, FactionId = fac, Flags = (BuildingFlags)br.ReadByte(),
+                    CurrentHp = ReadFiniteFloat(br), MaxHp = ReadFiniteFloat(br), Band = (IntegrityBand)br.ReadByte(),
+                    OutputBuffer = ReadFiniteFloat(br),
+                };
             });
         }
         else
         {
-            ReadPool(r, world, world.Buildings, 17, static br => new BuildingComponent
+            ReadPool(r, world, world.Buildings, 17, static br =>
             {
-                DefId = br.ReadUInt16(), DistrictId = br.ReadInt32(), FactionId = br.ReadByte(), Flags = (BuildingFlags)br.ReadByte(),
-                CurrentHp = ReadFiniteFloat(br), MaxHp = ReadFiniteFloat(br), Band = (IntegrityBand)br.ReadByte(),
+                ushort defId = br.ReadUInt16();
+                int dist = br.ReadInt32();
+                byte fac = br.ReadByte();
+                if (dist < 0 || dist >= 8) throw new InvalidDataException($"Invalid building DistrictId {dist}.");
+                if (fac > 3) throw new InvalidDataException($"Invalid building FactionId {fac}.");
+                return new BuildingComponent
+                {
+                    DefId = defId, DistrictId = dist, FactionId = fac, Flags = (BuildingFlags)br.ReadByte(),
+                    CurrentHp = ReadFiniteFloat(br), MaxHp = ReadFiniteFloat(br), Band = (IntegrityBand)br.ReadByte(),
+                };
             });
         }
 
-        ReadPool(r, world, world.HeatEmitters, 9, static br => new HeatEmitterComponent
+        ReadPool(r, world, world.HeatEmitters, 9, static br =>
         {
-            HeatOutput = ReadFiniteFloat(br), RadiusTiles = br.ReadInt32(), Active = br.ReadByte(),
+            float heat = ReadFiniteFloat(br);
+            int rad = br.ReadInt32();
+            if (rad < 0 || rad > 64) throw new InvalidDataException($"Invalid HeatEmitter RadiusTiles {rad}.");
+            return new HeatEmitterComponent { HeatOutput = heat, RadiusTiles = rad, Active = br.ReadByte() };
         });
         ReadPool(r, world, world.Citizens, 26, static br => new CitizenComponent
         {
@@ -800,12 +917,19 @@ public static class SimSaveSerializer
         {
             BedCapacity = br.ReadByte(), OccupiedBeds = br.ReadByte(), IsHeated = br.ReadByte(), TreatedCount = br.ReadInt32(),
         });
-        ReadPool(r, world, world.TrainingCenters, 18, static br => new TrainingCenterComponent
+        ReadPool(r, world, world.TrainingCenters, 18, static br =>
         {
-            TargetClass = (CitizenClass)br.ReadByte(), Progress = ReadFiniteFloat(br), TrainDurationSeconds = ReadFiniteFloat(br),
-            HasInstructor = br.ReadByte(), TrainedCount = br.ReadInt32(), TraineeEntity = new EntityId(br.ReadUInt32()),
+            CitizenClass cls = (CitizenClass)br.ReadByte();
+            float prog = ReadFiniteFloat(br);
+            float dur = ReadFiniteFloat(br);
+            if (dur <= 0.01f || dur > 10_000f) throw new InvalidDataException($"Invalid TrainingCenter duration {dur}.");
+            return new TrainingCenterComponent
+            {
+                TargetClass = cls, Progress = prog, TrainDurationSeconds = dur,
+                HasInstructor = br.ReadByte(), TrainedCount = br.ReadInt32(), TraineeEntity = new EntityId(br.ReadUInt32()),
+            };
         });
-        ReadPool(r, world, world.CitizenProfiles, 91, static br => new CitizenProfileComponent
+        ReadPool(r, world, world.CitizenProfiles, 90, static br => new CitizenProfileComponent
         {
             NameSeed = br.ReadUInt32(), AgeYears = br.ReadByte(), Traits = (CitizenTraitFlags)br.ReadUInt16(),
             ColdToleranceMult = ReadFiniteFloat(br), HungerRateMult = ReadFiniteFloat(br),
@@ -818,7 +942,7 @@ public static class SimSaveSerializer
             ThoughtCursor = br.ReadByte(), LastThoughtTick = br.ReadInt64(),
         });
 
-        EnsureRemainingBytes(r, 20 + 4);
+        EnsureRemainingBytes(r, 21 + 4);
         ClimateState cl = world.Climate;
         cl.AutoScheduleEnabled = r.ReadByte();
         cl.ManualTempOverride = r.ReadByte();
@@ -838,9 +962,14 @@ public static class SimSaveSerializer
         EnsureRemainingBytes(r, (long)pLen * 9L);
         for (int i = 0; i < pLen; i++)
         {
+            int distId = r.ReadInt32();
+            if (distId < 0 || distId >= 8)
+            {
+                throw new InvalidDataException($"Invalid DistrictPolicy DistrictId {distId}.");
+            }
             DistrictPolicy p = new()
             {
-                DistrictId = r.ReadInt32(),
+                DistrictId = distId,
                 BlizzardProtocol = (BlizzardProtocol)r.ReadByte(),
                 DefaultLogisticsPriority = (LogisticsPriority)r.ReadByte(),
                 RuinPolicy = (RuinPolicy)r.ReadByte(),
@@ -905,20 +1034,36 @@ public static class SimSaveSerializer
             OriginalDefId = br.ReadUInt16(), Destiny = (RuinDestiny)br.ReadByte(), ClearProgress = ReadFiniteFloat(br),
             RebuildProgress = ReadFiniteFloat(br), SalvageSteel = ReadFiniteFloat(br), Priority = (LogisticsPriority)br.ReadByte(),
         });
-        ReadPool(r, world, world.ChemicalFires, 24, static br => new ChemicalFireComponent
+        ReadPool(r, world, world.ChemicalFires, 24, static br =>
         {
-            RemainingSeconds = ReadFiniteFloat(br), InitialSeconds = ReadFiniteFloat(br), RadiusTiles = br.ReadInt32(),
-            SmokeRadiusTiles = br.ReadInt32(), HeatOutput = ReadFiniteFloat(br), SourceDieselVolume = ReadFiniteFloat(br),
+            float rem = ReadFiniteFloat(br);
+            float init = ReadFiniteFloat(br);
+            int rad = br.ReadInt32();
+            int smokeRad = br.ReadInt32();
+            if (rad < 0 || rad > 32 || smokeRad < 0 || smokeRad > 32)
+            {
+                throw new InvalidDataException($"Invalid ChemicalFire radius r={rad} smoke={smokeRad}.");
+            }
+            return new ChemicalFireComponent
+            {
+                RemainingSeconds = rem, InitialSeconds = init, RadiusTiles = rad,
+                SmokeRadiusTiles = smokeRad, HeatOutput = ReadFiniteFloat(br), SourceDieselVolume = ReadFiniteFloat(br),
+            };
         });
-        ReadPool(r, world, world.CombatUnits, 67, static br => new CombatUnitComponent
+        ReadPool(r, world, world.CombatUnits, 64, static br =>
         {
-            FactionId = br.ReadByte(), IsMilitarySelectable = br.ReadByte(), ControlGroupMask = br.ReadUInt16(),
-            MaxHp = ReadFiniteFloat(br), CurrentHp = ReadFiniteFloat(br), AttackDamage = ReadFiniteFloat(br),
-            AttackRange = ReadFiniteFloat(br), AttackCooldown = ReadFiniteFloat(br), CooldownTimer = ReadFiniteFloat(br),
-            Ammo = ReadFiniteFloat(br), MaxAmmo = ReadFiniteFloat(br), FrontFatigue = ReadFiniteFloat(br),
-            MoveOrderX = ReadFiniteFloat(br), MoveOrderY = ReadFiniteFloat(br), HasMoveOrder = br.ReadByte(),
-            TargetEntity = new EntityId(br.ReadUInt32()), InCover = br.ReadByte(), IsSelected = br.ReadByte(),
-            IsRaiderLooting = br.ReadByte(), LootedDiesel = ReadFiniteFloat(br), LootedSteel = ReadFiniteFloat(br),
+            byte fac = br.ReadByte();
+            if (fac > 3) throw new InvalidDataException($"Invalid CombatUnit FactionId {fac}.");
+            return new CombatUnitComponent
+            {
+                FactionId = fac, IsMilitarySelectable = br.ReadByte(), ControlGroupMask = br.ReadUInt16(),
+                MaxHp = ReadFiniteFloat(br), CurrentHp = ReadFiniteFloat(br), AttackDamage = ReadFiniteFloat(br),
+                AttackRange = ReadFiniteFloat(br), AttackCooldown = ReadFiniteFloat(br), CooldownTimer = ReadFiniteFloat(br),
+                Ammo = ReadFiniteFloat(br), MaxAmmo = ReadFiniteFloat(br), FrontFatigue = ReadFiniteFloat(br),
+                MoveOrderX = ReadFiniteFloat(br), MoveOrderY = ReadFiniteFloat(br), HasMoveOrder = br.ReadByte(),
+                TargetEntity = new EntityId(br.ReadUInt32()), InCover = br.ReadByte(), IsSelected = br.ReadByte(),
+                IsRaiderLooting = br.ReadByte(), LootedDiesel = ReadFiniteFloat(br), LootedSteel = ReadFiniteFloat(br),
+            };
         });
         ReadPool(r, world, world.DualFactories, 10, static br => new DualFactoryComponent
         {
@@ -1019,24 +1164,45 @@ public static class SimSaveSerializer
                 OutpostEntity = new EntityId(r.ReadUInt32()),
             };
         }
-        ReadPool(r, world, world.M5UnitKinds, 3, static br => new M5UnitKindComponent { Kind = (VisualKind)br.ReadUInt16(), Faction = (RivalFactionId)br.ReadByte() });
-        ReadPool(r, world, world.ArmoredTrains, 28, static br => new ArmoredTrainComponent
+        ReadPool(r, world, world.M5UnitKinds, 3, static br =>
         {
-            FactionId = br.ReadByte(), RailMinX = ReadFiniteFloat(br), RailMaxX = ReadFiniteFloat(br), RailY = br.ReadInt32(),
-            Direction = br.ReadSByte(), HaltedByBrokenRail = br.ReadByte(), HaltedRailTileX = br.ReadInt32(),
-            CargoSteel = ReadFiniteFloat(br), CargoDiesel = ReadFiniteFloat(br), IsIncendiary = br.ReadByte(),
+            ushort kind = br.ReadUInt16();
+            byte fac = br.ReadByte();
+            if (fac > 3) throw new InvalidDataException($"Invalid M5UnitKind Faction {fac}.");
+            return new M5UnitKindComponent { Kind = (VisualKind)kind, Faction = (RivalFactionId)fac };
         });
-        ReadPool(r, world, world.Artilleries, 26, static br => new ArtilleryComponent
+        ReadPool(r, world, world.ArmoredTrains, 28, static br =>
         {
-            FactionId = br.ReadByte(), FireOnRadarBlip = br.ReadByte(), DispersionRadius = ReadFiniteFloat(br),
-            AmmoPerSalvo = ReadFiniteFloat(br), SalvoCooldown = ReadFiniteFloat(br), SalvoTimer = ReadFiniteFloat(br),
-            TotalSalvosFired = br.ReadInt32(), TotalBlindBlipSalvos = br.ReadInt32(),
+            byte fac = br.ReadByte();
+            if (fac > 3) throw new InvalidDataException($"Invalid ArmoredTrain FactionId {fac}.");
+            return new ArmoredTrainComponent
+            {
+                FactionId = fac, RailMinX = ReadFiniteFloat(br), RailMaxX = ReadFiniteFloat(br), RailY = br.ReadInt32(),
+                Direction = br.ReadSByte(), HaltedByBrokenRail = br.ReadByte(), HaltedRailTileX = br.ReadInt32(),
+                CargoSteel = ReadFiniteFloat(br), CargoDiesel = ReadFiniteFloat(br), IsIncendiary = br.ReadByte(),
+            };
         });
-        ReadPool(r, world, world.DiplomaticConvoys, 23, static br => new DiplomaticConvoyComponent
+        ReadPool(r, world, world.Artilleries, 26, static br =>
         {
-            TargetFaction = (RivalFactionId)br.ReadByte(), ActionKind = br.ReadByte(), PayloadSteel = ReadFiniteFloat(br),
-            PayloadDiesel = ReadFiniteFloat(br), PayloadChemicals = ReadFiniteFloat(br),
-            TargetX = ReadFiniteFloat(br), TargetY = ReadFiniteFloat(br), Delivered = br.ReadByte(),
+            byte fac = br.ReadByte();
+            if (fac > 3) throw new InvalidDataException($"Invalid Artillery FactionId {fac}.");
+            return new ArtilleryComponent
+            {
+                FactionId = fac, FireOnRadarBlip = br.ReadByte(), DispersionRadius = ReadFiniteFloat(br),
+                AmmoPerSalvo = ReadFiniteFloat(br), SalvoCooldown = ReadFiniteFloat(br), SalvoTimer = ReadFiniteFloat(br),
+                TotalSalvosFired = br.ReadInt32(), TotalBlindBlipSalvos = br.ReadInt32(),
+            };
+        });
+        ReadPool(r, world, world.DiplomaticConvoys, 23, static br =>
+        {
+            byte tf = br.ReadByte();
+            if (tf > 3) throw new InvalidDataException($"Invalid DiplomaticConvoy TargetFaction {tf}.");
+            return new DiplomaticConvoyComponent
+            {
+                TargetFaction = (RivalFactionId)tf, ActionKind = br.ReadByte(), PayloadSteel = ReadFiniteFloat(br),
+                PayloadDiesel = ReadFiniteFloat(br), PayloadChemicals = ReadFiniteFloat(br),
+                TargetX = ReadFiniteFloat(br), TargetY = ReadFiniteFloat(br), Delivered = br.ReadByte(),
+            };
         });
     }
 
@@ -1259,6 +1425,66 @@ public static class SimSaveSerializer
             w.Write(entities[i].Raw);
             write(w, in data[i]);
         }
+    }
+
+    private static float ReadFiniteCoord(BinaryReader r)
+    {
+        float v = ReadFiniteFloat(r);
+        if (MathF.Abs(v) > 1_000_000f)
+        {
+            throw new InvalidDataException($"Coordinate out of bounds: {v}.");
+        }
+        return v;
+    }
+
+    private static void ValidateCrossPoolInvariants(SimulationWorld world)
+    {
+        static void RequireTransform<T>(SimulationWorld w, ComponentPool<T> pool, string name) where T : unmanaged
+        {
+            ReadOnlySpan<EntityId> ents = pool.Entities;
+            for (int i = 0; i < ents.Length; i++)
+            {
+                if (!w.Transforms.Has(ents[i]))
+                {
+                    throw new InvalidDataException($"Pool {name} entity {ents[i]} missing SimTransform2D.");
+                }
+            }
+        }
+        static void RequireBuilding<T>(SimulationWorld w, ComponentPool<T> pool, string name) where T : unmanaged
+        {
+            ReadOnlySpan<EntityId> ents = pool.Entities;
+            for (int i = 0; i < ents.Length; i++)
+            {
+                if (!w.Buildings.Has(ents[i]))
+                {
+                    throw new InvalidDataException($"Pool {name} entity {ents[i]} missing BuildingComponent.");
+                }
+            }
+        }
+
+        RequireTransform(world, world.Buildings, "Buildings");
+        RequireTransform(world, world.Citizens, "Citizens");
+        RequireTransform(world, world.Vehicles, "Vehicles");
+        RequireTransform(world, world.Rubbles, "Rubbles");
+        RequireTransform(world, world.ChemicalFires, "ChemicalFires");
+        RequireTransform(world, world.CombatUnits, "CombatUnits");
+        RequireTransform(world, world.CitizenRoutines, "CitizenRoutines");
+        RequireTransform(world, world.ArmoredTrains, "ArmoredTrains");
+        RequireTransform(world, world.Artilleries, "Artilleries");
+        RequireTransform(world, world.DiplomaticConvoys, "DiplomaticConvoys");
+
+        RequireBuilding(world, world.OilWells, "OilWells");
+        RequireBuilding(world, world.PipeNodes, "PipeNodes");
+        RequireBuilding(world, world.Valves, "Valves");
+        RequireBuilding(world, world.Housings, "Housings");
+        RequireBuilding(world, world.Hospitals, "Hospitals");
+        RequireBuilding(world, world.TrainingCenters, "TrainingCenters");
+        RequireBuilding(world, world.Canteens, "Canteens");
+        RequireBuilding(world, world.GreenhouseThermals, "GreenhouseThermals");
+        RequireBuilding(world, world.ShiftSchedules, "ShiftSchedules");
+        RequireBuilding(world, world.ChemicalPlants, "ChemicalPlants");
+        RequireBuilding(world, world.DualFactories, "DualFactories");
+        RequireBuilding(world, world.Rubbles, "Rubbles");
     }
 
     private static void ReadPool<T>(BinaryReader r, SimulationWorld world, ComponentPool<T> pool, int minRecordBytes, ReadItem<T> read) where T : unmanaged
