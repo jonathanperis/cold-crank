@@ -79,8 +79,17 @@ var _snow_particles: CPUParticles3D = null
 var _hud_forecast: Label = null
 var _hud_zone_label: Label = null
 var _hud_title_panel: PanelContainer = null
+var _hud_title_overlay: Control = null
 var _hud_seed_input: LineEdit = null
 var _hud_title_open: bool = false
+var _vignette_mat: ShaderMaterial = null
+var _hud_res_console: Control = null
+var _hud_build_dock: Control = null
+var _hud_policy_led: ColorRect = null
+var _hud_voices_led: ColorRect = null
+var _hud_alert_wrappers: Array[Control] = []
+var _hud_alert_pulse_t: float = 0.0
+var _hud_cit_bars: Dictionary = {}
 var _hud_outcome_panel: PanelContainer = null
 var _hud_outcome_title: Label = null
 var _hud_outcome_continue_btn: Button = null
@@ -710,6 +719,14 @@ func _process(delta: float) -> void:
 		_hud_toast_timer -= delta
 		if _hud_toast_timer <= 0.0 and _hud_toast_label != null:
 			_hud_toast_label.visible = false
+	_hud_alert_pulse_t += delta
+	for ai in range(_hud_alert_wrappers.size()):
+		var aw: Control = _hud_alert_wrappers[ai]
+		if aw.visible:
+			var p := 0.84 + 0.16 * sin(_hud_alert_pulse_t * 5.2 + float(ai) * 1.1)
+			aw.modulate = Color(1.0, 0.94 + 0.06 * p, 0.94 + 0.06 * p, p)
+	if _hud_voices_led != null and _hud_voices_btn != null and _hud_voices_btn.visible:
+		_hud_voices_led.modulate.a = 0.55 + 0.45 * sin(_hud_alert_pulse_t * 4.2)
 	_update_ghost_preview()
 	_hud_timer += delta
 	if _hud_timer >= 0.10:
@@ -1851,6 +1868,11 @@ func _update_lighting_and_atmosphere(delta: float) -> void:
 	if _spindrift_mat != null:
 		_spindrift_mat.set_shader_parameter("day_blend", _day_blend)
 		_spindrift_mat.set_shader_parameter("blizzard_factor", blizzard_factor)
+	if _vignette_mat != null:
+		var amb_t: float = sim.get_ambient_temp()
+		var frost := clampf((-amb_t - 24.0) / 30.0, 0.0, 0.90)
+		_vignette_mat.set_shader_parameter("frost_intensity", frost)
+		_vignette_mat.set_shader_parameter("time_sec", _hud_alert_pulse_t)
 	if _snow_particles != null:
 		_snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
 		_snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
@@ -2294,33 +2316,154 @@ func _make_metal_stylebox(tex_path: String, margin: int = 10, pad_x: int = 10, p
 
 
 func _apply_metal_btn(btn: Button) -> void:
-	btn.add_theme_stylebox_override("normal", _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 6, 8, 4))
-	btn.add_theme_stylebox_override("hover", _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 6, 8, 4))
-	btn.add_theme_stylebox_override("pressed", _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 6, 8, 4))
+	btn.add_theme_stylebox_override("normal", _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 10, 10, 5))
+	btn.add_theme_stylebox_override("hover", _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 10, 10, 5))
+	btn.add_theme_stylebox_override("pressed", _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 10, 10, 5))
 	btn.add_theme_color_override("font_color", SNOW_TEXT)
+	btn.focus_mode = Control.FOCUS_NONE
 
 
-func _apply_socket_btn(btn: Button, pad: int = 7) -> void:
-	btn.add_theme_stylebox_override("normal", _make_metal_stylebox("res://assets/ui/btn_socket_normal.png", 8, pad, pad))
-	btn.add_theme_stylebox_override("hover", _make_metal_stylebox("res://assets/ui/btn_socket_hover.png", 8, pad, pad))
-	btn.add_theme_stylebox_override("pressed", _make_metal_stylebox("res://assets/ui/btn_socket_active.png", 8, pad, pad))
-	btn.add_theme_color_override("font_color", SNOW_TEXT)
+func _apply_accent_btn(btn: Button, accent: Color, bg_mult: float = 0.24, pad_x: int = 10, pad_y: int = 5) -> void:
+	var n := StyleBoxFlat.new()
+	n.bg_color = accent * Color(bg_mult, bg_mult, bg_mult, 0.96)
+	n.bg_color.a = 0.96
+	n.border_color = accent * Color(0.85, 0.85, 0.85, 1.0)
+	n.set_border_width_all(1)
+	n.border_width_top = 2
+	n.set_corner_radius_all(2)
+	n.content_margin_left = pad_x
+	n.content_margin_right = pad_x
+	n.content_margin_top = pad_y
+	n.content_margin_bottom = pad_y
+	var h := n.duplicate() as StyleBoxFlat
+	h.bg_color = accent * Color(bg_mult + 0.14, bg_mult + 0.14, bg_mult + 0.14, 0.98)
+	h.bg_color.a = 0.98
+	h.border_color = accent.lightened(0.32)
+	var p := n.duplicate() as StyleBoxFlat
+	p.bg_color = accent * Color(bg_mult + 0.22, bg_mult + 0.22, bg_mult + 0.22, 1.0)
+	p.bg_color.a = 1.0
+	btn.add_theme_stylebox_override("normal", n)
+	btn.add_theme_stylebox_override("hover", h)
+	btn.add_theme_stylebox_override("pressed", p)
+	btn.add_theme_color_override("font_color", accent.lightened(0.45))
+	btn.focus_mode = Control.FOCUS_NONE
+
+
+func _build_hud_theme(font_semi: Font, font_bold: Font) -> Theme:
+	var t := Theme.new()
+	if font_semi != null:
+		t.default_font = font_semi
+	# Recessed LineEdit styling
+	var le_n := StyleBoxFlat.new()
+	le_n.bg_color = Color(0.04, 0.05, 0.068, 0.98)
+	le_n.border_color = Color(0.34, 0.40, 0.48, 1.0)
+	le_n.set_border_width_all(1)
+	le_n.border_width_top = 2
+	le_n.set_corner_radius_all(2)
+	le_n.content_margin_left = 8
+	le_n.content_margin_right = 8
+	le_n.content_margin_top = 5
+	le_n.content_margin_bottom = 5
+	var le_f := le_n.duplicate() as StyleBoxFlat
+	le_f.border_color = AMBER
+	t.set_stylebox("normal", "LineEdit", le_n)
+	t.set_stylebox("focus", "LineEdit", le_f)
+	t.set_color("font_color", "LineEdit", SNOW_TEXT)
+	t.set_color("caret_color", "LineEdit", AMBER)
+	# Brushed steel & amber HSlider styling
+	var sl_bg := StyleBoxFlat.new()
+	sl_bg.bg_color = Color(0.05, 0.06, 0.08, 0.98)
+	sl_bg.border_color = Color(0.30, 0.35, 0.42, 0.9)
+	sl_bg.set_border_width_all(1)
+	sl_bg.set_corner_radius_all(2)
+	sl_bg.content_margin_top = 3
+	sl_bg.content_margin_bottom = 3
+	var sl_fill := StyleBoxFlat.new()
+	sl_fill.bg_color = AMBER
+	sl_fill.set_corner_radius_all(2)
+	var sl_hi := StyleBoxFlat.new()
+	sl_hi.bg_color = AMBER.lightened(0.25)
+	sl_hi.set_corner_radius_all(2)
+	t.set_stylebox("slider", "HSlider", sl_bg)
+	t.set_stylebox("grabber_area", "HSlider", sl_fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", sl_hi)
+	# OptionButton & PopupMenu styling
+	var ob_n := _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 8, 10, 4)
+	var ob_h := _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 8, 10, 4)
+	var ob_p := _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 8, 10, 4)
+	t.set_stylebox("normal", "OptionButton", ob_n)
+	t.set_stylebox("hover", "OptionButton", ob_h)
+	t.set_stylebox("pressed", "OptionButton", ob_p)
+	t.set_color("font_color", "OptionButton", SNOW_TEXT)
+	var pm_bg := StyleBoxFlat.new()
+	pm_bg.bg_color = Color(0.06, 0.075, 0.095, 0.98)
+	pm_bg.border_color = Color(0.55, 0.48, 0.30, 1.0)
+	pm_bg.set_border_width_all(1)
+	pm_bg.content_margin_left = 6
+	pm_bg.content_margin_right = 6
+	pm_bg.content_margin_top = 6
+	pm_bg.content_margin_bottom = 6
+	t.set_stylebox("panel", "PopupMenu", pm_bg)
+	t.set_color("font_color", "PopupMenu", SNOW_TEXT)
+	# Riveted brass Tooltip styling
+	var tt_bg := StyleBoxFlat.new()
+	tt_bg.bg_color = Color(0.05, 0.065, 0.085, 0.97)
+	tt_bg.border_color = Color(0.76, 0.59, 0.29, 0.95)
+	tt_bg.set_border_width_all(1)
+	tt_bg.border_width_top = 2
+	tt_bg.set_corner_radius_all(2)
+	tt_bg.content_margin_left = 9
+	tt_bg.content_margin_right = 9
+	tt_bg.content_margin_top = 6
+	tt_bg.content_margin_bottom = 6
+	t.set_stylebox("panel", "TooltipPanel", tt_bg)
+	t.set_color("font_color", "TooltipLabel", SNOW_TEXT)
+	if font_bold != null:
+		t.set_font("font", "Button", font_bold)
+	return t
+
+
+func _make_modal_header(title_txt: String, title_col: Color, on_close: Callable, font_bold: Font) -> VBoxContainer:
+	var wrap := VBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	wrap.add_child(row)
+	var lbl := Label.new()
+	lbl.text = title_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if font_bold != null:
+		lbl.add_theme_font_override("font", font_bold)
+	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.add_theme_color_override("font_color", title_col)
+	row.add_child(lbl)
+	var xbtn := Button.new()
+	xbtn.text = "×"
+	xbtn.custom_minimum_size = Vector2(26, 24)
+	_apply_metal_btn(xbtn)
+	xbtn.pressed.connect(on_close)
+	row.add_child(xbtn)
+	var rule := ColorRect.new()
+	rule.color = Color(0.76, 0.59, 0.29, 0.65)
+	rule.custom_minimum_size = Vector2(0, 1)
+	wrap.add_child(rule)
+	return wrap
 
 
 func _build_hud() -> void:
-	# Subtle cold dark-slate cinematic vignette layer BEHIND gameplay HUD
+	# Dynamic cold dark-slate / blizzard crystalline frost vignette layer BEHIND gameplay HUD
 	var vig_layer := CanvasLayer.new()
 	vig_layer.name = "VignetteLayer"
 	vig_layer.layer = 0
 	add_child(vig_layer)
 	if ResourceLoader.exists("res://shaders/cold_vignette.gdshader"):
 		var vig_sh := load("res://shaders/cold_vignette.gdshader") as Shader
-		var vig_mat := ShaderMaterial.new()
-		vig_mat.shader = vig_sh
+		_vignette_mat = ShaderMaterial.new()
+		_vignette_mat.shader = vig_sh
 		var vig_rect := ColorRect.new()
 		vig_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 		vig_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vig_rect.material = vig_mat
+		vig_rect.material = _vignette_mat
 		vig_layer.add_child(vig_rect)
 
 	var layer := CanvasLayer.new()
@@ -2328,11 +2471,9 @@ func _build_hud() -> void:
 	layer.layer = 1
 	add_child(layer)
 
-	var hud_theme := Theme.new()
 	var font_semi: Font = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf") else null
 	var font_bold: Font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf") else null
-	if font_semi != null:
-		hud_theme.default_font = font_semi
+	var hud_theme := _build_hud_theme(font_semi, font_bold)
 
 	_hud_gameplay_root = Control.new()
 	_hud_gameplay_root.name = "GameplayHudRoot"
@@ -2355,140 +2496,73 @@ func _build_hud() -> void:
 	_hud_top_style.bg_color = Color(0.09, 0.11, 0.135, 0.94)
 	_hud_top_style.border_color = Color(0.38, 0.43, 0.49, 1.0)
 	_hud_top_style.set_border_width_all(1)
-	_hud_top_style.content_margin_left = 10
-	_hud_top_style.content_margin_right = 10
-	_hud_top_style.content_margin_top = 6
-	_hud_top_style.content_margin_bottom = 6
+	var metal_panel_sb := _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 26, 22, 16)
+	var metal_amber_sb := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 22, 16)
 
-	var metal_panel_sb := _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 18, 12, 8)
-	var metal_amber_sb := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 18, 12, 8)
-	var inset_sb := _make_metal_stylebox("res://assets/ui/panel_inset_9slice.png", 10, 8, 4)
+	# ── TOP-LEFT: Unified L-Shaped Battleship Steel Resource, Workforce & Morale Console ──
+	var res_console_script := load("res://scripts/ui/hud_resource_console.gd") as Script
+	if res_console_script != null:
+		_hud_res_console = res_console_script.new()
+		_hud_res_console.position = Vector2(8, 4)
+		_hud_gameplay_root.add_child(_hud_res_console)
 
-	# ── TOP-LEFT: Sculpted Chamfered COLD CRANK Tab + 2-Row Stepped Battleship Resource Box (1:1 07-hud-mockup.jpg) ──
-	var title_tab := TextureRect.new()
-	title_tab.texture = load("res://assets/ui/panel_title_tab.png") as Texture2D
-	title_tab.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	title_tab.stretch_mode = TextureRect.STRETCH_SCALE
-	title_tab.offset_left = 18
-	title_tab.offset_top = 4
-	title_tab.offset_right = 182
-	title_tab.offset_bottom = 28
-	_hud_gameplay_root.add_child(title_tab)
-
-	var brand_lbl := Label.new()
-	brand_lbl.text = "COLD CRANK"
-	brand_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	brand_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	brand_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if font_bold != null:
-		brand_lbl.add_theme_font_override("font", font_bold)
-	brand_lbl.add_theme_font_size_override("font_size", 14)
-	brand_lbl.add_theme_color_override("font_color", AMBER)
-	title_tab.add_child(brand_lbl)
-
-	# Upper wide resource strip (432px — balanced right margin past 72▼!)
-	_hud_top_panel = PanelContainer.new()
-	_hud_top_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 18, 16, 6))
-	_hud_top_panel.offset_left = 8
-	_hud_top_panel.offset_top = 24
-	_hud_top_panel.offset_right = 440
-	_hud_top_panel.offset_bottom = 62
-	_hud_gameplay_root.add_child(_hud_top_panel)
-
-	var res_row := HBoxContainer.new()
-	res_row.add_theme_constant_override("separation", 10)
-	res_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_hud_top_panel.add_child(res_row)
+	# Legacy hidden labels retained for diagnostics/script compatibility
 	_hud_res_labels.clear()
-	for spec in [
-		["dsl", "ico_diesel_common.png", "Common Diesel"],
-		["add", "ico_diesel_additive.png", "Additive Diesel"],
-		["stl", "ico_steel.png", "Steel"],
-		["chm", "ico_chemicals.png", "Chemicals"],
-		["fd", "ico_food.png", "Hot Meals"],
-		["am", "ico_ammo.png", "Ammo"],
-	]:
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 4)
-		cell.tooltip_text = spec[2]
-		var ic := TextureRect.new()
-		ic.texture = load("res://assets/ui/" + spec[1]) as Texture2D
-		ic.custom_minimum_size = Vector2(20, 20)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		cell.add_child(ic)
-		var lb := Label.new()
-		lb.text = "0"
-		if font_bold != null:
-			lb.add_theme_font_override("font", font_bold)
-		lb.add_theme_font_size_override("font_size", 17)
-		lb.add_theme_color_override("font_color", SNOW_TEXT)
-		cell.add_child(lb)
-		res_row.add_child(cell)
-		_hud_res_labels[spec[0]] = lb
-
-	# Narrower stepped lower workforce plate (248px, left-aligned directly underneath!)
-	var wrk_panel := PanelContainer.new()
-	wrk_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 16, 12, 5))
-	wrk_panel.offset_left = 8
-	wrk_panel.offset_top = 58
-	wrk_panel.offset_right = 256
-	wrk_panel.offset_bottom = 92
-	_hud_gameplay_root.add_child(wrk_panel)
-
-	var wrk_row := HBoxContainer.new()
-	wrk_row.add_theme_constant_override("separation", 12)
-	wrk_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	wrk_panel.add_child(wrk_row)
-	for spec in [
-		["w", "ico_worker.png", "Workers"],
-		["e", "ico_engineer.png", "Engineers"],
-		["d", "ico_driver.png", "Drivers"],
-		["s", "ico_soldier.png", "Soldiers"],
-	]:
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 4)
-		cell.tooltip_text = spec[2]
-		var ic := TextureRect.new()
-		ic.texture = load("res://assets/ui/" + spec[1]) as Texture2D
-		ic.custom_minimum_size = Vector2(19, 19)
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		cell.add_child(ic)
-		var lb := Label.new()
-		lb.text = "0"
-		if font_bold != null:
-			lb.add_theme_font_override("font", font_bold)
-		lb.add_theme_font_size_override("font_size", 16)
-		lb.add_theme_color_override("font_color", SNOW_TEXT)
-		cell.add_child(lb)
-		wrk_row.add_child(cell)
-		_hud_res_labels[spec[0]] = lb
-
-	# Keep hidden legacy labels updated for scripts/tests & clean tooltip header chrome
-	var mor_lbl := Label.new()
-	mor_lbl.visible = false
-	_hud_gameplay_root.add_child(mor_lbl)
-	_hud_res_labels["mor"] = mor_lbl
-
+	for lk in ["dsl", "add", "stl", "chm", "fd", "am", "w", "e", "d", "s", "mor"]:
+		var hl := Label.new()
+		hl.visible = false
+		_hud_gameplay_root.add_child(hl)
+		_hud_res_labels[lk] = hl
 	_hud_zone_label = Label.new()
 	_hud_zone_label.visible = false
 	_hud_gameplay_root.add_child(_hud_zone_label)
-
 	_hud_resources = Label.new()
 	_hud_resources.visible = false
 	_hud_gameplay_root.add_child(_hud_resources)
+	_hud_clock = Label.new()
+	_hud_clock.visible = false
+	_hud_gameplay_root.add_child(_hud_clock)
+	_hud_pause_badge = Label.new()
+	_hud_pause_badge.text = tr("UI_PAUSED")
+	_hud_pause_badge.modulate.a = 0.0
+	_hud_pause_badge.visible = false
+	_hud_gameplay_root.add_child(_hud_pause_badge)
+	_hud_forecast = Label.new()
+	_hud_forecast.visible = false
+	_hud_gameplay_root.add_child(_hud_forecast)
+	_hud_forecast_icons.clear()
+	_hud_forecast_labels.clear()
 
+	# Sleek Citizen Voices warning ticker ribbon cleanly docked beneath stepped workforce bar
 	_hud_voices_btn = Button.new()
-	_hud_voices_btn.offset_left = 8
-	_hud_voices_btn.offset_top = 98
-	_hud_voices_btn.offset_right = 340
-	_hud_voices_btn.offset_bottom = 122
+	_hud_voices_btn.offset_left = 10
+	_hud_voices_btn.offset_top = 106
+	_hud_voices_btn.offset_right = 330
+	_hud_voices_btn.offset_bottom = 132
 	_hud_voices_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hud_voices_btn.clip_text = true
 	_hud_voices_btn.add_theme_font_size_override("font_size", 12)
-	_apply_metal_btn(_hud_voices_btn)
+	var v_sb := StyleBoxFlat.new()
+	v_sb.bg_color = Color(0.06, 0.075, 0.095, 0.94)
+	v_sb.border_color = Color(0.82, 0.50, 0.20, 0.92)
+	v_sb.set_border_width_all(1)
+	v_sb.border_width_left = 3
+	v_sb.set_corner_radius_all(2)
+	v_sb.content_margin_left = 20
+	v_sb.content_margin_right = 10
+	v_sb.content_margin_top = 3
+	v_sb.content_margin_bottom = 3
+	_hud_voices_btn.add_theme_stylebox_override("normal", v_sb)
+	_hud_voices_btn.add_theme_stylebox_override("hover", v_sb)
+	_hud_voices_btn.add_theme_stylebox_override("pressed", v_sb)
+	_hud_voices_btn.add_theme_color_override("font_color", Color(0.98, 0.88, 0.68))
 	_hud_voices_btn.visible = false
+	_hud_voices_led = ColorRect.new()
+	_hud_voices_led.color = AMBER
+	_hud_voices_led.position = Vector2(8, 10)
+	_hud_voices_led.size = Vector2(6, 6)
+	_hud_voices_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_voices_btn.add_child(_hud_voices_led)
 	_hud_voices_btn.pressed.connect(func():
 		var cid: int = sim.find_citizen_with_top_thought(0)
 		if cid != 0:
@@ -2502,135 +2576,49 @@ func _build_hud() -> void:
 	)
 	_hud_gameplay_root.add_child(_hud_voices_btn)
 
-	# ── TOP-CENTER: Unified Sculpted Pod + Protruding Brass Medallion + [▶][||][1x][2x][4x] + Chamfered Weather Tray ──
-	var center_vbox := VBoxContainer.new()
-	center_vbox.anchor_left = 0.5
-	center_vbox.anchor_right = 0.5
-	center_vbox.offset_left = -246
-	center_vbox.offset_right = 246
-	center_vbox.offset_top = 2
-	center_vbox.offset_bottom = 128
-	center_vbox.add_theme_constant_override("separation", 2)
-	center_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_gameplay_root.add_child(center_vbox)
-
-	var pod_row := HBoxContainer.new()
-	pod_row.add_theme_constant_override("separation", -8)
-	pod_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	pod_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center_vbox.add_child(pod_row)
-
+	# ── TOP-CENTER: Unified Climate Instrument Pod + Brass Medallion + Speed Bay + 48h Weather Tray ──
 	var gauge_script := load("res://scripts/ui/climate_gauge_cluster.gd") as Script
 	if gauge_script != null:
 		_hud_gauge_cluster = gauge_script.new()
-		pod_row.add_child(_hud_gauge_cluster)
+		_hud_gauge_cluster.anchor_left = 0.5
+		_hud_gauge_cluster.anchor_right = 0.5
+		_hud_gauge_cluster.offset_left = -240
+		_hud_gauge_cluster.offset_right = 240
+		_hud_gauge_cluster.offset_top = 4
+		_hud_gauge_cluster.offset_bottom = 132
+		_hud_gauge_cluster.play_pressed.connect(func(): _set_speed(_last_active_speed))
+		_hud_gauge_cluster.pause_toggled.connect(_toggle_pause)
+		_hud_gauge_cluster.speed_selected.connect(func(spd: int): _set_speed(spd))
+		_hud_gameplay_root.add_child(_hud_gauge_cluster)
+		_hud_speed_btns = _hud_gauge_cluster.get_speed_buttons()
 
-	# Right riveted steel wing housing [▶] [||] [1x] [2x] [4x] switches cleanly aligned to medallion wing
-	var spd_wing := PanelContainer.new()
-	spd_wing.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 14, 10, 6))
-	spd_wing.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pod_row.add_child(spd_wing)
-
-	var spd_row := HBoxContainer.new()
-	spd_row.add_theme_constant_override("separation", 3)
-	spd_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	spd_wing.add_child(spd_row)
-
-	var play_btn := Button.new()
-	play_btn.text = "▶"
-	play_btn.custom_minimum_size = Vector2(28, 30)
-	play_btn.add_theme_font_size_override("font_size", 11)
-	_apply_metal_btn(play_btn)
-	play_btn.pressed.connect(func(): _set_speed(_last_active_speed))
-	spd_row.add_child(play_btn)
-
-	var pause_btn := Button.new()
-	pause_btn.text = "||"
-	pause_btn.custom_minimum_size = Vector2(28, 30)
-	pause_btn.add_theme_font_size_override("font_size", 11)
-	_apply_metal_btn(pause_btn)
-	pause_btn.pressed.connect(_toggle_pause)
-	spd_row.add_child(pause_btn)
-	_hud_speed_btns[0] = pause_btn
-
-	for spd in [1, 2, 4]:
-		var btn := Button.new()
-		btn.text = "%dx" % spd
-		btn.custom_minimum_size = Vector2(30, 30)
-		btn.add_theme_font_size_override("font_size", 12)
-		_apply_metal_btn(btn)
-		btn.pressed.connect(func(): _set_speed(spd))
-		spd_row.add_child(btn)
-		_hud_speed_btns[spd] = btn
-
-	_hud_clock = Label.new()
-	_hud_clock.visible = false
-	_hud_gameplay_root.add_child(_hud_clock)
-
-	_hud_pause_badge = Label.new()
-	_hud_pause_badge.text = tr("UI_PAUSED")
-	_hud_pause_badge.visible = false
-	_hud_gameplay_root.add_child(_hud_pause_badge)
-
-	# Chamfered dark riveted 4-icon weather forecast tray suspended beneath center pod
-	var fc_tray := TextureRect.new()
-	fc_tray.texture = load("res://assets/ui/panel_weather_tray.png") as Texture2D
-	fc_tray.custom_minimum_size = Vector2(268, 38)
-	fc_tray.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fc_tray.stretch_mode = TextureRect.STRETCH_SCALE
-	fc_tray.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	center_vbox.add_child(fc_tray)
-
-	var fc_row := HBoxContainer.new()
-	fc_row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fc_row.offset_left = 14
-	fc_row.offset_right = -14
-	fc_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	fc_row.add_theme_constant_override("separation", 14)
-	fc_tray.add_child(fc_row)
-	_hud_forecast_icons.clear()
-	_hud_forecast_labels.clear()
-	for fi in range(4):
-		var slot := HBoxContainer.new()
-		slot.add_theme_constant_override("separation", 3)
-		var wic := TextureRect.new()
-		wic.custom_minimum_size = Vector2(23, 23)
-		wic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		wic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		wic.texture = load("res://assets/ui/ico_wx_snow.png") as Texture2D
-		slot.add_child(wic)
-		var wlb := Label.new()
-		wlb.text = "--°"
-		wlb.add_theme_font_size_override("font_size", 11)
-		wlb.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
-		slot.add_child(wlb)
-		fc_row.add_child(slot)
-		_hud_forecast_icons.append(wic)
-		_hud_forecast_labels.append(wlb)
-
-	_hud_forecast = Label.new()
-	_hud_forecast.visible = false
-	_hud_gameplay_root.add_child(_hud_forecast)
-
-	# ── TOP-RIGHT: Riveted Battleship Steel Utility Tabs ──
+	# ── TOP-RIGHT: Riveted Battleship Steel Utility Command Bar ──
 	var tr_panel := PanelContainer.new()
-	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 14, 10, 4))
+	tr_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 16, 10, 6))
 	tr_panel.anchor_left = 1.0
 	tr_panel.anchor_right = 1.0
-	tr_panel.offset_left = -270
+	tr_panel.offset_left = -366
 	tr_panel.offset_right = -8
 	tr_panel.offset_top = 6
-	tr_panel.offset_bottom = 40
+	tr_panel.offset_bottom = 44
 	_hud_gameplay_root.add_child(tr_panel)
 
 	var tr_row := HBoxContainer.new()
-	tr_row.add_theme_constant_override("separation", 3)
+	tr_row.add_theme_constant_override("separation", 4)
+	tr_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tr_panel.add_child(tr_row)
 
 	_hud_policy_btn = Button.new()
-	_hud_policy_btn.add_theme_font_size_override("font_size", 11)
+	_hud_policy_btn.add_theme_font_size_override("font_size", 12)
+	_hud_policy_btn.custom_minimum_size = Vector2(104, 26)
 	_hud_policy_btn.text = tr("UI_POLICY_MANUAL")
 	_apply_metal_btn(_hud_policy_btn)
+	_hud_policy_led = ColorRect.new()
+	_hud_policy_led.color = CYAN
+	_hud_policy_led.position = Vector2(7, 10)
+	_hud_policy_led.size = Vector2(5, 5)
+	_hud_policy_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_policy_btn.add_child(_hud_policy_led)
 	_hud_policy_btn.pressed.connect(func():
 		sim.toggle_district_blizzard_policy(0)
 		_overlay_dirty = true
@@ -2638,90 +2626,139 @@ func _build_hud() -> void:
 	tr_row.add_child(_hud_policy_btn)
 
 	_hud_diplo_btn = Button.new()
-	_hud_diplo_btn.add_theme_font_size_override("font_size", 11)
+	_hud_diplo_btn.add_theme_font_size_override("font_size", 12)
+	_hud_diplo_btn.custom_minimum_size = Vector2(78, 26)
 	_hud_diplo_btn.text = tr("UI_DIPLO_BTN")
 	_apply_metal_btn(_hud_diplo_btn)
-	_hud_diplo_btn.pressed.connect(func():
-		_hud_diplo_open = not _hud_diplo_open
-	)
+	_hud_diplo_btn.pressed.connect(func(): _hud_diplo_open = not _hud_diplo_open)
 	tr_row.add_child(_hud_diplo_btn)
 
 	_hud_milestones_btn = Button.new()
-	_hud_milestones_btn.add_theme_font_size_override("font_size", 11)
+	_hud_milestones_btn.add_theme_font_size_override("font_size", 12)
+	_hud_milestones_btn.custom_minimum_size = Vector2(78, 26)
 	_hud_milestones_btn.text = tr("UI_MILESTONES_BTN")
 	_apply_metal_btn(_hud_milestones_btn)
-	_hud_milestones_btn.pressed.connect(func():
-		_hud_milestones_open = not _hud_milestones_open
-	)
+	_hud_milestones_btn.pressed.connect(func(): _hud_milestones_open = not _hud_milestones_open)
 	tr_row.add_child(_hud_milestones_btn)
 
 	_hud_menu_btn = Button.new()
-	_hud_menu_btn.add_theme_font_size_override("font_size", 11)
+	_hud_menu_btn.add_theme_font_size_override("font_size", 12)
+	_hud_menu_btn.custom_minimum_size = Vector2(58, 26)
 	_hud_menu_btn.text = tr("UI_MENU_BTN")
 	_apply_metal_btn(_hud_menu_btn)
 	_hud_menu_btn.pressed.connect(_toggle_system_menu)
 	tr_row.add_child(_hud_menu_btn)
 
-	# RCT Individual Citizen Inspector Card (left side, visible only when a Citizen is selected)
-	var cit_style := metal_amber_sb
+	# ── CITIZEN INSPECTOR CARD (Structured header + 4 color-coded vital bars) ──
 	_hud_citizen_panel = PanelContainer.new()
-	_hud_citizen_panel.add_theme_stylebox_override("panel", cit_style)
-	_hud_citizen_panel.offset_left = 8
-	_hud_citizen_panel.offset_top = 154
-	_hud_citizen_panel.offset_right = 370
-	_hud_citizen_panel.offset_bottom = 358
+	_hud_citizen_panel.add_theme_stylebox_override("panel", metal_amber_sb)
+	_hud_citizen_panel.offset_left = 10
+	_hud_citizen_panel.offset_top = 148
+	_hud_citizen_panel.offset_right = 374
+	_hud_citizen_panel.offset_bottom = 412
 	_hud_citizen_panel.visible = false
 	_hud_gameplay_root.add_child(_hud_citizen_panel)
 
 	var cit_vbox := VBoxContainer.new()
 	cit_vbox.add_theme_constant_override("separation", 6)
 	_hud_citizen_panel.add_child(cit_vbox)
+	cit_vbox.add_child(_make_modal_header("CITIZEN DOSSIER", AMBER, _clear_selection, font_bold))
+
+	var bars_grid := GridContainer.new()
+	bars_grid.columns = 2
+	bars_grid.add_theme_constant_override("h_separation", 10)
+	bars_grid.add_theme_constant_override("v_separation", 4)
+	cit_vbox.add_child(bars_grid)
+	_hud_cit_bars.clear()
+	for bspec in [
+		["temp", "TEMP", CYAN],
+		["health", "HEALTH", Color(0.36, 0.88, 0.62)],
+		["hunger", "HUNGER", AMBER],
+		["morale", "MORALE", Color(0.95, 0.78, 0.34)],
+	]:
+		var bv := VBoxContainer.new()
+		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bv.add_theme_constant_override("separation", 2)
+		var bh := HBoxContainer.new()
+		var bl := Label.new()
+		bl.text = bspec[1]
+		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bl.add_theme_font_size_override("font_size", 10)
+		bl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.88))
+		bh.add_child(bl)
+		var bval := Label.new()
+		bval.text = "--"
+		bval.add_theme_font_size_override("font_size", 10)
+		bval.add_theme_color_override("font_color", SNOW_TEXT)
+		bh.add_child(bval)
+		bv.add_child(bh)
+		var pb := ProgressBar.new()
+		pb.min_value = 0.0
+		pb.max_value = 100.0
+		pb.value = 75.0
+		pb.show_percentage = false
+		pb.custom_minimum_size = Vector2(0, 7)
+		var pbg := StyleBoxFlat.new()
+		pbg.bg_color = Color(0.04, 0.05, 0.07, 1.0)
+		pbg.border_color = Color(0.24, 0.29, 0.35, 0.9)
+		pbg.set_border_width_all(1)
+		var pfg := StyleBoxFlat.new()
+		pfg.bg_color = bspec[2]
+		pb.add_theme_stylebox_override("background", pbg)
+		pb.add_theme_stylebox_override("fill", pfg)
+		bv.add_child(pb)
+		bars_grid.add_child(bv)
+		_hud_cit_bars[bspec[0]] = [pb, bval]
 
 	_hud_citizen_text = Label.new()
 	_hud_citizen_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_citizen_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hud_citizen_text.add_theme_font_size_override("font_size", 12)
 	_hud_citizen_text.add_theme_color_override("font_color", SNOW_TEXT)
 	cit_vbox.add_child(_hud_citizen_text)
 
 	var cit_btns := HBoxContainer.new()
 	cit_btns.add_theme_constant_override("separation", 6)
 	cit_vbox.add_child(cit_btns)
-
 	_hud_follow_btn = Button.new()
 	_hud_follow_btn.text = tr("UI_FOLLOW_CAM")
-	_apply_metal_btn(_hud_follow_btn)
+	_hud_follow_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_apply_accent_btn(_hud_follow_btn, CYAN, 0.20)
 	_hud_follow_btn.pressed.connect(func():
-		if _follow_entity_raw == _selected_entity_raw:
-			_follow_entity_raw = 0
-		else:
-			_follow_entity_raw = _selected_entity_raw
+		_follow_entity_raw = 0 if _follow_entity_raw == _selected_entity_raw else _selected_entity_raw
 	)
 	cit_btns.add_child(_hud_follow_btn)
-
 	var close_cit_btn := Button.new()
 	close_cit_btn.text = tr("UI_CLOSE")
 	_apply_metal_btn(close_cit_btn)
 	close_cit_btn.pressed.connect(_clear_selection)
 	cit_btns.add_child(close_cit_btn)
 
-	# ── RIGHT EDGE: Luminous Backlit Octagonal Alert Icon Tiles (matches 07-hud-mockup.jpg!) ──
+	# ── RIGHT EDGE: Pulsing Backlit Octagonal Alert Badges + Dark Tag Strips ──
 	var alert_col := VBoxContainer.new()
 	alert_col.anchor_left = 1.0
 	alert_col.anchor_right = 1.0
-	alert_col.offset_left = -68
-	alert_col.offset_right = -10
-	alert_col.offset_top = 48
-	alert_col.offset_bottom = 264
+	alert_col.offset_left = -74
+	alert_col.offset_right = -8
+	alert_col.offset_top = 56
+	alert_col.offset_bottom = 320
 	alert_col.add_theme_constant_override("separation", 10)
 	_hud_gameplay_root.add_child(alert_col)
 
 	_hud_alert_badges.clear()
+	_hud_alert_wrappers.clear()
 	for aspec in [
-		["alert_badge_red.png", "ico_alert_coldcrank.png"],
-		["alert_badge_red.png", "ico_alert_raid.png"],
-		["alert_badge_amber.png", "ico_alert_fuel.png"],
+		["alert_badge_red.png", "ico_alert_coldcrank.png", tr("UI_ALERT_TAG_CRANK"), RED],
+		["alert_badge_red.png", "ico_alert_raid.png", tr("UI_ALERT_TAG_RAID"), RED],
+		["alert_badge_amber.png", "ico_alert_fuel.png", tr("UI_ALERT_TAG_FUEL"), AMBER],
 	]:
+		var aw := VBoxContainer.new()
+		aw.add_theme_constant_override("separation", 2)
+		aw.alignment = BoxContainer.ALIGNMENT_CENTER
+		aw.visible = false
 		var ab := Button.new()
-		ab.custom_minimum_size = Vector2(58, 58)
+		ab.custom_minimum_size = Vector2(62, 62)
+		ab.focus_mode = Control.FOCUS_NONE
 		var bg_sb := StyleBoxTexture.new()
 		bg_sb.texture = load("res://assets/ui/" + aspec[0]) as Texture2D
 		ab.add_theme_stylebox_override("normal", bg_sb)
@@ -2730,57 +2767,78 @@ func _build_hud() -> void:
 		ab.icon = load("res://assets/ui/" + aspec[1]) as Texture2D
 		ab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		ab.expand_icon = true
-		ab.visible = false
 		ab.pressed.connect(_jump_to_first_alert)
-		alert_col.add_child(ab)
-		_hud_alert_badges.append(ab)
+		aw.add_child(ab)
 
-	# Keep hidden legacy alert container for test/API compatibility
+		var tag_p := PanelContainer.new()
+		var tsb := StyleBoxFlat.new()
+		tsb.bg_color = Color(0.05, 0.06, 0.08, 0.94)
+		tsb.border_color = aspec[3]
+		tsb.set_border_width_all(1)
+		tsb.set_corner_radius_all(2)
+		tsb.content_margin_left = 2
+		tsb.content_margin_right = 2
+		tsb.content_margin_top = 1
+		tsb.content_margin_bottom = 1
+		tag_p.add_theme_stylebox_override("panel", tsb)
+		var tag_l := Label.new()
+		tag_l.text = aspec[2]
+		tag_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if font_bold != null:
+			tag_l.add_theme_font_override("font", font_bold)
+		tag_l.add_theme_font_size_override("font_size", 9)
+		tag_l.add_theme_color_override("font_color", (aspec[3] as Color).lightened(0.35))
+		tag_p.add_child(tag_l)
+		aw.add_child(tag_p)
+
+		alert_col.add_child(aw)
+		_hud_alert_badges.append(ab)
+		_hud_alert_wrappers.append(aw)
+
 	_hud_alerts_panel = PanelContainer.new()
 	_hud_alerts_panel.visible = false
 	_hud_gameplay_root.add_child(_hud_alerts_panel)
 	_hud_alerts_btn = Button.new()
 	_hud_alerts_panel.add_child(_hud_alerts_btn)
 
-	# Milestones card (toggle via Tab or Milestones button)
+	# Milestones Drawer (clean clearance left of right-edge alert stack!)
 	_hud_milestones_panel = PanelContainer.new()
 	_hud_milestones_panel.add_theme_stylebox_override("panel", metal_amber_sb)
 	_hud_milestones_panel.anchor_left = 1.0
 	_hud_milestones_panel.anchor_right = 1.0
-	_hud_milestones_panel.offset_left = -360
-	_hud_milestones_panel.offset_top = 120
-	_hud_milestones_panel.offset_right = -72
-	_hud_milestones_panel.offset_bottom = 270
+	_hud_milestones_panel.offset_left = -386
+	_hud_milestones_panel.offset_top = 56
+	_hud_milestones_panel.offset_right = -86
+	_hud_milestones_panel.offset_bottom = 236
 	_hud_milestones_panel.visible = false
 	_hud_gameplay_root.add_child(_hud_milestones_panel)
 
+	var ms_vbox := VBoxContainer.new()
+	ms_vbox.add_theme_constant_override("separation", 6)
+	_hud_milestones_panel.add_child(ms_vbox)
+	ms_vbox.add_child(_make_modal_header(tr("SIM_MS_TITLE"), AMBER, func(): _hud_milestones_open = false, font_bold))
 	_hud_milestones_text = Label.new()
 	_hud_milestones_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hud_milestones_text.add_theme_font_size_override("font_size", 12)
 	_hud_milestones_text.add_theme_color_override("font_color", SNOW_TEXT)
-	_hud_milestones_panel.add_child(_hud_milestones_text)
+	ms_vbox.add_child(_hud_milestones_text)
 
-	# M5 Pragmatic Diplomacy Panel (toggle via Y or Diplo button)
+	# Pragmatic Diplomacy Drawer
 	_hud_diplo_panel = PanelContainer.new()
 	_hud_diplo_panel.add_theme_stylebox_override("panel", metal_panel_sb)
 	_hud_diplo_panel.anchor_left = 1.0
 	_hud_diplo_panel.anchor_right = 1.0
-	_hud_diplo_panel.offset_left = -360
-	_hud_diplo_panel.offset_top = 280
-	_hud_diplo_panel.offset_right = -72
-	_hud_diplo_panel.offset_bottom = 485
+	_hud_diplo_panel.offset_left = -386
+	_hud_diplo_panel.offset_top = 244
+	_hud_diplo_panel.offset_right = -86
+	_hud_diplo_panel.offset_bottom = 478
 	_hud_diplo_panel.visible = false
 	_hud_gameplay_root.add_child(_hud_diplo_panel)
 
 	var dip_vbox := VBoxContainer.new()
-	dip_vbox.add_theme_constant_override("separation", 5)
+	dip_vbox.add_theme_constant_override("separation", 6)
 	_hud_diplo_panel.add_child(dip_vbox)
-
-	var dip_title := Label.new()
-	dip_title.text = tr("UI_DIPLO_TITLE")
-	dip_title.add_theme_font_size_override("font_size", 13)
-	dip_title.add_theme_color_override("font_color", CYAN)
-	dip_vbox.add_child(dip_title)
+	dip_vbox.add_child(_make_modal_header(tr("UI_DIPLO_TITLE"), CYAN, func(): _hud_diplo_open = false, font_bold))
 
 	_hud_diplo_text = Label.new()
 	_hud_diplo_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2788,11 +2846,11 @@ func _build_hud() -> void:
 	_hud_diplo_text.add_theme_color_override("font_color", SNOW_TEXT)
 	dip_vbox.add_child(_hud_diplo_text)
 
-	for ds in [["UI_DIP_NOMAD_TRIBUTE", 1, 1], ["UI_DIP_TRENCH_TRUCE", 2, 2], ["UI_DIP_RAIL_TRADE", 3, 3]]:
+	for ds in [["UI_DIP_NOMAD_TRIBUTE", 1, 1, AMBER], ["UI_DIP_TRENCH_TRUCE", 2, 2, CYAN], ["UI_DIP_RAIL_TRADE", 3, 3, Color(0.36, 0.88, 0.62)]]:
 		var db := Button.new()
 		db.text = tr(ds[0])
 		db.add_theme_font_size_override("font_size", 12)
-		_apply_metal_btn(db)
+		_apply_accent_btn(db, ds[3], 0.18, 10, 5)
 		var fid: int = ds[1]
 		var akind: int = ds[2]
 		db.pressed.connect(func():
@@ -2801,55 +2859,30 @@ func _build_hud() -> void:
 		)
 		dip_vbox.add_child(db)
 
-	# ── BOTTOM-LEFT: Stepped Metallic F1–F5 Tabs Fused Above 180x180 Chamfered CRT Radar Cabinet ──
-	var radar_stack := VBoxContainer.new()
-	radar_stack.anchor_top = 1.0
-	radar_stack.anchor_bottom = 1.0
-	radar_stack.offset_left = 8
-	radar_stack.offset_right = 188
-	radar_stack.offset_top = -216
-	radar_stack.offset_bottom = -8
-	radar_stack.add_theme_constant_override("separation", 0)
-	_hud_gameplay_root.add_child(radar_stack)
-
-	var f_row := HBoxContainer.new()
-	f_row.add_theme_constant_override("separation", 2)
-	f_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	radar_stack.add_child(f_row)
-
-	var f_specs := [
-		[1, "F1", "UI_OVERLAY_HEAT"],
-		[2, "F2", "UI_OVERLAY_DIESEL"],
-		[3, "F3", "UI_OVERLAY_SNOW"],
-		[4, "F4", "UI_OVERLAY_RADAR"],
-		[5, "F5", "UI_OVERLAY_DIST"],
-	]
-	for fs in f_specs:
-		var fb := Button.new()
-		fb.text = fs[1]
-		fb.tooltip_text = tr(fs[2])
-		fb.custom_minimum_size = Vector2(34, 26)
-		fb.add_theme_font_size_override("font_size", 11)
-		_apply_socket_btn(fb, 2)
-		var fm: int = fs[0]
-		fb.pressed.connect(func(): _toggle_overlay(fm))
-		f_row.add_child(fb)
-		if fm == 1: _hud_f1_btn = fb
-		elif fm == 2: _hud_f2_btn = fb
-		elif fm == 3: _hud_f3_btn = fb
-		elif fm == 4: _hud_f4_btn = fb
-		elif fm == 5: _hud_f5_btn = fb
-
+	# ── BOTTOM-LEFT: Unified Armored Phosphor CRT Radar Cabinet + Fused F1–F5 Deck ──
 	var radar_script := load("res://scripts/ui/crt_radar_minimap.gd") as Script
 	if radar_script != null:
 		_hud_crt_radar = radar_script.new()
+		_hud_crt_radar.anchor_top = 1.0
+		_hud_crt_radar.anchor_bottom = 1.0
+		_hud_crt_radar.offset_left = 8
+		_hud_crt_radar.offset_right = 220
+		_hud_crt_radar.offset_top = -252
+		_hud_crt_radar.offset_bottom = -8
 		_hud_crt_radar.pan_requested.connect(func(wpos: Vector2):
 			_camera_rig.position = Vector3(wpos.x, 0.0, wpos.y)
 		)
-		radar_stack.add_child(_hud_crt_radar)
+		_hud_crt_radar.overlay_requested.connect(func(mode: int): _toggle_overlay(mode))
+		_hud_gameplay_root.add_child(_hud_crt_radar)
+		var fbtns: Dictionary = _hud_crt_radar.get_overlay_buttons()
+		_hud_f1_btn = fbtns.get(1, null)
+		_hud_f2_btn = fbtns.get(2, null)
+		_hud_f3_btn = fbtns.get(3, null)
+		_hud_f4_btn = fbtns.get(4, null)
+		_hud_f5_btn = fbtns.get(5, null)
 
-	# ── SYSTEM / PAUSE MODAL (always on top of root layer) ──
-	var sys_style := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 14, 18, 14)
+	# ── SYSTEM / PAUSE MODAL ──
+	var sys_style := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 20, 16)
 	_hud_system_panel = PanelContainer.new()
 	_hud_system_panel.theme = hud_theme
 	_hud_system_panel.add_theme_stylebox_override("panel", sys_style)
@@ -2857,10 +2890,10 @@ func _build_hud() -> void:
 	_hud_system_panel.anchor_right = 0.5
 	_hud_system_panel.anchor_top = 0.5
 	_hud_system_panel.anchor_bottom = 0.5
-	_hud_system_panel.offset_left = -255
-	_hud_system_panel.offset_right = 255
-	_hud_system_panel.offset_top = -230
-	_hud_system_panel.offset_bottom = 230
+	_hud_system_panel.offset_left = -275
+	_hud_system_panel.offset_right = 275
+	_hud_system_panel.offset_top = -270
+	_hud_system_panel.offset_bottom = 220
 	_hud_system_panel.visible = false
 	layer.add_child(_hud_system_panel)
 
@@ -2869,22 +2902,24 @@ func _build_hud() -> void:
 	_hud_system_panel.add_child(sys_vbox)
 
 	var sys_hdr := HBoxContainer.new()
+	sys_hdr.add_theme_constant_override("separation", 6)
 	sys_vbox.add_child(sys_hdr)
 	var sys_title := Label.new()
 	sys_title.text = tr("UI_SYS_TITLE")
 	sys_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sys_title.add_theme_font_size_override("font_size", 16)
+	if font_bold != null:
+		sys_title.add_theme_font_override("font", font_bold)
+	sys_title.add_theme_font_size_override("font_size", 19)
 	sys_title.add_theme_color_override("font_color", AMBER)
 	sys_hdr.add_child(sys_title)
 	var resume_btn := Button.new()
 	resume_btn.text = tr("UI_SYS_RESUME")
-	_apply_metal_btn(resume_btn)
+	_apply_accent_btn(resume_btn, AMBER, 0.22)
 	resume_btn.pressed.connect(_toggle_system_menu)
 	sys_hdr.add_child(resume_btn)
 	var sandbox_sys_btn := Button.new()
 	sandbox_sys_btn.text = tr("UI_BTN_SANDBOX")
-	_apply_metal_btn(sandbox_sys_btn)
-	sandbox_sys_btn.add_theme_color_override("font_color", CYAN)
+	_apply_accent_btn(sandbox_sys_btn, CYAN, 0.20)
 	sandbox_sys_btn.pressed.connect(func():
 		_hud_system_open = false
 		if _hud_system_panel != null:
@@ -2900,6 +2935,11 @@ func _build_hud() -> void:
 		open_title_screen()
 	)
 	sys_hdr.add_child(new_seed_btn)
+
+	var sys_rule := ColorRect.new()
+	sys_rule.color = Color(0.76, 0.59, 0.29, 0.65)
+	sys_rule.custom_minimum_size = Vector2(0, 1)
+	sys_vbox.add_child(sys_rule)
 
 	var saves_lbl := Label.new()
 	saves_lbl.text = tr("UI_SYS_SAVES")
@@ -2928,7 +2968,7 @@ func _build_hud() -> void:
 		_hud_save_btns.append(sb)
 		var lb := Button.new()
 		lb.text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), slot]
-		_apply_metal_btn(lb)
+		_apply_accent_btn(lb, CYAN, 0.16)
 		lb.pressed.connect(func(): load_slot(cs))
 		srow.add_child(lb)
 		_hud_load_btns.append(lb)
@@ -2997,10 +3037,14 @@ func _build_hud() -> void:
 	var locales := TranslationServer.get_loaded_locales()
 	if locales.is_empty():
 		locales = PackedStringArray(["en"])
-	for loc in locales:
-		_hud_locale_btn.add_item(loc)
+	for li in range(locales.size()):
+		var loc: String = locales[li]
+		var disp := "English (EN)" if loc == "en" else loc.to_upper()
+		_hud_locale_btn.add_item(disp)
+		_hud_locale_btn.set_item_metadata(li, loc)
 	_hud_locale_btn.item_selected.connect(func(idx: int):
-		apply_locale(_hud_locale_btn.get_item_text(idx))
+		var meta = _hud_locale_btn.get_item_metadata(idx)
+		apply_locale(String(meta) if meta != null else _hud_locale_btn.get_item_text(idx))
 	)
 	lang_row.add_child(_hud_locale_btn)
 
@@ -3015,36 +3059,68 @@ func _build_hud() -> void:
 	_hud_achievements_label.add_theme_color_override("font_color", SNOW_TEXT)
 	sys_vbox.add_child(_hud_achievements_label)
 
-	# Transient status toast
+	# Transient status toast (cleanly below 128px climate instrument pod)
 	_hud_toast_label = Label.new()
 	_hud_toast_label.anchor_left = 0.5
 	_hud_toast_label.anchor_right = 0.5
-	_hud_toast_label.offset_left = -200
-	_hud_toast_label.offset_right = 200
-	_hud_toast_label.offset_top = 148
-	_hud_toast_label.offset_bottom = 176
+	_hud_toast_label.offset_left = -220
+	_hud_toast_label.offset_right = 220
+	_hud_toast_label.offset_top = 142
+	_hud_toast_label.offset_bottom = 170
 	_hud_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if font_bold != null:
+		_hud_toast_label.add_theme_font_override("font", font_bold)
+	_hud_toast_label.add_theme_font_size_override("font_size", 16)
 	_hud_toast_label.add_theme_color_override("font_color", AMBER)
-	_hud_toast_label.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.06, 0.92))
+	_hud_toast_label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.94))
 	_hud_toast_label.add_theme_constant_override("outline_size", 4)
 	_hud_toast_label.visible = false
 	layer.add_child(_hud_toast_label)
 
-	# ── CLEAN TITLE SCREEN OVERLAY (hides entire gameplay HUD behind it!) ──
-	var title_style := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 14, 28, 22)
+	# ── ASYMMETRIC CINEMATIC 1940s TITLE SCREEN (leaves 65% of live 3D city open on right!) ──
+	_hud_title_overlay = Control.new()
+	_hud_title_overlay.name = "TitleScreenOverlay"
+	_hud_title_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud_title_overlay.theme = hud_theme
+	_hud_title_overlay.visible = false
+	layer.add_child(_hud_title_overlay)
+
+	# Soft dark left-to-right gradient scrim
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.36, 0.68, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.02, 0.03, 0.05, 0.88),
+		Color(0.02, 0.035, 0.055, 0.58),
+		Color(0.02, 0.035, 0.055, 0.14),
+		Color(0.02, 0.035, 0.055, 0.0),
+	])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 512
+	gtex.height = 16
+	gtex.fill = GradientTexture2D.FILL_LINEAR
+	gtex.fill_from = Vector2(0.0, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	var scrim := TextureRect.new()
+	scrim.texture = gtex
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_title_overlay.add_child(scrim)
+
+	var title_style := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 28, 24)
 	_hud_title_panel = PanelContainer.new()
-	_hud_title_panel.theme = hud_theme
 	_hud_title_panel.add_theme_stylebox_override("panel", title_style)
-	_hud_title_panel.anchor_left = 0.5
-	_hud_title_panel.anchor_right = 0.5
+	_hud_title_panel.anchor_left = 0.0
+	_hud_title_panel.anchor_right = 0.0
 	_hud_title_panel.anchor_top = 0.5
 	_hud_title_panel.anchor_bottom = 0.5
-	_hud_title_panel.offset_left = -230
-	_hud_title_panel.offset_right = 230
-	_hud_title_panel.offset_top = -156
-	_hud_title_panel.offset_bottom = 156
-	_hud_title_panel.visible = false
-	layer.add_child(_hud_title_panel)
+	_hud_title_panel.offset_left = 48
+	_hud_title_panel.offset_right = 456
+	_hud_title_panel.offset_top = -200
+	_hud_title_panel.offset_bottom = 200
+	_hud_title_overlay.add_child(_hud_title_panel)
 
 	var tv := VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 12)
@@ -3053,34 +3129,57 @@ func _build_hud() -> void:
 
 	var t_name := Label.new()
 	t_name.text = "COLD CRANK"
-	t_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_name.add_theme_font_size_override("font_size", 36)
+	t_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if font_bold != null:
+		t_name.add_theme_font_override("font", font_bold)
+	t_name.add_theme_font_size_override("font_size", 52)
 	t_name.add_theme_color_override("font_color", AMBER)
 	tv.add_child(t_name)
 
+	var t_rule := ColorRect.new()
+	t_rule.color = Color(0.82, 0.64, 0.30, 0.85)
+	t_rule.custom_minimum_size = Vector2(0, 2)
+	tv.add_child(t_rule)
+
 	var t_sub := Label.new()
 	t_sub.text = tr("UI_TITLE_SUBTITLE")
-	t_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t_sub.add_theme_font_size_override("font_size", 12)
+	t_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if font_bold != null:
+		t_sub.add_theme_font_override("font", font_bold)
+	t_sub.add_theme_font_size_override("font_size", 13)
 	t_sub.add_theme_color_override("font_color", CYAN)
 	tv.add_child(t_sub)
 
-	var seed_row := HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 8)
-	tv.add_child(seed_row)
 	var seed_lbl := Label.new()
-	seed_lbl.text = tr("UI_TITLE_SEED")
-	seed_row.add_child(seed_lbl)
+	seed_lbl.text = tr("UI_TITLE_SEED").to_upper()
+	seed_lbl.add_theme_font_size_override("font_size", 11)
+	seed_lbl.add_theme_color_override("font_color", Color(0.68, 0.76, 0.84))
+	tv.add_child(seed_lbl)
+
+	var seed_row := HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 6)
+	tv.add_child(seed_row)
 	_hud_seed_input = LineEdit.new()
 	_hud_seed_input.text = str(_current_seed)
 	_hud_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_row.add_child(_hud_seed_input)
+	var rng_btn := Button.new()
+	rng_btn.text = tr("UI_TITLE_RNG")
+	rng_btn.custom_minimum_size = Vector2(54, 0)
+	_apply_metal_btn(rng_btn)
+	rng_btn.pressed.connect(func():
+		var rseed: int = absi(randi() * 48271 + 1337)
+		_hud_seed_input.text = str(rseed)
+	)
+	seed_row.add_child(rng_btn)
 
 	var start_btn := Button.new()
-	start_btn.text = tr("UI_TITLE_START")
-	start_btn.custom_minimum_size = Vector2(0, 38)
-	_apply_metal_btn(start_btn)
-	start_btn.add_theme_color_override("font_color", AMBER)
+	start_btn.text = tr("UI_TITLE_START").to_upper()
+	start_btn.custom_minimum_size = Vector2(0, 44)
+	if font_bold != null:
+		start_btn.add_theme_font_override("font", font_bold)
+	start_btn.add_theme_font_size_override("font_size", 17)
+	_apply_accent_btn(start_btn, AMBER, 0.28, 12, 8)
 	start_btn.pressed.connect(func():
 		var s := _hud_seed_input.text.strip_edges()
 		var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
@@ -3090,15 +3189,24 @@ func _build_hud() -> void:
 
 	var sandbox_btn := Button.new()
 	sandbox_btn.text = tr("UI_TITLE_SANDBOX")
-	sandbox_btn.custom_minimum_size = Vector2(0, 34)
-	_apply_metal_btn(sandbox_btn)
-	sandbox_btn.add_theme_color_override("font_color", CYAN)
+	sandbox_btn.custom_minimum_size = Vector2(0, 40)
+	if font_bold != null:
+		sandbox_btn.add_theme_font_override("font", font_bold)
+	sandbox_btn.add_theme_font_size_override("font_size", 15)
+	_apply_accent_btn(sandbox_btn, CYAN, 0.22, 12, 7)
 	sandbox_btn.pressed.connect(func():
 		var s := _hud_seed_input.text.strip_edges()
 		var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
 		start_sandbox_metropolis(parsed if parsed != 0 else 0xC01DC2A45A4DB07)
 	)
 	tv.add_child(sandbox_btn)
+
+	var foot_lbl := Label.new()
+	foot_lbl.text = tr("UI_TITLE_FOOTER")
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
+	tv.add_child(foot_lbl)
 
 	# M8 Victory / Defeat Outcome Banner
 	_hud_outcome_panel = PanelContainer.new()
@@ -3108,10 +3216,10 @@ func _build_hud() -> void:
 	_hud_outcome_panel.anchor_right = 0.5
 	_hud_outcome_panel.anchor_top = 0.5
 	_hud_outcome_panel.anchor_bottom = 0.5
-	_hud_outcome_panel.offset_left = -210
-	_hud_outcome_panel.offset_right = 210
-	_hud_outcome_panel.offset_top = -85
-	_hud_outcome_panel.offset_bottom = 85
+	_hud_outcome_panel.offset_left = -220
+	_hud_outcome_panel.offset_right = 220
+	_hud_outcome_panel.offset_top = -88
+	_hud_outcome_panel.offset_bottom = 88
 	_hud_outcome_panel.visible = false
 	layer.add_child(_hud_outcome_panel)
 
@@ -3121,7 +3229,9 @@ func _build_hud() -> void:
 	_hud_outcome_panel.add_child(ov)
 	_hud_outcome_title = Label.new()
 	_hud_outcome_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_outcome_title.add_theme_font_size_override("font_size", 20)
+	if font_bold != null:
+		_hud_outcome_title.add_theme_font_override("font", font_bold)
+	_hud_outcome_title.add_theme_font_size_override("font_size", 24)
 	_hud_outcome_title.add_theme_color_override("font_color", AMBER)
 	ov.add_child(_hud_outcome_title)
 	var obtn_row := HBoxContainer.new()
@@ -3130,8 +3240,7 @@ func _build_hud() -> void:
 	ov.add_child(obtn_row)
 	_hud_outcome_continue_btn = Button.new()
 	_hud_outcome_continue_btn.text = tr("UI_BTN_CONTINUE_ENDLESS")
-	_apply_metal_btn(_hud_outcome_continue_btn)
-	_hud_outcome_continue_btn.modulate = CYAN
+	_apply_accent_btn(_hud_outcome_continue_btn, CYAN, 0.22)
 	_hud_outcome_continue_btn.pressed.connect(func():
 		sim.accept_endless_continue()
 		_hud_outcome_panel.visible = false
@@ -3139,98 +3248,59 @@ func _build_hud() -> void:
 	obtn_row.add_child(_hud_outcome_continue_btn)
 	var restart_btn := Button.new()
 	restart_btn.text = tr("UI_BTN_RESTART")
-	_apply_metal_btn(restart_btn)
+	_apply_accent_btn(restart_btn, AMBER, 0.22)
 	restart_btn.pressed.connect(func():
 		_hud_outcome_panel.visible = false
 		open_title_screen()
 	)
 	obtn_row.add_child(restart_btn)
 
-	# ── BOTTOM-CENTER: Trapezoidal Battleship Steel Build Dock w/ Recessed Iron Sockets (1:1 07-hud-mockup.jpg) ──
-	var bot_anchor := HBoxContainer.new()
-	bot_anchor.anchor_left = 0.0
-	bot_anchor.anchor_right = 1.0
-	bot_anchor.anchor_top = 1.0
-	bot_anchor.anchor_bottom = 1.0
-	bot_anchor.offset_top = -76
-	bot_anchor.offset_bottom = -6
-	bot_anchor.offset_left = 204
-	bot_anchor.offset_right = -18
-	bot_anchor.alignment = BoxContainer.ALIGNMENT_CENTER
-	bot_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_gameplay_root.add_child(bot_anchor)
-
-	var bot_bar := PanelContainer.new()
-	var trap_sb := StyleBoxTexture.new()
-	trap_sb.texture = load("res://assets/ui/panel_dock_trapezoid.png") as Texture2D
-	trap_sb.texture_margin_left = 34
-	trap_sb.texture_margin_right = 34
-	trap_sb.texture_margin_top = 14
-	trap_sb.texture_margin_bottom = 14
-	trap_sb.content_margin_left = 28
-	trap_sb.content_margin_right = 28
-	trap_sb.content_margin_top = 10
-	trap_sb.content_margin_bottom = 9
-	bot_bar.add_theme_stylebox_override("panel", trap_sb)
-	bot_anchor.add_child(bot_bar)
-
-	var bot_root := HBoxContainer.new()
-	bot_root.add_theme_constant_override("separation", 8)
-	bot_bar.add_child(bot_root)
-
-	_hud_build_row = HBoxContainer.new()
-	_hud_build_row.add_theme_constant_override("separation", 5)
-	bot_root.add_child(_hud_build_row)
-
-	var cat_icons := [
-		"ico_cat_thermal.png",
-		"ico_cat_base.png",
-		"ico_cat_t2.png",
-		"ico_cat_military.png",
-		"ico_cat_roads.png",
-	]
-	_hud_cat_btns.clear()
-	for c_idx in range(BUILD_CATEGORIES.size()):
-		var cat_btn := Button.new()
-		cat_btn.tooltip_text = tr(BUILD_CATEGORIES[c_idx]["name"])
-		cat_btn.custom_minimum_size = Vector2(44, 44)
-		cat_btn.icon = load("res://assets/ui/" + cat_icons[c_idx]) as Texture2D
-		cat_btn.expand_icon = true
-		cat_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_apply_socket_btn(cat_btn, 7)
-		var captured_cat := c_idx
-		cat_btn.pressed.connect(func():
-			_build_cat_index = captured_cat
-			_populate_build_category_buttons()
+	# ── BOTTOM-CENTER: Custom-Drawn Trapezoidal Build Dock w/ 3D Miniature Sockets + Hover Spec Card ──
+	var dock_script := load("res://scripts/ui/hud_build_dock.gd") as Script
+	if dock_script != null:
+		_hud_build_dock = dock_script.new()
+		_hud_build_dock.anchor_left = 0.5
+		_hud_build_dock.anchor_right = 0.5
+		_hud_build_dock.anchor_top = 1.0
+		_hud_build_dock.anchor_bottom = 1.0
+		_hud_build_dock.offset_left = -274
+		_hud_build_dock.offset_right = 494
+		_hud_build_dock.offset_top = -104
+		_hud_build_dock.offset_bottom = -8
+		_hud_gameplay_root.add_child(_hud_build_dock)
+		_hud_build_dock.configure_categories(BUILD_CATEGORIES)
+		_hud_build_dock.category_selected.connect(func(c_idx: int):
+			_build_cat_index = c_idx
+			_hud_build_dock.populate_items(c_idx)
 		)
-		_hud_build_row.add_child(cat_btn)
-		_hud_cat_btns.append(cat_btn)
+		_hud_build_dock.build_item_selected.connect(func(target_kind: int):
+			_clear_selection()
+			for fi in range(_build_items_flat.size()):
+				if int(_build_items_flat[fi]["kind"]) == target_kind:
+					_build_index = fi
+					break
+			_build_mode = true
+		)
+		_hud_build_row = _hud_build_dock.build_row
+		_hud_inspect_row = _hud_build_dock.inspect_row
+	else:
+		_hud_build_row = HBoxContainer.new()
+		_hud_inspect_row = HBoxContainer.new()
+		_hud_gameplay_root.add_child(_hud_build_row)
+		_hud_gameplay_root.add_child(_hud_inspect_row)
 
-	var dock_sep := ColorRect.new()
-	dock_sep.color = Color(0.32, 0.37, 0.43, 0.92)
-	dock_sep.custom_minimum_size = Vector2(3, 38)
-	dock_sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_hud_build_row.add_child(dock_sep)
-
-	_hud_build_items_row = HBoxContainer.new()
-	_hud_build_items_row.add_theme_constant_override("separation", 5)
-	_hud_build_row.add_child(_hud_build_items_row)
-	_populate_build_category_buttons()
-
-	_hud_inspect_row = HBoxContainer.new()
-	_hud_inspect_row.add_theme_constant_override("separation", 8)
-	_hud_inspect_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud_inspect_row.visible = false
-	bot_root.add_child(_hud_inspect_row)
-
+	# Styled Contextual Inspector Row inside the exact same trapezoidal dock!
 	_hud_inspector = Label.new()
 	_hud_inspector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_inspector.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hud_inspector.add_theme_font_size_override("font_size", 12)
 	_hud_inspector.add_theme_color_override("font_color", SNOW_TEXT)
 	_hud_inspect_row.add_child(_hud_inspector)
 
 	_hud_valve_btns.clear()
 	var valve_btn := Button.new()
 	valve_btn.text = tr("UI_BTN_OPEN_CLOSE")
+	_apply_accent_btn(valve_btn, CYAN, 0.20, 8, 5)
 	valve_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.toggle_valve_open(_selected_entity_raw)
@@ -3241,6 +3311,7 @@ func _build_hud() -> void:
 
 	var prio_btn := Button.new()
 	prio_btn.text = tr("UI_BTN_PRIORITY")
+	_apply_metal_btn(prio_btn)
 	prio_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_valve_priority(_selected_entity_raw)
@@ -3250,6 +3321,7 @@ func _build_hud() -> void:
 
 	var fluid_btn := Button.new()
 	fluid_btn.text = tr("UI_BTN_FLUID")
+	_apply_accent_btn(fluid_btn, CYAN, 0.20, 8, 5)
 	fluid_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_valve_fluid(_selected_entity_raw)
@@ -3260,6 +3332,7 @@ func _build_hud() -> void:
 
 	var shift_btn := Button.new()
 	shift_btn.text = tr("UI_BTN_SHIFT")
+	_apply_accent_btn(shift_btn, AMBER, 0.20, 8, 5)
 	shift_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
 			sim.cycle_building_shift_mode(_selected_entity_raw)
@@ -3269,6 +3342,7 @@ func _build_hud() -> void:
 
 	var purge_btn := Button.new()
 	purge_btn.text = tr("UI_BTN_PURGE")
+	_apply_accent_btn(purge_btn, CYAN, 0.22, 8, 5)
 	purge_btn.pressed.connect(func():
 		sim.trigger_engineer_purge(_selected_entity_raw)
 		_overlay_dirty = true
@@ -3276,13 +3350,16 @@ func _build_hud() -> void:
 	_hud_inspect_row.add_child(purge_btn)
 	_hud_valve_btns.append(purge_btn)
 
-	# Contextual M3 Ruin destiny buttons (shown ONLY when inspecting a Ruin)
 	_hud_ruin_btns.clear()
-	var r_specs := [[tr("UI_BTN_RECONSTRUCT"), 0, CYAN], [tr("UI_BTN_CANNIBALIZE"), 1, AMBER], [tr("UI_BTN_FORTIFY"), 2, Color(0.45, 0.72, 0.38)]]
+	var r_specs := [
+		[tr("UI_BTN_RECONSTRUCT"), 0, CYAN],
+		[tr("UI_BTN_CANNIBALIZE"), 1, RED],
+		[tr("UI_BTN_FORTIFY"), 2, Color(0.36, 0.88, 0.56)],
+	]
 	for rs in r_specs:
 		var rb := Button.new()
 		rb.text = rs[0]
-		rb.modulate = rs[2]
+		_apply_accent_btn(rb, rs[2], 0.20, 8, 5)
 		var rd_code: int = rs[1]
 		rb.pressed.connect(func():
 			if _selected_entity_raw != 0:
@@ -3293,10 +3370,9 @@ func _build_hud() -> void:
 		_hud_inspect_row.add_child(rb)
 		_hud_ruin_btns.append(rb)
 
-	# Contextual M3 Dual Factory Retool button (shown ONLY when inspecting a DualFactory)
 	_hud_retool_btn = Button.new()
 	_hud_retool_btn.text = tr("UI_BTN_RETOOL")
-	_hud_retool_btn.modulate = AMBER
+	_apply_accent_btn(_hud_retool_btn, AMBER, 0.22, 8, 5)
 	_hud_retool_btn.visible = false
 	_hud_retool_btn.pressed.connect(func():
 		if _selected_entity_raw != 0:
@@ -3304,63 +3380,67 @@ func _build_hud() -> void:
 	)
 	_hud_inspect_row.add_child(_hud_retool_btn)
 
+	var insp_close_btn := Button.new()
+	insp_close_btn.text = "×"
+	insp_close_btn.custom_minimum_size = Vector2(32, 32)
+	insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_apply_metal_btn(insp_close_btn)
+	insp_close_btn.pressed.connect(_clear_selection)
+	_hud_inspect_row.add_child(insp_close_btn)
+
 
 func _populate_build_category_buttons() -> void:
-	if _hud_build_items_row == null:
+	if _hud_build_dock != null:
+		_hud_build_dock.populate_items(_build_cat_index)
+
+
+func _extract_stat_float(text: String, key: String, fallback: float) -> float:
+	var idx := text.find(key)
+	if idx < 0:
+		return fallback
+	var slice := text.substr(idx + key.length(), 14)
+	var re := RegEx.new()
+	re.compile("[-+]?\\d+(?:\\.\\d+)?")
+	var m := re.search(slice)
+	if m != null:
+		return m.get_string().to_float()
+	return fallback
+
+
+func _update_citizen_bars(insp_txt: String) -> void:
+	if _hud_cit_bars.is_empty():
 		return
-	for i in range(_hud_cat_btns.size()):
-		_hud_cat_btns[i].modulate = AMBER if i == _build_cat_index else Color(0.84, 0.89, 0.94)
-	for child in _hud_build_items_row.get_children():
-		child.queue_free()
-	var items: Array = BUILD_CATEGORIES[_build_cat_index]["items"]
-	var hotkeys := ["Q", "W", "E", "R", "T", "Y", "U"]
-	for i_idx in range(items.size()):
-		var item: Dictionary = items[i_idx]
-		var target_kind: int = item["kind"]
-		var btn := Button.new()
-		var hk: String = hotkeys[i_idx] if i_idx < hotkeys.size() else ""
-		var nm: String = tr(item["label"])
-		btn.custom_minimum_size = Vector2(46, 46)
-		btn.tooltip_text = "%s — %.0f Steel%s" % [nm, float(item["cost"]), ("  [%s]" % hk) if not hk.is_empty() else ""]
-		var ico_path := "res://assets/ui/ico_bld_%d.png" % target_kind
-		if ResourceLoader.exists(ico_path):
-			btn.icon = load(ico_path) as Texture2D
-			btn.expand_icon = true
-			btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		else:
-			btn.text = nm.substr(0, 3).to_upper()
-		_apply_socket_btn(btn, 7)
-		if not hk.is_empty():
-			var keycap_bg := ColorRect.new()
-			keycap_bg.color = Color(0.03, 0.04, 0.06, 0.94)
-			keycap_bg.anchor_left = 1.0
-			keycap_bg.anchor_right = 1.0
-			keycap_bg.anchor_top = 1.0
-			keycap_bg.anchor_bottom = 1.0
-			keycap_bg.offset_left = -16
-			keycap_bg.offset_right = -2
-			keycap_bg.offset_top = -16
-			keycap_bg.offset_bottom = -2
-			keycap_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			btn.add_child(keycap_bg)
-			var keycap := Label.new()
-			keycap.text = hk
-			keycap.set_anchors_preset(Control.PRESET_FULL_RECT)
-			keycap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			keycap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			keycap.add_theme_font_size_override("font_size", 9)
-			keycap.add_theme_color_override("font_color", Color(1.0, 0.78, 0.34))
-			keycap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			keycap_bg.add_child(keycap)
-		btn.pressed.connect(func():
-			_clear_selection()
-			for fi in range(_build_items_flat.size()):
-				if int(_build_items_flat[fi]["kind"]) == target_kind:
-					_build_index = fi
-					break
-			_build_mode = true
-		)
-		_hud_build_items_row.add_child(btn)
+	var temp_v := _extract_stat_float(insp_txt, tr("SIM_LBL_TEMP"), 36.5)
+	var hp_v := _extract_stat_float(insp_txt, tr("SIM_LBL_HEALTH"), 100.0)
+	var hun_v := _extract_stat_float(insp_txt, tr("SIM_LBL_HUNGER"), 15.0)
+	var mor_v := _extract_stat_float(insp_txt, tr("SIM_LBL_MORALE"), 75.0)
+	if _hud_cit_bars.has("temp"):
+		var pair: Array = _hud_cit_bars["temp"]
+		(pair[0] as ProgressBar).value = clampf((temp_v - 28.0) / 9.0 * 100.0, 0.0, 100.0)
+		(pair[1] as Label).text = "%.1f°C" % temp_v
+	if _hud_cit_bars.has("health"):
+		var pair: Array = _hud_cit_bars["health"]
+		(pair[0] as ProgressBar).value = clampf(hp_v, 0.0, 100.0)
+		(pair[1] as Label).text = "%.0f%%" % hp_v
+	if _hud_cit_bars.has("hunger"):
+		var pair: Array = _hud_cit_bars["hunger"]
+		(pair[0] as ProgressBar).value = clampf(hun_v, 0.0, 100.0)
+		(pair[1] as Label).text = "%.0f%%" % hun_v
+	if _hud_cit_bars.has("morale"):
+		var pair: Array = _hud_cit_bars["morale"]
+		(pair[0] as ProgressBar).value = clampf(mor_v, 0.0, 100.0)
+		(pair[1] as Label).text = "%.0f%%" % mor_v
+
+
+func _format_achievements_display(raw: String) -> String:
+	var out := raw
+	out = out.replace("ACH_FIRST_BLIZZARD", "First Blizzard")
+	out = out.replace("ACH_RAID_REPELLED", "Raid Repelled")
+	out = out.replace("ACH_BLUEPRINT_REBUILT", "Blueprint Rebuilt")
+	out = out.replace("ACH_RAIL_SABOTAGE", "Rail Sabotage")
+	out = out.replace("ACH_DIPLOMACY_CONVOY", "Diplomacy Convoy")
+	out = out.replace("ACH_OUTPOST_INTERDICTED", "Outpost Interdicted")
+	return out
 
 
 func _refresh_hud() -> void:
@@ -3401,6 +3481,11 @@ func _refresh_hud() -> void:
 			tr("UI_HUD_W"), int(eco[7]), tr("UI_HUD_E"), int(eco[8]), tr("UI_HUD_D"), int(eco[9]), tr("UI_HUD_S"), int(eco[10]),
 			tr("UI_HUD_MOR"), eco[6]
 		]
+	var tx_z := int(floor(_camera_rig.position.x))
+	var tz_z := int(floor(_camera_rig.position.z))
+	var z_txt_cur: String = sim.get_active_deposits_summary(tx_z, tz_z)
+	if _hud_res_console != null and eco.size() >= 19:
+		_hud_res_console.update_telemetry(eco, "%s  |  Morale: %.0f%%" % [z_txt_cur, eco[6]])
 	if _hud_res_labels.has("dsl") and eco.size() >= 19:
 		(_hud_res_labels["dsl"] as Label).text = "%.0f%s" % [eco[2], _trend_arrow(eco[17])]
 		(_hud_res_labels["add"] as Label).text = "%.0f" % (eco[3] + (eco[24] if eco.size() >= 25 else 0.0))
@@ -3421,17 +3506,6 @@ func _refresh_hud() -> void:
 		var clean := tok.replace("°", "").replace("C", "")
 		if clean.is_valid_int() or clean.is_valid_float():
 			fc_nums.append(clean.to_float())
-	for fi in range(_hud_forecast_labels.size()):
-		if fi < fc_nums.size():
-			var tval: float = fc_nums[fi]
-			_hud_forecast_labels[fi].text = "%d°" % int(roundf(tval))
-			var wx_icon := "ico_wx_snow.png"
-			if tval <= -45.0: wx_icon = "ico_wx_whiteout.png"
-			elif tval <= -35.0: wx_icon = "ico_wx_blizzard.png"
-			elif tval <= -25.0: wx_icon = "ico_wx_wind.png"
-			if not _wx_icon_cache.has(wx_icon):
-				_wx_icon_cache[wx_icon] = load("res://assets/ui/" + wx_icon) as Texture2D
-			_hud_forecast_icons[fi].texture = _wx_icon_cache[wx_icon]
 
 	if _hud_gauge_cluster != null:
 		var clk: String = sim.get_clock_string()
@@ -3442,6 +3516,7 @@ func _refresh_hud() -> void:
 			var hr := clk.substr(colon - 2, 2).to_float()
 			var mn := clk.substr(colon + 1, 2).to_float()
 			prog = fmod((hr + mn / 60.0) / 24.0, 1.0)
+		_hud_gauge_cluster.set_active_speed(spd)
 		_hud_gauge_cluster.update_state(sim.get_ambient_temp(), is_day, prog, sim.get_climate_tier(), spd == 0, fc_nums, clk)
 
 	if _hud_crt_radar != null:
@@ -3459,24 +3534,30 @@ func _refresh_hud() -> void:
 				for i in range(mini(hmm.instance_count, 24)):
 					var ho := hmm.get_instance_transform(i).origin
 					blips.append(Vector3(ho.x, ho.z, 1.0))
+		for tkind in [48]:
+			if _archetype_mmis.has(tkind):
+				var tmm: MultiMesh = (_archetype_mmis[tkind] as MultiMeshInstance3D).multimesh
+				for i in range(mini(tmm.instance_count, 8)):
+					var to := tmm.get_instance_transform(i).origin
+					blips.append(Vector3(to.x, to.z, 3.0))
 		var fpos: PackedFloat32Array = sim.get_active_fire_positions()
 		for fi in range(fpos.size() / 3):
 			blips.append(Vector3(fpos[fi * 3], fpos[fi * 3 + 1], 2.0))
-		_hud_crt_radar.update_radar(Vector2(_camera_rig.position.x, _camera_rig.position.z), blips)
+		_hud_crt_radar.update_radar(Vector2(_camera_rig.position.x, _camera_rig.position.z), blips, _overlay_mode)
 
 	if _hud_policy_btn != null:
 		var auto_pol: bool = sim.get_district_blizzard_policy(0) == 1
 		_hud_policy_btn.text = tr("UI_POLICY_AUTO") if auto_pol else tr("UI_POLICY_MANUAL")
-		_hud_policy_btn.modulate = CYAN if auto_pol else Color.WHITE
+		if auto_pol:
+			_apply_accent_btn(_hud_policy_btn, CYAN, 0.22, 16, 4)
+		else:
+			_apply_metal_btn(_hud_policy_btn)
+		if _hud_policy_led != null:
+			_hud_policy_led.visible = auto_pol
 	if _hud_forecast != null:
 		_hud_forecast.text = fc_str
 	if _hud_zone_label != null:
-		var tx := int(floor(_camera_rig.position.x))
-		var tz := int(floor(_camera_rig.position.z))
-		var z_txt: String = sim.get_active_deposits_summary(tx, tz)
-		_hud_zone_label.text = z_txt
-		if _hud_top_panel != null and eco.size() >= 19:
-			_hud_top_panel.tooltip_text = "%s  |  Morale: %.0f%%" % [z_txt, eco[6]]
+		_hud_zone_label.text = z_txt_cur
 	if _hud_outcome_panel != null:
 		var ms_arr: PackedFloat32Array = sim.get_match_status()
 		if ms_arr.size() >= 5:
@@ -3495,25 +3576,20 @@ func _refresh_hud() -> void:
 		_hud_voices_btn.visible = not voices.is_empty() and is_warn
 		_hud_voices_btn.text = voices
 	_hud_pause_badge.visible = spd == 0
-	for code in _hud_speed_btns.keys():
-		var b: Button = _hud_speed_btns[code]
-		b.modulate = AMBER if code == spd else Color.WHITE
-
 	_hud_clock.text = sim.get_clock_string()
 
 	var alert_txt: String = sim.get_alert_summary()
 	_hud_alerts_btn.text = alert_txt
-	if _hud_alert_badges.size() >= 3:
-		var lines := alert_txt.split("\n")
+	if _hud_alert_badges.size() >= 3 and _hud_alert_wrappers.size() >= 3:
 		var show_crank := alert_txt.contains("Cold") or alert_txt.contains("gel") or alert_txt.contains("Boiler") or alert_txt.contains("Additive")
 		var show_raid := alert_txt.contains("RAID") or alert_txt.contains("Radar") or alert_txt.contains("Trench") or alert_txt.contains("Fire")
 		var show_fuel := alert_txt.contains("diesel") or alert_txt.contains("Fuel") or alert_txt.contains("reserve")
-		_hud_alert_badges[0].visible = show_crank
+		_hud_alert_wrappers[0].visible = show_crank
 		_hud_alert_badges[0].tooltip_text = alert_txt
-		_hud_alert_badges[1].visible = show_raid
+		_hud_alert_wrappers[1].visible = show_raid
 		_hud_alert_badges[1].tooltip_text = alert_txt
-		_hud_alert_badges[2].visible = show_fuel or (not alert_txt.is_empty() and not show_crank and not show_raid)
-		_hud_alert_badges[2].tooltip_text = alert_txt if lines.size() > 0 else ""
+		_hud_alert_wrappers[2].visible = show_fuel or (not alert_txt.is_empty() and not show_crank and not show_raid)
+		_hud_alert_badges[2].tooltip_text = alert_txt
 
 	var inspecting := _selected_entity_raw != 0
 	var ekind := 0
@@ -3526,14 +3602,21 @@ func _refresh_hud() -> void:
 	var is_dual := inspecting and ekind == 4
 	var is_valve := inspecting and ekind == 5
 
-	_hud_build_row.visible = not inspecting or is_citizen
-	_hud_inspect_row.visible = inspecting and not is_citizen
+	var active_b_kind := -1
+	if _build_mode and _build_index >= 0 and _build_index < _build_items_flat.size():
+		active_b_kind = int(_build_items_flat[_build_index]["kind"])
+	if _hud_build_dock != null:
+		_hud_build_dock.update_runtime_state(eco[0] if eco.size() > 0 else 0.0, active_b_kind, inspecting and not is_citizen)
+	else:
+		_hud_build_row.visible = not inspecting or is_citizen
+		_hud_inspect_row.visible = inspecting and not is_citizen
+
 	_hud_citizen_panel.visible = is_citizen
 	if is_citizen:
+		_update_citizen_bars(insp_txt)
 		_hud_citizen_text.text = insp_txt
 		if _hud_follow_btn != null:
 			_hud_follow_btn.text = tr("UI_FOLLOWING") if _follow_entity_raw == _selected_entity_raw else tr("UI_FOLLOW_CAM")
-			_hud_follow_btn.modulate = CYAN if _follow_entity_raw == _selected_entity_raw else Color.WHITE
 	elif inspecting:
 		_hud_inspector.text = insp_txt
 		for vi in range(_hud_valve_btns.size()):
@@ -3549,38 +3632,46 @@ func _refresh_hud() -> void:
 	if _hud_milestones_panel != null:
 		_hud_milestones_panel.visible = _hud_milestones_open
 		if _hud_milestones_open:
-			_hud_milestones_text.text = sim.get_milestones_summary()
+			var ms_txt: String = sim.get_milestones_summary()
+			var ms_hdr := tr("SIM_MS_TITLE") + "\n"
+			if ms_txt.begins_with(ms_hdr):
+				ms_txt = ms_txt.substr(ms_hdr.length())
+			_hud_milestones_text.text = ms_txt
 	if _hud_milestones_btn != null:
-		_hud_milestones_btn.modulate = AMBER if _hud_milestones_open else Color.WHITE
+		if _hud_milestones_open:
+			_apply_accent_btn(_hud_milestones_btn, AMBER, 0.24, 10, 4)
+		else:
+			_apply_metal_btn(_hud_milestones_btn)
 
 	if _hud_diplo_panel != null:
 		_hud_diplo_panel.visible = _hud_diplo_open
 		if _hud_diplo_open:
 			_hud_diplo_text.text = sim.get_diplomacy_summary()
 	if _hud_diplo_btn != null:
-		_hud_diplo_btn.modulate = CYAN if _hud_diplo_open else Color.WHITE
+		if _hud_diplo_open:
+			_apply_accent_btn(_hud_diplo_btn, CYAN, 0.22, 10, 4)
+		else:
+			_apply_metal_btn(_hud_diplo_btn)
 
 	if _hud_system_panel != null:
 		_hud_system_panel.visible = _hud_system_open
 		if _hud_system_open and _hud_achievements_label != null:
-			_hud_achievements_label.text = sim.get_achievements_unlocked()
+			_hud_achievements_label.text = _format_achievements_display(sim.get_achievements_unlocked())
 	if _hud_menu_btn != null:
-		_hud_menu_btn.modulate = AMBER if _hud_system_open else Color.WHITE
+		if _hud_system_open:
+			_apply_accent_btn(_hud_menu_btn, AMBER, 0.24, 10, 4)
+		else:
+			_apply_metal_btn(_hud_menu_btn)
 	if _hud_preset_high_btn != null:
-		_hud_preset_high_btn.modulate = CYAN if _current_graphics_preset == "High" else Color.WHITE
+		if _current_graphics_preset == "High":
+			_apply_accent_btn(_hud_preset_high_btn, CYAN, 0.22)
+		else:
+			_apply_metal_btn(_hud_preset_high_btn)
 	if _hud_preset_deck_btn != null:
-		_hud_preset_deck_btn.modulate = AMBER if _current_graphics_preset == "Steam Deck" else Color.WHITE
-
-	if _hud_f1_btn != null:
-		_hud_f1_btn.modulate = AMBER if _overlay_mode == 1 else Color.WHITE
-	if _hud_f2_btn != null:
-		_hud_f2_btn.modulate = CYAN if _overlay_mode == 2 else Color.WHITE
-	if _hud_f3_btn != null:
-		_hud_f3_btn.modulate = Color(0.45, 0.85, 0.55) if _overlay_mode == 3 else Color.WHITE
-	if _hud_f4_btn != null:
-		_hud_f4_btn.modulate = CYAN if _overlay_mode == 4 else Color.WHITE
-	if _hud_f5_btn != null:
-		_hud_f5_btn.modulate = RED if _overlay_mode == 5 else Color.WHITE
+		if _current_graphics_preset == "Steam Deck":
+			_apply_accent_btn(_hud_preset_deck_btn, AMBER, 0.22)
+		else:
+			_apply_metal_btn(_hud_preset_deck_btn)
 
 
 func _toggle_system_menu() -> void:
@@ -3678,6 +3769,8 @@ func open_title_screen() -> void:
 	_hud_title_open = true
 	if _hud_gameplay_root != null:
 		_hud_gameplay_root.visible = false
+	if _hud_title_overlay != null:
+		_hud_title_overlay.visible = true
 	if _hud_title_panel != null:
 		_hud_title_panel.visible = true
 	if sim != null:
@@ -3693,6 +3786,8 @@ func start_new_expedition(seed_val: int) -> void:
 	_hud_diplo_open = false
 	if _hud_gameplay_root != null:
 		_hud_gameplay_root.visible = true
+	if _hud_title_overlay != null:
+		_hud_title_overlay.visible = false
 	if _hud_title_panel != null:
 		_hud_title_panel.visible = false
 	if _hud_outcome_panel != null:
@@ -3717,6 +3812,8 @@ func start_sandbox_metropolis(seed_val: int) -> void:
 	_hud_diplo_open = false
 	if _hud_gameplay_root != null:
 		_hud_gameplay_root.visible = true
+	if _hud_title_overlay != null:
+		_hud_title_overlay.visible = false
 	if _hud_title_panel != null:
 		_hud_title_panel.visible = false
 	if _hud_system_panel != null:

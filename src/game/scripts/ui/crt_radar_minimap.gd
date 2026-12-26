@@ -1,117 +1,255 @@
 extends Control
 
-## Heavy riveted armored CRT Phosphor Radar Scope Minimap (docs/concepts/07-hud-mockup.jpg).
-## Displays multi-ring phosphor gradient vignette, graduated sweep trail, bloom blips,
-## camera viewport reticle, and click-to-pan navigation across the infinite frontier.
+## Bottom-Left Unified Armored Phosphor CRT Radar Cabinet + Fused F1-F5 Overlay Collar.
+## Single continuous cast-iron cabinet (212x244) with:
+##   - Top 34px collar hosting fused F1-F5 overlay rocker switches + colored LED pips
+##   - 192x192 armored circular CRT scope with N/E/S/W engraved ticks, 20-wedge sweep,
+##     bloom blips (city amber, hostile red diamond, fire molten-orange, train cyan),
+##     corner L-bracket viewport reticle, scanlines, and active overlay status lip.
 
 signal pan_requested(world_pos: Vector2)
+signal overlay_requested(mode: int)
 
 var sweep_angle: float = 0.0
 var radar_range: float = 96.0
 var cam_world: Vector2 = Vector2.ZERO
-var blips: PackedVector3Array = PackedVector3Array() # x, z, kind (0=city, 1=hostile, 2=fire)
+var active_overlay: int = 0
+var blips: PackedVector3Array = PackedVector3Array() # x, z, kind (0=city, 1=hostile, 2=fire, 3=train)
 var _dragging: bool = false
+var _bold_font: Font = null
+var _f_btns: Dictionary = {}
+var _pulse_t: float = 0.0
 
-const CAB_DARK := Color(0.08, 0.095, 0.115, 0.98)
-const CAB_PLATE := Color(0.15, 0.175, 0.21, 1.0)
+const CAB_DARK := Color(0.068, 0.082, 0.102, 0.98)
+const CAB_PLATE := Color(0.145, 0.172, 0.208, 1.0)
 const BEZEL_OUT := Color(0.24, 0.28, 0.33, 1.0)
-const BEZEL_RIM := Color(0.54, 0.61, 0.68, 1.0)
-const BEZEL_HI := Color(0.80, 0.86, 0.92, 1.0)
-const BG_CRT_CORE := Color(0.045, 0.145, 0.175, 1.0)
-const BG_CRT_EDGE := Color(0.015, 0.048, 0.062, 1.0)
+const BEZEL_RIM := Color(0.56, 0.63, 0.70, 1.0)
+const BEZEL_HI := Color(0.84, 0.90, 0.96, 1.0)
+const BRASS := Color(0.80, 0.62, 0.30, 1.0)
+const BG_CRT_CORE := Color(0.048, 0.165, 0.195, 1.0)
+const BG_CRT_EDGE := Color(0.012, 0.044, 0.058, 1.0)
 const CYAN := Color(0.247, 0.820, 0.910, 1.0)
 const AMBER := Color(0.949, 0.624, 0.239, 1.0)
 const RED := Color(0.94, 0.24, 0.16, 1.0)
+const EMERALD := Color(0.36, 0.88, 0.56, 1.0)
+const ICE := Color(0.68, 0.88, 1.0, 1.0)
+
+const OVERLAY_NAMES := {
+	1: "HEAT MAP",
+	2: "DIESEL GRID",
+	3: "SNOW DEPTH",
+	4: "RADAR COV.",
+	5: "DISTRICTS",
+}
+const OVERLAY_COLORS := {
+	1: AMBER,
+	2: CYAN,
+	3: ICE,
+	4: EMERALD,
+	5: RED,
+}
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(180, 180)
+	custom_minimum_size = Vector2(212, 244)
+	size = Vector2(212, 244)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
+		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
+	_build_overlay_collar()
+
+
+func _make_f_sb(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.border_width_top = 2
+	sb.set_corner_radius_all(2)
+	sb.content_margin_left = 1
+	sb.content_margin_right = 1
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 3
+	return sb
+
+
+func _build_overlay_collar() -> void:
+	var row := HBoxContainer.new()
+	row.position = Vector2(10, 7)
+	row.size = Vector2(192, 28)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+
+	var tips := {
+		1: "F1 — Thermal Heat Map",
+		2: "F2 — Diesel Pipeline Flow",
+		3: "F3 — Snow Accumulation",
+		4: "F4 — Radar Coverage",
+		5: "F5 — District Sectors",
+	}
+	for fm in [1, 2, 3, 4, 5]:
+		var btn := Button.new()
+		btn.text = "F%d" % fm
+		btn.tooltip_text = tips[fm]
+		btn.custom_minimum_size = Vector2(36, 26)
+		btn.focus_mode = Control.FOCUS_NONE
+		if _bold_font != null:
+			btn.add_theme_font_override("font", _bold_font)
+		btn.add_theme_font_size_override("font_size", 12)
+		var cap_mode: int = fm
+		btn.pressed.connect(func(): overlay_requested.emit(cap_mode))
+		row.add_child(btn)
+		_f_btns[fm] = btn
+	_refresh_overlay_btns()
+
+
+func get_overlay_buttons() -> Dictionary:
+	return _f_btns
+
+
+func set_active_overlay(mode: int) -> void:
+	active_overlay = mode
+	_refresh_overlay_btns()
+	queue_redraw()
+
+
+func _refresh_overlay_btns() -> void:
+	for fm in _f_btns.keys():
+		var btn: Button = _f_btns[fm]
+		var col: Color = OVERLAY_COLORS[fm]
+		if fm == active_overlay:
+			btn.add_theme_stylebox_override("normal", _make_f_sb(col * Color(0.28, 0.28, 0.28, 0.98), col))
+			btn.add_theme_stylebox_override("hover", _make_f_sb(col * Color(0.36, 0.36, 0.36, 0.98), col))
+			btn.add_theme_color_override("font_color", col.lightened(0.35))
+		else:
+			btn.add_theme_stylebox_override("normal", _make_f_sb(Color(0.11, 0.14, 0.18, 0.98), Color(0.28, 0.33, 0.40, 1.0)))
+			btn.add_theme_stylebox_override("hover", _make_f_sb(Color(0.18, 0.22, 0.28, 0.98), col * Color(1, 1, 1, 0.7)))
+			btn.add_theme_color_override("font_color", Color(0.80, 0.86, 0.92))
 
 
 func _process(delta: float) -> void:
+	_pulse_t += delta
 	sweep_angle = fmod(sweep_angle + delta * 1.45, TAU)
 	queue_redraw()
 
 
-func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array) -> void:
+func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array, p_overlay_mode: int = -1) -> void:
 	cam_world = p_cam_world
 	blips = p_blips
+	if p_overlay_mode >= 0 and p_overlay_mode != active_overlay:
+		active_overlay = p_overlay_mode
+		_refresh_overlay_btns()
+
+
+func _crt_center() -> Vector2:
+	return Vector2(106.0, 138.0)
+
+
+func _crt_radius() -> float:
+	return 82.0
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_dragging = event.pressed
-		if event.pressed:
+		var in_scope: bool = event.position.distance_to(_crt_center()) <= _crt_radius() + 6.0
+		_dragging = event.pressed and in_scope
+		if _dragging:
 			_emit_pan(event.position)
 	elif event is InputEventMouseMotion and _dragging:
 		_emit_pan(event.position)
 
 
 func _emit_pan(local_pos: Vector2) -> void:
-	var c := size * 0.5
-	var rad := minf(size.x, size.y) * 0.5 - 14.0
+	var c := _crt_center()
+	var rad := _crt_radius()
 	var rel := (local_pos - c) / maxf(rad, 1.0)
 	if rel.length() > 1.0:
 		rel = rel.normalized()
 	pan_requested.emit(cam_world + rel * radar_range)
 
 
-func _draw() -> void:
-	var c := size * 0.5
-	var rad := minf(size.x, size.y) * 0.5 - 13.0
+func _draw_rivet(p: Vector2, r: float = 2.8) -> void:
+	draw_circle(p + Vector2(0.7, 1.1), r + 0.5, Color(0, 0, 0, 0.72))
+	draw_circle(p, r, Color(0.32, 0.37, 0.44, 1.0))
+	draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.45, BEZEL_HI)
 
-	# Heavy beveled cast-iron cabinet with 45-degree chamfered corner plates & domed rivets
-	var ch := 10.0
+
+func _draw() -> void:
+	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
+	var c := _crt_center()
+	var rad := _crt_radius()
+
+	# Single unified chamfered cast-iron radar cabinet (drop shadow + frame)
+	var ch := 12.0
 	var cab_poly := PackedVector2Array([
 		Vector2(ch, 0), Vector2(size.x - ch, 0),
 		Vector2(size.x, ch), Vector2(size.x, size.y - ch),
 		Vector2(size.x - ch, size.y), Vector2(ch, size.y),
 		Vector2(0, size.y - ch), Vector2(0, ch),
 	])
+	var sh_poly := PackedVector2Array()
+	for pt in cab_poly:
+		sh_poly.append(pt + Vector2(2, 4))
+	draw_colored_polygon(sh_poly, Color(0, 0, 0, 0.58))
 	draw_colored_polygon(cab_poly, CAB_DARK)
-	draw_polyline(PackedVector2Array([cab_poly[0], cab_poly[1], cab_poly[2], cab_poly[3], cab_poly[4], cab_poly[5], cab_poly[6], cab_poly[7], cab_poly[0]]), Color(0.02, 0.03, 0.04), 2.2)
-	draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 2.5)
-	draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_RIM, 1.5)
-	draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM, 1.5)
-	for rp in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), Vector2(size.x - 14, size.y - 14), Vector2(size.x * 0.5, 6), Vector2(size.x * 0.5, size.y - 6)]:
-		draw_circle(rp + Vector2(0.8, 1.2), 3.4, Color(0, 0, 0, 0.7))
-		draw_circle(rp, 3.2, BEZEL_RIM)
-		draw_circle(rp + Vector2(-0.8, -0.8), 1.2, BEZEL_HI)
+	var closed := PackedVector2Array()
+	closed.append_array(cab_poly)
+	closed.append(cab_poly[0])
+	draw_polyline(closed, Color(0.02, 0.03, 0.04), 2.4)
+	draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 1.8)
+	draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_HI * Color(1, 1, 1, 0.65), 1.4)
+	draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM * Color(1, 1, 1, 0.55), 1.2)
 
-	# Heavy concentric armored CRT lens bezel + 36 fine compass graduation ticks
-	draw_circle(c, rad + 7.5, Color(0.03, 0.04, 0.05, 1.0))
-	draw_circle(c, rad + 5.2, BEZEL_OUT)
-	draw_arc(c, rad + 4.2, deg_to_rad(195.0), deg_to_rad(325.0), 30, BEZEL_HI, 1.8)
-	draw_circle(c, rad + 1.8, Color(0.02, 0.05, 0.06, 1.0))
+	# Recessed F1-F5 collar separator bar + tiny colored LED status pips beneath each switch
+	draw_rect(Rect2(6, 36, size.x - 12, 6), Color(0.04, 0.05, 0.07, 1.0))
+	draw_line(Vector2(6, 42), Vector2(size.x - 6, 42), BEZEL_RIM * Color(1, 1, 1, 0.42), 1.0)
+	for i in range(5):
+		var fm := i + 1
+		var lx := 28.0 + float(i) * 39.0
+		var col: Color = OVERLAY_COLORS[fm]
+		var is_on := (fm == active_overlay)
+		draw_rect(Rect2(lx - 10, 37.5, 20, 3.0), col if is_on else col * Color(0.35, 0.35, 0.35, 0.65))
+		if is_on:
+			draw_rect(Rect2(lx - 12, 36.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
+
+	# 8 domed steel rivets framing the circular scope
+	for rp in [
+		Vector2(16, 52), Vector2(size.x - 16, 52),
+		Vector2(16, size.y - 16), Vector2(size.x - 16, size.y - 16),
+		Vector2(106, 49), Vector2(106, size.y - 10),
+		Vector2(10, 138), Vector2(size.x - 10, 138),
+	]:
+		_draw_rivet(rp, 2.7)
+
+	# Heavy concentric machined circular CRT bezel + 36 compass graduations + brass N/E/S/W
+	draw_circle(c, rad + 9.0, Color(0.02, 0.03, 0.04, 1.0))
+	draw_circle(c, rad + 6.4, BEZEL_OUT)
+	draw_arc(c, rad + 5.2, deg_to_rad(195.0), deg_to_rad(325.0), 34, BEZEL_HI, 1.9)
+	draw_circle(c, rad + 2.0, Color(0.015, 0.04, 0.055, 1.0))
+
+	# Deep radial emerald-teal phosphor CRT background vignette
+	draw_circle(c, rad, BG_CRT_EDGE)
+	for gi in range(7):
+		var gf := 1.0 - float(gi) * 0.13
+		draw_circle(c, rad * gf, BG_CRT_EDGE.lerp(BG_CRT_CORE, float(gi) / 6.0))
+
+	# Compass ticks + range rings + tactical crosshair grid
 	for ti in range(36):
 		var ta := float(ti) * (TAU / 36.0)
-		var t_in := rad - (6.0 if ti % 9 == 0 else (3.8 if ti % 3 == 0 else 2.2))
-		draw_line(c + Vector2(cos(ta), sin(ta)) * t_in, c + Vector2(cos(ta), sin(ta)) * rad, Color(CYAN.r, CYAN.g, CYAN.b, 0.52 if ti % 3 == 0 else 0.25), 1.2 if ti % 9 == 0 else 0.8)
-
-	# Multi-ring phosphor gradient CRT background vignette
-	draw_circle(c, rad, BG_CRT_EDGE)
-	for gi in range(6):
-		var gf := 1.0 - float(gi) * 0.14
-		var gcol := BG_CRT_EDGE.lerp(BG_CRT_CORE, float(gi) / 5.0)
-		draw_circle(c, rad * gf, gcol)
-
-	# Subtle radar phosphor grid lines & concentric range rings
-	var grid_step := rad * 0.33
-	for k in [-2, -1, 1, 2]:
-		var off := float(k) * grid_step * 0.5
-		if absf(off) < rad * 0.92:
-			var span := sqrt(maxf(0.0, rad * rad - off * off))
-			draw_line(c + Vector2(-span, off), c + Vector2(span, off), Color(CYAN.r, CYAN.g, CYAN.b, 0.10), 0.9)
-			draw_line(c + Vector2(off, -span), c + Vector2(off, span), Color(CYAN.r, CYAN.g, CYAN.b, 0.10), 0.9)
+		var major := (ti % 9 == 0)
+		var t_in := rad - (6.8 if major else (4.0 if ti % 3 == 0 else 2.2))
+		var tcol := BRASS if major else Color(CYAN.r, CYAN.g, CYAN.b, 0.48 if ti % 3 == 0 else 0.22)
+		draw_line(c + Vector2(cos(ta), sin(ta)) * t_in, c + Vector2(cos(ta), sin(ta)) * rad, tcol, 1.5 if major else 0.9)
 	for f in [0.33, 0.66, 1.0]:
-		draw_arc(c, rad * f, 0.0, TAU, 48, Color(CYAN.r, CYAN.g, CYAN.b, 0.28 if f < 1.0 else 0.65), 1.2)
-	draw_line(c - Vector2(rad, 0), c + Vector2(rad, 0), Color(CYAN.r, CYAN.g, CYAN.b, 0.24), 1.0)
-	draw_line(c - Vector2(0, rad), c + Vector2(0, rad), Color(CYAN.r, CYAN.g, CYAN.b, 0.24), 1.0)
+		draw_arc(c, rad * f, 0.0, TAU, 52, Color(CYAN.r, CYAN.g, CYAN.b, 0.26 if f < 1.0 else 0.68), 1.2)
+	draw_line(c - Vector2(rad, 0), c + Vector2(rad, 0), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
+	draw_line(c - Vector2(0, rad), c + Vector2(0, rad), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
 
-	# Smooth 16-wedge alpha-graduated phosphor sweep trail + glowing lead line
-	var wedges := 16
-	var trail_rad := 0.85
+	# Smooth 20-wedge phosphor persistence sweep + glowing lead line
+	var wedges := 20
+	var trail_rad := 0.92
 	for wi in range(wedges):
 		var f0 := float(wi) / float(wedges)
 		var f1 := float(wi + 1) / float(wedges)
@@ -122,34 +260,63 @@ func _draw() -> void:
 			c + Vector2(cos(a0), sin(a0)) * rad,
 			c + Vector2(cos(a1), sin(a1)) * rad,
 		])
-		draw_colored_polygon(pts, Color(0.28, 0.88, 0.96, 0.015 + f1 * f1 * 0.24))
-	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.62, 0.98, 1.0, 0.95), 2.0)
+		draw_colored_polygon(pts, Color(0.28, 0.89, 0.96, 0.01 + f1 * f1 * 0.26))
+	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
 
-	# Entity blips with soft phosphor bloom halos
+	# Layered bloom blips: 0=amber city, 1=pulsing red hostile diamond, 2=fire, 3=cyan train
+	var hpulse := 0.72 + 0.28 * sin(_pulse_t * 6.0)
 	for b in blips:
 		var rel := (Vector2(b.x, b.y) - cam_world) / radar_range
-		if rel.length() > 0.93:
+		if rel.length() > 0.92:
 			continue
 		var bp := c + rel * rad
 		var kind := int(b.z)
-		if kind == 0: # City structure / Boiler warm amber dot
-			draw_circle(bp, 5.2, Color(AMBER.r, AMBER.g, AMBER.b, 0.28))
-			draw_circle(bp, 2.7, AMBER)
-		elif kind == 1: # Hostile radar contact pulsing red dot
-			draw_circle(bp, 6.8, Color(RED.r, RED.g, RED.b, 0.34))
-			draw_circle(bp, 3.0, RED)
-		else: # Chemical fire
-			draw_circle(bp, 6.2, Color(1.0, 0.44, 0.08, 0.38))
-			draw_circle(bp, 3.2, Color(1.0, 0.56, 0.16, 0.98))
+		if kind == 0:
+			draw_circle(bp, 5.0, Color(AMBER.r, AMBER.g, AMBER.b, 0.26))
+			draw_circle(bp, 2.5, AMBER)
+		elif kind == 1:
+			draw_circle(bp, 7.2 * hpulse, Color(RED.r, RED.g, RED.b, 0.36 * hpulse))
+			var dm := PackedVector2Array([
+				bp + Vector2(0, -3.8), bp + Vector2(3.8, 0),
+				bp + Vector2(0, 3.8), bp + Vector2(-3.8, 0),
+			])
+			draw_colored_polygon(dm, RED)
+		elif kind == 2:
+			draw_circle(bp, 7.0, Color(1.0, 0.44, 0.08, 0.42))
+			draw_circle(bp, 3.3, Color(1.0, 0.62, 0.18, 0.98))
+		else:
+			draw_circle(bp, 5.6, Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
+			draw_rect(Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
 
-	# Subtle horizontal CRT phosphor scanlines clipped inside radar circle
+	# Subtle CRT scanlines clipped inside radar circle
 	var scan_y := -rad + 2.0
 	while scan_y < rad:
 		var span_s := sqrt(maxf(0.0, rad * rad - scan_y * scan_y))
-		draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.03, 0.04, 0.14), 1.0)
+		draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.025, 0.035, 0.15), 1.0)
 		scan_y += 3.0
 
-	# Camera center viewport reticle + curved CRT glass specular arc
-	draw_rect(Rect2(c - Vector2(12, 8), Vector2(24, 16)), Color(0.88, 0.96, 1.0, 0.72), false, 1.2)
-	draw_circle(c, 2.3, AMBER)
-	draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.90, 0.97, 1.0, 0.16), 3.4)
+	# Cardinal brass markers
+	draw_string(f_bold, c + Vector2(-6, -rad + 15), "N", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS)
+	draw_string(f_bold, c + Vector2(rad - 14, 4), "E", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+	draw_string(f_bold, c + Vector2(-6, rad - 8), "S", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+	draw_string(f_bold, c + Vector2(-rad + 4, 4), "W", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+
+	# Crisp corner L-brackets for camera viewport reticle + curved glass specular
+	var rw := 14.0
+	var rh := 9.0
+	var bsz := 5.0
+	var rc := Color(0.90, 0.98, 1.0, 0.85)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var corner := c + Vector2(sx * rw, sy * rh)
+			draw_line(corner, corner - Vector2(sx * bsz, 0), rc, 1.4)
+			draw_line(corner, corner - Vector2(0, sy * bsz), rc, 1.4)
+	draw_circle(c, 2.0, AMBER)
+	draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.92, 0.98, 1.0, 0.18), 3.2)
+
+	# Compact bottom-lip active-overlay indicator banner when F1-F5 active
+	if active_overlay > 0 and OVERLAY_NAMES.has(active_overlay):
+		var ocol: Color = OVERLAY_COLORS[active_overlay]
+		draw_rect(Rect2(44, 219, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
+		draw_rect(Rect2(44, 219, 124, 18), ocol, false, 1.2)
+		draw_string(f_bold, Vector2(46, 232), OVERLAY_NAMES[active_overlay], HORIZONTAL_ALIGNMENT_CENTER, 120, 11, ocol.lightened(0.25))
