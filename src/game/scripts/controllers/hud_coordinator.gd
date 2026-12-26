@@ -25,6 +25,9 @@ var _catalog_costs_synced: bool = false
 var _alert_targets: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 var _locale_labels: Dictionary = {}
 var _locale_btns: Dictionary = {}
+var _slot_meta_labels: Array[Label] = []
+var _slot_save_btns: Array[Button] = []
+var _slot_load_btns: Array[Button] = []
 var _title_mode_btns: Array[Button] = []
 var _alert_tag_labels: Array[Label] = []
 var outcome_panel: PanelContainer = null
@@ -532,19 +535,21 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 
 	var saves_lbl := Label.new(); saves_lbl.text = tr("UI_SYS_SAVES"); saves_lbl.add_theme_font_size_override("font_size", 12); saves_lbl.add_theme_color_override("font_color", main.CYAN); sys_vbox.add_child(saves_lbl)
 	_locale_labels["UI_SYS_SAVES"] = saves_lbl
+	_slot_meta_labels.clear(); _slot_save_btns.clear(); _slot_load_btns.clear()
 	for slot in [1, 2, 3]:
 		var srow := HBoxContainer.new(); srow.add_theme_constant_override("separation", 8); sys_vbox.add_child(srow)
-		var slbl := Label.new(); slbl.text = "Slot %d (slot_%d.ccsv)" % [slot, slot]; slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; slbl.add_theme_font_size_override("font_size", 12); slbl.add_theme_color_override("font_color", main.SNOW_TEXT); srow.add_child(slbl)
+		var slbl := Label.new(); slbl.text = main.session_ctrl.get_slot_meta_label(slot); slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; slbl.add_theme_font_size_override("font_size", 12); slbl.add_theme_color_override("font_color", main.SNOW_TEXT); srow.add_child(slbl)
+		_slot_meta_labels.append(slbl)
 		var cs: int = slot
 		var sb := Button.new(); sb.text = "%s %d" % [tr("UI_SYS_SAVE_SLOT"), slot]; _apply_metal_btn(sb); sb.pressed.connect(func():
 			if FileAccess.file_exists("user://saves/slot_%d.ccsv" % cs):
 				request_confirm("Overwrite Save Slot %d?" % cs, func(): main.session_ctrl.save_slot(cs))
 			else:
 				main.session_ctrl.save_slot(cs)
-		); srow.add_child(sb)
+		); srow.add_child(sb); _slot_save_btns.append(sb)
 		var lb := Button.new(); lb.text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), slot]; _apply_accent_btn(lb, main.CYAN, 0.16); lb.pressed.connect(func():
 			request_confirm("Load Slot %d? Current unsaved progress will be lost." % cs, func(): main.session_ctrl.load_slot(cs))
-		); srow.add_child(lb)
+		); srow.add_child(lb); _slot_load_btns.append(lb)
 
 	var aud_lbl := Label.new(); aud_lbl.text = tr("UI_SYS_AUDIO"); aud_lbl.add_theme_font_size_override("font_size", 12); aud_lbl.add_theme_color_override("font_color", main.CYAN); sys_vbox.add_child(aud_lbl)
 	_locale_labels["UI_SYS_AUDIO"] = aud_lbl
@@ -1084,6 +1089,9 @@ func refresh_hud() -> void:
 		if system_overlay != null: system_overlay.visible = system_open
 		if system_open and achievements_label != null:
 			achievements_label.text = _format_achievements_display(main.sim.get_achievements_unlocked())
+		if system_open:
+			for si in range(_slot_meta_labels.size()):
+				_slot_meta_labels[si].text = main.session_ctrl.get_slot_meta_label(si + 1)
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
 	_set_btn_active("preset_high", preset_high_btn, main.atmosphere.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, main.atmosphere.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
@@ -1110,6 +1118,10 @@ func apply_locale(locale_code: String) -> void:
 	for bk in _locale_btns.keys():
 		var btn_l: Button = _locale_btns[bk]
 		if btn_l != null: btn_l.text = tr(bk)
+	for si in range(_slot_save_btns.size()):
+		_slot_save_btns[si].text = "%s %d" % [tr("UI_SYS_SAVE_SLOT"), si + 1]
+	for si in range(_slot_load_btns.size()):
+		_slot_load_btns[si].text = "%s %d" % [tr("UI_SYS_LOAD_SLOT"), si + 1]
 	if locale_btn != null:
 		for li in range(locale_btn.item_count):
 			if String(locale_btn.get_item_metadata(li)) == locale_code:

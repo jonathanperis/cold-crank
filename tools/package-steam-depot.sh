@@ -5,12 +5,23 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 SKIP_BUILD=0
-if [[ "${1:-}" == "--skip-build" ]]; then
-  SKIP_BUILD=1
-fi
+RELEASE_MODE=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) SKIP_BUILD=1 ;;
+    --release) RELEASE_MODE=1 ;;
+  esac
+done
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   bash "$ROOT/tools/build-gdextension.sh"
+fi
+
+if [[ "$RELEASE_MODE" -eq 1 ]]; then
+  if [[ -z "${STEAM_APP_ID:-}" || "${STEAM_APP_ID}" == "480" ]]; then
+    echo "ERROR: --release requires a real STEAM_APP_ID (Spacewar 480 or empty is forbidden)." >&2
+    exit 1
+  fi
 fi
 
 RID="linux-x64"
@@ -63,10 +74,38 @@ if [[ "$WAV_COUNT" -lt 14 ]]; then
 fi
 
 STAGE_DIR="$ROOT/artifacts/steam-depot/$RID"
-mkdir -p "$STAGE_DIR/bin"
+mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/licenses"
 cp -f "$LIB_PATH" "$STAGE_DIR/bin/$LIB_NAME"
 cp -f "$GDEXT_FILE" "$STAGE_DIR/bin/coldcrank.gdextension"
-printf "480\n" > "$STAGE_DIR/steam_appid.txt"
+
+# Copy full license & third-party font notices into the depot.
+for lf in LICENSE LICENSE-ASSETS LICENSE-MIT LICENSE-APACHE; do
+  [[ -f "$ROOT/$lf" ]] && cp -f "$ROOT/$lf" "$STAGE_DIR/licenses/$lf"
+done
+for ff in OFL.txt DejaVu-LICENSE.txt; do
+  [[ -f "$ROOT/src/game/assets/fonts/$ff" ]] && cp -f "$ROOT/src/game/assets/fonts/$ff" "$STAGE_DIR/licenses/$ff"
+done
+
+# Never ship Spacewar 480 steam_appid.txt!
+rm -f "$STAGE_DIR/steam_appid.txt"
+if [[ -n "${STEAM_APP_ID:-}" && "${STEAM_APP_ID}" != "480" ]]; then
+  printf "%s\n" "$STEAM_APP_ID" > "$STAGE_DIR/steam_appid.txt"
+fi
+
+EXPORTED=0
+TEMPLATE_LINUX="$HOME/.local/share/godot/export_templates/4.7.2.stable/linux_release.x86_64"
+if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TEMPLATE_LINUX" ]]; then
+  echo "Exporting real Linux/SteamOS release binary..."
+  godot --headless --path "$ROOT/src/game" --export-release "Linux/SteamOS (linux-x64)" "$STAGE_DIR/coldcrank.x86_64"
+  if [[ -x "$STAGE_DIR/coldcrank.x86_64" ]]; then
+    timeout 30 "$STAGE_DIR/coldcrank.x86_64" --headless --quit >/dev/null 2>&1 || {
+      echo "ERROR: exported Linux binary smoke test failed!" >&2
+      exit 1
+    }
+    EXPORTED=1
+    echo "LINUX_EXPORT_SMOKE_OK path=$STAGE_DIR/coldcrank.x86_64"
+  fi
+fi
 
 NATIVE_BYTES="$(wc -c < "$LIB_PATH" | tr -d ' ')"
 GLB_BYTES="$(find "$ROOT/src/game/assets/meshes" -maxdepth 1 -name '*.glb' -exec cat {} + | wc -c | tr -d ' ')"
@@ -84,8 +123,9 @@ cat > "$STAGE_DIR/depot_manifest.json" <<EOF
   "pbrTextureBytes": $TEX_BYTES,
   "wavAudioCount": $WAV_COUNT,
   "wavAudioBytes": $WAV_BYTES,
+  "linuxBinaryExported": $EXPORTED,
   "steamTargetsDeclared": ["win-x64", "linux-x64", "osx-arm64"]
 }
 EOF
 
-echo "STEAM_DEPOT_STAGE_OK rid=$RID glb=$GLB_COUNT tex=$TEX_COUNT wav=$WAV_COUNT native_bytes=$NATIVE_BYTES"
+echo "STEAM_DEPOT_STAGE_OK rid=$RID glb=$GLB_COUNT tex=$TEX_COUNT wav=$WAV_COUNT native_bytes=$NATIVE_BYTES exported=$EXPORTED"

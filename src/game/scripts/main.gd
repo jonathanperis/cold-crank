@@ -172,7 +172,10 @@ func _ready() -> void:
 	hud_coord.setup(self)
 
 	if not skip_auto_init:
-		session_ctrl.create_sim_bridge()
+		if not session_ctrl.create_sim_bridge():
+			return
+		if DisplayServer.get_name() != "headless":
+			session_ctrl.load_settings()
 		var uargs := OS.get_cmdline_user_args()
 		if uargs.has("--sandbox"):
 			sim.init_sandbox_metropolis(session_ctrl.current_seed)
@@ -216,6 +219,7 @@ func _process(delta: float) -> void:
 		gmat.set_shader_parameter("build_grid_alpha", 0.24 if input_ctrl.build_mode else 0.0)
 	world_renderer.update_ghost_preview()
 	hud_coord.tick_hud(delta)
+	session_ctrl.tick_autosave(delta)
 
 
 func _input(event: InputEvent) -> void:

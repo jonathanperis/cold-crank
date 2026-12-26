@@ -231,6 +231,7 @@ TR = {
 def main() -> None:
     rows = []
     seen = set()
+    # Clean save slots label (no false Steam Cloud claim when offline)
     with open(CSV_PATH, "r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
         header = next(reader, None)
@@ -238,7 +239,7 @@ def main() -> None:
             if not row:
                 continue
             k = row[0]
-            en = row[1] if len(row) > 1 else ""
+            en = "SAVE SLOTS" if k == "UI_SYS_SAVES" else (row[1] if len(row) > 1 else "")
             rows.append((k, en))
             seen.add(k)
     for k, en in EXTRA_EN.items():

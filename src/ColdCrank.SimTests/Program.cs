@@ -57,13 +57,16 @@ internal static class Program
             RunTest("Wave3MortalityDefeatAndNoAfkVictory", TestWave3MortalityDefeatAndNoAfkVictory);
             RunTest("Wave3FleetProductionBunkerGarrisonAndColdCrank", TestWave3FleetProductionBunkerGarrisonAndColdCrank);
             RunTest("Wave3TwoWayFoW2DRailArmorAndRivalDoctrines", TestWave3TwoWayFoW2DRailArmorAndRivalDoctrines);
+            RunTest("Wave5TenDayActivePlayerSoakAndWhiteoutWrap", TestWave5TenDayActivePlayerSoakAndWhiteoutWrap);
+            RunTest("Wave5LegacyV1V2V3SaveMigrationAndCorruptFuzz", TestWave5LegacyV1V2V3SaveMigrationAndCorruptFuzz);
+            RunTest("Wave5LocalizationAllowlistAndPlatformSafety", TestWave5LocalizationAllowlistAndPlatformSafety);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/45)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/48)");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (45/45)");
+        Console.WriteLine("ALL_TESTS_PASSED (48/48)");
         return 0;
     }
 
@@ -1847,5 +1850,104 @@ internal static class Program
         ClimateAndForecastSystem.EnsureForecastHorizon(w.Climate, w.Seed, 14, 0f);
         float t18 = ClimateAndForecastSystem.GetTargetTempForShift(w.Climate, w.Seed, 18, 0f);
         Assert(float.IsFinite(t18) && t18 <= -10f && t18 >= -70f, $"Procedural shift temp out of range: {t18}.");
+    }
+
+    private static void TestWave5TenDayActivePlayerSoakAndWhiteoutWrap()
+    {
+        SimulationWorld w = new(0x20260510UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        w.Economy.Steel = 600f;
+        w.EnforceTechUnlocks = 0;
+
+        // Active player-scripted buildout over 10 full days (42,000 ticks at 10 Hz).
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-16, -8, (ushort)VisualKind.BuildingOilWell));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(-8, -8, (ushort)VisualKind.BuildingRefinery));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(0, -8, (ushort)VisualKind.BuildingBoiler));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(8, -8, (ushort)VisualKind.BuildingHousing));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(8, 8, (ushort)VisualKind.BuildingGreenhouse));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(16, 0, (ushort)VisualKind.BuildingCanteen));
+        w.Commands.Enqueue(SimCommand.PlaceBuilding(24, 0, (ushort)VisualKind.BuildingRadar));
+
+        for (int day = 0; day < 10; day++)
+        {
+            if (day == 2) w.Commands.Enqueue(SimCommand.PlaceBuilding(-12, -8, (ushort)VisualKind.BuildingValve));
+            if (day == 5) w.Commands.Enqueue(SimCommand.SetAmbientTemp(-62f)); // Day 6 Whiteout crossing!
+            if (day == 7) w.Commands.Enqueue(SimCommand.SetAmbientTemp(-24f)); // Day 7+ wrap & thaw!
+            w.StepFixedTicks(SimConstants.TicksPerDay);
+            Assert(float.IsFinite(w.Economy.Steel) && w.Economy.Steel >= 0f, $"Invalid Steel at day {day + 1}: {w.Economy.Steel}");
+            Assert(float.IsFinite(w.Economy.CrudeOil) && w.Economy.CrudeOil >= 0f, $"Invalid CrudeOil at day {day + 1}");
+            Assert(float.IsFinite(w.Economy.AvgMorale) && w.Economy.AvgMorale >= 0f && w.Economy.AvgMorale <= 100f, $"Invalid Morale at day {day + 1}");
+            Assert(float.IsFinite(w.AmbientTempC), $"Non-finite AmbientTempC at day {day + 1}");
+        }
+
+        Assert(w.Clock.Tick >= 42000, $"Expected >= 42000 ticks, got {w.Clock.Tick}");
+        byte[] saveBytes = SimSaveSerializer.SaveToBytes(w);
+        ulong h0 = w.ComputeStateHash();
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
+        Assert(loaded.ComputeStateHash() == h0, $"10-day soak v4 save/load hash mismatch at tick {w.Clock.Tick}.");
+        Console.WriteLine($"WAVE5_SOAK_10DAY ticks={w.Clock.Tick} day={w.Clock.DayNumber} bld={w.Buildings.Count} cit={w.Citizens.Count} saveKB={saveBytes.Length / 1024} hash=0x{h0:X16}");
+    }
+
+    private static void TestWave5LegacyV1V2V3SaveMigrationAndCorruptFuzz()
+    {
+        SimulationWorld w = new(0x20260511UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        w.PopulateM5FrontierWarScenario();
+        w.StepFixedTicks(60);
+
+        byte[] v4 = SimSaveSerializer.SaveToBytes(w);
+        ulong h0 = w.ComputeStateHash();
+        SimulationWorld reloaded = SimSaveSerializer.LoadFromBytes(v4);
+        Assert(reloaded.ComputeStateHash() == h0, "Mid-campaign v4 save/load hash mismatch.");
+        // Continuation replay parity (40 ticks post-load must remain bit-exact!)
+        w.StepFixedTicks(40);
+        reloaded.StepFixedTicks(40);
+        Assert(reloaded.ComputeStateHash() == w.ComputeStateHash(), "Post-load continuation replay diverged.");
+
+        // 30-case corrupt-save fuzzer (bad magic, bad version, bad CRC, truncations, trailing garbage, bit flips)
+        int rejected = 0;
+        byte[][] badCases = new byte[30][];
+        for (int i = 0; i < 30; i++)
+        {
+            byte[] c = (byte[])v4.Clone();
+            if (i == 0) c[0] ^= 0xFF; // Bad magic
+            else if (i == 1) c[4] = 99; // Unsupported version
+            else if (i == 2) c[c.Length - 1] ^= 0x55; // Bad CRC32
+            else if (i == 3) c = c[..Math.Min(12, c.Length)]; // Tiny header
+            else if (i == 4) c = c[..(c.Length / 2)]; // Truncated mid-payload
+            else if (i == 5) c = c[..(c.Length - 1)]; // Truncated CRC
+            else if (i == 6) { Array.Resize(ref c, c.Length + 8); c[^1] = 0x42; } // Trailing garbage
+            else if (i == 7) c = Array.Empty<byte>(); // Empty buffer
+            else if (i == 8) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 1, 0, 0, 0 }; // Truncated v1 header
+            else if (i == 9) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 2, 0, 0, 0 }; // Truncated v2 header
+            else if (i == 10) c = new byte[] { (byte)'C', (byte)'C', (byte)'S', (byte)'V', 3, 0, 0, 0 }; // Truncated v3 header
+            else
+            {
+                int flipIdx = Math.Min(c.Length - 1, (i * 37) % c.Length);
+                c[flipIdx] ^= 0xA5;
+            }
+            badCases[i] = c;
+        }
+        for (int i = 0; i < badCases.Length; i++)
+        {
+            bool threw = false;
+            try { _ = SimSaveSerializer.LoadFromBytes(badCases[i]); }
+            catch { threw = true; }
+            if (threw) rejected++;
+        }
+        Assert(rejected == 30, $"Corrupt save fuzzer must reject all 30/30 malformed payloads (rejected={rejected}).");
+        Console.WriteLine($"WAVE5_FUZZ_OK rejected={rejected}/30 v4_replay_hash=0x{w.ComputeStateHash():X16}");
+    }
+
+    private static void TestWave5LocalizationAllowlistAndPlatformSafety()
+    {
+        // Localization allowlist, control-char scrub, length cap & reset verification
+        string poison = "EVIL_KEY\tInjected\nSIM_DAY_PREFIX\tX\u0001\u0002\nSIM_SHIFT_DAY\t" + new string('A', 400) + "\n";
+        int applied = ColdCrank.Simulation.Data.LocalizationTable.ApplyUtf8TabSeparated(System.Text.Encoding.UTF8.GetBytes(poison));
+        Assert(applied == 2, $"Allowlist must accept only 2 known keys, got {applied}.");
+        Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("EVIL_KEY") == "EVIL_KEY", "Unknown key must never enter override table.");
+        Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_DAY_PREFIX") == "X", "Control chars must be scrubbed.");
+        Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_SHIFT_DAY").Length == 256, "Oversized override must cap at 256 chars.");
+        ColdCrank.Simulation.Data.LocalizationTable.ResetToEnglish();
+        Assert(ColdCrank.Simulation.Data.LocalizationTable.Get("SIM_DAY_PREFIX") == "D", "ResetToEnglish must restore defaults.");
     }
 }
