@@ -330,6 +330,10 @@ func _draw() -> void:
 		elif kind == 1:
 			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(RED.r, RED.g, RED.b, 0.36 * hpulse))
 			_append_diamond(pts, cols, bp, 3.8, RED)
+		elif kind == 4:
+			# Radar-only unconfirmed contact echo (amber-red pulsing diamond ring)
+			_append_diamond(pts, cols, bp, 6.8 * hpulse, Color(1.0, 0.42, 0.16, 0.55 * hpulse))
+			_append_diamond(pts, cols, bp, 3.6 * hpulse, BG_CRT_EDGE)
 		elif kind == 2:
 			_append_diamond(pts, cols, bp, 7.0, Color(1.0, 0.44, 0.08, 0.42))
 			_append_diamond(pts, cols, bp, 3.3, Color(1.0, 0.62, 0.18, 0.98))

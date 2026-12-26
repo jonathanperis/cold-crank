@@ -24,6 +24,18 @@ var diplo_panel: PanelContainer = null
 var diplo_text: Label = null
 var diplo_btn: Button = null
 var diplo_open: bool = false
+var selected_difficulty: int = 0
+var diff_btns: Array[Button] = []
+var onboarding_panel: PanelContainer = null
+var onboarding_steps_lbl: Label = null
+var onboarding_dismissed: bool = false
+var ultimatum_panel: PanelContainer = null
+var ultimatum_text: Label = null
+var district_panel: PanelContainer = null
+var district_text: Label = null
+var district_open: bool = false
+var active_district: int = 0
+var _entity_district_map: Dictionary = {}
 
 var res_console: Control = null
 var gauge_cluster: Control = null
@@ -44,6 +56,10 @@ var inspect_row: HBoxContainer = null
 var valve_btns: Array[Button] = []
 var ruin_btns: Array[Button] = []
 var retool_btn: Button = null
+var unit_cmd_btns: Array[Button] = []
+var dual_queue_btns: Array[Button] = []
+var train_queue_btn: Button = null
+var dist_assign_btn: Button = null
 var f_btns: Dictionary = {}
 var alert_badges: Array[Button] = []
 var alert_wrappers: Array[Control] = []
@@ -376,7 +392,56 @@ func _build_hud() -> void:
 
 	_build_system_modal(hud_theme, metal_amber_sb, font_bold)
 	_build_title_and_outcome(hud_theme, metal_amber_sb, font_bold)
+	_build_wave3_panels(metal_panel_sb, metal_amber_sb, font_bold)
 	_build_dock(font_bold)
+
+
+func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, font_bold: Font) -> void:
+	onboarding_panel = PanelContainer.new(); onboarding_panel.add_theme_stylebox_override("panel", metal_panel_sb)
+	onboarding_panel.offset_left = 10; onboarding_panel.offset_top = 142; onboarding_panel.offset_right = 342; onboarding_panel.offset_bottom = 278
+	onboarding_panel.visible = false; gameplay_root.add_child(onboarding_panel)
+	var ob_vbox := VBoxContainer.new(); ob_vbox.add_theme_constant_override("separation", 4); onboarding_panel.add_child(ob_vbox)
+	ob_vbox.add_child(_make_modal_header("EXPEDITION CHECKLIST", main.CYAN, func(): onboarding_dismissed = true, font_bold))
+	onboarding_steps_lbl = Label.new(); onboarding_steps_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	onboarding_steps_lbl.add_theme_font_size_override("font_size", 11); onboarding_steps_lbl.add_theme_color_override("font_color", main.SNOW_TEXT)
+	ob_vbox.add_child(onboarding_steps_lbl)
+
+	ultimatum_panel = PanelContainer.new(); ultimatum_panel.add_theme_stylebox_override("panel", metal_amber_sb)
+	ultimatum_panel.anchor_left = 0.5; ultimatum_panel.anchor_right = 0.5
+	ultimatum_panel.offset_left = -240; ultimatum_panel.offset_right = 240; ultimatum_panel.offset_top = 140; ultimatum_panel.offset_bottom = 228
+	ultimatum_panel.visible = false; gameplay_root.add_child(ultimatum_panel)
+	var uv := VBoxContainer.new(); uv.add_theme_constant_override("separation", 6); ultimatum_panel.add_child(uv)
+	ultimatum_text = Label.new(); ultimatum_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if font_bold != null: ultimatum_text.add_theme_font_override("font", font_bold)
+	ultimatum_text.add_theme_font_size_override("font_size", 13); ultimatum_text.add_theme_color_override("font_color", main.AMBER)
+	uv.add_child(ultimatum_text)
+	var urow := HBoxContainer.new(); urow.alignment = BoxContainer.ALIGNMENT_CENTER; urow.add_theme_constant_override("separation", 10); uv.add_child(urow)
+	var upay := Button.new(); upay.text = "PAY TRIBUTE"; upay.add_theme_font_size_override("font_size", 11); _apply_accent_btn(upay, main.AMBER, 0.24, 10, 4)
+	upay.pressed.connect(func(): main.sim.respond_radio_ultimatum(true); show_toast("Tribute dispatched.")); urow.add_child(upay)
+	var uref := Button.new(); uref.text = "REFUSE"; uref.add_theme_font_size_override("font_size", 11); _apply_accent_btn(uref, main.RED, 0.24, 10, 4)
+	uref.pressed.connect(func(): main.sim.respond_radio_ultimatum(false); show_toast("Ultimatum refused — brace for raid!")); urow.add_child(uref)
+
+	district_panel = PanelContainer.new(); district_panel.add_theme_stylebox_override("panel", metal_panel_sb)
+	district_panel.offset_left = 10; district_panel.offset_top = 286; district_panel.offset_right = 342; district_panel.offset_bottom = 420
+	district_panel.visible = false; gameplay_root.add_child(district_panel)
+	var dv := VBoxContainer.new(); dv.add_theme_constant_override("separation", 5); district_panel.add_child(dv)
+	dv.add_child(_make_modal_header("DISTRICT ZONING (F5)", main.CYAN, func(): district_open = false, font_bold))
+	var dnav := HBoxContainer.new(); dnav.add_theme_constant_override("separation", 6); dv.add_child(dnav)
+	var dprev := Button.new(); dprev.text = "<"; dprev.custom_minimum_size = Vector2(28, 22); _apply_metal_btn(dprev)
+	dprev.pressed.connect(func(): active_district = (active_district + 7) % 8; refresh_hud()); dnav.add_child(dprev)
+	district_text = Label.new(); district_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; district_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	district_text.add_theme_font_size_override("font_size", 11); district_text.add_theme_color_override("font_color", main.SNOW_TEXT); dnav.add_child(district_text)
+	var dnext := Button.new(); dnext.text = ">"; dnext.custom_minimum_size = Vector2(28, 22); _apply_metal_btn(dnext)
+	dnext.pressed.connect(func(): active_district = (active_district + 1) % 8; refresh_hud()); dnav.add_child(dnext)
+	var dbtns := HBoxContainer.new(); dbtns.add_theme_constant_override("separation", 4); dbtns.alignment = BoxContainer.ALIGNMENT_CENTER; dv.add_child(dbtns)
+	var dprio := Button.new(); dprio.text = "Priority"; dprio.add_theme_font_size_override("font_size", 11); _apply_metal_btn(dprio)
+	dprio.pressed.connect(func(): main.sim.cycle_district_logistics_priority(active_district); refresh_hud()); dbtns.add_child(dprio)
+	var dbliz := Button.new(); dbliz.text = "Blizzard"; dbliz.add_theme_font_size_override("font_size", 11); _apply_accent_btn(dbliz, main.CYAN, 0.20, 6, 4)
+	dbliz.pressed.connect(func(): main.sim.toggle_district_blizzard_policy(active_district); main.world_renderer.overlay_dirty = true; refresh_hud()); dbtns.add_child(dbliz)
+	var dalrm := Button.new(); dalrm.text = "Alarm"; dalrm.add_theme_font_size_override("font_size", 11); _apply_accent_btn(dalrm, main.AMBER, 0.20, 6, 4)
+	dalrm.pressed.connect(func(): main.input_ctrl.local_alarm_on = not main.input_ctrl.local_alarm_on; main.sim.toggle_district_alarm(active_district, main.input_ctrl.local_alarm_on); main.world_renderer.overlay_dirty = true); dbtns.add_child(dalrm)
+	var devac := Button.new(); devac.text = "Evacuate"; devac.add_theme_font_size_override("font_size", 11); _apply_accent_btn(devac, main.RED, 0.20, 6, 4)
+	devac.pressed.connect(func(): main.sim.toggle_district_evacuate(active_district); refresh_hud()); dbtns.add_child(devac)
 
 
 func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font) -> void:
@@ -463,12 +528,12 @@ func _build_title_and_outcome(hud_theme: Theme, metal_amber_sb: StyleBox, font_b
 	title_overlay.add_child(scrim)
 
 	title_panel = PanelContainer.new(); title_panel.add_theme_stylebox_override("panel", _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 28, 24))
-	title_panel.anchor_top = 0.5; title_panel.anchor_bottom = 0.5; title_panel.offset_left = 48; title_panel.offset_right = 456; title_panel.offset_top = -200; title_panel.offset_bottom = 200
+	title_panel.anchor_top = 0.5; title_panel.anchor_bottom = 0.5; title_panel.offset_left = 48; title_panel.offset_right = 472; title_panel.offset_top = -245; title_panel.offset_bottom = 245
 	title_overlay.add_child(title_panel)
-	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", 12); tv.alignment = BoxContainer.ALIGNMENT_CENTER; title_panel.add_child(tv)
+	var tv := VBoxContainer.new(); tv.add_theme_constant_override("separation", 9); tv.alignment = BoxContainer.ALIGNMENT_CENTER; title_panel.add_child(tv)
 	var t_name := Label.new(); t_name.text = "COLD CRANK"
 	if font_bold != null: t_name.add_theme_font_override("font", font_bold)
-	t_name.add_theme_font_size_override("font_size", 52); t_name.add_theme_color_override("font_color", main.AMBER); tv.add_child(t_name)
+	t_name.add_theme_font_size_override("font_size", 48); t_name.add_theme_color_override("font_color", main.AMBER); tv.add_child(t_name)
 	var t_rule := ColorRect.new(); t_rule.color = Color(0.82, 0.64, 0.30, 0.85); t_rule.custom_minimum_size = Vector2(0, 2); tv.add_child(t_rule)
 	var t_sub := Label.new(); t_sub.text = tr("UI_TITLE_SUBTITLE")
 	if font_bold != null: t_sub.add_theme_font_override("font", font_bold)
@@ -479,16 +544,36 @@ func _build_title_and_outcome(hud_theme: Theme, metal_amber_sb: StyleBox, font_b
 	var rng_btn := Button.new(); rng_btn.text = tr("UI_TITLE_RNG"); rng_btn.custom_minimum_size = Vector2(54, 0); _apply_metal_btn(rng_btn)
 	rng_btn.pressed.connect(func(): seed_input.text = str(absi(randi() * 48271 + 1337))); seed_row.add_child(rng_btn)
 
-	var start_btn := Button.new(); start_btn.text = tr("UI_TITLE_START").to_upper(); start_btn.custom_minimum_size = Vector2(0, 44)
+	var diff_row := HBoxContainer.new(); diff_row.add_theme_constant_override("separation", 6); tv.add_child(diff_row)
+	diff_btns.clear()
+	for dspec in [["STANDARD", 0], ["HARSH", 1], ["IRONMAN", 2]]:
+		var db_d := Button.new(); db_d.text = dspec[0]; db_d.size_flags_horizontal = Control.SIZE_EXPAND_FILL; db_d.add_theme_font_size_override("font_size", 12)
+		var di: int = dspec[1]
+		db_d.pressed.connect(func():
+			selected_difficulty = di
+			for bi in range(diff_btns.size()):
+				_set_btn_active("diff_%d" % bi, diff_btns[bi], bi == selected_difficulty, main.AMBER if bi != 2 else main.RED, 0.24, 6, 4)
+		)
+		diff_row.add_child(db_d); diff_btns.append(db_d)
+		_set_btn_active("diff_%d" % di, db_d, di == selected_difficulty, main.AMBER if di != 2 else main.RED, 0.24, 6, 4)
+
+	var fw_btn := Button.new(); fw_btn.text = "EXPEDITION — FIRST WHITEOUT"; fw_btn.custom_minimum_size = Vector2(0, 42)
+	if font_bold != null: fw_btn.add_theme_font_override("font", font_bold)
+	fw_btn.add_theme_font_size_override("font_size", 16); _apply_accent_btn(fw_btn, main.AMBER, 0.28, 12, 7)
+	fw_btn.pressed.connect(func():
+		var s := seed_input.text.strip_edges(); var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
+		main.session_ctrl.start_expedition_first_whiteout(parsed if parsed != 0 else 0x1337C01DC2A4, selected_difficulty)
+	); tv.add_child(fw_btn)
+	var start_btn := Button.new(); start_btn.text = "SKIRMISH — FRONTIER"; start_btn.custom_minimum_size = Vector2(0, 38)
 	if font_bold != null: start_btn.add_theme_font_override("font", font_bold)
-	start_btn.add_theme_font_size_override("font_size", 17); _apply_accent_btn(start_btn, main.AMBER, 0.28, 12, 8)
+	start_btn.add_theme_font_size_override("font_size", 14); _apply_accent_btn(start_btn, main.CYAN, 0.22, 12, 6)
 	start_btn.pressed.connect(func():
 		var s := seed_input.text.strip_edges(); var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
 		main.session_ctrl.start_new_expedition(parsed if parsed != 0 else 0x1337C01DC2A4)
 	); tv.add_child(start_btn)
-	var sandbox_btn := Button.new(); sandbox_btn.text = tr("UI_TITLE_SANDBOX"); sandbox_btn.custom_minimum_size = Vector2(0, 40)
+	var sandbox_btn := Button.new(); sandbox_btn.text = "SANDBOX METROPOLIS"; sandbox_btn.custom_minimum_size = Vector2(0, 34)
 	if font_bold != null: sandbox_btn.add_theme_font_override("font", font_bold)
-	sandbox_btn.add_theme_font_size_override("font_size", 15); _apply_accent_btn(sandbox_btn, main.CYAN, 0.22, 12, 7)
+	sandbox_btn.add_theme_font_size_override("font_size", 13); _apply_metal_btn(sandbox_btn)
 	sandbox_btn.pressed.connect(func():
 		var s := seed_input.text.strip_edges(); var parsed: int = s.to_int() if s.is_valid_int() else abs(s.hash())
 		main.session_ctrl.start_sandbox_metropolis(parsed if parsed != 0 else 0xC01DC2A45A4DB07)
@@ -565,10 +650,55 @@ func _build_dock(_font_bold: Font) -> void:
 				main.sim.set_ruin_destiny(main.input_ctrl.selected_entity_raw, rd_code); main.world_renderer.overlay_dirty = true
 		); rb.visible = false; inspect_row.add_child(rb); ruin_btns.append(rb)
 
-	retool_btn = Button.new(); retool_btn.text = tr("UI_BTN_RETOOL"); _apply_accent_btn(retool_btn, main.AMBER, 0.22, 8, 5); retool_btn.visible = false
+	retool_btn = Button.new(); retool_btn.text = tr("UI_BTN_RETOOL"); _apply_accent_btn(retool_btn, main.AMBER, 0.22, 6, 4); retool_btn.visible = false
 	retool_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0: main.sim.toggle_dual_factory_retool(main.input_ctrl.selected_entity_raw)
 	); inspect_row.add_child(retool_btn)
+
+	dual_queue_btns.clear()
+	for qs in [["Plow 25", 30, main.CYAN], ["HT 45", 39, main.AMBER], ["Tank 85", 46, main.AMBER], ["Arty 95", 47, main.RED]]:
+		var qb := Button.new(); qb.text = qs[0]; qb.add_theme_font_size_override("font_size", 11); _apply_accent_btn(qb, qs[2], 0.18, 6, 4); qb.visible = false
+		var uk: int = qs[1]
+		qb.pressed.connect(func():
+			if main.input_ctrl.selected_entity_raw != 0:
+				main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, uk)
+				show_toast("Queued unit production.")
+		); inspect_row.add_child(qb); dual_queue_btns.append(qb)
+
+	train_queue_btn = Button.new(); train_queue_btn.text = "Train 120"; train_queue_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(train_queue_btn, main.AMBER, 0.22, 6, 4); train_queue_btn.visible = false
+	train_queue_btn.pressed.connect(func():
+		if main.input_ctrl.selected_entity_raw != 0:
+			main.sim.queue_vehicle_production(main.input_ctrl.selected_entity_raw, 48)
+			show_toast("Queued Armored Train.")
+	); inspect_row.add_child(train_queue_btn)
+
+	unit_cmd_btns.clear()
+	for us in [["Atk-Move", 0, main.AMBER], ["Hold", 1, main.CYAN], ["Retreat", 2, main.RED]]:
+		var ub := Button.new(); ub.text = us[0]; ub.add_theme_font_size_override("font_size", 11); _apply_accent_btn(ub, us[2], 0.20, 6, 4); ub.visible = false
+		var st_code: int = us[1]
+		ub.pressed.connect(func(): main.sim.set_selected_units_stance(st_code); refresh_hud())
+		inspect_row.add_child(ub); unit_cmd_btns.append(ub)
+	var warm_btn := Button.new(); warm_btn.text = "Idle Warm"; warm_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(warm_btn, main.AMBER, 0.20, 6, 4); warm_btn.visible = false
+	warm_btn.pressed.connect(func():
+		if main.input_ctrl.selected_entity_raw != 0: main.sim.toggle_vehicle_idle_warm(main.input_ctrl.selected_entity_raw)
+		refresh_hud()
+	); inspect_row.add_child(warm_btn); unit_cmd_btns.append(warm_btn)
+	var fmsn_btn := Button.new(); fmsn_btn.text = "Fire Msn"; fmsn_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(fmsn_btn, main.RED, 0.22, 6, 4); fmsn_btn.visible = false
+	fmsn_btn.pressed.connect(func():
+		main.input_ctrl.artillery_target_mode = true
+		show_toast("Left-click ground target for artillery fire mission.")
+	); inspect_row.add_child(fmsn_btn); unit_cmd_btns.append(fmsn_btn)
+
+	dist_assign_btn = Button.new(); dist_assign_btn.text = "Dist +"; dist_assign_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(dist_assign_btn); dist_assign_btn.visible = false
+	dist_assign_btn.pressed.connect(func():
+		var sr: int = main.input_ctrl.selected_entity_raw
+		if sr != 0:
+			var next_d := (int(_entity_district_map.get(sr, 0)) + 1) % 8
+			_entity_district_map[sr] = next_d
+			main.sim.set_building_district(sr, next_d)
+			show_toast("Assigned to District %d" % next_d)
+	); inspect_row.add_child(dist_assign_btn)
+
 	var insp_close_btn := Button.new(); insp_close_btn.text = "×"; insp_close_btn.custom_minimum_size = Vector2(32, 32); insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_apply_metal_btn(insp_close_btn); insp_close_btn.pressed.connect(main.input_ctrl.clear_selection); inspect_row.add_child(insp_close_btn)
 
@@ -655,27 +785,17 @@ func refresh_hud() -> void:
 		gauge_cluster.set_active_speed(spd)
 		gauge_cluster.update_state(main.sim.get_ambient_temp(), is_day, prog, main.sim.get_climate_tier(), spd == 0, fc_nums, clk)
 
-	# Build radar blips strictly from cached_arch_bufs (un-culled full 96m view!)
+	# Build radar blips strictly from authoritative C# FoW contact stream (true 2-way FoW!)
 	if crt_radar != null:
-		var cached: Dictionary = main.world_renderer.cached_arch_bufs
+		var rbuf: PackedFloat32Array = main.sim.get_radar_contacts_packed()
 		var blips := PackedVector3Array()
-		for bkind in [1, 2, 3, 4, 5, 20, 21, 26, 43, 45]:
-			var buf: PackedFloat32Array = cached.get(bkind, PackedFloat32Array())
-			for i in range(mini(buf.size() / 16, 30)):
-				var o := i * 16
-				blips.append(Vector3(buf[o + 3], buf[o + 11], 1.0 if bkind == 45 else 0.0))
-		for hkind in [40, 49, 50]:
-			var hbuf: PackedFloat32Array = cached.get(hkind, PackedFloat32Array())
-			for i in range(mini(hbuf.size() / 16, 24)):
-				var o := i * 16
-				blips.append(Vector3(hbuf[o + 3], hbuf[o + 11], 1.0))
-		var tbuf: PackedFloat32Array = cached.get(48, PackedFloat32Array())
-		for i in range(mini(tbuf.size() / 16, 8)):
-			var o := i * 16
-			blips.append(Vector3(tbuf[o + 3], tbuf[o + 11], 3.0))
-		var fpos: PackedFloat32Array = main.sim.get_active_fire_positions()
-		for fi in range(fpos.size() / 3):
-			blips.append(Vector3(fpos[fi * 3], fpos[fi * 3 + 1], 2.0))
+		for ri in range(rbuf.size() / 4):
+			var ro := ri * 4
+			var rkind := rbuf[ro + 2]
+			var optical := rbuf[ro + 3]
+			if absf(rkind - 1.0) < 0.1 and optical < 0.5:
+				rkind = 4.0 # Radar-only unconfirmed hostile contact echo
+			blips.append(Vector3(rbuf[ro], rbuf[ro + 1], rkind))
 		crt_radar.update_radar(Vector2(main._camera_rig.position.x, main._camera_rig.position.z), blips, main.input_ctrl.overlay_mode)
 
 	if policy_btn != null:
@@ -710,15 +830,25 @@ func refresh_hud() -> void:
 
 	var sel_raw: int = main.input_ctrl.selected_entity_raw
 	var inspecting: bool = sel_raw != 0
+	var has_squad: bool = main.sim.get_selected_combat_count() > 0
 	var ekind: int = main.sim.get_entity_kind(sel_raw) if inspecting else 0
 	var insp_txt: String = main.sim.get_selected_inspector_text(sel_raw) if inspecting else ""
 	var is_citizen: bool = inspecting and ekind == 1
+	var is_vehicle: bool = inspecting and ekind == 2
 	var is_ruin: bool = inspecting and ekind == 3
 	var is_dual: bool = inspecting and ekind == 4
 	var is_valve: bool = inspecting and ekind == 5
+	var is_station: bool = inspecting and ekind == 6 and insp_txt.contains(tr("SIM_BLD_TRAIN_STATION"))
+	var unit_mode: bool = has_squad or is_vehicle
+	var dock_inspect: bool = has_squad or (inspecting and not is_citizen)
 	var active_b_kind := int(main.input_ctrl.get_active_build_item()["kind"]) if main.input_ctrl.build_mode else -1
+	var unlocked_map := {}
+	for bcat in main.BUILD_CATEGORIES:
+		for bitem in bcat["items"]:
+			var bk: int = bitem["kind"]
+			unlocked_map[bk] = true if bk >= 100 else main.sim.is_building_unlocked(bk)
 	if build_dock != null:
-		build_dock.update_runtime_state(eco[0] if eco.size() > 0 else 0.0, active_b_kind, inspecting and not is_citizen)
+		build_dock.update_runtime_state(eco[0] if eco.size() > 0 else 0.0, active_b_kind, dock_inspect, unlocked_map, "UNIT COMMAND" if unit_mode else "")
 
 	citizen_panel.visible = is_citizen
 	if is_citizen:
@@ -726,12 +856,47 @@ func refresh_hud() -> void:
 		citizen_text.text = insp_txt
 		if follow_btn != null:
 			follow_btn.text = tr("UI_FOLLOWING") if main.input_ctrl.follow_entity_raw == sel_raw else tr("UI_FOLLOW_CAM")
-	elif inspecting:
-		inspector_label.text = insp_txt
+	elif dock_inspect:
+		if unit_mode:
+			var sq_txt: String = main.sim.get_selected_units_summary() if has_squad else ""
+			inspector_label.text = sq_txt if not sq_txt.is_empty() else insp_txt
+		else:
+			inspector_label.text = insp_txt
 		for vi in range(valve_btns.size()):
-			valve_btns[vi].visible = is_valve if vi < 3 else (not is_ruin)
-		for rb in ruin_btns: rb.visible = is_ruin
-		if retool_btn != null: retool_btn.visible = is_dual
+			valve_btns[vi].visible = false if unit_mode else (is_valve if vi < 3 else (not is_ruin and not is_dual and not is_station))
+		for rb in ruin_btns: rb.visible = is_ruin and not unit_mode
+		if retool_btn != null: retool_btn.visible = is_dual and not unit_mode
+		for qb in dual_queue_btns: qb.visible = is_dual and not unit_mode
+		if train_queue_btn != null: train_queue_btn.visible = is_station and not unit_mode
+		for uci in range(unit_cmd_btns.size()):
+			var ub: Button = unit_cmd_btns[uci]
+			ub.visible = (has_squad if uci != 3 else (is_vehicle or has_squad))
+		if dist_assign_btn != null: dist_assign_btn.visible = (ekind in [4, 5, 6]) and not unit_mode
+
+	var ob: PackedFloat32Array = main.sim.get_onboarding_status()
+	if onboarding_panel != null:
+		var show_ob: bool = ob.size() >= 7 and int(ob[1]) == 1 and int(ob[0]) < 4 and not onboarding_dismissed and not is_citizen and not title_open and not system_open
+		onboarding_panel.visible = show_ob
+		if show_ob and onboarding_steps_lbl != null:
+			var st := int(ob[0])
+			onboarding_steps_lbl.text = "%s 1. Oil Well (West seep) + Refinery\n%s 2. Boiler + Housing (45 Citizens)\n%s 3. Greenhouse + Canteen (Hot Meals)\n%s 4. Radar Tower (48h Forecast & FoW)" % [
+				"✓" if st > 0 else "○",
+				"✓" if st > 1 else "○",
+				"✓" if st > 2 else "○",
+				"✓" if st > 3 else "○",
+			]
+	if ultimatum_panel != null:
+		var show_ult: bool = ob.size() >= 6 and ob[3] >= 0.5 and not title_open
+		ultimatum_panel.visible = show_ult
+		if show_ult and ultimatum_text != null:
+			var fnames := {1: "Nomad Warband", 2: "Trench Command", 3: "Rail Consortium"}
+			var fn: String = fnames.get(int(ob[4]), "Frontier Faction")
+			ultimatum_text.text = "RADIO ULTIMATUM — %s (%.0fs left)" % [fn, ob[5]]
+	if district_panel != null:
+		var show_dist: bool = (district_open or int(main.input_ctrl.overlay_mode) == 5) and not title_open and not system_open
+		district_panel.visible = show_dist
+		if show_dist and district_text != null:
+			district_text.text = main.sim.get_district_summary(active_district)
 
 	if milestones_panel != null:
 		milestones_panel.visible = milestones_open

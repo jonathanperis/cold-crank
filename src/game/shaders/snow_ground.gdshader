@@ -48,7 +48,8 @@ float eval_ground_disp(vec2 xz) {
 	float open_snow = (1.0 - smoothstep(0.03, 0.22, r_c)) * (1.0 - smoothstep(0.62, 0.80, temp_c));
 	vec2 wp_rot = vec2(xz.x * 0.866 + xz.y * 0.5, -xz.x * 0.5 + xz.y * 0.866);
 	float mound = vnoise(wp_rot * 0.085) * 0.65 + vnoise(wp_rot * 0.21 + vec2(3.7, -5.2)) * 0.35;
-	return mound * 0.14 * open_snow;
+	float ridge = (s_c.a > 0.055 && s_c.a < 0.078) ? (0.36 * (0.5 + 0.5 * vnoise(wp_rot * 0.35))) : 0.0;
+	return mound * 0.14 * open_snow + ridge;
 }
 
 void vertex() {
@@ -194,6 +195,30 @@ void fragment() {
 				vec3 slush_track = mix(vec3(0.34, 0.40, 0.48), vec3(0.15, 0.19, 0.25), ruts * 0.72);
 				float cover = smoothstep(0.06, 0.54, snow_frac + noise_edge * 0.95 - ruts * 0.40);
 				col = mix(snow_col, mix(slush_track, snow_col, cover), track_mask);
+			}
+		}
+
+		// Subtle deposit & impassable ridge tints (ground_fx < 0.25 from SimBridgeNode: 18=Ridge, 22=Oil, 38=Ore, 52=Chem)
+		if (ground_fx > 0.04 && ground_fx <= 0.24 && road_tier <= 0.16) {
+			float tn = vnoise(world_pos.xz * 2.1);
+			if (ground_fx < 0.078) {
+				vec3 ridge_col = mix(vec3(0.30, 0.44, 0.56), vec3(0.56, 0.70, 0.80), tn);
+				col = mix(col, ridge_col, 0.76);
+				rough = 0.34;
+				spec = 0.48;
+			} else if (ground_fx < 0.12) {
+				float vein = smoothstep(0.36, 0.72, vnoise(world_pos.xz * 1.45 + vec2(2.3, -1.7)));
+				col = mix(col, vec3(0.08, 0.09, 0.11), vein * 0.68);
+				rough = mix(rough, 0.28, vein * 0.65);
+				spec = mix(spec, 0.52, vein * 0.55);
+			} else if (ground_fx < 0.18) {
+				float outcrop = smoothstep(0.34, 0.74, tn);
+				col = mix(col, vec3(0.46, 0.29, 0.20), outcrop * 0.62);
+				rough = mix(rough, 0.88, outcrop * 0.55);
+			} else {
+				float vent = smoothstep(0.34, 0.72, vnoise(world_pos.xz * 1.7 + vec2(-3.1, 4.2)));
+				col = mix(col, vec3(0.36, 0.62, 0.56), vent * 0.58);
+				rough = mix(rough, 0.60, vent * 0.50);
 			}
 		}
 

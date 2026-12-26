@@ -173,12 +173,15 @@ func _ready() -> void:
 
 	if not skip_auto_init:
 		session_ctrl.create_sim_bridge()
-		if OS.get_cmdline_user_args().has("--sandbox"):
+		var uargs := OS.get_cmdline_user_args()
+		if uargs.has("--sandbox"):
 			sim.init_sandbox_metropolis(session_ctrl.current_seed)
 			_camera_rig.position = Vector3(4.0, 0.0, -3.0)
 		else:
 			sim.init_m8_infinite_frontier(session_ctrl.current_seed)
 			_camera_rig.position = Vector3(3.5, 0.0, -1.5)
+			if DisplayServer.get_name() != "headless" and not uargs.has("--direct"):
+				session_ctrl.open_title_screen()
 		world_renderer.refresh_sliding_window()
 		world_renderer.refresh_visuals()
 		world_renderer.update_surface_texture(true)
@@ -237,5 +240,6 @@ func load_slot(slot_idx: int) -> bool: return session_ctrl.load_slot(slot_idx)
 func apply_graphics_preset(preset: String) -> void: atmosphere.apply_graphics_preset(preset)
 func apply_locale(locale_code: String) -> void: hud_coord.apply_locale(locale_code)
 func open_title_screen() -> void: session_ctrl.open_title_screen()
+func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void: session_ctrl.start_expedition_first_whiteout(seed_val, difficulty)
 func start_new_expedition(seed_val: int) -> void: session_ctrl.start_new_expedition(seed_val)
 func start_sandbox_metropolis(seed_val: int) -> void: session_ctrl.start_sandbox_metropolis(seed_val)
