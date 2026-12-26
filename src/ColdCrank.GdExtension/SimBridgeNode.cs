@@ -3597,7 +3597,7 @@ internal static unsafe class SimBridgeNode
 
         switch (partKind)
         {
-            case 1: // Rotating Radar Dish (on top of bld_radar at y=6.85)
+            case 1: // Rotating Radar Dish (on top of bld_radar az_base at y=3.218)
             {
                 ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
                 Span<BuildingComponent> buildings = world.Buildings.Data;
@@ -3608,7 +3608,7 @@ internal static unsafe class SimBridgeNode
                     ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bid);
                     bool active = (buildings[i].Flags & BuildingFlags.StarvedOfFuel) == 0 && (buildings[i].Flags & BuildingFlags.Understaffed) == 0;
                     float ang = active ? ((world.Clock.Tick + alpha) * 0.14f) : -tr.RotationStep45 * (MathF.PI / 4f);
-                    EmitDetail(ref count, tr.CurrX + 0.5f, 6.85f, tr.CurrY + 0.5f, 1f, 1f, 1f, ang, active ? 0.25f : 0.50f, 0f, 0.5f, 1f);
+                    EmitDetail(ref count, tr.CurrX + 0.5f, 3.218f, tr.CurrY + 0.5f, 1f, 1f, 1f, ang, active ? 0.25f : 0.50f, 0f, 0.5f, 1f);
                 }
                 break;
             }

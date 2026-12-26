@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhvf5mlx27bc2"
-path="res://.godot/imported/bld_radar_normal.png-53a6793882a90f8d7224783f43014833.ctex"
+uid="uid://cy2uxqq64b63"
+path="res://.godot/imported/part_radar_dish_optA_albedo.jpg-3f6abe73bfbd2f1903df6a517f980602.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "08dae1247a6969466ba2292add3403ea"
+"md5": "cf8f9850ab46df6ff131a3b0e0f9b1ed"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_radar_normal.png"
-dest_files=["res://.godot/imported/bld_radar_normal.png-53a6793882a90f8d7224783f43014833.ctex"]
+source_file="res://assets/meshes/part_radar_dish_optA_albedo.jpg"
+dest_files=["res://.godot/imported/part_radar_dish_optA_albedo.jpg-3f6abe73bfbd2f1903df6a517f980602.ctex"]
 
 [params]
 

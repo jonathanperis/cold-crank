@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crlbda8yqa1ns"
-path="res://.godot/imported/bld_radar_orm.png-007f6347589a5fa7726f36bbcfa791d6.ctex"
+uid="uid://r5j1oaf3t3id"
+path="res://.godot/imported/part_radar_dish_part_radar_dish_orm.png-0e423e4095df280f15d71cf6523cb6f8.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "239e0f7f6a23a0d5fce9b90275b20567"
+"md5": "4743ccc5382fded93c4580f5b5b4fbef"
 }
 
 [deps]
 
-source_file="res://assets/meshes/bld_radar_orm.png"
-dest_files=["res://.godot/imported/bld_radar_orm.png-007f6347589a5fa7726f36bbcfa791d6.ctex"]
+source_file="res://assets/meshes/part_radar_dish_part_radar_dish_orm.png"
+dest_files=["res://.godot/imported/part_radar_dish_part_radar_dish_orm.png-0e423e4095df280f15d71cf6523cb6f8.ctex"]
 
 [params]
 

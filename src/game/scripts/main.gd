@@ -432,8 +432,6 @@ func _setup_archetype_glb_rig() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Part_%d_%s" % [pk, stem]
 		mmi.multimesh = mm
-		if pk == 1 and _baked_archetype_kinds.has(6):
-			mmi.visible = false
 		_archetype_rig.add_child(mmi)
 		_articulated_mmis[pk] = mmi
 

@@ -35,9 +35,9 @@ During severe Arctic blizzards and dense chemical fires, optical line-of-sight c
 ## 3D Build & Option A 5-View Projection Metrics
 
 - **Builder Script:** [`tools/assets/studio/hero_bld_radar.py`](../../../tools/assets/studio/hero_bld_radar.py)
-- **Live Mesh:** `src/game/assets/meshes/bld_radar.glb` (`4,735,840` bytes / `4,624.8 KB` / `4.52 MB`, `11,320` tris)
+- **Live Mesh:** `src/game/assets/meshes/bld_radar.glb` (`4,343,356` bytes / `4,241.6 KB` / `4.14 MB`, `8,104` tris — static roof dish stripped for live articulated `part_radar_dish`)
 - **Material & Attributes:** `StudioHero_bld_radar_optA` · `POSITION, NORMAL, TEXCOORD_0, TEXCOORD_1, TANGENT, COLOR_0`
-- **Bounds (Godot Y-up, m):** `min=(-1.662, 0.000, -1.662)` · `max=(1.930, 5.082, 1.758)` · `size=(3.592, 5.082, 3.420)` (strictly grounded at `Y=0.000`; recessed `R_mating = 1.650 m` sockets + `12 mm` proud hex bolts stay strictly inside original plinth footprint and `±2.15 × ±2.15 m` collision)
+- **Bounds (Godot Y-up, m):** `min=(-1.662, 0.000, -1.662)` · `max=(1.930, 3.2375, 1.758)` · `size=(3.592, 3.2375, 3.420)` (strictly grounded at `Y=0.000`; bolted `az_base` turntable collar at `Y=3.220 m` + 8 hex bolts at `Y=3.2375 m` ready for live `part_radar_dish` mount; recessed `R_mating = 1.650 m` sockets stay inside original plinth footprint)
 - **UV Packing & Guide Bake:** `uv_utilization=70.0%` (`span=0.956`) · `2048×2048` UV pos/nrm guides + `protected_boxes` isolating dual L-configured `Y=0.880 m` steel sockets and cast-concrete housings
 - **5-View Silhouette IoU & Luminance Match:**
   - `front`: `iou=0.9559`, `gain=[1.000, 1.000, 1.000]`, `covered=293,423`
@@ -53,12 +53,12 @@ During severe Arctic blizzards and dense chemical fires, optical line-of-sight c
 - **Legacy Cleanup:** Zero orphaned textures; `uid_cache.bin` purged and reimported cleanly with zero UID/missing-file errors.
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` `-X` flank check)
-  - `ASSET_CONNECTED_OK count=13` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=434223 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.289 tick=57`
+  - `ASSET_CONNECTED_OK count=14` on `05_connected_3d.png` (refreshed with live `part_radar_dish` at `Y=3.218 m`)
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.281 tick=57`
 
 ## Integration Note (Articulated Dish Mount)
 
-`bld_radar.glb` reproduces the full `bld_radar_turnaround.jpg` watchtower including the roof-mounted circular open-lattice parabolic dish (`5.082 m` total height, matching legacy `bld_radar.glb`'s `5.064 m`). `SimBridgeNode.cs:3610` currently attaches the separate legacy `part_radar_dish.glb` (Asset `#43`) at `y = 6.85 m` during world rendering. Reconcile either splitting out the static dish or aligning the rotating mount offset when Asset `#43` and world integration are addressed.
+Completed with Asset `#43` (`part_radar_dish`): the static circular roof dish (`3,216` tris) was stripped from `bld_radar.glb` (now `8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`), leaving the bolted iron `az_base` turntable collar (`Y = 3.220 m`, 8 outer hex bolts intact). `SimBridgeNode.cs:3600-3612` now mounts live rotating `part_radar_dish.glb` at `Y = 3.218 m` (`2 mm` gasket seat, zero Z-fighting), `src/game/bin/libcoldcrank.dylib` was rebuilt (`GDEXT_DLOPEN_OK`), and the `main.gd:435` hide workaround was removed so live sweeping renders in-game. Refreshed [`04_real_render_3d.png`](./04_real_render_3d.png) and [`05_connected_3d.png`](./05_connected_3d.png) reflect the split pedestal + live dish assembly.
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=180°` vs. Concepts)
 

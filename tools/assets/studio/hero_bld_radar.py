@@ -511,76 +511,78 @@ def build_hero_radar():
     for k in range(8):
         a = k * (math.pi * 0.25)
         b.add_cylinder(f"az_bolt_{k}", (math.cos(a) * 0.49, math.sin(a) * 0.49, 3.225), 0.022, 0.022, 0.025, 6, steel, bevel=0.0, uv_weight=0.02)
-    b.add_cylinder("az_drum", (0.0, 0.0, 3.290), 0.43, 0.43, 0.14, 16, steel, bevel=0.0, uv_weight=0.42)
-    b.add_cylinder("az_top", (0.0, 0.0, 3.385), 0.46, 0.46, 0.055, 16, iron, bevel=0.0, uv_weight=0.35)
+    # Static upper drum/yoke/dish omitted by default so articulated part_radar_dish mounts flush on az_base (Y=3.218m)
+    if "--static-dish" in sys.argv:
+        b.add_cylinder("az_drum", (0.0, 0.0, 3.290), 0.43, 0.43, 0.14, 16, steel, bevel=0.0, uv_weight=0.42)
+        b.add_cylinder("az_top", (0.0, 0.0, 3.385), 0.46, 0.46, 0.055, 16, iron, bevel=0.0, uv_weight=0.35)
 
-    # Twin A-frame elevation trunnion yoke (X=±0.24, Z=3.40..4.08)
-    for tag, sx in (("L", -1.0), ("R", 1.0)):
-        px = sx * 0.24
-        b.add_cyl_between(f"yoke_F_{tag}", (px, -0.26, 3.40), (px, 0.02, 4.06), 0.036, 0.032, 6, iron, uv_weight=0.10)
-        b.add_cyl_between(f"yoke_B_{tag}", (px, 0.28, 3.40), (px, 0.02, 4.06), 0.036, 0.032, 6, iron, uv_weight=0.10)
-        b.add_cyl_between(f"yoke_X_{tag}", (px, -0.17, 3.66), (px, 0.18, 3.66), 0.022, 0.022, 5, iron, uv_weight=0.04)
-        b.add_cylinder(f"yoke_brg_{tag}", (px, 0.02, 4.06), 0.088, 0.088, 0.095, 12, steel, rot=(0.0, math.pi * 0.5, 0.0), bevel=0.0, uv_weight=0.08)
-    b.add_cylinder("elev_axle", (0.0, 0.02, 4.06), 0.052, 0.052, 0.62, 12, iron, rot=(0.0, math.pi * 0.5, 0.0), bevel=0.0, uv_weight=0.10)
+        # Twin A-frame elevation trunnion yoke (X=±0.24, Z=3.40..4.08)
+        for tag, sx in (("L", -1.0), ("R", 1.0)):
+            px = sx * 0.24
+            b.add_cyl_between(f"yoke_F_{tag}", (px, -0.26, 3.40), (px, 0.02, 4.06), 0.036, 0.032, 6, iron, uv_weight=0.10)
+            b.add_cyl_between(f"yoke_B_{tag}", (px, 0.28, 3.40), (px, 0.02, 4.06), 0.036, 0.032, 6, iron, uv_weight=0.10)
+            b.add_cyl_between(f"yoke_X_{tag}", (px, -0.17, 3.66), (px, 0.18, 3.66), 0.022, 0.022, 5, iron, uv_weight=0.04)
+            b.add_cylinder(f"yoke_brg_{tag}", (px, 0.02, 4.06), 0.088, 0.088, 0.095, 12, steel, rot=(0.0, math.pi * 0.5, 0.0), bevel=0.0, uv_weight=0.08)
+        b.add_cylinder("elev_axle", (0.0, 0.02, 4.06), 0.052, 0.052, 0.62, 12, iron, rot=(0.0, math.pi * 0.5, 0.0), bevel=0.0, uv_weight=0.10)
 
-    # Rear counterweight & transmitter box tilted along optical axis (16° upward facing -Y)
-    tilt = math.radians(16.0)
-    axis_fwd = Vector((0.0, -math.cos(tilt), math.sin(tilt))).normalized()   # forward skyward (-Y, +Z)
-    axis_up = Vector((0.0, math.sin(tilt), math.cos(tilt))).normalized()
-    axis_rt = Vector((1.0, 0.0, 0.0))
-    piv = Vector((0.0, 0.02, 4.06))
+        # Rear counterweight & transmitter box tilted along optical axis (16° upward facing -Y)
+        tilt = math.radians(16.0)
+        axis_fwd = Vector((0.0, -math.cos(tilt), math.sin(tilt))).normalized()   # forward skyward (-Y, +Z)
+        axis_up = Vector((0.0, math.sin(tilt), math.cos(tilt))).normalized()
+        axis_rt = Vector((1.0, 0.0, 0.0))
+        piv = Vector((0.0, 0.02, 4.06))
 
-    for tag, sx in (("L", -1.0), ("R", 1.0)):
-        p_cw0 = piv + axis_rt * (sx * 0.15)
-        p_cw1 = piv - axis_fwd * 0.52 + axis_rt * (sx * 0.15) - axis_up * 0.06
-        b.add_cyl_between(f"cw_boom_{tag}", p_cw0, p_cw1, 0.030, 0.030, 6, iron, uv_weight=0.06)
-    cw_ctr = piv - axis_fwd * 0.52 - axis_up * 0.04
-    _add_oriented_box(b, "cw_box", cw_ctr, axis_rt, axis_fwd, axis_up, 0.42, 0.34, 0.38, steel, bevel=0.008, uv_w=0.68)
-    _add_oriented_box(b, "cw_lid", cw_ctr + axis_up * 0.20, axis_rt, axis_fwd, axis_up, 0.45, 0.37, 0.032, iron, uv_w=0.18)
+        for tag, sx in (("L", -1.0), ("R", 1.0)):
+            p_cw0 = piv + axis_rt * (sx * 0.15)
+            p_cw1 = piv - axis_fwd * 0.52 + axis_rt * (sx * 0.15) - axis_up * 0.06
+            b.add_cyl_between(f"cw_boom_{tag}", p_cw0, p_cw1, 0.030, 0.030, 6, iron, uv_weight=0.06)
+        cw_ctr = piv - axis_fwd * 0.52 - axis_up * 0.04
+        _add_oriented_box(b, "cw_box", cw_ctr, axis_rt, axis_fwd, axis_up, 0.42, 0.34, 0.38, steel, bevel=0.008, uv_w=0.68)
+        _add_oriented_box(b, "cw_lid", cw_ctr + axis_up * 0.20, axis_rt, axis_fwd, axis_up, 0.45, 0.37, 0.032, iron, uv_w=0.18)
 
-    # Circular Open-Lattice Parabolic Radar Dish (centered forward of trunnion, R=0.78m!)
-    dish_vtx = piv + axis_fwd * 0.06 + axis_up * 0.16
-    R_dish = 0.78
-    depth_dish = 0.28
+        # Circular Open-Lattice Parabolic Radar Dish (centered forward of trunnion, R=0.78m!)
+        dish_vtx = piv + axis_fwd * 0.06 + axis_up * 0.16
+        R_dish = 0.78
+        depth_dish = 0.28
 
-    def dish_pt(r: float, theta: float) -> Vector:
-        d = depth_dish * (r / R_dish) ** 2
-        return dish_vtx + (axis_rt * math.cos(theta) + axis_up * math.sin(theta)) * r + axis_fwd * d
+        def dish_pt(r: float, theta: float) -> Vector:
+            d = depth_dish * (r / R_dish) ** 2
+            return dish_vtx + (axis_rt * math.cos(theta) + axis_up * math.sin(theta)) * r + axis_fwd * d
 
-    # Solid central hub plate + backing boss connecting straight to elevation axle
-    hub_back = dish_vtx - axis_fwd * 0.10
-    b.add_cyl_between("dish_stem", piv, dish_vtx + axis_fwd * 0.02, 0.075, 0.065, 10, iron, uv_weight=0.12)
-    b.add_cyl_between("dish_hub", dish_vtx - axis_fwd * 0.05, dish_vtx + axis_fwd * 0.05, 0.17, 0.16, 14, steel, uv_weight=0.22)
-    b.add_cyl_between("dish_hub_cap", dish_vtx + axis_fwd * 0.05, dish_vtx + axis_fwd * 0.09, 0.09, 0.07, 10, iron, uv_weight=0.08)
+        # Solid central hub plate + backing boss connecting straight to elevation axle
+        hub_back = dish_vtx - axis_fwd * 0.10
+        b.add_cyl_between("dish_stem", piv, dish_vtx + axis_fwd * 0.02, 0.075, 0.065, 10, iron, uv_weight=0.12)
+        b.add_cyl_between("dish_hub", dish_vtx - axis_fwd * 0.05, dish_vtx + axis_fwd * 0.05, 0.17, 0.16, 14, steel, uv_weight=0.22)
+        b.add_cyl_between("dish_hub_cap", dish_vtx + axis_fwd * 0.05, dish_vtx + axis_fwd * 0.09, 0.09, 0.07, 10, iron, uv_weight=0.08)
 
-    # 5 concentric parabolic open-lattice steel rings (outer rim thicker; ring 2..4 use 12..14 segs for ultra-crisp joints!)
-    ring_specs = [(0.20, 0.015), (0.34, 0.015), (0.49, 0.015), (0.63, 0.016), (0.78, 0.028)]
-    for ri, (rr, tr) in enumerate(ring_specs):
-        pts = [dish_pt(rr, 2.0 * math.pi * k / 24) for k in range(24)]
-        _add_tube_loop(b, f"dish_ring_{ri}", pts, tr, 6, iron if ri == 4 else steel, uv_w=0.12 if ri == 4 else 0.08)
+        # 5 concentric parabolic open-lattice steel rings (outer rim thicker; ring 2..4 use 12..14 segs for ultra-crisp joints!)
+        ring_specs = [(0.20, 0.015), (0.34, 0.015), (0.49, 0.015), (0.63, 0.016), (0.78, 0.028)]
+        for ri, (rr, tr) in enumerate(ring_specs):
+            pts = [dish_pt(rr, 2.0 * math.pi * k / 24) for k in range(24)]
+            _add_tube_loop(b, f"dish_ring_{ri}", pts, tr, 6, iron if ri == 4 else steel, uv_w=0.12 if ri == 4 else 0.08)
 
-    # 16 radial parabolic ribs curving cleanly from hub (r=0.16) to outer rim (r=0.78)
-    for si in range(16):
-        th = 2.0 * math.pi * si / 16.0
-        for ci in range(4):
-            r0 = 0.16 + (0.78 - 0.16) * (ci / 4.0)
-            r1 = 0.16 + (0.78 - 0.16) * ((ci + 1) / 4.0)
-            b.add_cyl_between(f"dish_rib_{si}_{ci}", dish_pt(r0, th), dish_pt(r1, th), 0.013, 0.013, 5, steel, uv_weight=0.025)
+        # 16 radial parabolic ribs curving cleanly from hub (r=0.16) to outer rim (r=0.78)
+        for si in range(16):
+            th = 2.0 * math.pi * si / 16.0
+            for ci in range(4):
+                r0 = 0.16 + (0.78 - 0.16) * (ci / 4.0)
+                r1 = 0.16 + (0.78 - 0.16) * ((ci + 1) / 4.0)
+                b.add_cyl_between(f"dish_rib_{si}_{ci}", dish_pt(r0, th), dish_pt(r1, th), 0.013, 0.013, 5, steel, uv_weight=0.025)
 
-    # Rear reinforcement tripod struts linking dish ring (r=0.52) back to elevation hub
-    for ang_d in (30.0, 150.0, 270.0):
-        th = math.radians(ang_d)
-        b.add_cyl_between(f"dish_bk_{int(ang_d)}", hub_back, dish_pt(0.50, th) - axis_fwd * 0.018, 0.020, 0.018, 5, iron, uv_weight=0.04)
+        # Rear reinforcement tripod struts linking dish ring (r=0.52) back to elevation hub
+        for ang_d in (30.0, 150.0, 270.0):
+            th = math.radians(ang_d)
+            b.add_cyl_between(f"dish_bk_{int(ang_d)}", hub_back, dish_pt(0.50, th) - axis_fwd * 0.018, 0.020, 0.018, 5, iron, uv_weight=0.04)
 
-    # 3-legged tripod feedhorn projecting forward along optical axis (shift legs slightly clear of front edge)
-    feed_ctr = dish_vtx + axis_fwd * 0.56
-    for ang_d in (90.0, 210.0, 330.0):
-        th = math.radians(ang_d)
-        b.add_cyl_between(f"feed_leg_{int(ang_d)}", dish_pt(0.62, th), feed_ctr - axis_fwd * 0.03, 0.016, 0.014, 5, iron, uv_weight=0.05)
-    # 3-legged tripod feedhorn anchored cleanly on outer steel ring (r=0.63) -> 0.56m forward
-    # Plus fix gen_core top/vest_jamb flush seam if any: drop vest_cap inner edge clear of tower wall
-    b.add_cyl_between("feed_body", feed_ctr - axis_fwd * 0.08, feed_ctr + axis_fwd * 0.06, 0.052, 0.062, 10, steel, uv_weight=0.09)
-    b.add_cyl_between("feed_tip", feed_ctr + axis_fwd * 0.06, feed_ctr + axis_fwd * 0.11, 0.040, 0.022, 10, mats["feed_tip"], uv_weight=0.04)
+        # 3-legged tripod feedhorn projecting forward along optical axis (shift legs slightly clear of front edge)
+        feed_ctr = dish_vtx + axis_fwd * 0.56
+        for ang_d in (90.0, 210.0, 330.0):
+            th = math.radians(ang_d)
+            b.add_cyl_between(f"feed_leg_{int(ang_d)}", dish_pt(0.62, th), feed_ctr - axis_fwd * 0.03, 0.016, 0.014, 5, iron, uv_weight=0.05)
+        # 3-legged tripod feedhorn anchored cleanly on outer steel ring (r=0.63) -> 0.56m forward
+        # Plus fix gen_core top/vest_jamb flush seam if any: drop vest_cap inner edge clear of tower wall
+        b.add_cyl_between("feed_body", feed_ctr - axis_fwd * 0.08, feed_ctr + axis_fwd * 0.06, 0.052, 0.062, 10, steel, uv_weight=0.09)
+        b.add_cyl_between("feed_tip", feed_ctr + axis_fwd * 0.06, feed_ctr + axis_fwd * 0.11, 0.040, 0.022, 10, mats["feed_tip"], uv_weight=0.04)
 
     # =====================================================================
     # 8. SCULPTED ORGANIC SNOW DRIFTS (clear of front steps!)
