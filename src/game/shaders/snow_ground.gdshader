@@ -97,15 +97,17 @@ void fragment() {
 	vec3 col = snow_col;
 	float spec = 0.24 + glint * 0.42;
 
-	vec2 rel = (world_pos.xz - surface_origin) / max(surface_span, 1.0);
+	float inv_span = 1.0 / max(surface_span, 1.0);
+	vec2 rel = (world_pos.xz - surface_origin) * inv_span;
 	if (has_surface_tex > 0.5 && rel.x >= 0.0 && rel.x <= 1.0 && rel.y >= 0.0 && rel.y <= 1.0) {
-		vec4 surf = texture(surface_tex, rel);
-		float snow_frac = clamp(surf.r, 0.0, 1.0);
-		float road_tier = surf.g;
-		float ground_fx = surf.a; // 0=clean, ~0.55=rubble gravel, ~1.0=charred chemical fire soot
+		vec2 rel_snap = (floor(world_pos.xz - surface_origin) + 0.5) * inv_span;
+		vec4 surf_snap = textureLod(surface_tex, clamp(rel_snap, vec2(0.0), vec2(1.0)), 0.0);
+		float snow_frac = clamp(texture(surface_tex, rel).r, 0.0, 1.0);
+		float road_tier = surf_snap.g;
+		float ground_fx = surf_snap.a; // 0=clean, ~0.55=rubble gravel, ~1.0=charred chemical fire soot
 
 		// Domain-warped thermal halo eliminates blocky square melt patches around boilers
-		vec2 w_off = vec2(vnoise(world_pos.xz * 0.22) - 0.5, vnoise(world_pos.xz * 0.22 + vec2(9.1, 3.7)) - 0.5) * (2.6 / max(surface_span, 1.0));
+		vec2 w_off = vec2(vnoise(world_pos.xz * 0.22) - 0.5, vnoise(world_pos.xz * 0.22 + vec2(9.1, 3.7)) - 0.5) * (2.6 * inv_span);
 		float temp_norm = texture(surface_tex, clamp(rel + w_off, vec2(0.0), vec2(1.0))).b;
 		float warmth = smoothstep(0.68, 0.96, temp_norm);
 		vec3 glazed_slate = vec3(0.42, 0.49, 0.56);
@@ -115,12 +117,11 @@ void fragment() {
 		spec = mix(spec, 0.40, warmth * 0.38);
 
 		if (road_tier > 0.16) {
-			// Unified multi-lane boulevard distance field using 4-neighbor road flags (skipped on open snow!).
-			float inv_span = 1.0 / max(surface_span, 1.0);
-			float r_e = texture(surface_tex, clamp(rel + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
-			float r_w = texture(surface_tex, clamp(rel + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
-			float r_n = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0))).g;
-			float r_s = texture(surface_tex, clamp(rel + vec2(0.0, inv_span), vec2(0.0), vec2(1.0))).g;
+			// Unified multi-lane boulevard distance field using 4 texel-snapped neighbors (zero bilinear road bleed!).
+			float r_e = textureLod(surface_tex, clamp(rel_snap + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+			float r_w = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+			float r_n = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
+			float r_s = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
 			bool b_e = r_e > 0.16;
 			bool b_w = r_w > 0.16;
 			bool b_n = r_n > 0.16;
@@ -132,12 +133,16 @@ void fragment() {
 			if (!b_n) curb_d = min(curb_d, tile_uv.y);
 			if (!b_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
 
-			float r_e2 = texture(surface_tex, clamp(rel + vec2(inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
-			float r_w2 = texture(surface_tex, clamp(rel + vec2(-inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0))).g;
-			float r_n2 = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
-			float r_s2 = texture(surface_tex, clamp(rel + vec2(0.0, inv_span * 2.0), vec2(0.0), vec2(1.0))).g;
-			float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0) + (r_e2 > 0.16 ? 1.0 : 0.0) + (r_w2 > 0.16 ? 1.0 : 0.0);
-			float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0) + (r_n2 > 0.16 ? 1.0 : 0.0) + (r_s2 > 0.16 ? 1.0 : 0.0);
+			float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0);
+			float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0);
+			if (abs(ew_score - ns_score) < 0.5 || (ew_score > 1.5 && ns_score > 1.5)) {
+				float r_e2 = textureLod(surface_tex, clamp(rel_snap + vec2(inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				float r_w2 = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				float r_n2 = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, -inv_span * 2.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				float r_s2 = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, inv_span * 2.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				ew_score += (r_e2 > 0.16 ? 1.0 : 0.0) + (r_w2 > 0.16 ? 1.0 : 0.0);
+				ns_score += (r_n2 > 0.16 ? 1.0 : 0.0) + (r_s2 > 0.16 ? 1.0 : 0.0);
+			}
 			bool is_ns = ns_score > ew_score;
 			float lane_coord = is_ns ? world_pos.x : world_pos.z;
 			float along_pos = is_ns ? world_pos.z : world_pos.x;
@@ -146,13 +151,12 @@ void fragment() {
 			float f_lane = fract(lane_coord * 0.55 + 0.15);
 			float ruts = (smoothstep(0.14, 0.22, f_lane) * (1.0 - smoothstep(0.31, 0.39, f_lane))
 				+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
-			if (ew_score > 3.5 && ns_score > 3.5) {
-				float f_alt = fract((is_ns ? world_pos.z : world_pos.x) * 0.55 + 0.15);
-				float ruts_alt = smoothstep(0.14, 0.22, f_alt) * (1.0 - smoothstep(0.31, 0.39, f_alt))
-					+ smoothstep(0.61, 0.69, f_alt) * (1.0 - smoothstep(0.78, 0.86, f_alt));
-				ruts = max(ruts, ruts_alt * 0.55);
-			}
 			float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
+			if (ew_score > 3.5 && ns_score > 3.5) {
+				// Clean paved intersection apron instead of waffle cross-ruts.
+				ruts = 0.0;
+				center_spine = 0.0;
+			}
 
 			vec4 rdet = vec4(0.24, 0.29, 0.35, 0.42);
 			if (has_road_detail > 0.5) {

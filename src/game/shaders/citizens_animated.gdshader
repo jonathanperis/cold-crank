@@ -65,7 +65,7 @@ void vertex() {
 	}
 
 	VERTEX = pos;
-	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	v_color = COLOR;
 	v_custom = INSTANCE_CUSTOM;
 	v_uv = UV;

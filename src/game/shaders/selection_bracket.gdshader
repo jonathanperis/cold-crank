@@ -9,22 +9,26 @@ uniform float pulse_speed : hint_range(0.0, 6.0) = 2.4;
 
 void fragment() {
 	vec2 p = abs(UV - vec2(0.5)) * 2.0; // 0 at center, 1 at outer border
+	vec2 fw = max(fwidth(p), vec2(0.004));
 	float edge_x = 1.0 - p.x;
 	float edge_y = 1.0 - p.y;
+	float arm = arm_length * 2.0;
 
-	bool in_corner_x = edge_x <= line_width && edge_y <= (arm_length * 2.0);
-	bool in_corner_y = edge_y <= line_width && edge_x <= (arm_length * 2.0);
-	bool in_hairline = (edge_x <= hairline_width) || (edge_y <= hairline_width);
+	float in_corner_x = (1.0 - smoothstep(line_width - fw.x, line_width + fw.x, edge_x))
+		* (1.0 - smoothstep(arm - fw.y, arm + fw.y, edge_y));
+	float in_corner_y = (1.0 - smoothstep(line_width - fw.y, line_width + fw.y, edge_y))
+		* (1.0 - smoothstep(arm - fw.x, arm + fw.x, edge_x));
+	float corner_mask = max(in_corner_x, in_corner_y);
+
+	float hair_x = 1.0 - smoothstep(hairline_width - fw.x, hairline_width + fw.x, edge_x);
+	float hair_y = 1.0 - smoothstep(hairline_width - fw.y, hairline_width + fw.y, edge_y);
+	float hair_mask = max(hair_x, hair_y);
 
 	float pulse = 0.5 + 0.5 * sin(TIME * pulse_speed);
-	float alpha = 0.0;
-	if (in_corner_x || in_corner_y) {
-		alpha = bracket_color.a * (0.85 + 0.15 * pulse);
-	} else if (in_hairline) {
-		alpha = bracket_color.a * 0.30;
-	} else {
-		alpha = 0.05 + 0.04 * pulse;
-	}
+	float alpha = max(
+		max(corner_mask * bracket_color.a * (0.85 + 0.15 * pulse), hair_mask * bracket_color.a * 0.30),
+		0.05 + 0.04 * pulse
+	);
 
 	ALBEDO = bracket_color.rgb;
 	ALPHA = alpha;

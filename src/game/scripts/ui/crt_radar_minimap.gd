@@ -1,11 +1,8 @@
 extends Control
 
 ## Bottom-Left Unified Armored Phosphor CRT Radar Cabinet + Fused F1-F5 Overlay Collar.
-## Single continuous cast-iron cabinet (212x244) with:
-##   - Top 34px collar hosting fused F1-F5 overlay rocker switches + colored LED pips
-##   - 192x192 armored circular CRT scope with N/E/S/W engraved ticks, 20-wedge sweep,
-##     bloom blips (city amber, hostile red diamond, fire molten-orange, train cyan),
-##     corner L-bracket viewport reticle, scanlines, and active overlay status lip.
+## Static cabinet/bezel/rings/ticks/scanlines baked once to a SubViewport chrome layer;
+## dynamic sweep, blips, LEDs, and reticle batched via draw_primitive at 20 Hz.
 
 signal pan_requested(world_pos: Vector2)
 signal overlay_requested(mode: int)
@@ -14,11 +11,17 @@ var sweep_angle: float = 0.0
 var radar_range: float = 96.0
 var cam_world: Vector2 = Vector2.ZERO
 var active_overlay: int = 0
-var blips: PackedVector3Array = PackedVector3Array() # x, z, kind (0=city, 1=hostile, 2=fire, 3=train)
+var blips: PackedVector3Array = PackedVector3Array()
 var _dragging: bool = false
 var _bold_font: Font = null
 var _f_btns: Dictionary = {}
 var _pulse_t: float = 0.0
+var _redraw_accum: float = 0.0
+var _chrome_baked: bool = false
+
+var _f_sb_idle: StyleBoxFlat = null
+var _f_sb_hover_by_mode: Dictionary = {}
+var _f_sb_active_by_mode: Dictionary = {}
 
 const CAB_DARK := Color(0.068, 0.082, 0.102, 0.98)
 const CAB_PLATE := Color(0.145, 0.172, 0.208, 1.0)
@@ -56,7 +59,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-Bold.ttf"):
 		_bold_font = load("res://assets/fonts/BarlowCondensed-Bold.ttf") as Font
+	_cache_overlay_styleboxes()
 	_build_overlay_collar()
+	_chrome_baked = HudAtlas.make_chrome_bake_layer(self, size, _draw_static_chrome) != null
 
 
 func _make_f_sb(bg: Color, border: Color) -> StyleBoxFlat:
@@ -71,6 +76,14 @@ func _make_f_sb(bg: Color, border: Color) -> StyleBoxFlat:
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 3
 	return sb
+
+
+func _cache_overlay_styleboxes() -> void:
+	_f_sb_idle = _make_f_sb(Color(0.11, 0.14, 0.18, 0.98), Color(0.28, 0.33, 0.40, 1.0))
+	for fm in [1, 2, 3, 4, 5]:
+		var col: Color = OVERLAY_COLORS[fm]
+		_f_sb_hover_by_mode[fm] = _make_f_sb(col * Color(0.36, 0.36, 0.36, 0.98), col)
+		_f_sb_active_by_mode[fm] = _make_f_sb(col * Color(0.28, 0.28, 0.28, 0.98), col)
 
 
 func _build_overlay_collar() -> void:
@@ -120,19 +133,22 @@ func _refresh_overlay_btns() -> void:
 		var btn: Button = _f_btns[fm]
 		var col: Color = OVERLAY_COLORS[fm]
 		if fm == active_overlay:
-			btn.add_theme_stylebox_override("normal", _make_f_sb(col * Color(0.28, 0.28, 0.28, 0.98), col))
-			btn.add_theme_stylebox_override("hover", _make_f_sb(col * Color(0.36, 0.36, 0.36, 0.98), col))
+			btn.add_theme_stylebox_override("normal", _f_sb_active_by_mode[fm])
+			btn.add_theme_stylebox_override("hover", _f_sb_hover_by_mode[fm])
 			btn.add_theme_color_override("font_color", col.lightened(0.35))
 		else:
-			btn.add_theme_stylebox_override("normal", _make_f_sb(Color(0.11, 0.14, 0.18, 0.98), Color(0.28, 0.33, 0.40, 1.0)))
-			btn.add_theme_stylebox_override("hover", _make_f_sb(Color(0.18, 0.22, 0.28, 0.98), col * Color(1, 1, 1, 0.7)))
+			btn.add_theme_stylebox_override("normal", _f_sb_idle)
+			btn.add_theme_stylebox_override("hover", _f_sb_hover_by_mode[fm])
 			btn.add_theme_color_override("font_color", Color(0.80, 0.86, 0.92))
 
 
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	sweep_angle = fmod(sweep_angle + delta * 1.45, TAU)
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= 0.05: # 20 Hz dynamic sweep/blip redraw
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array, p_overlay_mode: int = -1) -> void:
@@ -170,18 +186,39 @@ func _emit_pan(local_pos: Vector2) -> void:
 	pan_requested.emit(cam_world + rel * radar_range)
 
 
-func _draw_rivet(p: Vector2, r: float = 2.8) -> void:
-	draw_circle(p + Vector2(0.7, 1.1), r + 0.5, Color(0, 0, 0, 0.72))
-	draw_circle(p, r, Color(0.32, 0.37, 0.44, 1.0))
-	draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.45, BEZEL_HI)
+static func _draw_rivet_on(ci: CanvasItem, p: Vector2, r: float = 2.8) -> void:
+	ci.draw_circle(p + Vector2(0.7, 1.1), r + 0.5, Color(0, 0, 0, 0.72))
+	ci.draw_circle(p, r, Color(0.32, 0.37, 0.44, 1.0))
+	ci.draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.45, BEZEL_HI)
 
 
-func _draw() -> void:
+static func _append_quad(pts: PackedVector2Array, cols: PackedColorArray, rect: Rect2, col: Color) -> void:
+	var tl := rect.position
+	var tr := Vector2(rect.end.x, rect.position.y)
+	var br := rect.end
+	var bl := Vector2(rect.position.x, rect.end.y)
+	pts.append(tl); pts.append(tr); pts.append(br)
+	pts.append(tl); pts.append(br); pts.append(bl)
+	for _k in range(6):
+		cols.append(col)
+
+
+static func _append_diamond(pts: PackedVector2Array, cols: PackedColorArray, center: Vector2, r: float, col: Color) -> void:
+	var top := center + Vector2(0.0, -r)
+	var right := center + Vector2(r, 0.0)
+	var bot := center + Vector2(0.0, r)
+	var left := center + Vector2(-r, 0.0)
+	pts.append(top); pts.append(right); pts.append(bot)
+	pts.append(top); pts.append(bot); pts.append(left)
+	for _k in range(6):
+		cols.append(col)
+
+
+func _draw_static_chrome(ci: CanvasItem) -> void:
 	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
 	var c := _crt_center()
 	var rad := _crt_radius()
 
-	# Single unified chamfered cast-iron radar cabinet (drop shadow + frame)
 	var ch := 12.0
 	var cab_poly := PackedVector2Array([
 		Vector2(ch, 0), Vector2(size.x - ch, 0),
@@ -192,62 +229,81 @@ func _draw() -> void:
 	var sh_poly := PackedVector2Array()
 	for pt in cab_poly:
 		sh_poly.append(pt + Vector2(2, 4))
-	draw_colored_polygon(sh_poly, Color(0, 0, 0, 0.58))
-	draw_colored_polygon(cab_poly, CAB_DARK)
+	ci.draw_colored_polygon(sh_poly, Color(0, 0, 0, 0.58))
+	ci.draw_colored_polygon(cab_poly, CAB_DARK)
 	var closed := PackedVector2Array()
 	closed.append_array(cab_poly)
 	closed.append(cab_poly[0])
-	draw_polyline(closed, Color(0.02, 0.03, 0.04), 2.4)
-	draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 1.8)
-	draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_HI * Color(1, 1, 1, 0.65), 1.4)
-	draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM * Color(1, 1, 1, 0.55), 1.2)
+	ci.draw_polyline(closed, Color(0.02, 0.03, 0.04), 2.4)
+	ci.draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 1.8)
+	ci.draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_HI * Color(1, 1, 1, 0.65), 1.4)
+	ci.draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM * Color(1, 1, 1, 0.55), 1.2)
+	ci.draw_rect(Rect2(6, 36, size.x - 12, 6), Color(0.04, 0.05, 0.07, 1.0))
+	ci.draw_line(Vector2(6, 42), Vector2(size.x - 6, 42), BEZEL_RIM * Color(1, 1, 1, 0.42), 1.0)
 
-	# Recessed F1-F5 collar separator bar + tiny colored LED status pips beneath each switch
-	draw_rect(Rect2(6, 36, size.x - 12, 6), Color(0.04, 0.05, 0.07, 1.0))
-	draw_line(Vector2(6, 42), Vector2(size.x - 6, 42), BEZEL_RIM * Color(1, 1, 1, 0.42), 1.0)
-	for i in range(5):
-		var fm := i + 1
-		var lx := 28.0 + float(i) * 39.0
-		var col: Color = OVERLAY_COLORS[fm]
-		var is_on := (fm == active_overlay)
-		draw_rect(Rect2(lx - 10, 37.5, 20, 3.0), col if is_on else col * Color(0.35, 0.35, 0.35, 0.65))
-		if is_on:
-			draw_rect(Rect2(lx - 12, 36.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
-
-	# 8 domed steel rivets framing the circular scope
 	for rp in [
 		Vector2(16, 52), Vector2(size.x - 16, 52),
 		Vector2(16, size.y - 16), Vector2(size.x - 16, size.y - 16),
 		Vector2(106, 49), Vector2(106, size.y - 10),
 		Vector2(10, 138), Vector2(size.x - 10, 138),
 	]:
-		_draw_rivet(rp, 2.7)
+		_draw_rivet_on(ci, rp, 2.7)
 
-	# Heavy concentric machined circular CRT bezel + 36 compass graduations + brass N/E/S/W
-	draw_circle(c, rad + 9.0, Color(0.02, 0.03, 0.04, 1.0))
-	draw_circle(c, rad + 6.4, BEZEL_OUT)
-	draw_arc(c, rad + 5.2, deg_to_rad(195.0), deg_to_rad(325.0), 34, BEZEL_HI, 1.9)
-	draw_circle(c, rad + 2.0, Color(0.015, 0.04, 0.055, 1.0))
+	ci.draw_circle(c, rad + 9.0, Color(0.02, 0.03, 0.04, 1.0))
+	ci.draw_circle(c, rad + 6.4, BEZEL_OUT)
+	ci.draw_arc(c, rad + 5.2, deg_to_rad(195.0), deg_to_rad(325.0), 34, BEZEL_HI, 1.9)
+	ci.draw_circle(c, rad + 2.0, Color(0.015, 0.04, 0.055, 1.0))
 
-	# Deep radial emerald-teal phosphor CRT background vignette
-	draw_circle(c, rad, BG_CRT_EDGE)
+	ci.draw_circle(c, rad, BG_CRT_EDGE)
 	for gi in range(7):
 		var gf := 1.0 - float(gi) * 0.13
-		draw_circle(c, rad * gf, BG_CRT_EDGE.lerp(BG_CRT_CORE, float(gi) / 6.0))
+		ci.draw_circle(c, rad * gf, BG_CRT_EDGE.lerp(BG_CRT_CORE, float(gi) / 6.0))
 
-	# Compass ticks + range rings + tactical crosshair grid
 	for ti in range(36):
 		var ta := float(ti) * (TAU / 36.0)
 		var major := (ti % 9 == 0)
 		var t_in := rad - (6.8 if major else (4.0 if ti % 3 == 0 else 2.2))
 		var tcol := BRASS if major else Color(CYAN.r, CYAN.g, CYAN.b, 0.48 if ti % 3 == 0 else 0.22)
-		draw_line(c + Vector2(cos(ta), sin(ta)) * t_in, c + Vector2(cos(ta), sin(ta)) * rad, tcol, 1.5 if major else 0.9)
+		ci.draw_line(c + Vector2(cos(ta), sin(ta)) * t_in, c + Vector2(cos(ta), sin(ta)) * rad, tcol, 1.5 if major else 0.9)
 	for f in [0.33, 0.66, 1.0]:
-		draw_arc(c, rad * f, 0.0, TAU, 52, Color(CYAN.r, CYAN.g, CYAN.b, 0.26 if f < 1.0 else 0.68), 1.2)
-	draw_line(c - Vector2(rad, 0), c + Vector2(rad, 0), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
-	draw_line(c - Vector2(0, rad), c + Vector2(0, rad), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
+		ci.draw_arc(c, rad * f, 0.0, TAU, 52, Color(CYAN.r, CYAN.g, CYAN.b, 0.26 if f < 1.0 else 0.68), 1.2)
+	ci.draw_line(c - Vector2(rad, 0), c + Vector2(rad, 0), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
+	ci.draw_line(c - Vector2(0, rad), c + Vector2(0, rad), Color(CYAN.r, CYAN.g, CYAN.b, 0.20), 0.9)
 
-	# Smooth 20-wedge phosphor persistence sweep + glowing lead line
+	var scan_y := -rad + 2.0
+	while scan_y < rad:
+		var span_s := sqrt(maxf(0.0, rad * rad - scan_y * scan_y))
+		ci.draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.025, 0.035, 0.15), 1.0)
+		scan_y += 3.0
+
+	ci.draw_string(f_bold, c + Vector2(-6, -rad + 15), "N", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS)
+	ci.draw_string(f_bold, c + Vector2(rad - 14, 4), "E", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+	ci.draw_string(f_bold, c + Vector2(-6, rad - 8), "S", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+	ci.draw_string(f_bold, c + Vector2(-rad + 4, 4), "W", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
+	ci.draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.92, 0.98, 1.0, 0.18), 3.2)
+
+
+func _draw() -> void:
+	if not _chrome_baked:
+		_draw_static_chrome(self)
+
+	var f_bold: Font = _bold_font if _bold_font != null else ThemeDB.fallback_font
+	var c := _crt_center()
+	var rad := _crt_radius()
+
+	# Batch 1: F1-F5 collar LEDs + 20-wedge sweep + all radar blips in a single draw_primitive call
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+
+	for i in range(5):
+		var fm := i + 1
+		var lx := 28.0 + float(i) * 39.0
+		var col: Color = OVERLAY_COLORS[fm]
+		var is_on := (fm == active_overlay)
+		if is_on:
+			_append_quad(pts, cols, Rect2(lx - 12, 36.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
+		_append_quad(pts, cols, Rect2(lx - 10, 37.5, 20, 3.0), col if is_on else col * Color(0.35, 0.35, 0.35, 0.65))
+
 	var wedges := 20
 	var trail_rad := 0.92
 	for wi in range(wedges):
@@ -255,15 +311,12 @@ func _draw() -> void:
 		var f1 := float(wi + 1) / float(wedges)
 		var a0 := sweep_angle - trail_rad * (1.0 - f0)
 		var a1 := sweep_angle - trail_rad * (1.0 - f1)
-		var pts := PackedVector2Array([
-			c,
-			c + Vector2(cos(a0), sin(a0)) * rad,
-			c + Vector2(cos(a1), sin(a1)) * rad,
-		])
-		draw_colored_polygon(pts, Color(0.28, 0.89, 0.96, 0.01 + f1 * f1 * 0.26))
-	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
+		var wc := Color(0.28, 0.89, 0.96, 0.01 + f1 * f1 * 0.26)
+		pts.append(c)
+		pts.append(c + Vector2(cos(a0), sin(a0)) * rad)
+		pts.append(c + Vector2(cos(a1), sin(a1)) * rad)
+		cols.append(wc); cols.append(wc); cols.append(wc)
 
-	# Layered bloom blips: 0=amber city, 1=pulsing red hostile diamond, 2=fire, 3=cyan train
 	var hpulse := 0.72 + 0.28 * sin(_pulse_t * 6.0)
 	for b in blips:
 		var rel := (Vector2(b.x, b.y) - cam_world) / radar_range
@@ -272,49 +325,39 @@ func _draw() -> void:
 		var bp := c + rel * rad
 		var kind := int(b.z)
 		if kind == 0:
-			draw_circle(bp, 5.0, Color(AMBER.r, AMBER.g, AMBER.b, 0.26))
-			draw_circle(bp, 2.5, AMBER)
+			_append_diamond(pts, cols, bp, 5.0, Color(AMBER.r, AMBER.g, AMBER.b, 0.26))
+			_append_diamond(pts, cols, bp, 2.5, AMBER)
 		elif kind == 1:
-			draw_circle(bp, 7.2 * hpulse, Color(RED.r, RED.g, RED.b, 0.36 * hpulse))
-			var dm := PackedVector2Array([
-				bp + Vector2(0, -3.8), bp + Vector2(3.8, 0),
-				bp + Vector2(0, 3.8), bp + Vector2(-3.8, 0),
-			])
-			draw_colored_polygon(dm, RED)
+			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(RED.r, RED.g, RED.b, 0.36 * hpulse))
+			_append_diamond(pts, cols, bp, 3.8, RED)
 		elif kind == 2:
-			draw_circle(bp, 7.0, Color(1.0, 0.44, 0.08, 0.42))
-			draw_circle(bp, 3.3, Color(1.0, 0.62, 0.18, 0.98))
+			_append_diamond(pts, cols, bp, 7.0, Color(1.0, 0.44, 0.08, 0.42))
+			_append_diamond(pts, cols, bp, 3.3, Color(1.0, 0.62, 0.18, 0.98))
 		else:
-			draw_circle(bp, 5.6, Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
-			draw_rect(Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
+			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 4.0), Vector2(10.4, 8.0)), Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
+			_append_quad(pts, cols, Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
 
-	# Subtle CRT scanlines clipped inside radar circle
-	var scan_y := -rad + 2.0
-	while scan_y < rad:
-		var span_s := sqrt(maxf(0.0, rad * rad - scan_y * scan_y))
-		draw_line(c + Vector2(-span_s, scan_y), c + Vector2(span_s, scan_y), Color(0.0, 0.025, 0.035, 0.15), 1.0)
-		scan_y += 3.0
+	_append_diamond(pts, cols, c, 2.2, AMBER)
+	if pts.size() >= 3:
+		var idx := PackedInt32Array()
+		idx.resize(pts.size())
+		for ii in range(pts.size()):
+			idx[ii] = ii
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
-	# Cardinal brass markers
-	draw_string(f_bold, c + Vector2(-6, -rad + 15), "N", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS)
-	draw_string(f_bold, c + Vector2(rad - 14, 4), "E", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
-	draw_string(f_bold, c + Vector2(-6, rad - 8), "S", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
-	draw_string(f_bold, c + Vector2(-rad + 4, 4), "W", HORIZONTAL_ALIGNMENT_CENTER, 12, 10, BRASS * Color(1, 1, 1, 0.78))
-
-	# Crisp corner L-brackets for camera viewport reticle + curved glass specular
+	# Sweep lead line + batched viewport reticle brackets
+	draw_line(c, c + Vector2(cos(sweep_angle), sin(sweep_angle)) * rad, Color(0.70, 1.0, 1.0, 0.96), 2.1)
 	var rw := 14.0
 	var rh := 9.0
 	var bsz := 5.0
-	var rc := Color(0.90, 0.98, 1.0, 0.85)
+	var ret_pts := PackedVector2Array()
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
 			var corner := c + Vector2(sx * rw, sy * rh)
-			draw_line(corner, corner - Vector2(sx * bsz, 0), rc, 1.4)
-			draw_line(corner, corner - Vector2(0, sy * bsz), rc, 1.4)
-	draw_circle(c, 2.0, AMBER)
-	draw_arc(c, rad - 4.0, deg_to_rad(202.0), deg_to_rad(282.0), 18, Color(0.92, 0.98, 1.0, 0.18), 3.2)
+			ret_pts.append(corner); ret_pts.append(corner - Vector2(sx * bsz, 0))
+			ret_pts.append(corner); ret_pts.append(corner - Vector2(0, sy * bsz))
+	draw_multiline(ret_pts, Color(0.90, 0.98, 1.0, 0.85), 1.4)
 
-	# Compact bottom-lip active-overlay indicator banner when F1-F5 active
 	if active_overlay > 0 and OVERLAY_NAMES.has(active_overlay):
 		var ocol: Color = OVERLAY_COLORS[active_overlay]
 		draw_rect(Rect2(44, 219, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
