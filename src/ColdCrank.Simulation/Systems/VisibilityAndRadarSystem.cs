@@ -156,7 +156,8 @@ public static class VisibilityAndRadarSystem
         float dx = targetX - obsX;
         float dy = targetY - obsY;
         VisibilityCell tc = GetVisibilityAt(world, targetX, targetY);
-        if ((dx * dx) + (dy * dy) <= opticalRadius * opticalRadius && tc.SmokeDensity <= 128)
+        float opticalRadiusSq = (float)opticalRadius * opticalRadius;
+        if ((dx * dx) + (dy * dy) <= opticalRadiusSq && tc.SmokeDensity <= 128)
         {
             return true;
         }

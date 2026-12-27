@@ -292,7 +292,7 @@ jobs:
           VK_UD="$RUNNER_TEMP/gd_vk"
           mkdir -p "$VK_UD/data" "$VK_UD/cfg" "$VK_UD/cache"
           VK_OUT="$(XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
-            timeout 180 xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3 2>&1)" || { echo "$VK_OUT" >&2; exit 1; }
+            timeout 180 xvfb-run -a godot --rendering-driver vulkan --audio-driver Dummy --path src/game --quit-after 3 2>&1)" || { echo "$VK_OUT" >&2; exit 1; }
           echo "$VK_OUT"
           if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
             echo "ERROR: Vulkan Lavapipe smoke logged script/shader/resource errors!" >&2

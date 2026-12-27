@@ -1618,7 +1618,8 @@ public sealed class SimulationWorld
         {
             if (units[i].FactionId != 0 || units[i].IsSelected == 0 || Buildings.Has(entities[i])) continue;
             units[i].MoveOrderX = wx + ((offset % 3) - 1) * 1.4f;
-            units[i].MoveOrderY = wz + ((offset / 3) - 0.5f) * 1.4f;
+            int row = offset / 3;
+            units[i].MoveOrderY = wz + (row - 0.5f) * 1.4f;
             units[i].HasMoveOrder = 1;
             offset++;
         }

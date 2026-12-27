@@ -1495,7 +1495,8 @@ internal static class Program
             for (int i = 0; i < 500; i++)
             {
                 float x = (i % 25) * 0.45f;
-                float y = (i / 25) * 0.45f;
+                int row = i / 25;
+                float y = row * 0.45f;
                 EntityId cid = w.SpawnCitizen(x, y, CitizenClass.Worker);
                 w.CitizenRoutines.Add(cid, new CitizenRoutineComponent { Phase = RoutinePhase.CommutingToWork });
             }
