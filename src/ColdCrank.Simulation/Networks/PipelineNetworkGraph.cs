@@ -1095,11 +1095,11 @@ public sealed class PipelineNetworkGraph
                     res.CurrentVolume += transfer;
                     _groupSupply[g] -= transfer;
                 }
-                if (takeAdd > FluidEps && transfer <= FluidEps && (prevVol <= FluidEps || takeAdd >= prevVol))
+                if (takeAdd > FluidEps && takeAdd >= transfer && (prevVol <= FluidEps || res.Fluid == FluidType.AdditiveDiesel || takeAdd >= prevVol + transfer))
                 {
                     res.Fluid = FluidType.AdditiveDiesel;
                 }
-                else if (transfer > FluidEps && (res.Fluid == FluidType.CommonDiesel || prevVol <= FluidEps || takeAdd <= FluidEps || transfer >= prevVol))
+                else if (transfer > FluidEps && (prevVol <= FluidEps || (res.Fluid == FluidType.CommonDiesel && takeAdd < prevVol) || transfer > prevVol + takeAdd))
                 {
                     res.Fluid = FluidType.CommonDiesel;
                 }

@@ -186,7 +186,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
             return 0U;
         }
         string? env = Environment.GetEnvironmentVariable("STEAM_APP_ID");
-        if (!string.IsNullOrEmpty(env) && uint.TryParse(env, out uint parsed) && parsed > 0 && parsed != 480U)
+        if (!string.IsNullOrEmpty(env) && uint.TryParse(env, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint parsed) && parsed > 0 && parsed != 480U)
         {
             return parsed;
         }
@@ -207,7 +207,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
                         total += n;
                     }
                     string txt = System.Text.Encoding.UTF8.GetString(buf, 0, total).Trim();
-                    if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                    if (uint.TryParse(txt, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint fileId) && fileId > 0 && fileId != 480U)
                     {
                         return fileId;
                     }

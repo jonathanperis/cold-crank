@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_snowplow_garage` (`VisualKind.BuildingSnowplowGarage = 27`) |
 | **Category / Tier** | Building · Tier 1 — Logistics / Snow Clearing |
 | **Review Status** | **Approved** — Option A 5-View + Standardized Y=0.880 m Pipe Sockets *(verified 2026-12-24)* |
-| **Source Mesh** | [`src/game/assets/meshes/bld_snowplow_garage.glb`](../../../src/game/assets/meshes/bld_snowplow_garage.glb) (`4,226,552 bytes` / `4,127.5 KB` / `4.03 MB`, `9,682 tris`, `StudioHero_bld_snowplow_garage_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_snowplow_garage.glb`](../../../src/game/assets/meshes/bld_snowplow_garage.glb) (`3,389,520 bytes` / `3,310.1 KB` / `3.23 MiB`, `9,682 tris`, `StudioHero_bld_snowplow_garage_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9247` · `right=0.9915` · `back=0.9266` · `left=0.9892` · `top=0.9775` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -1.840]` · `max=[2.072, 2.485, 1.976]` · `size=[4.144, 2.485, 3.816] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.060 m` flange mating faces + `12 mm` proud hex bolts)* |

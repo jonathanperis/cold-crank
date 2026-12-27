@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_steel_foundry` (`VisualKind.BuildingSteelFoundry = 26`) |
 | **Category / Tier** | Building · Tier 1 — Industrial / Metallurgy |
 | **Review Status** | **Approved** (Option A 5-View + Dual L-Configured `Y = 0.880 m` 12-bolt `-X`/`-Z` bulkheads & sockets — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_steel_foundry.glb`](../../../src/game/assets/meshes/bld_steel_foundry.glb) (`4,175,764 bytes` / `4,077.9 KB` / `3.98 MB`, `9,932 tris`, `StudioHero_bld_steel_foundry_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_steel_foundry.glb`](../../../src/game/assets/meshes/bld_steel_foundry.glb) (`3,430,312 bytes` / `3,349.9 KB` / `3.27 MiB`, `9,932 tris`, `StudioHero_bld_steel_foundry_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.8929` · `right=0.9277` · `back=0.8937` · `left=0.9253` · `top=0.9160` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -1.352]` · `max=[2.108, 2.805, 1.300]` · `size=[4.180, 2.805, 2.652] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `-X = -2.060 m` & `-Z = -1.340 m` mating faces + `12 mm` proud hex bolts)* |

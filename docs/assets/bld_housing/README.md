@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_housing` (`VisualKind.BuildingHousing = 2`) |
 | **Category / Tier** | Building · Tier 1 — Survival / Residential |
 | **Review Status** | **Approved** (Option A 5-View + Connected Thermal District verified — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_housing.glb`](../../../src/game/assets/meshes/bld_housing.glb) (`5,007,524 bytes` / `4,890.2 KB` / `4.78 MB`, `16,340 tris`, `StudioHero_bld_housing_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_housing.glb`](../../../src/game/assets/meshes/bld_housing.glb) (`4,270,304 bytes` / `4,170.2 KB` / `4.07 MiB`, `16,340 tris`, `StudioHero_bld_housing_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9961` · `right=0.9915` · `back=0.9935` · `left=0.9944` · `top=0.9980` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.040, 0.000, -1.190]` · `max=[2.040, 4.040, 1.190]` · `size=[4.080, 4.040, 2.380] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision)* |

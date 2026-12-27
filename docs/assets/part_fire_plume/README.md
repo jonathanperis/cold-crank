@@ -23,7 +23,7 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 | Scale Formula | `s = Math.Clamp(RadiusTiles * 0.85f, 1.35f, 3.0f)` | `SimBridgeNode.cs (render/mount helpers)` |
 | Pairing & Offsets | Primary `(s×1.15, s×1.45)` + secondary `(s×0.72, s×0.95)` offset | `SimBridgeNode.cs (render/mount helpers)` |
 | Runtime Replacement | M7 volumetric billboard quads (`vfx_fire.gdshader`) | `WorldRenderer` (archived `.glb`) |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | Glowing golden-amber core, non-emissive charred soot tips | `hero_part_fire_plume.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

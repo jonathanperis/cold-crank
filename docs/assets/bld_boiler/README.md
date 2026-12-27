@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_boiler` (`VisualKind.BuildingBoiler = 1`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel |
 | **Review Status** | **Approved** (Option A 5-View + `Y = 0.880 m` 12-bolt pipe sockets — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_boiler.glb`](../../../src/game/assets/meshes/bld_boiler.glb) (`25,907 tris`, `6,582.6 KB` / `6.43 MB` / `6,740,560 bytes`, `StudioHero_bld_boiler_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_boiler.glb`](../../../src/game/assets/meshes/bld_boiler.glb) (`25,907 tris`, `5,006.0 KB` / `4.89 MiB` / `5,126,172 bytes`, `StudioHero_bld_boiler_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
 | **Projection Alignment** | `front` IoU **`0.8977`** (widened by new `±1.800 m` socket stubs vs. Dec 22 plate; gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9890`** · `back` IoU **`0.9015`** · `left` IoU **`0.9890`** · `top` IoU **`0.9589`** (`28.0%` valid atlas surface blended from 5 ortho plates, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.229, 1.187, 1.114]`; sockets & piers protected on native Cycles PBR) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `pos=(-1.812, 0.000, -1.958)` · `size=(3.624 × 3.025 × 4.030 m)` (strictly grounded at `Y = 0.000`; `±1.800 m` flange mating faces + `12 mm` proud hex bolts) |
@@ -66,7 +66,7 @@
 - Clerestory roof lid reads dark weathered matte gunmetal-charcoal with warm rust streaking — cool directional glare eliminated.
 - `3/4 HERO` framing shows full ground-margin clearance beneath the front-right concrete buttress tip and clean headroom above both smokestack caps.
 - `front_bulkhead` behind the firebox is clean of orange grate-bar bleed (`0.2118` max `R−B` from native v2 dark rust only; `p50 = 0.0549`).
-- Mesh folder contains only the 5 active `bld_boiler` assets and their `.import` files (`bld_boiler.glb`, `bld_boiler_optA_albedo.jpg`, `bld_boiler_bld_boiler_normal.png`, `bld_boiler_bld_boiler_orm.png`, `bld_boiler_bld_boiler_emit.png`).
+- Mesh folder holds `bld_boiler.glb` and its embedded PBR textures (no loose extracted legacy texture duplicates).
 - **Approved (2026-12-22):** Ready to proceed to Asset #2 (`bld_expedition_core`).
 
 ---

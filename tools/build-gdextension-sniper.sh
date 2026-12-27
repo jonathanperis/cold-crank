@@ -14,15 +14,34 @@ if ! command -v file >/dev/null 2>&1; then
   echo "ERROR: file utility is required for debian:11 sniper release build." >&2
   exit 1
 fi
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 is required for debian:11 sniper release build." >&2
+  exit 1
+fi
 
 SNIPER_IMAGE="debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9"
 docker image inspect "$SNIPER_IMAGE" >/dev/null 2>&1 || docker pull "$SNIPER_IMAGE"
 
 SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/coldcrank-debian11-sysroot}"
-if [[ -z "$SYSROOT" || "$SYSROOT" == "/" || "$SYSROOT" == "$HOME" || "$SYSROOT" == "/tmp" || "$SYSROOT" =~ [[:space:]] ]]; then
+if [[ -z "$SYSROOT" || "$SYSROOT" =~ [[:space:]] ]]; then
   echo "ERROR: invalid or unsafe COLDCRANK_SNIPER_SYSROOT: [$SYSROOT]" >&2
   exit 1
 fi
+SYSROOT="$(python3 -c '
+import os, sys
+raw = sys.argv[1]
+root = os.path.realpath(sys.argv[2])
+home = os.path.realpath(os.path.expanduser("~"))
+cache = os.path.realpath(os.environ.get("XDG_CACHE_HOME", os.path.join(home, ".cache")))
+p = os.path.realpath(raw)
+forbidden = {"/", "/tmp", "/home", "/usr", "/var", "/etc", "/opt", "/bin", "/lib", "/lib64", home, root, cache}
+if p in forbidden or len(p) < 8:
+    sys.exit(f"ERROR: forbidden COLDCRANK_SNIPER_SYSROOT canonical path: {p}")
+allowed_bases = (cache.rstrip("/") + "/", "/tmp/", os.path.join(root, "artifacts").rstrip("/") + "/")
+if not any(p.startswith(b) for b in allowed_bases):
+    sys.exit(f"ERROR: COLDCRANK_SNIPER_SYSROOT must live inside cache, /tmp/, or artifacts/: {p}")
+print(p)
+' "$SYSROOT" "$ROOT")"
 READY_SENTINEL="$SYSROOT/.ready"
 if [[ ! -f "$READY_SENTINEL" || ! -f "$SYSROOT/usr/include/stdio.h" || ! -f "$SYSROOT/lib/x86_64-linux-gnu/libc.so.6" ]]; then
   echo "[sniper] Extracting Debian 11 (GLIBC 2.31) sysroot -> $SYSROOT ..."

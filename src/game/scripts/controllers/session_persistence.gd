@@ -252,6 +252,7 @@ func toggle_system_menu() -> void:
 	if main.sim == null:
 		return
 	if hud.system_open:
+		hud.capture_pre_system_focus()
 		if hud._sys_resume_btn != null:
 			hud._sys_resume_btn.grab_focus()
 		_was_paused_before_menu = (main.sim.get_speed() == 0)
@@ -260,6 +261,7 @@ func toggle_system_menu() -> void:
 		main.sim.set_speed(0)
 	else:
 		main.sim.set_speed(0 if _was_paused_before_menu else main.input_ctrl.last_active_speed)
+		hud.restore_pre_system_focus()
 
 
 func is_ironman() -> bool:
@@ -297,25 +299,28 @@ func get_slot_meta_label(slot_idx: int) -> String:
 	if slot_idx < 1 or slot_idx > 3:
 		return ""
 	var meta_path := "user://saves/slot_%d.meta.json" % slot_idx
-	var read_p := meta_path if FileAccess.file_exists(meta_path) else (meta_path + ".bak" if FileAccess.file_exists(meta_path + ".bak") else "")
-	if read_p.is_empty():
+	var candidates: Array[String] = []
+	if FileAccess.file_exists(meta_path): candidates.append(meta_path)
+	if FileAccess.file_exists(meta_path + ".bak"): candidates.append(meta_path + ".bak")
+	if candidates.is_empty():
 		return tr("UI_SLOT_EMPTY") % slot_idx
-	var fa := FileAccess.open(read_p, FileAccess.READ)
-	if fa == null:
-		return tr("UI_SLOT_FALLBACK") % slot_idx
-	if fa.get_length() > 64 * 1024:
+	for read_p in candidates:
+		var fa := FileAccess.open(read_p, FileAccess.READ)
+		if fa == null:
+			continue
+		if fa.get_length() > 64 * 1024:
+			fa.close()
+			continue
+		var parsed = JSON.parse_string(fa.get_as_text())
 		fa.close()
-		return tr("UI_SLOT_FALLBACK") % slot_idx
-	var parsed = JSON.parse_string(fa.get_as_text())
-	fa.close()
-	if parsed is Dictionary:
-		var raw_seed := str(parsed.get("seed", "")).left(24).replace("\n", "").replace("\r", "")
-		return tr("UI_SLOT_META") % [
-			slot_idx,
-			maxi(1, int(parsed.get("day", 1))),
-			maxi(0, int(parsed.get("bytes", 0)) / 1024),
-			raw_seed,
-		]
+		if parsed is Dictionary:
+			var raw_seed := str(parsed.get("seed", "")).left(24).replace("\n", "").replace("\r", "")
+			return tr("UI_SLOT_META") % [
+				slot_idx,
+				maxi(1, int(parsed.get("day", 1))),
+				maxi(0, int(parsed.get("bytes", 0)) / 1024),
+				raw_seed,
+			]
 	return tr("UI_SLOT_FALLBACK") % slot_idx
 
 
@@ -411,19 +416,18 @@ func _try_load_file(path: String) -> bool:
 	return bool(main.sim.load_portable_bytes(bytes))
 
 
-func _reset_client_after_load() -> void:
-	current_seed = int(main.sim.get_seed())
+func _reset_client_session_state(reset_camera: bool, cam_pos: Vector3, show_gameplay: bool) -> void:
 	_autosave_accum = 0.0
 	var hud = main.hud_coord
-	hud.title_open = false
+	hud.title_open = not show_gameplay
 	hud.system_open = false
 	hud.diplo_open = false
 	hud.milestones_open = false
 	hud.district_open = false
 	hud.onboarding_dismissed = false
-	if hud.gameplay_root != null: hud.gameplay_root.visible = true
-	if hud.title_overlay != null: hud.title_overlay.visible = false
-	if hud.title_panel != null: hud.title_panel.visible = false
+	if hud.gameplay_root != null: hud.gameplay_root.visible = show_gameplay
+	if hud.title_overlay != null: hud.title_overlay.visible = not show_gameplay
+	if hud.title_panel != null: hud.title_panel.visible = not show_gameplay
 	if hud.system_overlay != null: hud.system_overlay.visible = false
 	if hud.system_panel != null: hud.system_panel.visible = false
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
@@ -434,23 +438,30 @@ func _reset_client_after_load() -> void:
 	main.input_ctrl.overlay_mode = 0
 	main.input_ctrl.artillery_target_mode = false
 	main.input_ctrl.rotation_step_45 = 0
-	main.input_ctrl.last_active_speed = maxi(1, int(main.sim.get_speed()))
 	main.input_ctrl.local_alarm_on = false
 	main.input_ctrl.clear_selection()
 	if main.atmosphere != null and main.atmosphere.audio != null:
 		main.atmosphere.audio.clear_delayed_cues()
-	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
+	if reset_camera and main._camera_rig != null:
+		main._camera_rig.position = cam_pos
 	main.world_renderer.active_tracers.clear()
 	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
 	main.world_renderer.invalidate_render_caches()
 	main.world_renderer.overlay_dirty = true
 	main.world_renderer.update_overlay_texture(0)
+
+
+func _reset_client_after_load() -> void:
+	current_seed = int(main.sim.get_seed())
+	_reset_client_session_state(true, Vector3(0.0, 0.0, 2.0), true)
+	main.input_ctrl.last_active_speed = maxi(1, int(main.sim.get_speed()))
+	main.world_renderer.refresh_sliding_window()
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
-	main.sim.set_colorblind_mode(hud.colorblind_mode)
+	main.sim.set_colorblind_mode(main.hud_coord.colorblind_mode)
 	for aid in _local_achievements.keys():
 		main.sim.sync_achievement_unlocked(String(aid).to_utf8_buffer())
-	hud.refresh_hud()
+	main.hud_coord.refresh_hud()
 
 
 func _load_save_path(path: String, label: String) -> bool:
@@ -524,15 +535,8 @@ func load_latest_autosave() -> bool:
 
 
 func open_title_screen() -> void:
+	_reset_client_session_state(false, Vector3.ZERO, false)
 	var hud = main.hud_coord
-	hud.title_open = true
-	if hud.gameplay_root != null: hud.gameplay_root.visible = false
-	if hud.system_overlay != null: hud.system_overlay.visible = false
-	if hud.system_panel != null: hud.system_panel.visible = false
-	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
-	if hud.outcome_panel != null: hud.outcome_panel.visible = false
-	if hud.title_overlay != null: hud.title_overlay.visible = true
-	if hud.title_panel != null: hud.title_panel.visible = true
 	if hud._title_fw_btn != null: hud._title_fw_btn.grab_focus()
 	if main.sim != null:
 		if main.sim.get_speed() > 0:
@@ -544,32 +548,18 @@ func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void
 	if faulted or main.sim == null:
 		return
 	current_seed = seed_val
-	_autosave_accum = 0.0
-	var hud = main.hud_coord
-	hud.title_open = false; hud.system_open = false; hud.diplo_open = false
-	hud.onboarding_dismissed = false
-	if hud.gameplay_root != null: hud.gameplay_root.visible = true
-	if hud.title_overlay != null: hud.title_overlay.visible = false
-	if hud.title_panel != null: hud.title_panel.visible = false
-	if hud.system_overlay != null: hud.system_overlay.visible = false
-	if hud.system_panel != null: hud.system_panel.visible = false
-	if hud.outcome_panel != null: hud.outcome_panel.visible = false
-	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
-	main.input_ctrl.clear_selection()
-	main.world_renderer.invalidate_render_caches()
-	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
-	if main.sim != null:
-		main.sim.init_expedition_first_whiteout(seed_val, difficulty)
-		main.sim.set_colorblind_mode(hud.colorblind_mode)
-		main.sim.set_speed(1)
-	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
+	_reset_client_session_state(true, Vector3(0.0, 0.0, 2.0), true)
+	main.input_ctrl.last_active_speed = 1
+	main.sim.init_expedition_first_whiteout(seed_val, difficulty)
+	main.sim.set_colorblind_mode(main.hud_coord.colorblind_mode)
+	main.sim.set_speed(1)
 	main.world_renderer.refresh_sliding_window()
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
-	hud.refresh_hud()
+	main.hud_coord.refresh_hud()
 	var dnames := [tr("UI_DIFF_STD_NAME"), tr("UI_DIFF_HARSH_NAME"), tr("UI_DIFF_IRON_NAME")]
 	var dn: String = dnames[clampi(difficulty, 0, 2)]
-	hud.show_toast(tr("UI_TOAST_FW_START") % [dn, seed_val])
+	main.hud_coord.show_toast(tr("UI_TOAST_FW_START") % [dn, seed_val])
 	log_event("Started First Whiteout diff=%s seed=%d" % [dn, seed_val])
 
 
@@ -577,55 +567,29 @@ func start_new_expedition(seed_val: int) -> void:
 	if faulted or main.sim == null:
 		return
 	current_seed = seed_val
-	_autosave_accum = 0.0
-	var hud = main.hud_coord
-	hud.title_open = false; hud.system_open = false; hud.diplo_open = false
-	if hud.gameplay_root != null: hud.gameplay_root.visible = true
-	if hud.title_overlay != null: hud.title_overlay.visible = false
-	if hud.title_panel != null: hud.title_panel.visible = false
-	if hud.system_overlay != null: hud.system_overlay.visible = false
-	if hud.system_panel != null: hud.system_panel.visible = false
-	if hud.outcome_panel != null: hud.outcome_panel.visible = false
-	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
-	main.input_ctrl.clear_selection()
-	main.world_renderer.invalidate_render_caches()
-	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
-	if main.sim != null:
-		main.sim.init_m8_infinite_frontier(seed_val)
-		main.sim.set_colorblind_mode(hud.colorblind_mode)
-		main.sim.set_speed(1)
-	main._camera_rig.position = Vector3(3.5, 0.0, -1.5)
+	_reset_client_session_state(true, Vector3(3.5, 0.0, -1.5), true)
+	main.input_ctrl.last_active_speed = 1
+	main.sim.init_m8_infinite_frontier(seed_val)
+	main.sim.set_colorblind_mode(main.hud_coord.colorblind_mode)
+	main.sim.set_speed(1)
 	main.world_renderer.refresh_sliding_window()
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
-	hud.refresh_hud()
-	hud.show_toast(tr("UI_TOAST_EXP_START") % seed_val)
+	main.hud_coord.refresh_hud()
+	main.hud_coord.show_toast(tr("UI_TOAST_EXP_START") % seed_val)
 
 
 func start_sandbox_metropolis(seed_val: int) -> void:
 	if faulted or main.sim == null:
 		return
 	current_seed = seed_val
-	_autosave_accum = 0.0
-	var hud = main.hud_coord
-	hud.title_open = false; hud.system_open = false; hud.diplo_open = false
-	if hud.gameplay_root != null: hud.gameplay_root.visible = true
-	if hud.title_overlay != null: hud.title_overlay.visible = false
-	if hud.title_panel != null: hud.title_panel.visible = false
-	if hud.system_overlay != null: hud.system_overlay.visible = false
-	if hud.system_panel != null: hud.system_panel.visible = false
-	if hud.outcome_panel != null: hud.outcome_panel.visible = false
-	if hud.outcome_overlay != null: hud.outcome_overlay.visible = false
-	main.input_ctrl.clear_selection()
-	main.world_renderer.invalidate_render_caches()
-	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
-	if main.sim != null:
-		main.sim.init_sandbox_metropolis(seed_val)
-		main.sim.set_colorblind_mode(hud.colorblind_mode)
-		main.sim.set_speed(1)
-	main._camera_rig.position = Vector3(4.0, 0.0, -3.0)
+	_reset_client_session_state(true, Vector3(4.0, 0.0, -3.0), true)
+	main.input_ctrl.last_active_speed = 1
+	main.sim.init_sandbox_metropolis(seed_val)
+	main.sim.set_colorblind_mode(main.hud_coord.colorblind_mode)
+	main.sim.set_speed(1)
 	main.world_renderer.refresh_sliding_window()
 	main.world_renderer.refresh_visuals()
 	main.world_renderer.update_surface_texture(true)
-	hud.refresh_hud()
-	hud.show_toast(tr("UI_TOAST_SANDBOX"))
+	main.hud_coord.refresh_hud()
+	main.hud_coord.show_toast(tr("UI_TOAST_SANDBOX"))

@@ -538,7 +538,7 @@ public sealed class SimulationWorld
                     EntityId ve = new((uint)cmd.Arg0);
                     if (Valves.Has(ve) && Buildings.Has(ve) && Buildings.GetRef(ve).FactionId == 0)
                     {
-                        Valves.GetRef(ve).IsOpen = cmd.Flag0;
+                        Valves.GetRef(ve).IsOpen = cmd.Flag0 != 0 ? (byte)1 : (byte)0;
                         PipelineGraph.MarkGroupsDirty();
                         BuildingRenderVersion++;
                         PipeRenderVersion++;
@@ -716,7 +716,7 @@ public sealed class SimulationWorld
                 case SimCommandKind.ToggleArtilleryFireOnBlip:
                 {
                     EntityId ae = new((uint)cmd.Arg0);
-                    if (Artilleries.Has(ae) && Artilleries.GetRef(ae).FactionId == 0) Artilleries.GetRef(ae).FireOnRadarBlip = cmd.Flag0;
+                    if (Artilleries.Has(ae) && Artilleries.GetRef(ae).FactionId == 0) Artilleries.GetRef(ae).FireOnRadarBlip = cmd.Flag0 != 0 ? (byte)1 : (byte)0;
                     break;
                 }
                 case SimCommandKind.CaptureRivalOutpost:
@@ -899,6 +899,36 @@ public sealed class SimulationWorld
         }
         bool wasBuilding = Buildings.Has(id);
         bool wasCitizen = Citizens.Has(id);
+        if (wasCitizen && CitizenRoutines.Has(id))
+        {
+            ref readonly CitizenRoutineComponent deadRt = ref CitizenRoutines.GetRef(id);
+            if (deadRt.Phase == RoutinePhase.Garrisoned && deadRt.WorkplaceEntity.IsValid && CombatUnits.Has(deadRt.WorkplaceEntity))
+            {
+                ref CombatUnitComponent bc = ref CombatUnits.GetRef(deadRt.WorkplaceEntity);
+                if (bc.GarrisonCount > 0) bc.GarrisonCount--;
+            }
+            if (deadRt.Phase == RoutinePhase.Training && deadRt.WorkplaceEntity.IsValid && TrainingCenters.Has(deadRt.WorkplaceEntity))
+            {
+                ref TrainingCenterComponent tc = ref TrainingCenters.GetRef(deadRt.WorkplaceEntity);
+                if (tc.TraineeEntity == id)
+                {
+                    tc.TraineeEntity = EntityId.None;
+                    tc.Progress = 0f;
+                }
+            }
+        }
+        if (wasBuilding && TrainingCenters.Has(id))
+        {
+            EntityId trainee = TrainingCenters.GetRef(id).TraineeEntity;
+            if (trainee.IsValid && CitizenRoutines.Has(trainee))
+            {
+                ref CitizenRoutineComponent trt = ref CitizenRoutines.GetRef(trainee);
+                trt.WorkplaceEntity = EntityId.None;
+                trt.Phase = RoutinePhase.AtHome;
+            }
+            TrainingCenters.GetRef(id).TraineeEntity = EntityId.None;
+            TrainingCenters.GetRef(id).Progress = 0f;
+        }
         if (HeatEmitters.Has(id) && Transforms.Has(id))
         {
             ref readonly SimTransform2D htr = ref Transforms.GetRef(id);
@@ -949,6 +979,10 @@ public sealed class SimulationWorld
                             ctr.CurrX += 2.2f;
                             ctr.PrevX = ctr.CurrX;
                         }
+                    }
+                    else if (rts[i].Phase == RoutinePhase.Training)
+                    {
+                        rts[i].Phase = RoutinePhase.AtHome;
                     }
                     rts[i].WorkplaceEntity = EntityId.None;
                 }
@@ -1278,7 +1312,7 @@ public sealed class SimulationWorld
 
         if (IsM1Enabled)
         {
-            bool zeroFreeResources = playerPlaced && EnforceDepositPlacement != 0 && IsSandboxMode == 0;
+            bool zeroFreeResources = playerPlaced;
             AttachM1BuildingComponents(id, tileX, tileY, (VisualKind)defId, isRebuild: zeroFreeResources, zeroFreeResources: zeroFreeResources);
         }
 
@@ -1914,9 +1948,21 @@ public sealed class SimulationWorld
         ExportSnapshot();
     }
 
-    public void PopulateM8InfiniteFrontierScenario()
+    public void PopulateM8InfiniteFrontierScenario(DifficultyMode difficulty = DifficultyMode.Standard)
     {
         PopulateM5FrontierWarScenario();
+        Difficulty = difficulty;
+        if (difficulty != DifficultyMode.Standard)
+        {
+            float resMult = difficulty == DifficultyMode.Harsh ? 0.78f : 0.65f;
+            float tempDrop = difficulty == DifficultyMode.Harsh ? 4f : 8f;
+            Economy.Steel *= resMult;
+            Economy.CrudeOil *= resMult;
+            Economy.RawFood *= resMult;
+            Economy.Chemicals *= resMult;
+            Economy.Ammo *= resMult;
+            SetAmbientTempInternal(AmbientTempC - tempDrop);
+        }
         // Pre-mark core chunks populated so initial Zone 0 never double-spawns procedural camps on top of starter city.
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
         for (int i = 0; i < chunks.Count; i++)
@@ -2235,7 +2281,8 @@ public sealed class SimulationWorld
         EntityId ref3 = SpawnBuilding(-24, -8, (ushort)VisualKind.BuildingRefinery, districtId: 0);
         EntityId ref4 = SpawnBuilding(-16, -8, (ushort)VisualKind.BuildingRefinery, districtId: 0);
         SpawnBuilding(-12, -8, (ushort)VisualKind.BuildingValve, districtId: 0);
-        SpawnBuilding(-8, -8, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        EntityId addReserve = SpawnBuilding(-8, -8, (ushort)VisualKind.BuildingReserveTank, districtId: 0);
+        if (DieselReservoirs.Has(addReserve)) DieselReservoirs.GetRef(addReserve).Fluid = FluidType.AdditiveDiesel;
         SpawnBuilding(-4, -8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
         SpawnBuilding(4, -8, (ushort)VisualKind.BuildingHeatedPipe, districtId: 0);
         EntityId boiler1 = SpawnBuilding(8, -8, (ushort)VisualKind.BuildingBoiler, districtId: 0);
@@ -2276,7 +2323,8 @@ public sealed class SimulationWorld
 
         // ── Row y = +16 (Western worker housing + Canteen #2 inside Boiler #2's heat dome!) ──
         EntityId foundry2 = SpawnBuilding(-40, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
-        EntityId foundry3 = SpawnBuilding(-32, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
+        EntityId boiler5 = SpawnBuilding(-32, 16, (ushort)VisualKind.BuildingBoiler, districtId: 0);
+        EntityId foundry3 = SpawnBuilding(-48, 16, (ushort)VisualKind.BuildingSteelFoundry, districtId: 0);
         EntityId housing8 = SpawnBuilding(-24, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId housing9 = SpawnBuilding(-16, 16, (ushort)VisualKind.BuildingHousing, districtId: 0);
         EntityId canteen2 = SpawnBuilding(-8, 16, (ushort)VisualKind.BuildingCanteen, districtId: 0);
@@ -2545,6 +2593,7 @@ public sealed class SimulationWorld
             });
         }
         Economy.MilitiaCount = 4;
+        AssignCrew(boiler5, CitizenClass.Worker, 2, 2);
 
         // Tally initial Day-shift staff presence so every producer, radar & hospital operates from Tick 0.
         ReadOnlySpan<EntityId> rtEntities = CitizenRoutines.Entities;
@@ -2714,7 +2763,11 @@ public sealed class SimulationWorld
         (ChunkCoord coord, int lx, int ly) = ChunkManager.WorldToChunk(tileX, tileY);
         WorldChunk chunk = Chunks.GetOrCreateChunk(coord);
         int idx = WorldChunk.CellIndex(lx, ly);
-        chunk.Surface[idx].RoadTier = roadTier;
+        if (chunk.Surface[idx].RoadTier != roadTier)
+        {
+            chunk.Surface[idx].RoadTier = roadTier;
+            BuildingRenderVersion++;
+        }
         if (roadTier == 3)
         {
             chunk.Surface[idx].SnowDepth = 0;
@@ -3858,28 +3911,34 @@ public sealed class SimulationWorld
             for (int i = 0; i < OilWells.Count; i++)
             {
                 h.MixUInt32(OilWells.Entities[i].Raw);
+                h.MixFloat(OilWells.Data[i].BaseYieldPerSecond);
                 h.MixFloat(OilWells.Data[i].RemainingRichness);
+                h.MixFloat(OilWells.Data[i].InitialRichness);
+                h.MixFloat(OilWells.Data[i].ResidualFloorFraction);
             }
             h.MixInt32(GreenhouseThermals.Count);
             for (int i = 0; i < GreenhouseThermals.Count; i++)
             {
                 h.MixUInt32(GreenhouseThermals.Entities[i].Raw);
                 ref readonly GreenhouseThermal gt = ref GreenhouseThermals.Data[i];
-                h.MixFloat(gt.InertiaSeconds); h.MixFloat(gt.CropProgress); h.MixByte(gt.IsFrozen);
+                h.MixFloat(gt.InertiaSeconds); h.MixFloat(gt.MaxInertiaSeconds); h.MixFloat(gt.CropProgress); h.MixByte(gt.IsFrozen);
             }
             h.MixInt32(Canteens.Count);
             for (int i = 0; i < Canteens.Count; i++)
             {
                 h.MixUInt32(Canteens.Entities[i].Raw);
                 ref readonly CanteenComponent cn = ref Canteens.Data[i];
-                h.MixFloat(cn.RawFoodBuffer); h.MixFloat(cn.HotMealsBuffer);
+                h.MixFloat(cn.RawFoodBuffer); h.MixFloat(cn.HotMealsBuffer); h.MixFloat(cn.MaxBuffer);
             }
             h.MixInt32(ShiftSchedules.Count);
             for (int i = 0; i < ShiftSchedules.Count; i++)
             {
                 h.MixUInt32(ShiftSchedules.Entities[i].Raw);
                 ref readonly ShiftSchedule ss = ref ShiftSchedules.Data[i];
-                h.MixByte((byte)ss.Mode); h.MixFloat(ss.FatigueAccumulator); h.MixByte(ss.DelayedArrivals);
+                h.MixByte((byte)ss.Mode);
+                h.MixByte(ss.RequiredWorkers); h.MixByte(ss.RequiredDrivers); h.MixByte(ss.RequiredEngineers);
+                h.MixByte(ss.PresentWorkers); h.MixByte(ss.PresentDrivers); h.MixByte(ss.PresentEngineers);
+                h.MixFloat(ss.FatigueAccumulator); h.MixByte(ss.DelayedArrivals);
             }
             h.MixInt32(Housings.Count);
             for (int i = 0; i < Housings.Count; i++)
@@ -3892,7 +3951,7 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(DieselReservoirs.Entities[i].Raw);
                 ref readonly DieselReservoir dr = ref DieselReservoirs.Data[i];
-                h.MixFloat(dr.CurrentVolume);
+                h.MixFloat(dr.CurrentVolume); h.MixFloat(dr.MaxVolume); h.MixFloat(dr.ConsumptionPerSecond);
                 h.MixByte((byte)dr.Fluid);
                 h.MixFloat(dr.CountdownSeconds);
             }
@@ -3975,7 +4034,9 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(PipeNodes.Entities[i].Raw);
                 ref readonly PipeNodeComponent pn = ref PipeNodes.Data[i];
+                h.MixInt32(pn.SegmentId);
                 h.MixByte((byte)pn.CurrentFluid);
+                h.MixByte(pn.IsHeated);
                 h.MixByte(pn.IsGelified);
                 h.MixByte(pn.FlowReduced);
                 h.MixFloat(pn.ThawProgress);
@@ -3985,7 +4046,9 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(Hospitals.Entities[i].Raw);
                 ref readonly HospitalComponent hc = ref Hospitals.Data[i];
+                h.MixByte(hc.BedCapacity);
                 h.MixByte(hc.OccupiedBeds);
+                h.MixByte(hc.IsHeated);
                 h.MixInt32(hc.TreatedCount);
             }
             h.MixInt32(TrainingCenters.Count);
@@ -3993,14 +4056,22 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(TrainingCenters.Entities[i].Raw);
                 ref readonly TrainingCenterComponent tc = ref TrainingCenters.Data[i];
+                h.MixByte((byte)tc.TargetClass);
                 h.MixFloat(tc.Progress);
+                h.MixFloat(tc.TrainDurationSeconds);
+                h.MixByte(tc.HasInstructor);
                 h.MixInt32(tc.TrainedCount);
+                h.MixUInt32(tc.TraineeEntity.Raw);
             }
             h.MixInt32(ChemicalPlants.Count);
             for (int i = 0; i < ChemicalPlants.Count; i++)
             {
                 h.MixUInt32(ChemicalPlants.Entities[i].Raw);
-                h.MixFloat(ChemicalPlants.Data[i].RemainingRichness);
+                ref readonly ChemicalPlantComponent cp = ref ChemicalPlants.Data[i];
+                h.MixFloat(cp.BaseYieldPerSecond);
+                h.MixFloat(cp.RemainingRichness);
+                h.MixFloat(cp.InitialRichness);
+                h.MixFloat(cp.ResidualFloorFraction);
             }
             h.MixInt32(Vehicles.Count);
             for (int i = 0; i < Vehicles.Count; i++)
@@ -4017,6 +4088,10 @@ public sealed class SimulationWorld
                 h.MixUInt32(cp.NameSeed);
                 h.MixByte(cp.AgeYears);
                 h.MixUInt16((ushort)cp.Traits);
+                h.MixFloat(cp.ColdToleranceMult);
+                h.MixFloat(cp.HungerRateMult);
+                h.MixFloat(cp.FatigueRateMult);
+                h.MixFloat(cp.MoraleRefusalFloor);
                 h.MixByte(cp.RefusingDoubleShift);
                 h.MixByte(cp.RecoveringFromHospital);
                 h.MixFloat(cp.RecoveryTimer);
@@ -4032,6 +4107,8 @@ public sealed class SimulationWorld
                 h.MixInt64(cp.ThoughtTick1);
                 h.MixInt64(cp.ThoughtTick2);
                 h.MixInt64(cp.ThoughtTick3);
+                h.MixByte(cp.ThoughtCursor);
+                h.MixInt64(cp.LastThoughtTick);
             }
         }
 
@@ -4048,12 +4125,20 @@ public sealed class SimulationWorld
                 h.MixByte((byte)rb.Destiny);
                 h.MixFloat(rb.ClearProgress);
                 h.MixFloat(rb.RebuildProgress);
+                h.MixFloat(rb.SalvageSteel);
+                h.MixByte((byte)rb.Priority);
             }
             h.MixInt32(ChemicalFires.Count);
             for (int i = 0; i < ChemicalFires.Count; i++)
             {
                 h.MixUInt32(ChemicalFires.Entities[i].Raw);
-                h.MixFloat(ChemicalFires.Data[i].RemainingSeconds);
+                ref readonly ChemicalFireComponent cf = ref ChemicalFires.Data[i];
+                h.MixFloat(cf.RemainingSeconds);
+                h.MixFloat(cf.InitialSeconds);
+                h.MixInt32(cf.RadiusTiles);
+                h.MixInt32(cf.SmokeRadiusTiles);
+                h.MixFloat(cf.HeatOutput);
+                h.MixFloat(cf.SourceDieselVolume);
             }
             h.MixInt32(CombatUnits.Count);
             for (int i = 0; i < CombatUnits.Count; i++)
@@ -4061,11 +4146,14 @@ public sealed class SimulationWorld
                 h.MixUInt32(CombatUnits.Entities[i].Raw);
                 ref readonly CombatUnitComponent cu = ref CombatUnits.Data[i];
                 h.MixByte(cu.FactionId);
+                h.MixByte(cu.IsMilitarySelectable);
                 h.MixFloat(cu.MaxHp);
                 h.MixFloat(cu.CurrentHp);
                 h.MixFloat(cu.AttackDamage);
                 h.MixFloat(cu.AttackRange);
+                h.MixFloat(cu.AttackCooldown);
                 h.MixFloat(cu.Ammo);
+                h.MixFloat(cu.MaxAmmo);
                 h.MixFloat(cu.FrontFatigue);
                 h.MixByte(cu.HasMoveOrder);
                 h.MixUInt32(cu.TargetEntity.Raw);
@@ -4134,7 +4222,11 @@ public sealed class SimulationWorld
             {
                 h.MixUInt32(Artilleries.Entities[i].Raw);
                 ref readonly ArtilleryComponent art = ref Artilleries.Data[i];
+                h.MixByte(art.FactionId);
                 h.MixByte(art.FireOnRadarBlip);
+                h.MixFloat(art.DispersionRadius);
+                h.MixFloat(art.AmmoPerSalvo);
+                h.MixFloat(art.SalvoCooldown);
                 h.MixFloat(art.SalvoTimer);
                 h.MixInt32(art.TotalSalvosFired);
                 h.MixInt32(art.TotalBlindBlipSalvos);

@@ -65,3 +65,11 @@ SPDX-License-Identifier: LicenseRef-ColdCrank-AllRightsReserved-Modding
 - DejaVu Sans fonts (src/game/assets/fonts/DejaVuSans*.ttf) are licensed under
   the Bitstream Vera / Arev / DejaVu license.
   See src/game/assets/fonts/DejaVu-LICENSE.txt.
+- Godot Engine runtime / export template (4.7.2-stable) is licensed under the
+  MIT License. See docs/licenses/GODOT-LICENSE.txt.
+- csharpc AOT SDK (0.2.1-alpha), .NET Runtime, and Roslyn compiler notices are
+  archived under:
+  - docs/licenses/csharpc-THIRD-PARTY-NOTICES.md
+  - docs/licenses/dotnet-runtime-LICENSE.TXT
+  - docs/licenses/dotnet-runtime-THIRD-PARTY-NOTICES.TXT
+  - docs/licenses/roslyn-LICENSE.TXT

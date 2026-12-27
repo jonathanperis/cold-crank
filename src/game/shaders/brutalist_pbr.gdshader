@@ -222,6 +222,12 @@ void fragment() {
 		if (is_gelified) col = mix(col, frost_col * 0.70, 0.40);
 		col *= mix(0.45, 1.0, ao);
 		float snow_mask = smoothstep(0.66, 0.94, v_world_normal.y) * snow_intensity * 0.34;
+		if (has_surface_tex > 0.5) {
+			vec2 s_rel = (v_world_pos.xz - surface_origin) / max(surface_span, 1.0);
+			if (s_rel.x >= 0.0 && s_rel.x <= 1.0 && s_rel.y >= 0.0 && s_rel.y <= 1.0) {
+				snow_mask *= (1.0 - smoothstep(0.60, 0.88, texture(surface_tex, s_rel).b) * 0.85);
+			}
+		}
 		ALBEDO = mix(col, snow_col, snow_mask);
 		ROUGHNESS = mix(clamp(sd.a - edge_wear * 0.18, 0.22, 0.94), 0.90, snow_mask);
 		METALLIC = mix(0.72, 0.03, snow_mask);
@@ -256,6 +262,12 @@ void fragment() {
 		if (is_gelified) col = mix(col, frost_col * 0.65, 0.30);
 		col *= mix(0.42, 1.0, ao);
 		float snow_mask = smoothstep(0.62, 0.90, v_world_normal.y) * snow_intensity * 0.52;
+		if (has_surface_tex > 0.5) {
+			vec2 s_rel = (v_world_pos.xz - surface_origin) / max(surface_span, 1.0);
+			if (s_rel.x >= 0.0 && s_rel.x <= 1.0 && s_rel.y >= 0.0 && s_rel.y <= 1.0) {
+				snow_mask *= (1.0 - smoothstep(0.60, 0.88, texture(surface_tex, s_rel).b) * 0.85);
+			}
+		}
 		ALBEDO = mix(col, snow_col, snow_mask);
 		ROUGHNESS = mix(clamp(cd.a, 0.65, 0.98), 0.94, snow_mask);
 		METALLIC = mix(0.05, 0.01, snow_mask);

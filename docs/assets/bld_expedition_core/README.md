@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_expedition_core` (`VisualKind.BuildingExpeditionCore = 20`) |
 | **Category / Tier** | Building · Tier 0 / Starting HQ — Thermal, Housing & Command |
 | **Review Status** | **Approved** (Option A 5-View + `Y = 0.880 m` 12-bolt `-X`/`+X` pipe sockets — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_expedition_core.glb`](../../../src/game/assets/meshes/bld_expedition_core.glb) (`19,290 tris`, `6,215.5 KB` / `6.07 MB` / `6,364,668 bytes`, `StudioHero_bld_expedition_core_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_expedition_core.glb`](../../../src/game/assets/meshes/bld_expedition_core.glb) (`19,290 tris`, `4,670.2 KB` / `4.56 MiB` / `4,782,248 bytes`, `StudioHero_bld_expedition_core_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM + 1K Emission) |
 | **Projection Alignment** | `front` IoU **`0.9465`** (widened by new `±1.980 m` socket stubs vs. Dec 22 plate) · `right` IoU **`0.9909`** · `back` IoU **`0.9455`** · `left` IoU **`0.9912`** · `top` IoU **`0.9692`** (`29.6%` valid atlas surface, `cos³` / `ndot > 0.10`; fallback tone-matched `[1.300, 1.300, 1.300]`; sockets & piers protected on native Cycles PBR) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `pos=(-1.992, 0.000, -2.193)` · `size=(3.984 × 3.020 × 4.283 m)` (strictly grounded at `Y = 0.000`; `±1.980 m` flange mating faces + `12 mm` proud hex bolts) |

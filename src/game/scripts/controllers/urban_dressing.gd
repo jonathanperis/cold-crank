@@ -11,6 +11,8 @@ var streetlamp_bulb_positions: Array[Vector3] = []
 var streetlamp_mmi: MultiMeshInstance3D = null
 var streetlamp_pool_mmi: MultiMeshInstance3D = null
 var streetlamp_halo_mmi: MultiMeshInstance3D = null
+var streetlamp_pool_mat: StandardMaterial3D = null
+var streetlamp_halo_mat: StandardMaterial3D = null
 var fort_barricade_mmi: MultiMeshInstance3D = null
 var yard_props_mmi: MultiMeshInstance3D = null
 var rubble_props_mmi: MultiMeshInstance3D = null
@@ -23,7 +25,7 @@ var viaduct_abutment_mmi: MultiMeshInstance3D = null
 
 var _last_dressing_sig: String = ""
 var _last_pipe_sig: int = -1
-var _last_lamp_surf_rev: int = -1
+var _last_lamp_bld_rev: int = -1
 var _last_lamp_origin: Vector2i = Vector2i(99999, 99999)
 
 
@@ -36,8 +38,16 @@ func setup(p_main: Node3D, archetype_rig: Node3D, brutalist_mat: ShaderMaterial)
 func reset_caches() -> void:
 	_last_dressing_sig = ""
 	_last_pipe_sig = -1
-	_last_lamp_surf_rev = -1
+	_last_lamp_bld_rev = -1
 	_last_lamp_origin = Vector2i(99999, 99999)
+
+
+func update_streetlamp_glow(day_blend: float, blizzard_factor: float) -> void:
+	var glow_gain := lerpf(1.38, 0.34, day_blend) + blizzard_factor * 0.42
+	if streetlamp_pool_mat != null:
+		streetlamp_pool_mat.albedo_color = Color(1.0, 0.88, 0.72, clampf(0.45 * glow_gain, 0.14, 1.0))
+	if streetlamp_halo_mat != null:
+		streetlamp_halo_mat.albedo_color = Color(1.0, 0.88, 0.72, clampf(0.50 * glow_gain, 0.16, 1.0))
 
 
 func road_at_world(wx: float, wz: float, bytes: PackedByteArray, origin_x: int, origin_y: int) -> int:
@@ -178,7 +188,7 @@ func _setup_streetlamps() -> void:
 	streetlamp_mmi = MultiMeshInstance3D.new()
 	streetlamp_mmi.name = "UrbanStreetlamps"
 	streetlamp_mmi.multimesh = lamp_mm
-	streetlamp_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	streetlamp_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	main.add_child(streetlamp_mmi)
 
 	var grad := Gradient.new()
@@ -197,6 +207,7 @@ func _setup_streetlamps() -> void:
 	pmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	qm.material = pmat
+	streetlamp_pool_mat = pmat
 	var pool_mm := MultiMesh.new()
 	pool_mm.transform_format = MultiMesh.TRANSFORM_3D
 	pool_mm.mesh = qm
@@ -223,6 +234,7 @@ func _setup_streetlamps() -> void:
 	hmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	hqm.material = hmat
+	streetlamp_halo_mat = hmat
 	var halo_mm := MultiMesh.new()
 	halo_mm.transform_format = MultiMesh.TRANSFORM_3D
 	halo_mm.mesh = hqm
@@ -316,8 +328,8 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	var st_pr := SurfaceTool.new()
 	st_pr.begin(Mesh.PRIMITIVE_TRIANGLES)
 	append_st_box(st_pr, Vector3(0.0, 2.28, 0.0), Vector3(0.46, 0.52, 0.52), Color(0.13, 0.16, 0.20, 0.80), 0.84)
-	_append_st_cyl(st_pr, Vector3(0.0, 1.024, -0.145), 0.128, 2.048, 6, Color(0.19, 0.22, 0.26, 0.80), 0.80)
-	_append_st_cyl(st_pr, Vector3(0.0, 1.024, 0.145), 0.104, 2.048, 6, Color(0.16, 0.19, 0.23, 0.80), 0.78)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.024, -0.115), 0.128, 2.048, 6, Color(0.19, 0.22, 0.26, 0.80), 0.80)
+	_append_st_cyl(st_pr, Vector3(0.0, 1.024, 0.115), 0.104, 2.048, 6, Color(0.16, 0.19, 0.23, 0.80), 0.78)
 	append_st_box(st_pr, Vector3(0.0, 1.22, 0.0), Vector3(0.32, 0.06, 0.50), Color(0.13, 0.16, 0.20, 0.80), 0.76)
 	append_st_box(st_pr, Vector3(0.0, 0.14, 0.0), Vector3(0.42, 0.28, 0.66), Color(0.24, 0.27, 0.31, 1.00), 0.76)
 	st_pr.generate_normals()
@@ -328,8 +340,8 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	st_np.begin(Mesh.PRIMITIVE_TRIANGLES)
 	append_st_box(st_np, Vector3(0.0, 0.11, 0.0), Vector3(1.12, 0.22, 1.12), Color(0.16, 0.19, 0.23, 1.00), 0.70)
 	append_st_box(st_np, Vector3(0.0, 0.72, 0.0), Vector3(0.92, 1.04, 0.92), Color(0.20, 0.23, 0.27, 1.00), 0.80)
-	append_st_box(st_np, Vector3(0.0, 1.29, 0.0), Vector3(1.06, 0.12, 1.06), Color(0.12, 0.15, 0.19, 0.82), 0.84)
-	append_st_box(st_np, Vector3(0.0, 1.39, 0.0), Vector3(1.02, 0.10, 1.02), Color(0.10, 0.12, 0.16, 0.84), 0.88)
+	append_st_box(st_np, Vector3(0.0, 1.29, 0.0), Vector3(1.12, 0.12, 1.12), Color(0.12, 0.15, 0.19, 0.82), 0.84)
+	append_st_box(st_np, Vector3(0.0, 1.39, 0.0), Vector3(1.12, 0.10, 1.12), Color(0.10, 0.12, 0.16, 0.84), 0.88)
 	st_np.generate_normals()
 	var np_mesh := st_np.commit(); np_mesh.surface_set_material(0, brutalist_mat)
 	pipe_node_pier_mmi = _make_dressing_mmi(rig, "PipeNodePierMmi", np_mesh, false, true)
@@ -340,7 +352,7 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	append_st_box(st_pe, Vector3(0.0, 2.58, 0.0), Vector3(0.60, 0.055, 0.60), Color(0.12, 0.15, 0.19, 0.80), 0.86)
 	st_pe.generate_normals()
 	var pe_mesh := st_pe.commit(); pe_mesh.surface_set_material(0, brutalist_mat)
-	pipe_elbow_mmi = _make_dressing_mmi(rig, "PipeElbowMmi", pe_mesh)
+	pipe_elbow_mmi = _make_dressing_mmi(rig, "PipeElbowMmi", pe_mesh, false, true)
 
 	var st_va := SurfaceTool.new()
 	st_va.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -359,13 +371,14 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	viaduct_abutment_mmi = _make_dressing_mmi(rig, "ViaductAbutmentMmi", va_mesh)
 
 
-func rebuild_streetlamps(bytes: PackedByteArray, surf_rev: int, origin_x: int, origin_y: int) -> void:
+func rebuild_streetlamps(bytes: PackedByteArray, _surf_rev: int, origin_x: int, origin_y: int) -> void:
 	if streetlamp_mmi == null or streetlamp_pool_mmi == null:
 		return
 	var cur_origin := Vector2i(origin_x, origin_y)
-	if surf_rev == _last_lamp_surf_rev and cur_origin == _last_lamp_origin:
+	var bld_rev: int = main.world_renderer.last_bld_rev
+	if bld_rev == _last_lamp_bld_rev and cur_origin == _last_lamp_origin:
 		return
-	_last_lamp_surf_rev = surf_rev
+	_last_lamp_bld_rev = bld_rev
 	_last_lamp_origin = cur_origin
 	var lamp_xfs: Array[Transform3D] = []
 	var pool_xfs: Array[Transform3D] = []
@@ -438,7 +451,7 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 			b_records.append(Vector3(buf[o + 3], buf[o + 11], float(k)))
 			var fvec := Vector2(buf[o + 2], buf[o + 10])
 			b_fwds.append(fvec.normalized() if fvec.length_squared() > 0.01 else Vector2(0.0, 1.0))
-	var sig := "%d_%d_%d_%d_%d" % [b_records.size(), bld_rev, main.world_renderer.last_surf_rev, origin_x, origin_y]
+	var sig := "%d_%d_%d_%d" % [b_records.size(), bld_rev, origin_x, origin_y]
 	if sig == _last_dressing_sig:
 		return
 	_last_dressing_sig = sig
@@ -525,12 +538,11 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 	var cnt := pbuf.size() / 16
 	var origin_x: int = main.world_renderer.win_origin_x
 	var origin_y: int = main.world_renderer.win_origin_y
-	var surf_rev: int = main.world_renderer.last_surf_rev
 	var pipe_rev: int = main.world_renderer.last_pipe_rev
 	var n22: int = (cached_arch_bufs.get(22, PackedFloat32Array()) as PackedFloat32Array).size() / 16
 	var n23: int = (cached_arch_bufs.get(23, PackedFloat32Array()) as PackedFloat32Array).size() / 16
 	var n31: int = (cached_arch_bufs.get(31, PackedFloat32Array()) as PackedFloat32Array).size() / 16
-	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ surf_rev ^ (pipe_rev * 16777619) ^ (n22 * 4099) ^ (n31 * 8191) ^ (n23 * 16381)
+	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ (pipe_rev * 16777619) ^ (n22 * 4099) ^ (n31 * 8191) ^ (n23 * 16381)
 	for i in range(0, mini(cnt, 24)):
 		sig = sig * 31 + int(roundf(pbuf[i * 16 + 12] * 4.0))
 	if sig == _last_pipe_sig:

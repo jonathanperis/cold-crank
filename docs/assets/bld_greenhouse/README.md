@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_greenhouse` (`VisualKind.BuildingGreenhouse = 4`) |
 | **Category / Tier** | Building · Tier 1 — Survival / Food Production |
 | **Review Status** | **Approved** (Option A 5-View + Integrated `Y = 0.880 m` 12-bolt `-X`/`+X` thermal bulkheads & sockets — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_greenhouse.glb`](../../../src/game/assets/meshes/bld_greenhouse.glb) (`3,004,704 bytes` / `2,934.3 KB` / `2.87 MB`, `11,300 tris`, `StudioHero_bld_greenhouse_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_greenhouse.glb`](../../../src/game/assets/meshes/bld_greenhouse.glb) (`2,347,496 bytes` / `2,292.5 KB` / `2.24 MiB`, `11,300 tris`, `StudioHero_bld_greenhouse_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9353` · `right=0.9951` · `back=0.9365` · `left=0.9936` · `top=0.9490` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -2.088]` · `max=[2.072, 2.440, 2.088]` · `size=[4.144, 2.440, 4.176] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.060 m` flange mating faces + `12 mm` proud hex bolts)* |

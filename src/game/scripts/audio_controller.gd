@@ -316,15 +316,21 @@ func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float, musi
 
 
 var _cue_last_ms: Dictionary = {}
+var _cue_last_dist: Dictionary = {}
 
 
 func clear_delayed_cues() -> void:
 	_delayed_cues.clear()
 	_cue_last_ms.clear()
+	_cue_last_dist.clear()
 
 
 func trigger_ui_confirm() -> void:
 	if _is_headless or _ui_player == null or _ui_confirm == null or _sfx_scale <= 0.0001 or _master_db <= -47.9: return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - int(_cue_last_ms.get(-1001, -1000)) < 60:
+		return
+	_cue_last_ms[-1001] = now_ms
 	_ui_player.stream = _ui_confirm
 	_ui_player.pitch_scale = 1.0
 	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.65)), -80.0, 0.0)
@@ -333,6 +339,10 @@ func trigger_ui_confirm() -> void:
 
 func trigger_ui_error() -> void:
 	if _is_headless or _ui_player == null or _ui_error == null or _sfx_scale <= 0.0001 or _master_db <= -47.9: return
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - int(_cue_last_ms.get(-1002, -1000)) < 60:
+		return
+	_cue_last_ms[-1002] = now_ms
 	_ui_player.stream = _ui_error
 	_ui_player.pitch_scale = 1.0
 	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.72)), -80.0, 0.0)
@@ -346,11 +356,15 @@ func trigger_cue(cue_kind: int) -> void:
 func trigger_cue_3d(cue_kind: int, world_x: float, world_z: float, intensity: float = 1.0) -> void:
 	if _is_headless or cue_kind <= 0 or _sfx_scale <= 0.0001 or _master_db <= -47.9:
 		return
+	var dist := Vector2(world_x - _listener_pos.x, world_z - _listener_pos.z).length()
 	var now_ms := Time.get_ticks_msec()
 	var prev_ms: int = int(_cue_last_ms.get(cue_kind, -1000))
-	if now_ms - prev_ms < 60:
+	var prev_dist: float = float(_cue_last_dist.get(cue_kind, 99999.0))
+	var foreground_preempt := (dist < 28.0 and prev_dist >= 28.0)
+	if (now_ms - prev_ms < 60) and not foreground_preempt:
 		return
 	_cue_last_ms[cue_kind] = now_ms
+	_cue_last_dist[cue_kind] = dist
 	if cue_kind == 10 and _ui_player != null:
 		var ui_s: AudioStream = _cue_streams.get(10) as AudioStream
 		if ui_s != null:
@@ -360,7 +374,6 @@ func trigger_cue_3d(cue_kind: int, world_x: float, world_z: float, intensity: fl
 			_ui_player.play()
 		return
 	if cue_kind == 11:
-		var dist := Vector2(world_x - _listener_pos.x, world_z - _listener_pos.z).length()
 		if dist > 26.0:
 			_delayed_cues.append({"kind": cue_kind, "x": world_x, "z": world_z, "intensity": intensity, "t": minf(0.32, (dist - 26.0) / 340.0)})
 			return

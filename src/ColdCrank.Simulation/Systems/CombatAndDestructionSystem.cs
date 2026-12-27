@@ -17,7 +17,7 @@ public static class CombatAndDestructionSystem
         UpdateM3Telemetry(world);
     }
 
-    public static void ApplyBuildingDamage(SimulationWorld world, EntityId id, float damage)
+    public static void ApplyBuildingDamage(SimulationWorld world, EntityId id, float damage, bool deferCollapse = false)
     {
         if (!world.Buildings.Has(id) || damage <= 0f) return;
         ref BuildingComponent b = ref world.Buildings.GetRef(id);
@@ -38,7 +38,8 @@ public static class CombatAndDestructionSystem
 
         if (b.CurrentHp <= 0.001f)
         {
-            CollapseBuildingIntoRuin(world, id);
+            if (deferCollapse) world.QueueCollapseBuilding(id);
+            else CollapseBuildingIntoRuin(world, id);
             return;
         }
 
@@ -508,15 +509,17 @@ public static class CombatAndDestructionSystem
                 }
             }
 
-            // Collateral thermal burn to citizens inside flame core.
+            // Collateral thermal burn to exposed citizens inside flame core (garrisoned soldiers stay sheltered).
             ReadOnlySpan<EntityId> cEntities = world.Citizens.Entities;
             for (int c = 0; c < cEntities.Length; c++)
             {
-                ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cEntities[c]);
+                EntityId ce = cEntities[c];
+                if (world.CitizenRoutines.Has(ce) && world.CitizenRoutines.GetRef(ce).Phase == RoutinePhase.Garrisoned) continue;
+                ref readonly SimTransform2D ct = ref world.Transforms.GetRef(ce);
                 float dSq = ((ct.CurrX - fx) * (ct.CurrX - fx)) + ((ct.CurrY - fy) * (ct.CurrY - fy));
                 if (dSq <= frSq)
                 {
-                    ref CitizenComponent cit = ref world.Citizens.GetRef(cEntities[c]);
+                    ref CitizenComponent cit = ref world.Citizens.GetRef(ce);
                     cit.Health = MathF.Max(0f, cit.Health - (6.0f * dt));
                 }
             }
@@ -945,17 +948,7 @@ public static class CombatAndDestructionSystem
             }
             else if (world.Buildings.Has(target))
             {
-                ref BuildingComponent tb = ref world.Buildings.GetRef(target);
-                tb.CurrentHp = MathF.Max(0f, tb.CurrentHp - u.AttackDamage);
-                if (tb.MaxHp > 0f)
-                {
-                    float frac = tb.CurrentHp / tb.MaxHp;
-                    tb.Band = frac <= 0.25f ? IntegrityBand.Critical : frac <= 0.65f ? IntegrityBand.Damaged : IntegrityBand.Intact;
-                }
-                if (tb.CurrentHp <= 0f && tb.DefId != (ushort)VisualKind.BuildingRuined)
-                {
-                    world.QueueCollapseBuilding(target);
-                }
+                ApplyBuildingDamage(world, target, u.AttackDamage, deferCollapse: true);
             }
         }
         world.FlushPendingCollapses();
@@ -973,6 +966,7 @@ public static class CombatAndDestructionSystem
         {
             EntityId cand = uEntities[i];
             if (cand.Raw == self.Raw || units[i].FactionId == myFaction || units[i].CurrentHp <= 0f) continue;
+            if (world.CitizenRoutines.Has(cand) && world.CitizenRoutines.GetRef(cand).Phase == RoutinePhase.Garrisoned) continue;
             if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, myFaction, units[i].FactionId)) continue;
             ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cand);
             if (!VisibilityAndRadarSystem.IsTargetVisibleToFaction(world, myFaction, x, y, (int)MathF.Floor(ct.CurrX), (int)MathF.Floor(ct.CurrY)))
@@ -1217,10 +1211,14 @@ public static class CombatAndDestructionSystem
             if ((dx * dx) + (dy * dy) > maxSq) continue;
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(bEnts[i]);
             if (res.CurrentVolume <= 0.1f) continue;
+            float prevFuel = v.Fuel;
             float take = MathF.Min(v.MaxFuel - v.Fuel, MathF.Min(res.CurrentVolume, 8f * dt));
             v.Fuel += take;
             res.CurrentVolume -= take;
-            v.FuelType = res.Fluid;
+            if (prevFuel <= 0.05f || take >= prevFuel)
+            {
+                v.FuelType = res.Fluid;
+            }
         }
     }
 

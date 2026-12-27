@@ -22,7 +22,7 @@ Late-game winter survival and defense demand shifting industrial capacity betwee
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Build Cost | `50 Steel` (`strings.csv:40` label notes `"Dual Fac (55)"`) | `src/ColdCrank.Simulation/Data/BuildingCatalog.cs:181-184` |
+| Build Cost | `50 Steel` (matches `UI_BLD_DUAL` `"Dual Fac (50)"`) | `src/ColdCrank.Simulation/Data/BuildingCatalog.cs:181-184` |
 | Wreck Salvage | `22.5 Steel` (`max(6, 50 × 0.45)`) | `CombatAndDestructionSystem.cs:96` |
 | Staffing & Fuel | `2` Workers + `1` Engineer (`ShiftMode.TwoShifts24h`) · `0.28 L/s` diesel · `35 L` tank · `isPipelineNode: true` · `LogisticsPriority.Normal` | `BuildingCatalog.cs:181-184` |
 | Retool Toggle | `5.0 × (1.5 if Eng else 0.7) %/s` (`~13.3 s` w/ Eng · `~28.6 s` w/o Eng) | `CombatAndDestructionSystem.cs:193-214` |
@@ -59,7 +59,7 @@ Late-game winter survival and defense demand shifting industrial capacity betwee
 
 - **Hall Silhouette & Details:** Two-tier stepped brutalist plinth, wide 3-riser front loading steps, twin parallel M-roof gable hall with beveled parapet copings, twin frosted slate-blue skylight monitors with dark iron mullions, central valley exhaust vents and pipe stubs, 6 battered counterfort buttresses and 5 recessed dark wired-glass tall windows per flank, front steel junction cabinets seated cleanly beneath the first window sills, twin cantilevered rusted I-beam gantry crane booms with diagonal tension braces, trolleys, and chunky pulley hook blocks (zero white edge halos), ajar left cross-braced blast doors, wide-open right vehicle bay revealing interior steel shelves and live forge hearth, twin rear stepped furnace annexes with riveted double service doors, central connecting steam pipe, square riveted chimney pedestals, and twin tall tapered banded hollow smokestacks (`0 px` vertical shaft leak) with soot-black bores all match `01_concept_alone.jpg` and `03_turnaround_angles.jpg` cleanly across all 360° angles with zero Z-fighting, zero halos, and zero plastic sheen.
 - **Dual Rear Furnace Fuel Manifolds:** Symmetrical riveted slate-blue iron intake headers (`X_mating=±1.720 m`, `Y=0.880 m`, `Z=-1.600 m`) tie cleanly into both chimney pedestals via horizontal flue bridges, framed by steel belts and 4 vertical corner angle irons with lower louvered inspection plates, grounded compact saddle piers seated flush on `plinth_inner`, twin angled gussets, universal 12-bolt circular collars, pitch soot-black hollow bores, top crimson spoked shutoff handwheels, and directional brass pressure gauges with dark needles (`+X` facing front 3/4 HERO, `-X` facing rear `yaw=180°`).
-- **Note (Non-Visual UI Label Drift):** `strings.csv:40` displays `"Dual Fac (55)"` while `BuildingCatalog.cs:182` charges `50 Steel`.
+- **UI Label Alignment:** `UI_BLD_DUAL` matches `BuildingCatalog.cs` (`50 Steel`).
 - **Paid API / fal.ai Spend:** `$0.00`
 
 ## Connected 3D Assembly — Dual Through-Line Furnace Feed & Twin-Vehicle Yard

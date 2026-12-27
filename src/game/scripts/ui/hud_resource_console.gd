@@ -15,9 +15,6 @@ var _wrk_vals := ["0", "0", "0", "0"]
 var _morale_pct: float = 75.0
 var _morale_text: String = "75%"
 var colorblind_mode: bool = false
-var _prev_add: float = -1.0
-var _add_trend_cached: int = 0
-var _add_trend_t: float = 0.0
 var _last_eco: PackedFloat32Array = PackedFloat32Array()
 var _last_extra_tip: String = ""
 var res_labels: Dictionary = {}
@@ -84,7 +81,7 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "", sim_speed
 
 	var add_tr: int = _trend_dir(eco[31]) if eco.size() >= 32 else 0
 	var is_paused := (sim_speed <= 0)
-	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, ("%.0f/%.0f" % [eco[5], eco[4]] if eco[5] < 1.0 and eco[4] >= 1.0 else "%.0f" % eco[5]), "%.0f" % am]
+	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, ("%.0fH/%.0fR" % [eco[5], eco[4]] if eco[5] < 1.0 and eco[4] >= 1.0 else "%.0f" % eco[5]), "%.0f" % am]
 	var next_tr := [0, 0, 0, 0, 0, 0] if is_paused else [_trend_dir(eco[17]), add_tr, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
 	var next_wrk := ["%d" % int(eco[7]), "%d" % int(eco[8]), "%d" % int(eco[9]), "%d" % int(eco[10])]
 	var next_mor := clampf(eco[6], 0.0, 100.0)
@@ -234,7 +231,7 @@ func _draw() -> void:
 		var tr_dir: int = _res_trends[i]
 		if tr_dir != 0:
 			var t_col := col_pos if tr_dir > 0 else col_neg
-			var tx := cx + cell_w - 6.5
+			var tx := cx + cell_w - 5.0
 			var ty := 42.0
 			pts.append(Vector2(tx, ty - 3.6 * tr_dir))
 			pts.append(Vector2(tx - 3.4, ty + 2.6 * tr_dir))
@@ -257,7 +254,8 @@ func _draw() -> void:
 	# Phase 3: All strings batched with single font atlas into 1 draw call
 	for i in range(6):
 		var cx := 10.0 + float(i) * cell_w
-		draw_string(f_bold, Vector2(cx + 21, 47), _res_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 33, 14, SNOW)
+		var fs := 11 if _res_vals[i].length() >= 6 else 14
+		draw_string(f_bold, Vector2(cx + 21, 47), _res_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 30, fs, SNOW)
 	for i in range(4):
 		var wx := 10.0 + float(i) * 52.0
 		draw_string(f_bold, Vector2(wx + 25, 83), _wrk_vals[i], HORIZONTAL_ALIGNMENT_LEFT, 26, 15, SNOW)

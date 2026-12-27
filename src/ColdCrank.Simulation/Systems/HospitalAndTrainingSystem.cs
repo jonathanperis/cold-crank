@@ -213,6 +213,7 @@ public static class HospitalAndTrainingSystem
                     trt.Phase = RoutinePhase.AtHome;
                 }
                 tc.TraineeEntity = EntityId.None;
+                tc.Progress = 0f;
                 continue;
             }
 
@@ -325,7 +326,8 @@ public static class HospitalAndTrainingSystem
         for (int i = 0; i < entities.Length; i++)
         {
             EntityId id = entities[i];
-            if (world.Citizens.GetRef(id).Class != CitizenClass.Worker) continue;
+            ref readonly CitizenComponent c = ref world.Citizens.GetRef(id);
+            if (c.Class != CitizenClass.Worker || c.IsMilitia != 0) continue;
             if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.Garrisoned) continue;
             if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
             if (routines[i].ColdState >= ColdStage.Freezing) continue;

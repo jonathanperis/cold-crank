@@ -1,4 +1,5 @@
 using ColdCrank.Simulation.Components;
+using ColdCrank.Simulation.Data;
 using ColdCrank.Simulation.Ecs;
 using ColdCrank.Simulation.World;
 
@@ -358,7 +359,7 @@ public static class SimSaveSerializer
         world.Clock.Restore(tick, speed, acc);
         world.RestoreAmbientTempExact(ambient);
         world.SimRng = new FixedRng(rngState);
-        world.Entities.LoadFrom(r, v2Generations: true);
+        world.Entities.LoadFrom(r, v2Generations: true, bodyEndPos: bodyEndPos);
 
         EnsureRemainingBytes(r, 4);
         int chunkCount = r.ReadInt32();
@@ -583,6 +584,9 @@ public static class SimSaveSerializer
                 df.QueueSlot1 = r.ReadByte();
                 df.QueueSlot2 = r.ReadByte();
                 df.QueueSlot3 = r.ReadByte();
+                static bool ValidQ(byte k) => k is 0 or 30 or 39 or 41 or 46 or 47;
+                if (!ValidQ(df.QueuedUnitKind) || !ValidQ(df.QueueSlot1) || !ValidQ(df.QueueSlot2) || !ValidQ(df.QueueSlot3))
+                    throw new InvalidDataException($"Invalid DualFactory queue unit kind ({df.QueuedUnitKind},{df.QueueSlot1},{df.QueueSlot2},{df.QueueSlot3}).");
             }
             EnsureRemainingBytes(r, 4);
             int trc = r.ReadInt32();
@@ -1058,6 +1062,8 @@ public static class SimSaveSerializer
             ReadPool(r, world, world.Buildings, 21, static br =>
             {
                 ushort defId = br.ReadUInt16();
+                if (defId != (ushort)VisualKind.BuildingRuined && defId != (ushort)VisualKind.BuildingExpeditionCore && defId != (ushort)VisualKind.BuildingRivalOutpost && !BuildingCatalog.IsValidBuildingKind(defId))
+                    throw new InvalidDataException($"Invalid Building.DefId {defId}.");
                 int dist = br.ReadInt32();
                 byte fac = br.ReadByte();
                 if (dist < 0 || dist >= 8) throw new InvalidDataException($"Invalid building DistrictId {dist}.");
@@ -1065,6 +1071,7 @@ public static class SimSaveSerializer
                 BuildingFlags flags = (BuildingFlags)br.ReadByte();
                 float curHp = ReadNonNegFloat(br, "Building.CurrentHp");
                 float maxHp = ReadNonNegFloat(br, "Building.MaxHp");
+                if (curHp > maxHp + 0.01f) throw new InvalidDataException($"Invalid Building HP {curHp}>{maxHp}.");
                 byte band = br.ReadByte();
                 if (band > (byte)IntegrityBand.Intact) throw new InvalidDataException($"Invalid Building.Band {band}.");
                 return new BuildingComponent
@@ -1080,21 +1087,28 @@ public static class SimSaveSerializer
             ReadPool(r, world, world.Buildings, 17, static br =>
             {
                 ushort defId = br.ReadUInt16();
+                if (defId != (ushort)VisualKind.BuildingRuined && defId != (ushort)VisualKind.BuildingExpeditionCore && defId != (ushort)VisualKind.BuildingRivalOutpost && !BuildingCatalog.IsValidBuildingKind(defId))
+                    throw new InvalidDataException($"Invalid v1 Building.DefId {defId}.");
                 int dist = br.ReadInt32();
                 byte fac = br.ReadByte();
                 if (dist < 0 || dist >= 8) throw new InvalidDataException($"Invalid building DistrictId {dist}.");
                 if (fac > 3) throw new InvalidDataException($"Invalid building FactionId {fac}.");
+                BuildingFlags flags = (BuildingFlags)br.ReadByte();
+                float curHp = ReadNonNegFloat(br, "Building.CurrentHp");
+                float maxHp = ReadNonNegFloat(br, "Building.MaxHp");
+                byte band = br.ReadByte();
+                if (curHp > maxHp + 0.01f || band > (byte)IntegrityBand.Intact) throw new InvalidDataException($"Invalid v1 Building HP/band.");
                 return new BuildingComponent
                 {
-                    DefId = defId, DistrictId = dist, FactionId = fac, Flags = (BuildingFlags)br.ReadByte(),
-                    CurrentHp = ReadFiniteFloat(br), MaxHp = ReadFiniteFloat(br), Band = (IntegrityBand)br.ReadByte(),
+                    DefId = defId, DistrictId = dist, FactionId = fac, Flags = flags,
+                    CurrentHp = curHp, MaxHp = maxHp, Band = (IntegrityBand)band,
                 };
             });
         }
 
         ReadPool(r, world, world.HeatEmitters, 9, static br =>
         {
-            float heat = ReadFiniteFloat(br);
+            float heat = ReadNonNegFloat(br, "HeatEmitter.HeatOutput");
             int rad = br.ReadInt32();
             byte act = br.ReadByte();
             if (rad < 0 || rad > 64 || act > 1) throw new InvalidDataException($"Invalid HeatEmitter r={rad} act={act}.");
@@ -1108,8 +1122,8 @@ public static class SimSaveSerializer
             return new CitizenComponent
             {
                 Class = (CitizenClass)cls, IsMilitia = mil,
-                BodyTemp = ReadFiniteFloat(br), Hunger = ReadFiniteFloat(br),
-                Health = ReadFiniteFloat(br), Morale = ReadFiniteFloat(br),
+                BodyTemp = ReadFiniteFloat(br), Hunger = ReadNonNegFloat(br, "Citizen.Hunger"),
+                Health = ReadNonNegFloat(br, "Citizen.Health"), Morale = ReadNonNegFloat(br, "Citizen.Morale"),
                 VelX = ReadFiniteFloat(br), VelY = ReadFiniteFloat(br),
             };
         });
@@ -1148,12 +1162,12 @@ public static class SimSaveSerializer
         });
         ReadPool(r, world, world.Canteens, 12, static br => new CanteenComponent
         {
-            RawFoodBuffer = ReadFiniteFloat(br), HotMealsBuffer = ReadFiniteFloat(br), MaxBuffer = ReadFiniteFloat(br),
+            RawFoodBuffer = ReadNonNegFloat(br, "RawFoodBuffer"), HotMealsBuffer = ReadNonNegFloat(br, "HotMealsBuffer"), MaxBuffer = ReadNonNegFloat(br, "MaxBuffer"),
         });
         ReadPool(r, world, world.OilWells, 16, static br => new OilWellComponent
         {
-            BaseYieldPerSecond = ReadFiniteFloat(br), RemainingRichness = ReadFiniteFloat(br),
-            InitialRichness = ReadFiniteFloat(br), ResidualFloorFraction = ReadFiniteFloat(br),
+            BaseYieldPerSecond = ReadNonNegFloat(br, "OilWell.BaseYield"), RemainingRichness = ReadNonNegFloat(br, "OilWell.Remaining"),
+            InitialRichness = ReadNonNegFloat(br, "OilWell.Initial"), ResidualFloorFraction = ReadNonNegFloat(br, "OilWell.Floor"),
         });
         ReadPool(r, world, world.Valves, 7, static br =>
         {
@@ -1173,7 +1187,9 @@ public static class SimSaveSerializer
             byte fr = br.ReadByte();
             if (fl > (byte)FluidType.AdditiveDiesel || ht > 1 || gel > 1 || fr > 1)
                 throw new InvalidDataException($"Invalid PipeNode ({fl},{ht},{gel},{fr}).");
-            return new PipeNodeComponent { SegmentId = seg, CurrentFluid = (FluidType)fl, IsHeated = ht, IsGelified = gel, FlowReduced = fr, ThawProgress = ReadFiniteFloat(br) };
+            float thaw = ReadNonNegFloat(br, "PipeNode.ThawProgress");
+            if (thaw > 100.01f) throw new InvalidDataException($"Invalid PipeNode ThawProgress {thaw}.");
+            return new PipeNodeComponent { SegmentId = seg, CurrentFluid = (FluidType)fl, IsHeated = ht, IsGelified = gel, FlowReduced = fr, ThawProgress = thaw };
         });
         ReadPool(r, world, world.Housings, 2, static br =>
         {
@@ -1207,19 +1223,27 @@ public static class SimSaveSerializer
             });
         }
 
-        ReadPool(r, world, world.Vehicles, 44, static br => new VehicleComponent
+        ReadPool(r, world, world.Vehicles, 44, static br =>
         {
-            HomeGarage = new EntityId(br.ReadUInt32()), DriverEntity = new EntityId(br.ReadUInt32()),
-            Fuel = ReadNonNegFloat(br, "Vehicle.Fuel"), MaxFuel = ReadNonNegFloat(br, "Vehicle.MaxFuel"), FuelType = ReadEnumByte(br, (byte)FluidType.AdditiveDiesel, "Vehicle.FuelType") switch { 0 => FluidType.CommonDiesel, _ => FluidType.AdditiveDiesel },
-            TargetX = ReadFiniteCoord(br), TargetY = ReadFiniteCoord(br), HasTarget = ReadBoolByte(br, "Vehicle.HasTarget"),
-            Active = ReadBoolByte(br, "Vehicle.Active"), TilesCleared = ReadNonNegFloat(br, "TilesCleared"), Speed = ReadNonNegFloat(br, "Vehicle.Speed"),
-            EngineState = (ColdCrankState)ReadEnumByte(br, (byte)ColdCrankState.Gelified, "EngineState"), IdleSeconds = ReadNonNegFloat(br, "IdleSeconds"), ThawProgress = ReadNonNegFloat(br, "ThawProgress"),
+            EntityId hg = new(br.ReadUInt32());
+            EntityId drv = new(br.ReadUInt32());
+            float fuel = ReadNonNegFloat(br, "Vehicle.Fuel");
+            float maxF = ReadNonNegFloat(br, "Vehicle.MaxFuel");
+            if (fuel > maxF + 0.01f) throw new InvalidDataException($"Invalid Vehicle Fuel {fuel}>{maxF}.");
+            return new VehicleComponent
+            {
+                HomeGarage = hg, DriverEntity = drv,
+                Fuel = fuel, MaxFuel = maxF, FuelType = ReadEnumByte(br, (byte)FluidType.AdditiveDiesel, "Vehicle.FuelType") switch { 0 => FluidType.CommonDiesel, _ => FluidType.AdditiveDiesel },
+                TargetX = ReadFiniteCoord(br), TargetY = ReadFiniteCoord(br), HasTarget = ReadBoolByte(br, "Vehicle.HasTarget"),
+                Active = ReadBoolByte(br, "Vehicle.Active"), TilesCleared = ReadNonNegFloat(br, "TilesCleared"), Speed = ReadNonNegFloat(br, "Vehicle.Speed"),
+                EngineState = (ColdCrankState)ReadEnumByte(br, (byte)ColdCrankState.Gelified, "EngineState"), IdleSeconds = ReadNonNegFloat(br, "IdleSeconds"), ThawProgress = ReadNonNegFloat(br, "ThawProgress"),
+            };
         });
 
         ReadPool(r, world, world.ChemicalPlants, 16, static br => new ChemicalPlantComponent
         {
-            BaseYieldPerSecond = ReadFiniteFloat(br), RemainingRichness = ReadFiniteFloat(br),
-            InitialRichness = ReadFiniteFloat(br), ResidualFloorFraction = ReadFiniteFloat(br),
+            BaseYieldPerSecond = ReadNonNegFloat(br, "ChemPlant.BaseYield"), RemainingRichness = ReadNonNegFloat(br, "ChemPlant.Remaining"),
+            InitialRichness = ReadNonNegFloat(br, "ChemPlant.Initial"), ResidualFloorFraction = ReadNonNegFloat(br, "ChemPlant.Floor"),
         });
         ReadPool(r, world, world.Hospitals, 7, static br =>
         {
@@ -1345,10 +1369,12 @@ public static class SimSaveSerializer
         e.AlertCount = alertCount;
         for (int i = 0; i < alertCount; i++)
         {
+            byte sev = ReadEnumByte(r, (byte)AlertSeverity.Critical, "Alert.Severity");
+            byte kind = ReadEnumByte(r, (byte)AlertKind.WorkerStrike, "Alert.Kind");
             e.Alerts[i] = new AlertEntry
             {
-                Severity = (AlertSeverity)r.ReadByte(),
-                Kind = (AlertKind)r.ReadByte(),
+                Severity = (AlertSeverity)sev,
+                Kind = (AlertKind)kind,
                 TargetEntityRaw = r.ReadUInt32(),
                 Value = ReadFiniteFloat(r),
             };
@@ -1509,11 +1535,22 @@ public static class SimSaveSerializer
         {
             byte fac = br.ReadByte();
             if (fac > 3) throw new InvalidDataException($"Invalid ArmoredTrain FactionId {fac}.");
+            float rMin = ReadFiniteCoord(br);
+            float rMax = ReadFiniteCoord(br);
+            if (rMin > rMax) throw new InvalidDataException($"Invalid ArmoredTrain rail bounds {rMin}>{rMax}.");
+            int railY = br.ReadInt32();
+            sbyte dir = br.ReadSByte();
+            if (dir < -1 || dir > 1) throw new InvalidDataException($"Invalid ArmoredTrain Direction {dir}.");
+            byte halted = ReadBoolByte(br, "ArmoredTrain.Halted");
+            int haltedX = br.ReadInt32();
+            float cSteel = ReadNonNegFloat(br, "ArmoredTrain.CargoSteel");
+            float cDiesel = ReadNonNegFloat(br, "ArmoredTrain.CargoDiesel");
+            byte inc = ReadBoolByte(br, "ArmoredTrain.IsIncendiary");
             return new ArmoredTrainComponent
             {
-                FactionId = fac, RailMinX = ReadFiniteFloat(br), RailMaxX = ReadFiniteFloat(br), RailY = br.ReadInt32(),
-                Direction = br.ReadSByte(), HaltedByBrokenRail = br.ReadByte(), HaltedRailTileX = br.ReadInt32(),
-                CargoSteel = ReadFiniteFloat(br), CargoDiesel = ReadFiniteFloat(br), IsIncendiary = br.ReadByte(),
+                FactionId = fac, RailMinX = rMin, RailMaxX = rMax, RailY = railY,
+                Direction = dir, HaltedByBrokenRail = halted, HaltedRailTileX = haltedX,
+                CargoSteel = cSteel, CargoDiesel = cDiesel, IsIncendiary = inc,
             };
         });
         ReadPool(r, world, world.Artilleries, 26, static br =>
@@ -1522,8 +1559,8 @@ public static class SimSaveSerializer
             if (fac > 3) throw new InvalidDataException($"Invalid Artillery FactionId {fac}.");
             return new ArtilleryComponent
             {
-                FactionId = fac, FireOnRadarBlip = br.ReadByte(), DispersionRadius = ReadFiniteFloat(br),
-                AmmoPerSalvo = ReadFiniteFloat(br), SalvoCooldown = ReadFiniteFloat(br), SalvoTimer = ReadFiniteFloat(br),
+                FactionId = fac, FireOnRadarBlip = ReadBoolByte(br, "Artillery.FireOnRadarBlip"), DispersionRadius = ReadNonNegFloat(br, "Artillery.Dispersion"),
+                AmmoPerSalvo = ReadNonNegFloat(br, "Artillery.AmmoPerSalvo"), SalvoCooldown = ReadNonNegFloat(br, "Artillery.SalvoCooldown"), SalvoTimer = ReadNonNegFloat(br, "Artillery.SalvoTimer"),
                 TotalSalvosFired = br.ReadInt32(), TotalBlindBlipSalvos = br.ReadInt32(),
             };
         });
@@ -1531,9 +1568,11 @@ public static class SimSaveSerializer
         {
             byte tf = br.ReadByte();
             if (tf > 3) throw new InvalidDataException($"Invalid DiplomaticConvoy TargetFaction {tf}.");
+            byte act = br.ReadByte();
+            if (act > 3) throw new InvalidDataException($"Invalid DiplomaticConvoy ActionKind {act}.");
             return new DiplomaticConvoyComponent
             {
-                TargetFaction = (RivalFactionId)tf, ActionKind = br.ReadByte(), PayloadSteel = ReadNonNegFloat(br, "PayloadSteel"),
+                TargetFaction = (RivalFactionId)tf, ActionKind = act, PayloadSteel = ReadNonNegFloat(br, "PayloadSteel"),
                 PayloadDiesel = ReadNonNegFloat(br, "PayloadDiesel"), PayloadChemicals = ReadNonNegFloat(br, "PayloadChemicals"),
                 TargetX = ReadFiniteCoord(br), TargetY = ReadFiniteCoord(br), Delivered = ReadBoolByte(br, "Convoy.Delivered"),
             };

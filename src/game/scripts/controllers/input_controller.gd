@@ -148,12 +148,35 @@ func handle_unhandled_input(event: InputEvent) -> void:
 		return
 	if hud.title_open:
 		return
-	var sys_key_allowed: bool = (event is InputEventKey and ((event as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_F10])) or event.is_action_pressed("ui_cancel")
+	var sys_key_allowed: bool = (event is InputEventKey and ((event as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_F10])) or event.is_action_pressed("ui_cancel") or event.is_action_pressed("system_menu_toggle")
 	if hud.system_open and not sys_key_allowed:
 		return
-	if hud.system_open and event.is_action_pressed("ui_cancel") and not (event is InputEventKey):
+	if event.is_action_pressed("system_menu_toggle"):
 		cancel_drag_and_box()
 		main.session_ctrl.toggle_system_menu()
+		return
+	if event.is_action_pressed("ui_cancel") and not (event is InputEventKey):
+		cancel_drag_and_box()
+		if hud.system_open:
+			main.session_ctrl.toggle_system_menu()
+		elif artillery_target_mode:
+			artillery_target_mode = false
+			hud.show_toast(tr("UI_TOAST_FIRE_CANCEL"))
+		elif hud.milestones_open:
+			hud.milestones_open = false
+			hud.relayout_hud()
+		elif hud.diplo_open:
+			hud.diplo_open = false
+			hud.relayout_hud()
+		elif hud.district_open:
+			hud.district_open = false
+			hud.relayout_hud()
+		elif build_mode:
+			build_mode = false
+		elif selected_entity_raw != 0:
+			clear_selection()
+		else:
+			main.session_ctrl.toggle_system_menu()
 		return
 
 	# Action-based bindings (keyboard + Steam Deck / gamepad buttons)
@@ -242,7 +265,7 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					build_mode = false
 					if main.atmosphere.audio != null: main.atmosphere.audio.trigger_cue(10)
 			KEY_R:
-				if build_mode:
+				if not mod_held and build_mode:
 					rotation_step_45 = (rotation_step_45 + 2) % 8
 			KEY_ESCAPE:
 				cancel_drag_and_box()
@@ -278,8 +301,9 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					main.sim.set_ambient_temp(temps[climate_cycle_idx])
 					main.world_renderer.overlay_dirty = true
 			KEY_P:
-				main.sim.trigger_engineer_purge(selected_entity_raw)
-				main.world_renderer.overlay_dirty = true
+				if not mod_held:
+					main.sim.trigger_engineer_purge(selected_entity_raw)
+					main.world_renderer.overlay_dirty = true
 	elif event is InputEventMouseMotion:
 		if hud.title_open or hud.system_open:
 			return
@@ -482,8 +506,8 @@ func step_speed(dir: int) -> void:
 
 func toggle_overlay(mode: int) -> void:
 	overlay_mode = 0 if overlay_mode == mode else mode
-	main.world_renderer.overlay_dirty = true
 	main.world_renderer.update_overlay_texture(overlay_mode)
+	main.world_renderer.overlay_dirty = false
 
 
 func jump_to_first_alert() -> void:

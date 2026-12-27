@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
+uniform float sim_time = 0.0;
+
 varying vec2 v_uv;
 varying vec4 v_custom;
 
@@ -43,8 +45,8 @@ void fragment() {
 	float x = (v_uv.x - 0.5) * 2.0;
 	float y = 1.0 - v_uv.y; // 0 at base, 1 at flame tip
 
-	float n1 = vnoise(vec2(x * 3.0 + seed, y * 4.5 - TIME * 5.8));
-	float n2 = vnoise(vec2(x * 6.5 - TIME * 1.4, y * 9.0 - TIME * 9.2 + seed));
+	float n1 = vnoise(vec2(x * 3.0 + seed, y * 4.5 - sim_time * 5.8));
+	float n2 = vnoise(vec2(x * 6.5 - sim_time * 1.4, y * 9.0 - sim_time * 9.2 + seed));
 	float turb = (n1 * 0.65 + n2 * 0.35) - 0.45;
 
 	float taper = mix(0.88, 0.14, smoothstep(0.05, 0.95, y));

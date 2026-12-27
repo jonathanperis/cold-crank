@@ -67,6 +67,8 @@ var debug_ffi_uploads: int = 0
 
 var _last_cull_cam_pos: Vector3 = Vector3(99999.0, 99999.0, 99999.0)
 var _last_cull_cam_fwd: Vector3 = Vector3.ZERO
+var _last_cull_vp_size: Vector2 = Vector2.ZERO
+var _last_cull_fov: float = -1.0
 var _is_headless: bool = false
 
 
@@ -943,10 +945,13 @@ func refresh_visuals() -> void:
 			if cam != null:
 				cam_pos = cam.global_position
 				var fwd := -cam.global_transform.basis.z
-				if cam_pos.distance_squared_to(_last_cull_cam_pos) > 2.25 or fwd.dot(_last_cull_cam_fwd) < 0.998:
+				var vp_sz := main.get_viewport().get_visible_rect().size if main.get_viewport() != null else Vector2.ZERO
+				if cam_pos.distance_squared_to(_last_cull_cam_pos) > 2.25 or fwd.dot(_last_cull_cam_fwd) < 0.998 or vp_sz != _last_cull_vp_size or absf(cam.fov - _last_cull_fov) > 0.01:
 					cam_moved = true
 					_last_cull_cam_pos = cam_pos
 					_last_cull_cam_fwd = fwd
+					_last_cull_vp_size = vp_sz
+					_last_cull_fov = cam.fov
 				planes = cam.get_frustum()
 
 		var cit_shadow_pts: Array[Vector3] = []
@@ -992,10 +997,10 @@ func refresh_visuals() -> void:
 				elif kind == 44:
 					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 36100.0, 36100.0, 2.5, cit_shadow_pts, false, null)
 				elif is_pipe:
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 576.0, 3600.0, 36100.0, 2.5, cit_shadow_pts, false, null)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 2025.0, 3600.0, 36100.0, 2.5, cit_shadow_pts, false, null)
 				else:
 					var sp_mmi: MultiMeshInstance3D = archetype_shadow_mmis.get(kind, null)
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 1936.0, 36100.0, 12.0, cit_shadow_pts, false, sp_mmi)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 1225.0, 1936.0, 36100.0, 12.0, cit_shadow_pts, false, sp_mmi)
 
 		if need_shadow_upload and citizen_shadows_mmi != null and not _is_headless:
 			var smm := citizen_shadows_mmi.multimesh
@@ -1019,7 +1024,7 @@ func refresh_visuals() -> void:
 			if articulated_lod_mmis.has(pk):
 				if need_fetch or (pk == 4 and pre_fetched_pipe) or cam_moved:
 					var rad := 2.5 if pk in [2, 3, 4, 9] else 5.0
-					var p_d1 := 576.0 if pk == 4 else 900.0
+					var p_d1 := 2025.0 if pk == 4 else 900.0
 					var p_d2 := 36100.0 if pk == 4 else 3600.0
 					var p_max := 36100.0 if pk == 4 else 22500.0
 					var art_sh: MultiMeshInstance3D = _pipe_shadow_proxy_mmi if pk == 4 else null

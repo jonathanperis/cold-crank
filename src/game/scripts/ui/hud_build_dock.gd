@@ -158,6 +158,7 @@ func _ready() -> void:
 	inspect_box.add_child(inspect_row)
 
 	focus_entered.connect(_on_dock_focus_entered)
+	focus_exited.connect(_on_dock_focus_exited)
 	mouse_exited.connect(_on_dock_mouse_exited)
 	_build_hover_card()
 	_chrome_baked = HudAtlas.make_chrome_bake_layer(self, size, _draw_static_chrome) != null
@@ -301,8 +302,8 @@ func _compute_layout_rects() -> void:
 		x += slot_w + slot_gap
 	x += act_gap - slot_gap
 	var act_x := minf(x, 740.0 - act_w)
-	_demolish_rect = Rect2(act_x, 29.0, act_w, 28.0)
-	_cancel_rect = Rect2(act_x, 60.0, act_w, 28.0)
+	_demolish_rect = Rect2(act_x, 26.0, act_w, 30.0)
+	_cancel_rect = Rect2(act_x, 59.0, act_w, 30.0)
 
 
 func populate_items(cat_idx: int) -> void:
@@ -320,8 +321,17 @@ func populate_items(cat_idx: int) -> void:
 
 
 func _on_dock_focus_entered() -> void:
-	if not _inspect_mode and _hovered_slot_idx < 0 and not _active_items.is_empty():
+	if not _inspect_mode and _hovered_slot_idx < 0 and _hovered_action < 0 and not _active_items.is_empty():
 		show_hover_for_slot(0, _active_items[0], HOTKEYS[0] if HOTKEYS.size() > 0 else "")
+		queue_redraw()
+
+
+func _on_dock_focus_exited() -> void:
+	var dirty := (_hovered_slot_idx != -1) or (_hovered_action != -1) or (_hovered_cat_idx != -1)
+	_hovered_cat_idx = -1
+	_hovered_action = -1
+	_hide_hover_card()
+	if dirty:
 		queue_redraw()
 
 
@@ -382,26 +392,68 @@ func _gui_input(event: InputEvent) -> void:
 		if dirty:
 			queue_redraw()
 	elif not (event is InputEventMouseButton) and event.is_pressed() and (not (event is InputEventKey) or not (event as InputEventKey).echo):
+		var n_items := _active_items.size()
 		if event.is_action("ui_left"):
-			var prev_s := clampi((_hovered_slot_idx - 1) if _hovered_slot_idx >= 0 else 0, 0, maxi(0, _active_items.size() - 1))
-			if prev_s < _active_items.size():
+			if _hovered_action == 1:
+				_hovered_action = 0
+				_hide_hover_card()
+				queue_redraw()
+				accept_event()
+			elif _hovered_action == 0:
+				_hovered_action = -1
+				if n_items > 0:
+					show_hover_for_slot(n_items - 1, _active_items[n_items - 1], HOTKEYS[n_items - 1] if (n_items - 1) < HOTKEYS.size() else "")
+				queue_redraw()
+				accept_event()
+			elif _hovered_slot_idx > 0:
+				var prev_s := _hovered_slot_idx - 1
 				show_hover_for_slot(prev_s, _active_items[prev_s], HOTKEYS[prev_s] if prev_s < HOTKEYS.size() else "")
 				queue_redraw()
-			accept_event()
+				accept_event()
 		elif event.is_action("ui_right"):
-			var next_s := clampi((_hovered_slot_idx + 1) if _hovered_slot_idx >= 0 else 0, 0, maxi(0, _active_items.size() - 1))
-			if next_s < _active_items.size():
+			if _hovered_action == 0:
+				_hovered_action = 1
+				queue_redraw()
+				accept_event()
+			elif _hovered_action == 1:
+				pass
+			elif _hovered_slot_idx >= 0 and _hovered_slot_idx < n_items - 1:
+				var next_s := _hovered_slot_idx + 1
 				show_hover_for_slot(next_s, _active_items[next_s], HOTKEYS[next_s] if next_s < HOTKEYS.size() else "")
 				queue_redraw()
-			accept_event()
-		elif event.is_action("ui_accept") and _hovered_slot_idx >= 0 and _hovered_slot_idx < _active_items.size():
-			ui_clicked.emit()
-			build_item_selected.emit(int(_active_items[_hovered_slot_idx]["kind"]))
-			accept_event()
+				accept_event()
+			elif _hovered_slot_idx == n_items - 1:
+				_hide_hover_card()
+				_hovered_action = 0
+				queue_redraw()
+				accept_event()
+			elif n_items > 0:
+				show_hover_for_slot(0, _active_items[0], HOTKEYS[0] if HOTKEYS.size() > 0 else "")
+				queue_redraw()
+				accept_event()
+		elif event.is_action("ui_accept"):
+			if _hovered_action == 0:
+				ui_clicked.emit()
+				demolish_requested.emit()
+				accept_event()
+			elif _hovered_action == 1:
+				ui_clicked.emit()
+				_hide_hover_card()
+				_hovered_action = -1
+				cancel_build_requested.emit()
+				queue_redraw()
+				accept_event()
+			elif _hovered_slot_idx >= 0 and _hovered_slot_idx < n_items:
+				ui_clicked.emit()
+				build_item_selected.emit(int(_active_items[_hovered_slot_idx]["kind"]))
+				accept_event()
 		elif event.is_action("ui_cancel"):
-			_hide_hover_card()
-			cancel_build_requested.emit()
-			accept_event()
+			if _active_build_kind >= 0 or _hovered_slot_idx >= 0 or _hovered_action >= 0:
+				_hide_hover_card()
+				_hovered_action = -1
+				cancel_build_requested.emit()
+				queue_redraw()
+				accept_event()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var pos: Vector2 = event.position
 		for ci in range(_cat_rects.size()):
@@ -443,10 +495,12 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 	_hover_cost.add_theme_color_override("font_color", SNOW if can_afford else CORAL.lightened(0.2))
 	_hover_desc.text = tr(ITEM_SPEC_KEYS[kind]) if ITEM_SPEC_KEYS.has(kind) else tr("UI_SPEC_GENERIC")
 	if not bool(_unlocked_map.get(kind, true)):
-		var lock_key := "UI_SPEC_LOCKED_T3" if kind in [5, 6, 32, 33, 34, 35, 36, 37, 7, 43, 44] else "UI_SPEC_LOCKED_T2"
+		var lock_key := "UI_SPEC_LOCKED_T3" if kind in [43, 44] else "UI_SPEC_LOCKED_T2"
 		_hover_desc.text += "  " + tr(lock_key)
 	_hover_card.visible = true
-	_hover_card.size = Vector2(280.0, 0.0)
+	_hover_card.custom_minimum_size = Vector2(276.0, 0.0)
+	_hover_desc.custom_minimum_size = Vector2(252.0, 0.0)
+	_hover_card.size = Vector2(276.0, 0.0)
 	_hover_card.reset_size()
 	var card_w := clampf(_hover_card.size.x, 256.0, 296.0)
 	_hover_card.size = Vector2(card_w, _hover_card.size.y)
@@ -592,7 +646,7 @@ func _draw() -> void:
 			var s_bg := Color(0.20, 0.14, 0.06, 0.98) if is_active else (Color(0.10, 0.15, 0.21, 0.98) if is_hov else Color(0.055, 0.068, 0.088, 0.98))
 			var s_bd := AMBER if is_active else (CYAN if is_hov else Color(0.32, 0.38, 0.46, 0.95))
 			_append_framed_box(pts, cols, ir, s_bg, s_bd, 2.0 if (is_active or is_hov) else 1.0, 2.0)
-			var cost_w := 26.0 if cost >= 100.0 else (22.0 if cost >= 10.0 else 16.0)
+			var cost_w := 32.0 if cost >= 100.0 else (28.0 if cost >= 10.0 else 22.0)
 			var unlocked := bool(_unlocked_map.get(kind, true))
 			_append_quad(pts, cols, Rect2(ir.position.x + 2.0, ir.position.y + 2.0, cost_w, 14.0), Color(0.03, 0.04, 0.06, 0.90) if (can_afford and unlocked) else Color(0.36, 0.08, 0.06, 0.92))
 			if not unlocked:
@@ -639,9 +693,9 @@ func _draw() -> void:
 			var ir := _item_rects[si]
 			var cost: float = _item_cost(_active_items[si])
 			var can_afford := _current_steel >= cost
-			var cost_w := 26.0 if cost >= 100.0 else (22.0 if cost >= 10.0 else 16.0)
+			var cost_w := 32.0 if cost >= 100.0 else (28.0 if cost >= 10.0 else 22.0)
 			var unlocked := bool(_unlocked_map.get(int(_active_items[si]["kind"]), true))
-			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0fS" % cost, HORIZONTAL_ALIGNMENT_CENTER, cost_w, 10, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
+			draw_string(f_bold, Vector2(ir.position.x + 2.0, ir.position.y + 12.5), "%.0f%s" % [cost, tr("UI_HUD_STL")], HORIZONTAL_ALIGNMENT_CENTER, cost_w, 9, Color(0.86, 0.92, 0.98) if (can_afford and unlocked) else CORAL.lightened(0.25))
 			if not unlocked:
 				draw_string(f_bold, Vector2(ir.end.x - 31.0, ir.end.y - 5.5), tr("UI_DOCK_LOCK"), HORIZONTAL_ALIGNMENT_CENTER, 29.0, 9, CORAL.lightened(0.28))
 			elif si < HOTKEYS.size():

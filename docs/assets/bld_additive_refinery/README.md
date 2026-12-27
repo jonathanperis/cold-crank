@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_additive_refinery` (`VisualKind.BuildingAdditiveRefinery = 29`) |
 | **Category / Tier** | Building · Tier 2 — Logistics / Anti-Gel Fuel Blending |
 | **Review Status** | **Approved** — Option A 5-View + Standardized Y=0.880 m Pipe Sockets *(verified 2026-12-24)* |
-| **Source Mesh** | [`src/game/assets/meshes/bld_additive_refinery.glb`](../../../src/game/assets/meshes/bld_additive_refinery.glb) (`4,401,528 bytes` / `4,298.4 KB` / `4.20 MB`, `12,656 tris`, `StudioHero_bld_additive_refinery_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_additive_refinery.glb`](../../../src/game/assets/meshes/bld_additive_refinery.glb) (`3,626,304 bytes` / `3,541.3 KB` / `3.46 MiB`, `12,656 tris`, `StudioHero_bld_additive_refinery_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.8832` · `right=0.9777` · `back=0.8853` · `left=0.9569` · `top=0.9769` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -1.620]` · `max=[2.072, 4.126, 1.642]` · `size=[4.144, 4.126, 3.262] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.060 m` flange mating faces + `12 mm` proud hex bolts)* |

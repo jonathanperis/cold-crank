@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled;
 
+uniform float sim_time = 0.0;
+
 varying vec2 v_uv;
 varying vec4 v_custom;
 varying vec3 v_world_pos;
@@ -47,9 +49,9 @@ void fragment() {
 	float tint_dark = clamp(v_custom.g, 0.0, 1.0);
 	float ember_glow = clamp(v_custom.r, 0.0, 1.0);
 
-	float n1 = vnoise(p * 2.2 + vec2(TIME * 0.55 + seed, -TIME * 0.42));
-	float n2 = vnoise(p * 4.8 + vec2(-TIME * 0.90, TIME * 0.34 + seed));
-	float n3 = vnoise(p * 9.5 + vec2(TIME * 0.65 - seed, -TIME * 1.10));
+	float n1 = vnoise(p * 2.2 + vec2(sim_time * 0.55 + seed, -sim_time * 0.42));
+	float n2 = vnoise(p * 4.8 + vec2(-sim_time * 0.90, sim_time * 0.34 + seed));
+	float n3 = vnoise(p * 9.5 + vec2(sim_time * 0.65 - seed, -sim_time * 1.10));
 	float puff = (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
 
 	float uv_mask = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x) * smoothstep(0.0, 0.12, v_uv.y) * smoothstep(1.0, 0.88, v_uv.y);
@@ -76,7 +78,7 @@ void fragment() {
 		if (ember_glow > 0.05) {
 			float mouth = smoothstep(0.36, 0.0, v_uv.y) * smoothstep(0.65, 0.10, abs(p.x + 0.12));
 			out_col += vec3(1.25, 0.50, 0.10) * mouth * ember_glow;
-			vec2 sp_uv = v_uv * 28.0 + vec2(seed * 3.1, -TIME * 5.2);
+			vec2 sp_uv = v_uv * 28.0 + vec2(seed * 3.1, -sim_time * 5.2);
 			vec2 f_sp = fract(sp_uv) - 0.5;
 			float spark = smoothstep(0.24, 0.04, length(f_sp)) * step(0.95, hash21(floor(sp_uv))) * smoothstep(0.65, 0.02, v_uv.y);
 			out_col += vec3(1.9, 0.85, 0.22) * spark * ember_glow;

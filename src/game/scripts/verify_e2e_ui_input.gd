@@ -205,16 +205,16 @@ func _process(_delta: float) -> bool:
 			if sim.get_selected_combat_count() <= 0:
 				_fail("Rotated box-select failed to select any combat unit.")
 				return true
-			var sq_pre: PackedFloat32Array = sim.get_archetype_multimesh_buffer(40)
+			var sq_pre: PackedFloat32Array = sim.get_archetype_multimesh_buffer(13)
 			var sq_pos0 := Vector2(sq_pre[3], sq_pre[11]) if sq_pre.size() >= 12 else Vector2.ZERO
 			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, true)
 			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, false)
 			var sq_summary_pre: String = sim.get_selected_units_summary()
 			sim.step_real_time(1.5)
-			var sq_post: PackedFloat32Array = sim.get_archetype_multimesh_buffer(40)
+			var sq_post: PackedFloat32Array = sim.get_archetype_multimesh_buffer(13)
 			var sq_pos1 := Vector2(sq_post[3], sq_post[11]) if sq_post.size() >= 12 else Vector2.ZERO
-			if sq_pre.size() >= 12 and sq_post.size() >= 12 and sq_pos1.distance_to(sq_pos0) < 0.05 and sq_summary_pre == sim.get_selected_units_summary():
-				_fail("RMB unit order produced no movement or state change (p0=%s p1=%s)." % [str(sq_pos0), str(sq_pos1)])
+			if sq_pre.size() < 12 or sq_post.size() < 12 or sq_pos1.distance_to(sq_pos0) < 0.25:
+				_fail("RMB unit order produced insufficient displacement (p0=%s p1=%s dist=%.3f pre=%d post=%d sel=%d sum=%s)." % [str(sq_pos0), str(sq_pos1), sq_pos1.distance_to(sq_pos0), sq_pre.size(), sq_post.size(), sim.get_selected_combat_count(), sq_summary_pre])
 				return true
 			var well_ent: int = sim.get_entity_at_tile(-16, -8)
 			if well_ent == 0:
@@ -243,8 +243,41 @@ func _process(_delta: float) -> bool:
 			if not _scene.input_ctrl.build_mode:
 				_fail("Gamepad DPAD_RIGHT + A inside focused build_dock did not enter build mode (inspect=%s slot=%d)." % [str(hud.build_dock._inspect_mode), int(hud.build_dock._hovered_slot_idx)])
 				return true
-			_push_key(KEY_ESCAPE, true)
-			_push_key(KEY_ESCAPE, false)
+			# Release focus from build_dock must hide _hover_card
+			hud.build_dock.release_focus()
+			if hud.build_dock._hover_card.visible:
+				_fail("build_dock.release_focus() did not hide _hover_card.")
+				return true
+			# JOY_BUTTON_B cancels build mode cleanly during gameplay
+			_push_joy_btn(JOY_BUTTON_B, true)
+			_push_joy_btn(JOY_BUTTON_B, false)
+			if _scene.input_ctrl.build_mode:
+				_fail("JOY_BUTTON_B did not cancel active build mode.")
+				return true
+			# JOY_BUTTON_BACK opens System Menu, JOY_BUTTON_B closes it
+			_push_joy_btn(JOY_BUTTON_BACK, true)
+			_push_joy_btn(JOY_BUTTON_BACK, false)
+			if not hud.system_open:
+				_fail("JOY_BUTTON_BACK did not open System Menu.")
+				return true
+			_push_joy_btn(JOY_BUTTON_B, true)
+			_push_joy_btn(JOY_BUTTON_B, false)
+			if hud.system_open:
+				_fail("JOY_BUTTON_B did not close System Menu.")
+				return true
+			# Selecting BuildingSnowplowGarage (27) exposes dual_queue_btns[0] (Plow 25)
+			sim.place_building(8, -8, 27, 0)
+			var gar_ent: int = sim.get_entity_at_tile(8, -8)
+			if gar_ent == 0:
+				_fail("Could not place BuildingSnowplowGarage for queue UI test.")
+				return true
+			_scene.input_ctrl.selected_entity_raw = gar_ent
+			hud.refresh_hud()
+			if not hud.dual_queue_btns[0].visible:
+				_fail("Selecting BuildingSnowplowGarage did not show Plow 25 button (dual_queue_btns[0]).")
+				return true
+			_scene.input_ctrl.clear_selection()
+			hud.refresh_hud()
 			# Verify manual pause is preserved when opening & closing System modal
 			_scene.input_ctrl.set_speed(0)
 			_scene.session_ctrl.toggle_system_menu()
@@ -446,16 +479,29 @@ func _process(_delta: float) -> bool:
 					_fail("Compact %s should keep right drawers mutually exclusive." % lbl)
 					return true
 				_click_control_center(hud.milestones_btn)
-				var ms_after: bool = hud.milestones_panel.visible
-				var dip_after_ms: bool = hud.diplo_panel.visible
+				if not hud.milestones_panel.visible or hud.diplo_panel.visible:
+					_fail("Compact %s milestones_btn click failed strict exclusivity (ms=%s dip=%s)." % [lbl, str(hud.milestones_panel.visible), str(hud.diplo_panel.visible)])
+					return true
+				if hud.milestones_panel.size.y < 140.0:
+					_fail("Compact %s milestones drawer crushed: h=%.1f" % [lbl, hud.milestones_panel.size.y])
+					return true
 				_click_control_center(hud.diplo_btn)
-				var active_dr: Control = hud.diplo_panel if hud.diplo_panel.visible else hud.milestones_panel
-				if not active_dr.visible or (hud.milestones_panel.visible and hud.diplo_panel.visible) or (ms_after and dip_after_ms):
-					_fail("Compact %s drawer toggle exclusivity failed." % lbl)
+				if not hud.diplo_panel.visible or hud.milestones_panel.visible:
+					_fail("Compact %s diplo_btn click failed strict exclusivity (ms=%s dip=%s)." % [lbl, str(hud.milestones_panel.visible), str(hud.diplo_panel.visible)])
 					return true
-				if active_dr.size.y < 140.0:
-					_fail("Compact %s right drawer crushed: h=%.1f" % [lbl, active_dr.size.y])
+				if hud.diplo_panel.size.y < 140.0:
+					_fail("Compact %s diplo drawer crushed: h=%.1f" % [lbl, hud.diplo_panel.size.y])
 					return true
+				if lbl == "1280x800@1.25":
+					hud.onboarding_dismissed = false
+					hud.district_open = true
+					hud.relayout_hud()
+					hud.refresh_hud()
+					if hud.onboarding_panel.visible and hud.district_panel.visible:
+						_fail("Compact Deck 1280x800@1.25 must hide onboarding_panel when district_panel is visible.")
+						return true
+					hud.district_open = false
+					hud.relayout_hud()
 			if not _check_layout_no_overlap(lbl):
 				return true
 			_layout_idx += 1
