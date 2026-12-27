@@ -12,11 +12,18 @@ public sealed class CommandQueue
 
     public int Count => _count;
 
+    public const int MaxQueuedCommands = 4096;
+
     public void Enqueue(in SimCommand command)
     {
+        if (_count >= MaxQueuedCommands)
+        {
+            return;
+        }
         if (_count == _items.Length)
         {
-            SimCommand[] grown = new SimCommand[_items.Length * 2];
+            int newLen = Math.Min(MaxQueuedCommands, _items.Length * 2);
+            SimCommand[] grown = new SimCommand[newLen];
             Array.Copy(_items, grown, _count);
             _items = grown;
         }

@@ -12,7 +12,7 @@ Frozen blizzards reduce colony sightlines to short corridors, exposing outer pip
 
 ## What It Does
 
-- Articulated roof-mounted mesh placed atop `bld_radar` (`VisualKind.BuildingRadar`) at **`Y = 3.218 m`** (`2 mm` gasket seat into `bld_radar`'s bolted iron `az_base` collar at `Y = 3.220 m`), `scale = 1.0`, offset `(tr.CurrX + 0.5, 3.218, tr.CurrY + 0.5)` (`SimBridgeNode.cs:3600-3612`, rebuilt into `src/game/bin/libcoldcrank.dylib`).
+- Articulated roof-mounted mesh placed atop `bld_radar` (`VisualKind.BuildingRadar`) at **`Y = 3.218 m`** (`2 mm` gasket seat into `bld_radar`'s bolted iron `az_base` collar at `Y = 3.220 m`), `scale = 1.0`, offset `(tr.CurrX + 0.5, 3.218, tr.CurrY + 0.5)` (`SimBridgeNode.cs (render/mount helpers)`, rebuilt into `src/game/bin/libcoldcrank.dylib`).
 - When the building is neither `StarvedOfFuel` nor `Understaffed`, spins continuously around its vertical pedestal axis at `(world.Clock.Tick + alpha) * 0.14 rad`; when offline, parks at `-tr.RotationStep45 * (PI / 4)`.
 - Verified live by `verify_m4_headless.gd` (`dish_rot=ok` confirms angle changes across active simulation ticks).
 - Static circular lattice dish stripped from `bld_radar.glb` (`11,320 → 8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`) and the `main.gd (post-Wave 2B controllers)` hide workaround removed so `Part_1_part_radar_dish` renders and rotates live in gameplay.
@@ -21,9 +21,9 @@ Frozen blizzards reduce colony sightlines to short corridors, exposing outer pip
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 1` (`ARTICULATED_GLB_MAP[1]`) | `SimBridgeNode.cs:3594`, `main.gd (post-Wave 2B controllers)` |
-| Host Building & Mount | `bld_radar` `az_base` · **`Y = 3.218 m`** · `scale = 1.0` · center `+0.5, +0.5` | `SimBridgeNode.cs:3600-3612` |
-| Active Rotation | `(tick + alpha) * 0.14 rad` when fueled & staffed | `SimBridgeNode.cs:3603-3604` |
+| Articulated Kind ID | `partKind = 1` (`ARTICULATED_GLB_MAP[1]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
+| Host Building & Mount | `bld_radar` `az_base` · **`Y = 3.218 m`** · `scale = 1.0` · center `+0.5, +0.5` | `SimBridgeNode.cs (render/mount helpers)` |
+| Active Rotation | `(tick + alpha) * 0.14 rad` when fueled & staffed | `SimBridgeNode.cs (render/mount helpers)` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | Feed-horn emitter rod (`emit_max_rgb=[0.214, 0.855, 0.95]`) | `hero_part_radar_dish.py` |
 

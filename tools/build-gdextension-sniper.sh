@@ -19,8 +19,8 @@ SNIPER_IMAGE="debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f
 docker image inspect "$SNIPER_IMAGE" >/dev/null 2>&1 || docker pull "$SNIPER_IMAGE"
 
 SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/coldcrank-debian11-sysroot}"
-if [[ "$SYSROOT" =~ [[:space:]] ]]; then
-  echo "ERROR: COLDCRANK_SNIPER_SYSROOT must not contain whitespace: [$SYSROOT]" >&2
+if [[ -z "$SYSROOT" || "$SYSROOT" == "/" || "$SYSROOT" == "$HOME" || "$SYSROOT" == "/tmp" || "$SYSROOT" =~ [[:space:]] ]]; then
+  echo "ERROR: invalid or unsafe COLDCRANK_SNIPER_SYSROOT: [$SYSROOT]" >&2
   exit 1
 fi
 READY_SENTINEL="$SYSROOT/.ready"
@@ -126,7 +126,11 @@ int main(int argc, char **argv) {
     return 0;
 }
 EOF
-REAL_CLANG="$(command -v clang-18 || command -v clang)"
+REAL_CLANG="$(command -v clang-18 || command -v clang || true)"
+if [[ -z "$REAL_CLANG" ]]; then
+  echo "ERROR: clang-18 or clang is required for sniper dlopen check." >&2
+  exit 1
+fi
 "$REAL_CLANG" -O1 --sysroot="$SYSROOT" \
   -B"$SYSROOT/usr/lib/gcc/x86_64-linux-gnu/10" \
   -L"$SYSROOT/usr/lib/gcc/x86_64-linux-gnu/10" \

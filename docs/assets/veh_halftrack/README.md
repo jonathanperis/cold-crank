@@ -16,7 +16,7 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
 - Produced by the `BuildingDualFactory` in **Military Mode** (`df.MilitaryMode != 0`): caps at `< 3` active friendly half-tracks, advancing `+3.5 %/s` while draining `0.15 Steel/s` (`>= 0.4 * dt` Steel check), spawning at `(CurrX + 2, CurrY + 2)` (`CombatAndDestructionSystem.cs:215-228`). One initial friendly half-track spawns at `(-20, -3.5)` (`SimulationWorld.cs:851`).
 - Selectable combat vehicle (`IsMilitarySelectable = 1`) carrying `140 HP`, `14` damage per shot at `15`-tile range (`0.65 s` cooldown), `32 / 48` ammo, `60 L` `AdditiveDiesel` tank, and `5.2` tiles/s speed (`SimulationWorld.cs:672-688`).
 - Doubles as the M5 Diplomatic Convoy carrier (`45 / 45 L` `AdditiveDiesel`, `7.5` tiles/s; `M5WarfareAndDiplomacySystem.cs:412-418`).
-- Mounts a separately articulated gun turret (`ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the integrated bed-mounted armored turret ring pedestal at `-0.58 m` rearward along heading, `ty = 0.88 m`, scale `0.78`, which continues to rotate and engage even when the engine is gelified (`SimBridgeNode.cs:3615-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.58 m` offset.
+- Mounts a separately articulated gun turret (`ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the integrated bed-mounted armored turret ring pedestal at `-0.58 m` rearward along heading, `ty = 0.88 m`, scale `0.78`, which continues to rotate and engage even when the engine is gelified (`SimBridgeNode.cs (render/mount helpers)`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.58 m` offset.
 
 ## Simulation Specifications (from C# Source)
 
@@ -26,7 +26,7 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
 | Combat Profile | `140 HP` · `14` dmg · `15` tile range · `0.65 s` cooldown · `32 / 48` ammo | `SimulationWorld.cs:672-688` |
 | Fuel & Mobility | `60 / 60 L` `AdditiveDiesel` · `5.2` tiles/s (`45 L` / `7.5` tiles/s convoy) | `SimulationWorld.cs:678`, `M5WarfareAndDiplomacySystem.cs:412-418` |
 | Collision Radius | `1.20 m` (shared non-tank vehicle radius) | `SpatialCollisionSystem.cs:67` |
-| Articulated Turret | `part_halftrack_turret` at `-0.58 m` X, `0.88 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3615-3638` |
+| Articulated Turret | `part_halftrack_turret` at `-0.58 m` X, `0.88 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs (render/mount helpers)` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -64,5 +64,5 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
 
 Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png):
 
-- **Live Turret Seating (`SimBridgeNode.cs:3633-3636`, `ox = -0.58 m, ty = 0.88 m, scale = 0.78`):** Replaced the legacy `-0.34 m` offset that clipped the cab rear wall and stabbed through overhead I-beams. Foreground Unit A (`+34°` traverse) confirms flush contact between `#44 part_halftrack_turret`'s toothed race ring and the bolted steel collar with 16 proud bolts framing it. Unit B (`+153°` aft traverse) proves full 360° clearance between the turret rear ammo box, cab roof, and hatch. Note: `#44 part_halftrack_turret` is now tone-matched to `veh_halftrack`'s dark weathered gunmetal (`albedo_gain_rgb=[0.46, 0.41, 0.41]`, `B-R = +0.012`) and `05_connected_3d.png` was refreshed.
+- **Live Turret Seating (`SimBridgeNode.cs (render/mount helpers)`, `ox = -0.58 m, ty = 0.88 m, scale = 0.78`):** Replaced the legacy `-0.34 m` offset that clipped the cab rear wall and stabbed through overhead I-beams. Foreground Unit A (`+34°` traverse) confirms flush contact between `#44 part_halftrack_turret`'s toothed race ring and the bolted steel collar with 16 proud bolts framing it. Unit B (`+153°` aft traverse) proves full 360° clearance between the turret rear ammo box, cab roof, and hatch. Note: `#44 part_halftrack_turret` is now tone-matched to `veh_halftrack`'s dark weathered gunmetal (`albedo_gain_rgb=[0.46, 0.41, 0.41]`, `B-R = +0.012`) and `05_connected_3d.png` was refreshed.
 - **Factory, Fuel Spine & Escort Perimeter (`ASSET_CONNECTED_OK count=15`):** Two combat half-tracks staged exiting `#27 bld_dual_factory` (Military Mode spawner) tied to the `Y = 0.880 m` diesel spine (`#8 bld_reserve_tank` → `#6 bld_heated_pipe` → `#7 bld_valve` → factory → `#6 bld_heated_pipe` → `#5 bld_pipe` → `#1 bld_boiler`), flanked by `#23 bld_bunker`, two `cit_soldier` escorts, and `cit_driver`.

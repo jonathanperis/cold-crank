@@ -818,6 +818,13 @@ public static class CitizenRoutineSystem
                     if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.PurgingColdCrank or RoutinePhase.Garrisoned) continue;
                     ref readonly CitizenComponent cc = ref world.Citizens.GetRef(cEntities[i]);
                     if (cc.Class != CitizenClass.Driver || cc.Hunger >= 40f || routines[i].ColdState >= ColdStage.Freezing) continue;
+                    bool drivesVehicle = false;
+                    Span<VehicleComponent> allVehs = world.Vehicles.Data;
+                    for (int vi = 0; vi < allVehs.Length; vi++)
+                    {
+                        if (allVehs[vi].DriverEntity.Raw == cEntities[i].Raw) { drivesVehicle = true; break; }
+                    }
+                    if (drivesVehicle) continue;
                     routines[i].WorkplaceEntity = sEntities[w];
                     routines[i].AssignedShift = targetShift;
                     routines[i].Phase = RoutinePhase.CommutingToWork;
@@ -1080,7 +1087,7 @@ public static class CitizenRoutineSystem
             ref readonly BuildingComponent b = ref buildings[i];
             if (b.FactionId != 0) continue;
             bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
-                      || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+                      || (b.DefId is (ushort)VisualKind.BuildingGreenhouse or (ushort)VisualKind.BuildingExpeditionCore && b.OutputBuffer >= 2f);
             if (!ready) continue;
             ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
             float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
@@ -1124,7 +1131,7 @@ public static class CitizenRoutineSystem
         {
             if (canteens[i].RawFoodBuffer >= canteens[i].MaxBuffer - 0.5f) continue;
             EntityId cid = cEntities[i];
-            if (world.Buildings.Has(cid) && world.Buildings.GetRef(cid).DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (world.Buildings.Has(cid) && (world.Buildings.GetRef(cid).FactionId != 0 || world.Buildings.GetRef(cid).DefId == (ushort)VisualKind.BuildingRuined)) continue;
             ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cid);
             float dSq = ((ct.CurrX - x) * (ct.CurrX - x)) + ((ct.CurrY - y) * (ct.CurrY - y));
             if (dSq < bestDistSq) { bestDistSq = dSq; best = cid; }
@@ -1242,6 +1249,7 @@ public static class CitizenRoutineSystem
         for (int i = 0; i < pEntities.Length; i++)
         {
             if (pNodes[i].IsGelified == 0) continue;
+            if (world.Buildings.Has(pEntities[i]) && world.Buildings.GetRef(pEntities[i]).FactionId != 0) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pEntities[i]);
             float dSq = ((tr.CurrX - fromX) * (tr.CurrX - fromX)) + ((tr.CurrY - fromY) * (tr.CurrY - fromY));
             if (dSq < bestDistSq) { bestDistSq = dSq; best = pEntities[i]; }
@@ -1252,6 +1260,7 @@ public static class CitizenRoutineSystem
         for (int i = 0; i < vEntities.Length; i++)
         {
             if (vehicles[i].EngineState is not (ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)) continue;
+            if (world.CombatUnits.Has(vEntities[i]) && world.CombatUnits.GetRef(vEntities[i]).FactionId != 0) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(vEntities[i]);
             float dSq = ((tr.CurrX - fromX) * (tr.CurrX - fromX)) + ((tr.CurrY - fromY) * (tr.CurrY - fromY));
             if (dSq < bestDistSq) { bestDistSq = dSq; best = vEntities[i]; }
@@ -1298,6 +1307,10 @@ public static class CitizenRoutineSystem
         for (int i = 0; i < entities.Length; i++)
         {
             if (canteens[i].HotMealsBuffer < 1f)
+            {
+                continue;
+            }
+            if (world.Buildings.Has(entities[i]) && (world.Buildings.GetRef(entities[i]).FactionId != 0 || world.Buildings.GetRef(entities[i]).DefId == (ushort)VisualKind.BuildingRuined))
             {
                 continue;
             }

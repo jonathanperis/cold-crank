@@ -38,7 +38,7 @@ UI_BLD_BARRACKS,Barracks (35),Quartel (35),Cuartel (35),Kaserne (35)
 UI_BLD_ARMORY,Armory (20),Arsenal (20),Armería (20),Waffenl. (20)
 UI_BLD_AMMO,Ammo Fac (45),Fáb. Mun (45),Fáb. Mun (45),Munition (45)
 UI_BLD_DUAL,Dual Fac (50),Fáb. Dupla (50),Fáb. Dual (50),Doppelw. (50)
-UI_BLD_BUNKER,Bunker (20),Bunker (20),Búnker (20),Bunker (20)
+UI_BLD_BUNKER,Bunker (20),Casamata (20),Búnquer (20),Bunker (20)
 UI_ROAD_COMPACT,Compact (1),Compacta (1),Compacta (1),Schneeweg (1)
 UI_ROAD_CONCRETE,Concrete (3),Concreto (3),Concreto (3),Beton (3)
 UI_ROAD_HEATED,Heated (6),Aquecida (6),Calefact. (6),Beheizt (6)
@@ -54,7 +54,7 @@ UI_BTN_RETOOL,Retool Mil/Civ,Alternar Mil/Civ,Cambiar Mil/Civ,Umrüsten
 UI_HUD_STL,Stl,Aç,Ac,St
 UI_HUD_OIL,Oil,Ól,Cr,Öl
 UI_HUD_CHM,Chm,Qm,Qm,Ch
-UI_HUD_DSL,Dsl,Dsl,Dsl,Dsl
+UI_HUD_DSL,Dsl,Diesel,Diésel,Diesel
 UI_HUD_FD,Fd,Cm,Cm,Nh
 UI_HUD_AM,Am,Mn,Mn,Mu
 UI_HUD_W,W,O,O,A
@@ -143,7 +143,7 @@ SIM_BLD_HOSPITAL,Hospital,Hospital,Hospital,Lazarett
 SIM_BLD_RADAR,Radio/Radar Tower,Torre de Radar,Torre de Radar,Radarturm
 SIM_BLD_TECH_SCHOOL,Tech School,Escola Técnica,Escuela Técnica,Technikschule
 SIM_BLD_DRIVING_CENTER,Driving Center,Centro de Direção,Centro de Conducción,Fahrschule
-SIM_BLD_BUNKER,Bunker,Bunker,Búnker,Bunker
+SIM_BLD_BUNKER,Bunker,Casamata,Búnquer,Bunker
 SIM_BLD_BARRACKS,Barracks,Quartel,Cuartel,Kaserne
 SIM_BLD_MILITIA_ARMORY,Militia Armory,Arsenal da Milícia,Armería de Milicia,Miliz-Waffenkammer
 SIM_BLD_AMMO_FACTORY,Ammo Factory,Fábrica de Munição,Fábrica de Munición,Munitionsfabrik
@@ -151,7 +151,7 @@ SIM_BLD_DUAL_FACTORY,Dual Factory,Fábrica Dupla,Fábrica Dual,Doppelfabrik
 SIM_BLD_RUIN,Ruin,Ruína,Ruina,Ruine
 SIM_BLD_GENERIC,Structure,Estrutura,Estructura,Gebäude
 SIM_VEH_SNOWPLOW,Snowplow,Limpa-Neve,Quitanieves,Schneepflug
-SIM_VEH_HALFTRACK,Armored Half-Track,Half-Track Blindado,Half-Track Blindado,Gep. Half-Track
+SIM_VEH_HALFTRACK,Armored Half-Track,Meia-Lagarta Blindado,Semioruga Blindado,Gep. Halbkettenfahrzeug
 SIM_VEH_TRACTOR,Rubble Tractor,Trator de Entulho,Tractor de Escombros,Trümmertraktor
 SIM_VEH_RAIDER,Nomad Raider,Incursor Nômade,Asaltante Nómada,Nomadenräuber
 SIM_ENG_RUNNING,Running,Operando,Operando,Läuft
@@ -170,7 +170,7 @@ SIM_SHIFT_2X12,2x12h,2×12h,2×12h,2×12h
 SIM_SHIFT_DOUBLE,Double!,Duplo!,¡Doble!,Doppel!
 SIM_RUIN_RECONSTRUCT,Reconstruct,Reconstruir,Reconstruir,Wiederaufbau
 SIM_RUIN_CANNIBALIZE,Cannibalize,Desmontar,Desguazar,Ausschlachten
-SIM_RUIN_FORTIFY,Fortify (Bunker),Fortificar (Bunker),Fortificar (Búnker),Befestigen (Bunker)
+SIM_RUIN_FORTIFY,Fortify (Bunker),Fortificar (Casamata),Fortificar (Búnquer),Befestigen (Bunker)
 SIM_POLICY_MANUAL,Manual,Manual,Manual,Manuell
 SIM_POLICY_AUTO_REBUILD,Auto-Rebuild,Auto-Reconstruir,Auto-Reconstruir,Auto-Wiederaufbau
 SIM_POLICY_AUTO_FORTIFY,Auto-Fortify,Auto-Fortificar,Auto-Fortificar,Auto-Befestigen
@@ -207,7 +207,7 @@ SIM_LBL_DEPOSIT,Deposit,Depósito,Depósito,Vorkommen
 SIM_LBL_INERTIA,Inertia,Inércia,Inercia,Trägheit
 SIM_LBL_RANGE,Range,Alcance,Alcance,Reichweite
 SIM_LBL_MODE,Mode,Modo,Modo,Modus
-SIM_LBL_MODE_MIL,Military (Half-Track),Militar (Half-Track),Militar (Half-Track),Militär (Half-Track)
+SIM_LBL_MODE_MIL,Military (Half-Track),Militar (Meia-Lagarta),Militar (Semioruga),Militär (Halbkette)
 SIM_LBL_MODE_CIV,Civil (Tractors),Civil (Tratores),Civil (Tractores),Zivil (Traktoren)
 SIM_LBL_RETOOLING,RETOOLING,RECONFIGURANDO,RECONFIGURANDO,RÜSTET UM
 SIM_LBL_DESTINY,Destiny,Destino,Destino,Bestimmung
@@ -287,9 +287,9 @@ UI_BLD_RAIL,Rail (8),Trilho (8),Riel (8),Schiene (8)
 UI_BLD_STATION,Station (65),Estação (65),Estación (65),Bahnhof (65)
 UI_DIPLO_BTN,Diplomacy,Diplomacia,Diplomacia,Diplomatie
 UI_DIPLO_TITLE,PRAGMATIC DIPLOMACY,DIPLOMACIA PRAGMÁTICA,DIPLOMACIA PRAGMÁTICA,PRAGMATISCHE DIPLOMATIE
-UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25–45 Dsl, 15 Stl)","Tributo Nômade (25–45 Dsl, 15 Aç)","Tributo Nómada (25–45 Dsl, 15 Ac)","Nomadentribut (25–45 Dsl, 15 St)"
-UI_DIP_TRENCH_TRUCE,"Trench Truce (20 Chm, 20 Stl)","Trégua Trincheira (20 Qm, 20 Aç)","Tregua Trinchera (20 Qm, 20 Ac)","Waffenruhe (20 Ch, 20 St)"
-UI_DIP_RAIL_TRADE,Rail Trade (30 Stl -> Chm/Oil),Troca Ferrovia (30 Aç -> Qm/Ól),Comercio Riel (30 Ac -> Qm/Cr),Bahnhandel (30 St -> Ch/Öl)
+UI_DIP_NOMAD_TRIBUTE,"Nomad Tribute (25–45 Diesel, 15 Steel)","Tributo Nômade (25–45 Diesel, 15 Aço)","Tributo Nómada (25–45 Diésel, 15 Acero)","Nomadentribut (25–45 Diesel, 15 Stahl)"
+UI_DIP_TRENCH_TRUCE,"Trench Truce (20 Chem, 20 Steel)","Trégua Trincheira (20 Quím, 20 Aço)","Tregua Trinchera (20 Quím, 20 Acero)","Waffenruhe (20 Chemie, 20 Stahl)"
+UI_DIP_RAIL_TRADE,Rail Trade (30 Steel → Chem/Oil),Troca Ferrovia (30 Aço → Quím/Óleo),Comercio Riel (30 Acero → Quím/Crudo),Bahnhandel (30 Stahl → Chemie/Öl)
 UI_MENU_BTN,Menu,Menu,Menú,Menü
 UI_SYS_TITLE,COLD CRANK — SYSTEM,COLD CRANK — SISTEMA,COLD CRANK — SISTEMA,COLD CRANK — SYSTEM
 UI_SYS_RESUME,Resume,Continuar,Reanudar,Fortsetzen
@@ -343,13 +343,13 @@ UI_CONFIRM_NO,Cancel,Cancelar,Cancelar,Abbrechen
 UI_DEMOLISH_BTN,Demolish,Demolir,Demoler,Abreißen
 UI_CIT_SATIETY,SATIETY,SACIEDADE,SACIEDAD,SÄTTIGUNG
 UI_UNIT_COMMAND,UNIT COMMAND,COMANDO TÁTICO,COMANDO TÁCTICO,TRUPPENBEFEHL
-UI_SYS_LOAD_AUTOSAVE,Load Autosave,Carregar Autosave,Cargar Auto,Autosave laden
+UI_SYS_LOAD_AUTOSAVE,Load Autosave,Carregar Salvamento Automático,Cargar Autoguardado,Autom. Speichern laden
 UI_CONFIRM_QUIT,Quit Cold Crank to Desktop?,Sair de Cold Crank?,¿Salir de Cold Crank?,Cold Crank beenden?
 UI_CONFIRM_SANDBOX,Switch to Sandbox Metropolis?,Mudar para Metrópole Sandbox?,¿Cambiar a Metrópolis Sandbox?,Zur Sandbox-Metropole wechseln?
 UI_CONFIRM_TITLE_RET,Return to Title Screen? Unsaved progress will be lost.,Voltar ao título? Progresso não salvo será perdido.,¿Volver al título? Se perderá el progreso no guardado.,Zum Titel zurück? Ungespeicherter Fortschritt geht verloren.
 UI_CONFIRM_OVERWRITE,Overwrite Save Slot %d?,Sobrescrever Slot %d?,¿Sobrescribir Ranura %d?,Speicherplatz %d überschreiben?
 UI_CONFIRM_LOAD,Load Slot %d? Current unsaved progress will be lost.,Carregar Slot %d? Progresso não salvo será perdido.,¿Cargar Ranura %d? Se perderá el progreso no guardado.,Platz %d laden? Ungespeicherter Fortschritt geht verloren.
-UI_CONFIRM_LOAD_AUTO,Load latest autosave? Unsaved progress will be lost.,Carregar último autosave?,¿Cargar último autoguardado?,Letztes Autosave laden?
+UI_CONFIRM_LOAD_AUTO,Load latest autosave? Unsaved progress will be lost.,Carregar último salvamento automático?,¿Cargar último autoguardado?,Letztes automatisches Speichern laden?
 UI_CONFIRM_SALVAGE,Salvage ruin for scrap steel?,Desmontar ruína por aço?,¿Desguazar ruina por acero?,Ruine für Stahl ausschlachten?
 UI_CONFIRM_DEMOLISH,Demolish structure for 50% Steel refund?,Demolir estrutura (reembolso de 50% de aço)?,¿Demoler estructura (50% de acero)?,Gebäude abreißen (50% Stahl zurück)?
 UI_CIT_DOSSIER,CITIZEN DOSSIER,DOSSIÊ DO CIDADÃO,DOSSIER CIUDADANO,BÜRGERAKTE
@@ -369,7 +369,7 @@ UI_TIP_CANCEL_BUILD,Exit placement mode [Esc / RMB],Sair do modo construção [E
 UI_TIP_SPD_PLAY,Resume simulation speed [Space],Retomar velocidade [Espaço],Reanudar velocidad [Espacio],Fortsetzen [Leertaste]
 UI_TIP_SPD_PAUSE,Pause simulation [Space],Pausar simulação [Espaço],Pausar simulación [Espacio],Pause [Leertaste]
 UI_TIP_SPD_MULT,Run simulation at %dx speed,Executar simulação em %dx,Ejecutar simulación a %dx,Simulation mit %dx
-UI_TIP_FORECAST,4-slot shifting temperature forecast (from Radar & Climate Director),Previsão térmica em 4 janelas (Radar e Diretor Climático),Pronóstico térmico de 4 franjas (Radar y Clima),4-Slot-Wetterprognose (Radar & Klima)
+UI_TIP_FORECAST,4-slot shifting forecast (+12h / +24h / +36h / +48h from Radar & Climate Director),Previsão térmica de 4 janelas (+12h / +24h / +36h / +48h),Pronóstico térmico de 4 franjas (+12h / +24h / +36h / +48h),4-Slot-Wetterprognose (+12h / +24h / +36h / +48h)
 UI_TIP_CLOCK_DIAL,24-hour shift dial (Day amber / Night slate),Mostrador de turnos 24h (Dia âmbar / Noite cinza),Dial de turnos 24h (Día ámbar / Noche pizarra),24h-Schichtuhr (Tag bernstein / Nacht schiefer)
 UI_TIP_THERMOMETER,Ambient: %d°C · Climate Tier %d,Ambiente: %d°C · Nível Climático %d,Ambiente: %d°C · Nivel Climático %d,Umgebung: %d°C · Klimastufe %d
 UI_TIP_RES_COMMON,Common Diesel: %.0f L · Crude Oil: %.0f L,Diesel Comum: %.0f L · Petróleo Bruto: %.0f L,Diésel Común: %.0f L · Crudo: %.0f L,Normaldiesel: %.0f L · Rohöl: %.0f L
@@ -377,7 +377,7 @@ UI_TIP_RES_ADDITIVE,Additive Diesel: %.0f L (prevents -45°C gelification),Diese
 UI_TIP_RES_STEEL,Steel: %.0f (construction & vehicle production),Aço: %.0f (obras e veículos),Acero: %.0f (obras y vehículos),Stahl: %.0f (Bau & Fahrzeuge)
 UI_TIP_RES_CHEM,Chemicals: %.0f (additive refining & ammo),Químicos: %.0f (aditivo e munição),Químicos: %.0f (aditivo y munición),Chemie: %.0f (Additiv & Munition)
 UI_TIP_RES_FOOD,Hot Meals: %.0f · Raw Food: %.0f,Refeições: %.0f · Alimento Cru: %.0f,Comidas: %.0f · Alimento Crudo: %.0f,Mahlzeiten: %.0f · Rohnahrung: %.0f
-UI_TIP_RES_AMMO,"Ammo: %.0f (bunkers, tanks, artillery & militia)","Munição: %.0f (bunkers, tanques, artilharia)","Munición: %.0f (búnkeres, tanques, artillería)","Munition: %.0f (Bunker, Panzer, Artillerie)"
+UI_TIP_RES_AMMO,"Ammo: %.0f (bunkers, tanks, artillery & militia)","Munição: %.0f (casamatas, tanques, artilharia)","Munición: %.0f (búnqueres, tanques, artillería)","Munition: %.0f (Bunker, Panzer, Artillerie)"
 UI_TIP_WRK_W,Workers: %d,Operários: %d,Obreros: %d,Arbeiter: %d
 UI_TIP_WRK_E,Engineers: %d,Engenheiros: %d,Ingenieros: %d,Ingenieure: %d
 UI_TIP_WRK_D,Drivers: %d,Motoristas: %d,Conductores: %d,Fahrer: %d
@@ -397,13 +397,13 @@ UI_LEG_CB_1,HEAT (CB): Navy=Freezing · Sky=Mild · Amber=Hot,CALOR (CB): Marinh
 UI_LEG_CB_2,DIESEL (CB): Sky=Additive · Amber=Common · Verm=Dry,DIESEL (CB): Celeste=Aditivo · Âmbar=Comum · Vermelho=Seco,DIÉSEL (CB): Celeste=Aditivo · Ámbar=Común · Berm=Seco,DIESEL (CB): Himmel=Additiv · Bern=Normal · Zinn=Leer
 UI_LEG_CB_3,SNOW (CB): Teal=Clear · Amber=Mid · Verm=Deep,NEVE (CB): Petróleo=Limpo · Âmbar=Médio · Vermelho=Fundo,NIEVE (CB): VerdeAz=Libre · Ámbar=Medio · Berm=Prof.,SCHNEE (CB): Petrol=Frei · Bern=Mittel · Zinn=Tief
 UI_LEG_CB_4,RADAR (CB): Sky=Both · Blue=Radar · Teal=Optical · Navy=Blind,RADAR (CB): Celeste=Ambos · Azul=Radar · Petróleo=Óptico · Marinho=Cego,RADAR (CB): Celeste=Ambos · Azul=Radar · VerdeAz=Óptico · Marino=Ciego,RADAR (CB): Himmel=Beides · Blau=Radar · Petrol=Optik · Marine=Blind
-UI_LEG_CB_5,DISTRICTS (CB): Sky=Bunker · Teal=Fort · Verm=Fire,DISTRITOS (CB): Celeste=Bunker · Petróleo=Forte · Verm=Fogo,DISTRITOS (CB): Celeste=Búnker · VerdeAz=Fuerte · Berm=Fuego,BEZIRKE (CB): Himmel=Bunker · Petrol=Fest · Zinn=Feuer
+UI_LEG_CB_5,DISTRICTS (CB): Sky=Bunker · Teal=Fort · Verm=Fire,DISTRITOS (CB): Celeste=Casamata · Petróleo=Forte · Verm=Fogo,DISTRITOS (CB): Celeste=Búnquer · VerdeAz=Fuerte · Berm=Fuego,BEZIRKE (CB): Himmel=Bunker · Petrol=Fest · Zinn=Feuer
 UI_SPEC_21,Extracts 3.2 Crude Oil/s · 2 Workers · 24h,"Extrai 3,2 Petróleo/s · 2 Op. · 24h","Extrae 3,2 Crudo/s · 2 Obr. · 24h","Fördert 3,2 Rohöl/s · 2 Arb. · 24h"
 UI_SPEC_3,Refines 2.4 Diesel/s · 3 Workers · 24h,"Refina 2,4 Diesel/s · 3 Op. · 24h","Refina 2,4 Diésel/s · 3 Obr. · 24h","Raffiniert 2,4 Diesel/s · 3 Arb. · 24h"
 UI_SPEC_22,Connects Diesel flow across 8-tile spans,Conecta fluxo de Diesel em vãos de 8 tiles,Conecta diésel en tramos de 8 casillas,Verbindet Dieselfluss über 8 Felder
 UI_SPEC_23,"Isolates segments, sets Priority & Additive","Isola trechos, define Prioridade e Aditivo","Aísla tramos, Prioridad y Aditivo","Trennt Abschnitte, Priorität & Additiv"
 UI_SPEC_24,Stores 180 L Diesel buffer on the pipe grid,Armazena 180 L de reserva de Diesel na rede,Almacena 180 L de Diésel en la red,Speichert 180 L Diesel im Rohrnetz
-UI_SPEC_1,Heats 21-tile radius · 0.45 Diesel/s · 2W,"Aquece raio de 21 tiles · 0,45 Dsl/s · 2 Op.","Calienta radio de 21 · 0,45 Dsl/s · 2 Obr.","Heizt 21-Felder-Radius · 0,45 Dsl/s · 2A"
+UI_SPEC_1,Heats 21-tile radius · 0.45 Diesel/s · 2W,"Aquece raio de 21 tiles · 0,45 Diesel/s · 2 Op.","Calienta radio de 21 · 0,45 Diésel/s · 2 Obr.","Heizt 21-Felder-Radius · 0,45 Diesel/s · 2A"
 UI_SPEC_2,Houses 18 Citizens · Needs Boiler heat,Abriga 18 cidadãos · Precisa de Caldeira,Aloja 18 ciudadanos · Requiere Caldera,Beherbergt 18 Bürger · Braucht Kessel
 UI_SPEC_4,Grows 0.45 Food/s · Must stay above -1°C,"Cultiva 0,45 Comida/s · Manter acima de -1°C","Cultiva 0,45 Comida/s · Sobre -1°C","Erzeugt 0,45 Nahrung/s · Über -1°C"
 UI_SPEC_25,Serves Hot Meals (+Cold Resist) · 1 Worker,Serve sopa quente (+Resist. Frio) · 1 Op.,Sirve sopa caliente (+Resist. Frío) · 1 Obr.,Serviert Eintopf (+Kälteres.) · 1 Arb.
@@ -419,7 +419,7 @@ UI_SPEC_33,Trains Drivers · 1 Instructor · 12h,Treina Motoristas · 1 Instruto
 UI_SPEC_34,Trains Soldiers · 1 Worker · 12h,Treina Soldados · 1 Op. · 12h,Entrena Soldados · 1 Obr. · 12h,Bildet Soldaten aus · 1 Arb. · 12h
 UI_SPEC_35,Mobilizes up to 4 emergency Militia,Mobiliza até 4 milicianos de emergência,Moviliza hasta 4 milicianos,Mobilisiert bis zu 4 Milizen
 UI_SPEC_36,Produces 0.85 Ammo/s · Chem + Steel,"Produz 0,85 Munição/s · Quím. + Aço","Produce 0,85 Munición/s · Quím. + Ac.","Fertigt 0,85 Munition/s · Chem. + Stahl"
-UI_SPEC_37,Retools between Half-Tracks & Tractors,Alterna entre Half-Tracks e Tratores,Alterna entre Half-Tracks y Tractores,Rüstet um: Half-Track / Traktor
+UI_SPEC_37,Retools between Half-Tracks & Tractors,Alterna entre Meias-Lagartas e Tratores,Alterna entre Semiorugas y Tractores,Rüstet um: Halbkette / Traktor
 UI_SPEC_7,Fortified infantry cover · Garrison Soldiers,Cobertura fortificada · Guarnecer soldados,Cobertura fortificada · Guarnecer tropas,Befestigte Deckung · Soldaten besetzen
 UI_SPEC_44,Armored rail line · Connects Train Stations,Linha férrea blindada · Conecta Estações,Vía blindada · Conecta Estaciones,Panzerschiene · Verbindet Bahnhöfe
 UI_SPEC_43,Rail hub & cargo depot · 2W + 1 Driver,Hub ferroviário e depósito · 2 Op. + 1 Mot.,Hub ferroviario · 2 Obr. + 1 Cond.,Bahnhof & Frachtdepot · 2A + 1F
@@ -456,10 +456,10 @@ UI_TOAST_CONVOY_OK,Convoy dispatched.,Comboio despachado.,Convoy despachado.,Kon
 UI_TOAST_INSUFFICIENT,Insufficient resources.,Recursos insuficientes.,Recursos insuficientes.,Unzureichende Ressourcen.
 UI_TOAST_TRIBUTE_OK,Tribute dispatched.,Tributo enviado.,Tributo enviado.,Tribut entsandt.
 UI_TOAST_ULT_REFUSED,Ultimatum refused — brace for raid!,Ultimato recusado — prepare-se!,¡Ultimátum rechazado — alerta!,Ultimatum abgelehnt — Angriff naht!
-UI_TOAST_GARRISON_OK,Soldier garrisoned in bunker.,Soldado guarnecido no bunker.,Soldado guarnecido en búnker.,Soldat im Bunker stationiert.
-UI_TOAST_GARRISON_FAIL,No idle Soldier or bunker full.,Sem soldado livre ou bunker cheio.,Sin soldado libre o búnker lleno.,Kein freier Soldat / Bunker voll.
-UI_TOAST_UNGARRISON_OK,Soldier released from bunker.,Soldado retirado do bunker.,Soldado retirado del búnker.,Soldat aus Bunker abgezogen.
-UI_TOAST_UNGARRISON_FAIL,Bunker has no garrison.,Bunker sem guarnição.,Búnker sin guarnición.,Bunker unbesetzt.
+UI_TOAST_GARRISON_OK,Soldier garrisoned in bunker.,Soldado guarnecido na casamata.,Soldado guarnecido en búnquer.,Soldat im Bunker stationiert.
+UI_TOAST_GARRISON_FAIL,No idle Soldier or bunker full.,Sem soldado livre ou casamata cheia.,Sin soldado libre o búnquer lleno.,Kein freier Soldat / Bunker voll.
+UI_TOAST_UNGARRISON_OK,Soldier released from bunker.,Soldado retirado da casamata.,Soldado retirado del búnquer.,Soldat aus Bunker abgezogen.
+UI_TOAST_UNGARRISON_FAIL,Bunker has no garrison.,Casamata sem guarnição.,Búnquer sin guarnición.,Bunker unbesetzt.
 UI_TOAST_QUEUED_UNIT,Queued unit production.,Unidade na fila de produção.,Unidad en cola de producción.,Einheit in Warteschlange.
 UI_TOAST_QUEUED_TRAIN,Queued Armored Train.,Trem Blindado na fila.,Tren Blindado en cola.,Panzerzug in Warteschlange.
 UI_TOAST_FIRE_TARGET,Left-click ground target for artillery fire mission.,Clique no solo para alvo da artilharia.,Haz clic en el suelo para artillería.,Boden für Artillerieziel anklicken.
@@ -503,10 +503,10 @@ UI_SAVE_EMPTY,%s is empty.,%s está vazio.,%s está vacía.,%s ist leer.
 UI_SAVE_LOADED,Loaded %s.,%s carregado.,%s cargada.,%s geladen.
 UI_SAVE_LOADED_BAK,Loaded %s (.bak fallback).,%s carregado (cópia .bak).,%s cargada (respaldo .bak).,%s geladen (.bak-Sicherung).
 UI_SAVE_INVALID,Save file is corrupt or incompatible.,Arquivo salvo corrompido ou incompatível.,Guardado corrupto o incompatible.,Speicherstand beschädigt oder inkompatibel.
-UI_SAVE_NO_AUTO,No autosave found.,Nenhum autosave encontrado.,No se encontró autoguardado.,Kein Autosave gefunden.
+UI_SAVE_NO_AUTO,No autosave found.,Nenhum salvamento automático encontrado.,No se encontró autoguardado.,Kein automatisches Speichern gefunden.
 UI_SLOT_WORD,Slot,Slot,Ranura,Platz
 UI_SLOT_FALLBACK,Slot %d,Slot %d,Ranura %d,Platz %d
-UI_AUTOSAVE_WORD,Autosave,Autosave,Autoguardado,Autosave
+UI_AUTOSAVE_WORD,Autosave,Salvamento Automático,Autoguardado,Autom. Speichern
 UI_DIFF_STD_NAME,Standard,Padrão,Estándar,Standard
 UI_DIFF_HARSH_NAME,Harsh,Rigoroso,Duro,Hart
 UI_DIFF_IRON_NAME,Ironman,Ferro,Hierro,Eisenmann
@@ -564,3 +564,5 @@ UI_SPEC_LOCKED_T3,[LOCKED — Requires Chem Plant + Additive Ref + Dual Fac + Sc
 UI_TIP_DIP_1,Send 25–45 L Diesel + 15 Steel convoy to Nomads for truce (escalates raids if repeated).,Envia 25–45 L de Diesel + 15 Aço aos Nômades por trégua (escala ataques se repetido).,Envía 25–45 L de Diésel + 15 Acero a los Nómadas por tregua (escala asaltos si se repite).,Sendet 25–45 L Diesel + 15 Stahl an Nomaden für Waffenruhe (eskaliert spätere Angriffe).
 UI_TIP_DIP_2,Send 20 Chemicals + 20 Steel convoy to Trench State for timed winter truce.,Envia 20 Químicos + 20 Aço ao Estado Trincheira por trégua de inverno.,Envía 20 Químicos + 20 Acero al Estado Trinchera por tregua invernal.,Sendet 20 Chemie + 20 Stahl an Schützengraben-Staat für Winter-Waffenruhe.
 UI_TIP_DIP_3,Send 30 Steel convoy to Rail Consortium to trade for rail supplies & standing.,Envia 30 Aço ao Consórcio Ferroviário em troca de suprimentos e prestígio.,Envía 30 Acero al Consorcio Ferroviario a cambio de suministros y reputación.,Sendet 30 Stahl ans Bahn-Konsortium gegen Vorräte und Ansehen.
+SIM_MS_SANDBOX_FREEPLAY,Sandbox Freeplay — No win/loss timers,Modo Livre — Sem metas de vitória/derrota,Modo Libre — Sin metas de victoria/derrota,Sandkasten-Freispiel — Kein Sieg/Niederlage-Timer
+SIM_FAC_PLAYER,Expedition,Expedição,Expedición,Expedition

@@ -52,6 +52,7 @@ var _vsync_btn: Button = null
 var _ui_scale_slider: HSlider = null
 var _ui_scale_val: Label = null
 var _audio_sliders: Array[HSlider] = []
+var _audio_val_labels: Array[Label] = []
 var _last_vp_size: Vector2 = Vector2.ZERO
 
 var milestones_panel: PanelContainer = null
@@ -120,6 +121,7 @@ var hud_timer: float = 0.0
 var _sb_metal_n: StyleBox = null
 var _sb_metal_h: StyleBox = null
 var _sb_metal_p: StyleBox = null
+var _sb_metal_d: StyleBoxFlat = null
 var _sb_focus: StyleBoxFlat = null
 var _accent_sb_cache: Dictionary = {}
 var _btn_state_cache: Dictionary = {}
@@ -173,6 +175,13 @@ func _cache_metal_styleboxes() -> void:
 	_sb_metal_n = _make_metal_stylebox("res://assets/ui/btn_metal_normal.png", 10, 10, 5)
 	_sb_metal_h = _make_metal_stylebox("res://assets/ui/btn_metal_hover.png", 10, 10, 5)
 	_sb_metal_p = _make_metal_stylebox("res://assets/ui/btn_metal_active.png", 10, 10, 5)
+	_sb_metal_d = StyleBoxFlat.new()
+	_sb_metal_d.bg_color = Color(0.06, 0.075, 0.095, 0.72)
+	_sb_metal_d.border_color = Color(0.22, 0.26, 0.32, 0.75)
+	_sb_metal_d.set_border_width_all(1)
+	_sb_metal_d.set_corner_radius_all(2)
+	_sb_metal_d.content_margin_left = 10; _sb_metal_d.content_margin_right = 10
+	_sb_metal_d.content_margin_top = 5; _sb_metal_d.content_margin_bottom = 5
 	_sb_focus = StyleBoxFlat.new()
 	_sb_focus.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	_sb_focus.border_color = Color(0.98, 0.72, 0.24, 0.96)
@@ -184,16 +193,18 @@ func _apply_metal_btn(btn: Button) -> void:
 	btn.add_theme_stylebox_override("normal", _sb_metal_n)
 	btn.add_theme_stylebox_override("hover", _sb_metal_h)
 	btn.add_theme_stylebox_override("pressed", _sb_metal_p)
+	btn.add_theme_stylebox_override("disabled", _sb_metal_d)
 	btn.add_theme_stylebox_override("focus", _sb_focus)
 	btn.add_theme_color_override("font_color", main.SNOW_TEXT)
+	btn.add_theme_color_override("font_disabled_color", Color(0.46, 0.52, 0.58, 0.85))
 	btn.focus_mode = Control.FOCUS_ALL
 
 
 func _apply_accent_btn(btn: Button, accent: Color, bg_mult: float = 0.24, pad_x: int = 10, pad_y: int = 5) -> void:
 	var key := "%s_%.2f_%d_%d" % [accent.to_html(), bg_mult, pad_x, pad_y]
-	var trio: Array
+	var quad: Array
 	if _accent_sb_cache.has(key):
-		trio = _accent_sb_cache[key]
+		quad = _accent_sb_cache[key]
 	else:
 		var n := StyleBoxFlat.new()
 		n.bg_color = accent * Color(bg_mult, bg_mult, bg_mult, 0.96); n.bg_color.a = 0.96
@@ -206,13 +217,19 @@ func _apply_accent_btn(btn: Button, accent: Color, bg_mult: float = 0.24, pad_x:
 		h.border_color = accent.lightened(0.32)
 		var p := n.duplicate() as StyleBoxFlat
 		p.bg_color = accent * Color(bg_mult + 0.22, bg_mult + 0.22, bg_mult + 0.22, 1.0); p.bg_color.a = 1.0
-		trio = [n, h, p]
-		_accent_sb_cache[key] = trio
-	btn.add_theme_stylebox_override("normal", trio[0])
-	btn.add_theme_stylebox_override("hover", trio[1])
-	btn.add_theme_stylebox_override("pressed", trio[2])
+		var d := n.duplicate() as StyleBoxFlat
+		d.bg_color = Color(0.06, 0.075, 0.095, 0.72)
+		d.border_color = Color(0.22, 0.26, 0.32, 0.75)
+		d.border_width_top = 1
+		quad = [n, h, p, d]
+		_accent_sb_cache[key] = quad
+	btn.add_theme_stylebox_override("normal", quad[0])
+	btn.add_theme_stylebox_override("hover", quad[1])
+	btn.add_theme_stylebox_override("pressed", quad[2])
+	btn.add_theme_stylebox_override("disabled", quad[3])
 	btn.add_theme_stylebox_override("focus", _sb_focus)
 	btn.add_theme_color_override("font_color", accent.lightened(0.45))
+	btn.add_theme_color_override("font_disabled_color", Color(0.46, 0.52, 0.58, 0.85))
 	btn.focus_mode = Control.FOCUS_ALL
 
 
@@ -270,8 +287,38 @@ func _build_hud_theme(font_semi: Font, font_bold: Font) -> Theme:
 	tt_bg.set_border_width_all(1); tt_bg.border_width_top = 2; tt_bg.set_corner_radius_all(2)
 	tt_bg.content_margin_left = 9; tt_bg.content_margin_right = 9; tt_bg.content_margin_top = 6; tt_bg.content_margin_bottom = 6
 	t.set_stylebox("panel", "TooltipPanel", tt_bg); t.set_color("font_color", "TooltipLabel", main.SNOW_TEXT)
+	var vs_bg := StyleBoxFlat.new()
+	vs_bg.bg_color = Color(0.05, 0.065, 0.085, 0.92); vs_bg.border_color = Color(0.22, 0.27, 0.34, 0.85)
+	vs_bg.set_border_width_all(1); vs_bg.set_corner_radius_all(2)
+	vs_bg.content_margin_left = 4; vs_bg.content_margin_right = 4
+	var vs_gr := StyleBoxFlat.new()
+	vs_gr.bg_color = Color(0.38, 0.44, 0.52, 0.92); vs_gr.set_corner_radius_all(2)
+	var vs_gh := StyleBoxFlat.new()
+	vs_gh.bg_color = Color(0.76, 0.59, 0.29, 0.95); vs_gh.set_corner_radius_all(2)
+	var vs_gp := StyleBoxFlat.new()
+	vs_gp.bg_color = main.AMBER; vs_gp.set_corner_radius_all(2)
+	t.set_stylebox("scroll", "VScrollBar", vs_bg)
+	t.set_stylebox("grabber", "VScrollBar", vs_gr)
+	t.set_stylebox("grabber_highlight", "VScrollBar", vs_gh)
+	t.set_stylebox("grabber_pressed", "VScrollBar", vs_gp)
 	if font_bold != null: t.set_font("font", "Button", font_bold)
 	return t
+
+
+func toggle_milestones() -> void:
+	milestones_open = not milestones_open
+	if milestones_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 680.0:
+		diplo_open = false
+	relayout_hud()
+	refresh_hud()
+
+
+func toggle_diplo() -> void:
+	diplo_open = not diplo_open
+	if diplo_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 680.0:
+		milestones_open = false
+	relayout_hud()
+	refresh_hud()
 
 
 func _make_modal_header(title_key: String, title_col: Color, on_close: Callable, font_bold: Font) -> VBoxContainer:
@@ -282,7 +329,7 @@ func _make_modal_header(title_key: String, title_col: Color, on_close: Callable,
 	lbl.add_theme_font_size_override("font_size", 15); lbl.add_theme_color_override("font_color", title_col)
 	row.add_child(lbl)
 	_locale_labels[title_key] = lbl
-	var xbtn := Button.new(); xbtn.text = "×"; xbtn.custom_minimum_size = Vector2(26, 24)
+	var xbtn := Button.new(); xbtn.text = "×"; xbtn.custom_minimum_size = Vector2(32, 32)
 	_apply_metal_btn(xbtn); xbtn.pressed.connect(func(): _sfx_click(); on_close.call()); row.add_child(xbtn)
 	var rule := ColorRect.new(); rule.color = Color(0.76, 0.59, 0.29, 0.65); rule.custom_minimum_size = Vector2(0, 1); wrap.add_child(rule)
 	return wrap
@@ -378,30 +425,24 @@ func _build_hud() -> void:
 	var tr_row := HBoxContainer.new(); tr_row.add_theme_constant_override("separation", 4); tr_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	tr_panel.add_child(tr_row)
 
-	policy_btn = Button.new(); policy_btn.add_theme_font_size_override("font_size", 12); policy_btn.custom_minimum_size = Vector2(104, 26)
+	policy_btn = Button.new(); policy_btn.add_theme_font_size_override("font_size", 12); policy_btn.custom_minimum_size = Vector2(104, 32)
 	policy_btn.text = tr("UI_POLICY_MANUAL"); _apply_metal_btn(policy_btn)
-	policy_led = ColorRect.new(); policy_led.color = main.CYAN; policy_led.position = Vector2(7, 10); policy_led.size = Vector2(5, 5); policy_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	policy_led = ColorRect.new(); policy_led.color = main.CYAN; policy_led.position = Vector2(7, 13); policy_led.size = Vector2(5, 5); policy_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	policy_btn.add_child(policy_led)
 	policy_btn.pressed.connect(func(): _sfx_click(); main.sim.toggle_district_blizzard_policy(0); main.world_renderer.overlay_dirty = true)
 	tr_row.add_child(policy_btn)
 
-	diplo_btn = Button.new(); diplo_btn.add_theme_font_size_override("font_size", 12); diplo_btn.custom_minimum_size = Vector2(78, 26)
+	diplo_btn = Button.new(); diplo_btn.add_theme_font_size_override("font_size", 12); diplo_btn.custom_minimum_size = Vector2(78, 32)
 	diplo_btn.text = tr("UI_DIPLO_BTN"); _apply_metal_btn(diplo_btn); diplo_btn.pressed.connect(func():
 		_sfx_click()
-		diplo_open = not diplo_open
-		if diplo_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 540.0:
-			milestones_open = false
-		relayout_hud()
+		toggle_diplo()
 	); tr_row.add_child(diplo_btn)
-	milestones_btn = Button.new(); milestones_btn.add_theme_font_size_override("font_size", 12); milestones_btn.custom_minimum_size = Vector2(78, 26)
+	milestones_btn = Button.new(); milestones_btn.add_theme_font_size_override("font_size", 12); milestones_btn.custom_minimum_size = Vector2(78, 32)
 	milestones_btn.text = tr("UI_MILESTONES_BTN"); _apply_metal_btn(milestones_btn); milestones_btn.pressed.connect(func():
 		_sfx_click()
-		milestones_open = not milestones_open
-		if milestones_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 540.0:
-			diplo_open = false
-		relayout_hud()
+		toggle_milestones()
 	); tr_row.add_child(milestones_btn)
-	menu_btn = Button.new(); menu_btn.add_theme_font_size_override("font_size", 12); menu_btn.custom_minimum_size = Vector2(58, 26)
+	menu_btn = Button.new(); menu_btn.add_theme_font_size_override("font_size", 12); menu_btn.custom_minimum_size = Vector2(58, 32)
 	menu_btn.text = tr("UI_MENU_BTN"); _apply_metal_btn(menu_btn); menu_btn.pressed.connect(func(): _sfx_click(); main.session_ctrl.toggle_system_menu()); tr_row.add_child(menu_btn)
 
 	# Citizen Dossier
@@ -554,12 +595,12 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	var dv := VBoxContainer.new(); dv.add_theme_constant_override("separation", 5); district_panel.add_child(dv)
 	dv.add_child(_make_modal_header("UI_DISTRICT_TITLE", main.CYAN, func(): district_open = false, font_bold))
 	var dnav := HBoxContainer.new(); dnav.add_theme_constant_override("separation", 6); dv.add_child(dnav)
-	var dprev := Button.new(); dprev.text = "<"; dprev.custom_minimum_size = Vector2(28, 22); _apply_metal_btn(dprev)
+	var dprev := Button.new(); dprev.text = "<"; dprev.custom_minimum_size = Vector2(32, 28); _apply_metal_btn(dprev)
 	dprev.pressed.connect(func(): _sfx_click(); active_district = (active_district + 7) % 8; refresh_hud()); dnav.add_child(dprev)
 	var d_scroll := ScrollContainer.new(); d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; d_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dnav.add_child(d_scroll)
 	district_text = Label.new(); district_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; district_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	district_text.add_theme_font_size_override("font_size", 12); district_text.add_theme_color_override("font_color", main.SNOW_TEXT); d_scroll.add_child(district_text)
-	var dnext := Button.new(); dnext.text = ">"; dnext.custom_minimum_size = Vector2(28, 22); _apply_metal_btn(dnext)
+	var dnext := Button.new(); dnext.text = ">"; dnext.custom_minimum_size = Vector2(32, 28); _apply_metal_btn(dnext)
 	dnext.pressed.connect(func(): _sfx_click(); active_district = (active_district + 1) % 8; refresh_hud()); dnav.add_child(dnext)
 	var dbtns := HBoxContainer.new(); dbtns.add_theme_constant_override("separation", 4); dbtns.alignment = BoxContainer.ALIGNMENT_CENTER; dv.add_child(dbtns)
 	var dprio := Button.new(); dprio.text = tr("UI_BTN_PRIORITY"); dprio.add_theme_font_size_override("font_size", 11); _apply_metal_btn(dprio)
@@ -598,7 +639,9 @@ func request_confirm(message: String, on_yes: Callable, allow_cancel: bool = tru
 	if _confirm_no_btn != null:
 		_confirm_no_btn.visible = allow_cancel
 	confirm_overlay.visible = true
-	if _confirm_yes_btn != null:
+	if allow_cancel and _confirm_no_btn != null:
+		_confirm_no_btn.grab_focus()
+	elif _confirm_yes_btn != null:
 		_confirm_yes_btn.grab_focus()
 	if toast_label != null: toast_label.visible = false
 
@@ -665,39 +708,43 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	_locale_labels["UI_SYS_AUDIO"] = aud_lbl
 	var atm = main.atmosphere
 	_audio_sliders.clear()
+	_audio_val_labels.clear()
 	for spec in [["UI_SYS_MASTER", -48.0, 0.0, atm.master_db, 0], ["UI_SYS_WIND", 0.0, 1.5, atm.ambience_scale, 1], ["UI_SYS_SFX", 0.0, 1.5, atm.sfx_scale, 2], ["UI_SYS_MUSIC", 0.0, 1.5, atm.music_scale, 3]]:
 		var arow := HBoxContainer.new(); arow.add_theme_constant_override("separation", 8); sys_vbox.add_child(arow)
-		var al := Label.new(); al.text = tr(spec[0]); al.custom_minimum_size = Vector2(72, 0); al.add_theme_font_size_override("font_size", 12); arow.add_child(al)
+		var al := Label.new(); al.text = tr(spec[0]); al.custom_minimum_size = Vector2(76, 0); al.add_theme_font_size_override("font_size", 12); arow.add_child(al)
 		_locale_labels[spec[0]] = al
 		var sl := HSlider.new(); sl.min_value = spec[1]; sl.max_value = spec[2]; sl.step = 0.05 if spec[4] > 0 else 1.0; sl.value = spec[3]; sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var aval := Label.new(); aval.custom_minimum_size = Vector2(52, 0); aval.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; aval.add_theme_font_size_override("font_size", 12); aval.add_theme_color_override("font_color", main.SNOW_TEXT)
 		var ch: int = spec[4]
+		aval.text = ("%d dB" % int(round(spec[3]))) if ch == 0 else ("%d%%" % int(round(spec[3] * 100.0)))
 		sl.value_changed.connect(func(v: float):
 			if ch == 0: atm.master_db = v
 			elif ch == 1: atm.ambience_scale = v
 			elif ch == 2: atm.sfx_scale = v
 			else: atm.music_scale = v
+			aval.text = ("%d dB" % int(round(v))) if ch == 0 else ("%d%%" % int(round(v * 100.0)))
 			if atm.audio != null: atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale, atm.music_scale)
 		)
 		sl.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
-		arow.add_child(sl); _audio_sliders.append(sl)
+		arow.add_child(sl); arow.add_child(aval); _audio_sliders.append(sl); _audio_val_labels.append(aval)
 
 	var gfx_row := HBoxContainer.new(); gfx_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(gfx_row)
 	var gfx_lbl := Label.new(); gfx_lbl.text = tr("UI_SYS_GRAPHICS"); gfx_lbl.add_theme_font_size_override("font_size", 12); gfx_lbl.add_theme_color_override("font_color", main.CYAN); gfx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; gfx_row.add_child(gfx_lbl)
 	_locale_labels["UI_SYS_GRAPHICS"] = gfx_lbl
-	preset_high_btn = Button.new(); preset_high_btn.text = tr("UI_SYS_PRESET_HIGH"); _apply_metal_btn(preset_high_btn); preset_high_btn.pressed.connect(func():
+	preset_high_btn = Button.new(); preset_high_btn.text = tr("UI_SYS_PRESET_HIGH"); preset_high_btn.add_theme_font_size_override("font_size", 12); _apply_metal_btn(preset_high_btn); preset_high_btn.pressed.connect(func():
 		_sfx_click(); atm.apply_graphics_preset("High")
 		_set_btn_active("preset_high", preset_high_btn, true, main.CYAN, 0.22)
 		_set_btn_active("preset_deck", preset_deck_btn, false, main.AMBER, 0.22)
 		main.session_ctrl.save_settings()
 	); gfx_row.add_child(preset_high_btn)
 	_locale_btns["UI_SYS_PRESET_HIGH"] = preset_high_btn
-	preset_deck_btn = Button.new(); preset_deck_btn.text = tr("UI_SYS_PRESET_DECK"); _apply_metal_btn(preset_deck_btn); preset_deck_btn.pressed.connect(func():
+	preset_deck_btn = Button.new(); preset_deck_btn.text = tr("UI_SYS_PRESET_DECK"); preset_deck_btn.add_theme_font_size_override("font_size", 12); _apply_metal_btn(preset_deck_btn); preset_deck_btn.pressed.connect(func():
 		_sfx_click(); atm.apply_graphics_preset("Steam Deck")
 		_set_btn_active("preset_high", preset_high_btn, false, main.CYAN, 0.22)
 		_set_btn_active("preset_deck", preset_deck_btn, true, main.AMBER, 0.22)
 		main.session_ctrl.save_settings()
 	); gfx_row.add_child(preset_deck_btn)
-	_cb_btn = Button.new(); _cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_OFF")]; _cb_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_cb_btn)
+	_cb_btn = Button.new(); _cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_OFF")]; _cb_btn.add_theme_font_size_override("font_size", 12); _apply_metal_btn(_cb_btn)
 	_cb_btn.pressed.connect(func():
 		_sfx_click()
 		set_colorblind_mode(not colorblind_mode)
@@ -710,7 +757,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	var disp_row := HBoxContainer.new(); disp_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(disp_row)
 	var disp_lbl := Label.new(); disp_lbl.text = tr("UI_SYS_DISPLAY_MODE"); disp_lbl.add_theme_font_size_override("font_size", 12); disp_lbl.add_theme_color_override("font_color", main.CYAN); disp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; disp_row.add_child(disp_lbl)
 	_locale_labels["UI_SYS_DISPLAY_MODE"] = disp_lbl
-	_display_mode_btn = Button.new(); _display_mode_btn.text = "%s: %s" % [tr("UI_SYS_FULLSCREEN"), tr("UI_SYS_OFF")]; _display_mode_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_display_mode_btn)
+	_display_mode_btn = Button.new(); _display_mode_btn.text = "%s: %s" % [tr("UI_SYS_FULLSCREEN"), tr("UI_SYS_OFF")]; _display_mode_btn.add_theme_font_size_override("font_size", 12); _apply_metal_btn(_display_mode_btn)
 	_display_mode_btn.pressed.connect(func():
 		_sfx_click()
 		atm.apply_display_mode(not atm.current_fullscreen)
@@ -718,7 +765,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		main.session_ctrl.save_settings()
 	)
 	disp_row.add_child(_display_mode_btn)
-	_vsync_btn = Button.new(); _vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON")]; _vsync_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_vsync_btn)
+	_vsync_btn = Button.new(); _vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON")]; _vsync_btn.add_theme_font_size_override("font_size", 12); _apply_metal_btn(_vsync_btn)
 	_vsync_btn.pressed.connect(func():
 		_sfx_click()
 		atm.apply_vsync(not atm.current_vsync)
@@ -728,11 +775,10 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	disp_row.add_child(_vsync_btn)
 
 	var scale_row := HBoxContainer.new(); scale_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(scale_row)
-	var sc_lbl := Label.new(); sc_lbl.text = tr("UI_SYS_UI_SCALE"); sc_lbl.custom_minimum_size = Vector2(72, 0); sc_lbl.add_theme_font_size_override("font_size", 12); sc_lbl.add_theme_color_override("font_color", main.CYAN); scale_row.add_child(sc_lbl)
+	var sc_lbl := Label.new(); sc_lbl.text = tr("UI_SYS_UI_SCALE"); sc_lbl.custom_minimum_size = Vector2(76, 0); sc_lbl.add_theme_font_size_override("font_size", 12); sc_lbl.add_theme_color_override("font_color", main.CYAN); scale_row.add_child(sc_lbl)
 	_locale_labels["UI_SYS_UI_SCALE"] = sc_lbl
-	var sc_min_lbl := Label.new(); sc_min_lbl.text = "100%"; sc_min_lbl.add_theme_font_size_override("font_size", 10); sc_min_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.78)); scale_row.add_child(sc_min_lbl)
 	_ui_scale_slider = HSlider.new(); _ui_scale_slider.min_value = 1.0; _ui_scale_slider.max_value = 1.5; _ui_scale_slider.step = 0.05; _ui_scale_slider.value = ui_scale; _ui_scale_slider.tick_count = 11; _ui_scale_slider.ticks_on_borders = true; _ui_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ui_scale_val = Label.new(); _ui_scale_val.text = "%d%%" % int(round(ui_scale * 100.0)); _ui_scale_val.custom_minimum_size = Vector2(44, 0); _ui_scale_val.add_theme_font_size_override("font_size", 12)
+	_ui_scale_val = Label.new(); _ui_scale_val.text = "%d%%" % int(round(ui_scale * 100.0)); _ui_scale_val.custom_minimum_size = Vector2(52, 0); _ui_scale_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; _ui_scale_val.add_theme_font_size_override("font_size", 12)
 	_ui_scale_slider.value_changed.connect(func(v: float):
 		ui_scale = v
 		_ui_scale_val.text = "%d%%" % int(round(v * 100.0))
@@ -740,14 +786,13 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		relayout_hud()
 	)
 	_ui_scale_slider.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
-	var sc_max_lbl := Label.new(); sc_max_lbl.text = "150%"; sc_max_lbl.add_theme_font_size_override("font_size", 10); sc_max_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.78))
-	var sc_gap := Control.new(); sc_gap.custom_minimum_size = Vector2(8, 0)
-	scale_row.add_child(_ui_scale_slider); scale_row.add_child(sc_max_lbl); scale_row.add_child(sc_gap); scale_row.add_child(_ui_scale_val)
+	scale_row.add_child(_ui_scale_slider); scale_row.add_child(_ui_scale_val)
 
 	var lang_row := HBoxContainer.new(); lang_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(lang_row)
 	var lang_lbl := Label.new(); lang_lbl.text = tr("UI_SYS_LANGUAGE"); lang_lbl.add_theme_font_size_override("font_size", 12); lang_lbl.add_theme_color_override("font_color", main.CYAN); lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lang_row.add_child(lang_lbl)
 	_locale_labels["UI_SYS_LANGUAGE"] = lang_lbl
 	locale_btn = OptionButton.new()
+	locale_btn.custom_minimum_size = Vector2(180, 30)
 	var locales := TranslationServer.get_loaded_locales()
 	if locales.is_empty(): locales = PackedStringArray(["en"])
 	var loc_names := {"en": "English (EN)", "pt_BR": "Português (BR)", "es": "Español (ES)", "de": "Deutsch (DE)"}
@@ -803,9 +848,15 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toast_label.clip_text = true
+	var toast_sb := StyleBoxFlat.new()
+	toast_sb.bg_color = Color(0.04, 0.055, 0.075, 0.90)
+	toast_sb.border_color = Color(0.949, 0.624, 0.239, 0.78)
+	toast_sb.set_border_width_all(1); toast_sb.set_corner_radius_all(3)
+	toast_sb.content_margin_left = 10; toast_sb.content_margin_right = 10
+	toast_sb.content_margin_top = 4; toast_sb.content_margin_bottom = 4
+	toast_label.add_theme_stylebox_override("normal", toast_sb)
 	if font_bold != null: toast_label.add_theme_font_override("font", font_bold)
-	toast_label.add_theme_font_size_override("font_size", 16); toast_label.add_theme_color_override("font_color", main.AMBER)
-	toast_label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.05, 0.94)); toast_label.add_theme_constant_override("outline_size", 4)
+	toast_label.add_theme_font_size_override("font_size", 15); toast_label.add_theme_color_override("font_color", main.AMBER)
 	toast_label.visible = false; hud_layer.add_child(toast_label)
 
 
@@ -931,8 +982,12 @@ func _build_dock(_font_bold: Font) -> void:
 		gameplay_root.add_child(build_row); gameplay_root.add_child(inspect_row)
 
 	inspector_label = Label.new(); inspector_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inspector_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; inspector_label.add_theme_font_size_override("font_size", 12)
-	inspector_label.add_theme_color_override("font_color", main.SNOW_TEXT); inspect_row.add_child(inspector_label)
+	inspector_label.clip_text = true; inspector_label.add_theme_font_size_override("font_size", 12)
+	inspector_label.add_theme_color_override("font_color", main.SNOW_TEXT)
+	if build_dock != null and build_dock.inspect_header_row != null:
+		build_dock.inspect_header_row.add_child(inspector_label)
+	else:
+		inspect_row.add_child(inspector_label)
 
 	valve_btns.clear()
 	var valve_btn := Button.new(); valve_btn.text = tr("UI_BTN_OPEN_CLOSE"); _apply_accent_btn(valve_btn, main.CYAN, 0.20, 8, 5)
@@ -1059,8 +1114,12 @@ func _build_dock(_font_bold: Font) -> void:
 			show_toast(tr("UI_TOAST_DIST_ASSIGN") % next_d)
 	); inspect_row.add_child(dist_assign_btn)
 
-	var insp_close_btn := Button.new(); insp_close_btn.text = "×"; insp_close_btn.custom_minimum_size = Vector2(32, 32); insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_apply_metal_btn(insp_close_btn); insp_close_btn.pressed.connect(func(): _sfx_click(); main.input_ctrl.clear_selection()); inspect_row.add_child(insp_close_btn)
+	var insp_close_btn := Button.new(); insp_close_btn.text = "×"; insp_close_btn.custom_minimum_size = Vector2(32, 26); insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_apply_metal_btn(insp_close_btn); insp_close_btn.pressed.connect(func(): _sfx_click(); main.input_ctrl.clear_selection())
+	if build_dock != null and build_dock.inspect_header_row != null:
+		build_dock.inspect_header_row.add_child(insp_close_btn)
+	else:
+		inspect_row.add_child(insp_close_btn)
 
 
 func set_colorblind_mode(enabled: bool) -> void:
@@ -1111,6 +1170,11 @@ func sync_settings_widgets() -> void:
 		_audio_sliders[1].set_value_no_signal(atm.ambience_scale)
 		_audio_sliders[2].set_value_no_signal(atm.sfx_scale)
 		_audio_sliders[3].set_value_no_signal(atm.music_scale)
+	if _audio_val_labels.size() >= 4:
+		_audio_val_labels[0].text = "%d dB" % int(round(atm.master_db))
+		_audio_val_labels[1].text = "%d%%" % int(round(atm.ambience_scale * 100.0))
+		_audio_val_labels[2].text = "%d%%" % int(round(atm.sfx_scale * 100.0))
+		_audio_val_labels[3].text = "%d%%" % int(round(atm.music_scale * 100.0))
 	if _ui_scale_slider != null:
 		_ui_scale_slider.set_value_no_signal(ui_scale)
 	if _ui_scale_val != null:
@@ -1137,8 +1201,8 @@ func relayout_hud() -> void:
 
 	# Top bar: res_console (382x100) + gauge_cluster (480x128) + tr_panel (dynamic min width)
 	var tr_w := maxf(358.0, tr_panel.get_combined_minimum_size().x + 8.0) if tr_panel != null else 358.0
-	var tr_h := 40.0
-	var compact_v := vp.y <= 540.0
+	var tr_h := 44.0
+	var compact_v := vp.y <= 680.0
 	var top_s := clampf((vp.x - 32.0) / (382.0 + 480.0 + tr_w + 24.0), 0.55, 1.0)
 	var res_h := 100.0 * top_s
 	var gauge_w := 480.0 * top_s
@@ -1219,7 +1283,8 @@ func relayout_hud() -> void:
 	var right_x_end := vp.x - alert_w - 16.0
 	var right_w := minf(300.0, maxf(210.0, right_x_end - maxf(left_w + 24.0, vp.x * 0.52)))
 	var right_top := maxf(alert_top, 4.0 + gauge_h + 6.0)
-	var right_bot := maxf(right_top + 120.0, dock_y - 48.0)
+	var leg_reserve := 48.0 if (overlay_legend_panel != null and overlay_legend_panel.visible) else 10.0
+	var right_bot := maxf(right_top + 120.0, dock_y - leg_reserve)
 	var right_avail := right_bot - right_top
 	if compact_v and milestones_open and diplo_open:
 		milestones_open = false
@@ -1598,10 +1663,18 @@ func refresh_hud() -> void:
 			diplo_text.text = main.sim.get_diplomacy_summary()
 			if _diplo_btns.size() >= 3 and main.sim.has_method("get_m5_status_snapshot"):
 				var m5: PackedFloat32Array = main.sim.get_m5_status_snapshot()
-				if m5.size() >= 12:
-					_diplo_btns[0].disabled = int(m5[11]) == 3
-					_diplo_btns[1].disabled = int(m5[9]) == 3
-					_diplo_btns[2].disabled = int(m5[10]) == 3
+				if m5.size() >= 15:
+					var f_status := [int(m5[11]), int(m5[9]), int(m5[10])]
+					var f_cd := [m5[12], m5[13], m5[14]]
+					for di in range(3):
+						var cd := float(f_cd[di])
+						_diplo_btns[di].disabled = (f_status[di] == 3) or (cd > 0.5)
+						var base_tip := tr("UI_TIP_DIP_%d" % (di + 1))
+						if cd > 0.5:
+							var cds := int(cd)
+							_diplo_btns[di].tooltip_text = "%s [%d:%02d]" % [base_tip, cds / 60, cds % 60]
+						else:
+							_diplo_btns[di].tooltip_text = base_tip
 		if dip_changed:
 			relayout_hud()
 	_set_btn_active("diplo", diplo_btn, diplo_open, main.CYAN, 0.22, 10, 4)
@@ -1622,7 +1695,14 @@ func refresh_hud() -> void:
 				var has_slot := FileAccess.file_exists(sp) or FileAccess.file_exists(sp + ".bak")
 				_slot_load_btns[si].disabled = ironman or (not has_slot)
 			if _autosave_load_btn != null:
-				_autosave_load_btn.disabled = (ironman and not title_open) or (not main.session_ctrl.has_any_autosave())
+				var has_auto: bool = main.session_ctrl.has_any_autosave()
+				_autosave_load_btn.disabled = (ironman and not title_open) or (not has_auto)
+				if ironman and not title_open:
+					_autosave_load_btn.tooltip_text = tr("UI_IRONMAN_LOCKED")
+				elif not has_auto:
+					_autosave_load_btn.tooltip_text = tr("UI_SAVE_NO_AUTO")
+				else:
+					_autosave_load_btn.tooltip_text = tr("UI_SYS_LOAD_AUTOSAVE")
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
 	_set_btn_active("preset_high", preset_high_btn, main.atmosphere.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, main.atmosphere.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)

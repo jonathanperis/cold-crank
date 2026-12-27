@@ -356,9 +356,35 @@ internal static unsafe class GdApi
         }
     }
 
-    public static void LogError(string message)
+    public static void LogErrorLiteral(ReadOnlySpan<byte> asciiNullTerm)
     {
-        LogErrorSafe(message, "ColdCrankSimBridge error\0"u8);
+        if (PrintError == null) return;
+        try
+        {
+            fixed (byte* pMsg = asciiNullTerm)
+            fixed (byte* pFn = "ColdCrankSimBridge\0"u8)
+            fixed (byte* pFile = "SimBridgeNode.cs\0"u8)
+            {
+                PrintError(pMsg, pFn, pFile, 0, 1);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    public static void LogErrorSafeException(ReadOnlySpan<byte> fallbackAsciiNullTerm, Exception ex)
+    {
+        if (PrintError == null) return;
+        try
+        {
+            string safe = $"{ex.GetType().Name}: {ex.Message}";
+            LogErrorSafe(safe, fallbackAsciiNullTerm);
+        }
+        catch
+        {
+            LogErrorLiteral(fallbackAsciiNullTerm);
+        }
     }
 
     public static void LogErrorSafe(string? message, ReadOnlySpan<byte> fallbackAsciiNullTerm)
@@ -585,7 +611,7 @@ internal static unsafe class GdApi
     public static bool TryReadVariantPackedByteArray(void* argPtr, out byte[] bytes, long maxBytes = 16L * 1024L * 1024L)
     {
         bytes = [];
-        if (argPtr == null) return false;
+        if (argPtr == null || maxBytes <= 0 || maxBytes > int.MaxValue) return false;
         if (VariantGetType((GdVariant*)argPtr) != GdConstants.VariantPackedByteArray) return false;
         GdPackedByteArray temp = default;
         PackedByteArrayFromVariant(&temp, (GdVariant*)argPtr);
@@ -596,7 +622,7 @@ internal static unsafe class GdApi
             {
                 return false;
             }
-            bytes = ReadManagedBytesFromPacked(&temp, maxBytes);
+            bytes = ReadManagedBytesFromPackedWithLen(&temp, len);
             return true;
         }
         finally
@@ -628,24 +654,28 @@ internal static unsafe class GdApi
         return ret;
     }
 
+    private static byte[] ReadManagedBytesFromPackedWithLen(GdPackedByteArray* arr, long len)
+    {
+        if (len <= 0) return [];
+        byte* src = PackedByteArrayIndexConst(arr, 0);
+        if (src == null) return [];
+        byte[] copy = new byte[(int)len];
+        fixed (byte* dst = copy)
+        {
+            Buffer.MemoryCopy(src, dst, len, len);
+        }
+        return copy;
+    }
+
     public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr, long maxBytes = 16L * 1024L * 1024L)
     {
+        if (arr == null || maxBytes <= 0 || maxBytes > int.MaxValue) return [];
         long len = GetPackedByteArraySize(arr);
         if (len <= 0 || len > maxBytes)
         {
             return [];
         }
-
-        byte[] copy = new byte[(int)len];
-        byte* src = PackedByteArrayIndexConst(arr, 0);
-        if (src != null)
-        {
-            fixed (byte* dst = copy)
-            {
-                Buffer.MemoryCopy(src, dst, len, len);
-            }
-        }
-        return copy;
+        return ReadManagedBytesFromPackedWithLen(arr, len);
     }
 
     public static byte[] ReadVariantPackedByteArray(void* argPtr)

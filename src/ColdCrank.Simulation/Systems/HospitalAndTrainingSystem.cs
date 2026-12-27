@@ -28,6 +28,12 @@ public static class HospitalAndTrainingSystem
             EntityId hid = hEntities[i];
             ref HospitalComponent h = ref hospitals[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(hid);
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined)
+            {
+                h.IsHeated = 0;
+                h.OccupiedBeds = 0;
+                continue;
+            }
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(hid);
 
             bool fueled = (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
@@ -127,12 +133,17 @@ public static class HospitalAndTrainingSystem
                 }
                 if (cit.Health <= 0f)
                 {
+                    if (h.OccupiedBeds > 0) h.OccupiedBeds--;
+                    hospitalizedTotal--;
                     world.TotalCitizensDied++;
                     world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.CitizenCasualty, cid.Raw, world.TotalCitizensDied);
                     world.QueueDestroyEntity(cid);
                 }
             }
         }
+        world.FlushPendingDestroys();
+        cEntities = world.CitizenRoutines.Entities;
+        routines = world.CitizenRoutines.Data;
 
         // Admit new freezing/severely injured citizens into open heated Hospital beds.
         bool anyFullWarning = false;
@@ -187,6 +198,10 @@ public static class HospitalAndTrainingSystem
             EntityId tid = tEntities[i];
             ref TrainingCenterComponent tc = ref centers[i];
             ref BuildingComponent b = ref world.Buildings.GetRef(tid);
+            if (b.FactionId != 0)
+            {
+                continue;
+            }
 
             // Release trapped trainee if building became starved or ruined.
             if (b.DefId == (ushort)VisualKind.BuildingRuined || (b.Flags & BuildingFlags.StarvedOfFuel) != 0)
@@ -326,12 +341,16 @@ public static class HospitalAndTrainingSystem
         Span<HospitalComponent> hospitals = world.Hospitals.Data;
         for (int i = 0; i < entities.Length; i++)
         {
+            EntityId hid = entities[i];
+            if (!world.Buildings.Has(hid)) continue;
+            ref readonly BuildingComponent hb = ref world.Buildings.GetRef(hid);
+            if (hb.FactionId != 0 || hb.DefId == (ushort)VisualKind.BuildingRuined) continue;
             if (hospitals[i].IsHeated == 0) continue;
-            if (GetEngineerRatio(world, entities[i]) <= 0.01f) continue;
+            if (GetEngineerRatio(world, hid) <= 0.01f) continue;
             hadOperational = true;
             if (hospitals[i].OccupiedBeds < hospitals[i].BedCapacity)
             {
-                return entities[i];
+                return hid;
             }
         }
         return EntityId.None;

@@ -180,10 +180,14 @@ func load_settings() -> void:
 			log_event("WARN: failed to parse settings.cfg, keeping defaults.")
 			hud.sync_settings_widgets()
 			return
-	atm.master_db = clampf(float(cfg.get_value("audio", "master_db", atm.master_db)), -48.0, 0.0)
-	atm.ambience_scale = clampf(float(cfg.get_value("audio", "ambience_scale", atm.ambience_scale)), 0.0, 1.5)
-	atm.sfx_scale = clampf(float(cfg.get_value("audio", "sfx_scale", atm.sfx_scale)), 0.0, 1.5)
-	atm.music_scale = clampf(float(cfg.get_value("audio", "music_scale", atm.music_scale)), 0.0, 1.5)
+	var m_raw := float(cfg.get_value("audio", "master_db", atm.master_db))
+	var a_raw := float(cfg.get_value("audio", "ambience_scale", atm.ambience_scale))
+	var s_raw := float(cfg.get_value("audio", "sfx_scale", atm.sfx_scale))
+	var mu_raw := float(cfg.get_value("audio", "music_scale", atm.music_scale))
+	atm.master_db = clampf(m_raw, -48.0, 0.0) if is_finite(m_raw) else -14.0
+	atm.ambience_scale = clampf(a_raw, 0.0, 1.5) if is_finite(a_raw) else 1.0
+	atm.sfx_scale = clampf(s_raw, 0.0, 1.5) if is_finite(s_raw) else 1.0
+	atm.music_scale = clampf(mu_raw, 0.0, 1.5) if is_finite(mu_raw) else 0.55
 	if atm.audio != null:
 		atm.audio.set_volumes(atm.master_db, atm.ambience_scale, atm.sfx_scale, atm.music_scale)
 	var preset := String(cfg.get_value("graphics", "preset", "High"))
@@ -192,7 +196,8 @@ func load_settings() -> void:
 	atm.apply_graphics_preset(preset)
 	atm.apply_display_mode(bool(cfg.get_value("graphics", "fullscreen", false)))
 	atm.apply_vsync(bool(cfg.get_value("graphics", "vsync", true)))
-	hud.ui_scale = clampf(float(cfg.get_value("ui", "scale", 1.0)), 1.0, 1.5)
+	var u_raw := float(cfg.get_value("ui", "scale", 1.0))
+	hud.ui_scale = clampf(u_raw, 1.0, 1.5) if is_finite(u_raw) else 1.0
 	if main.get_window() != null:
 		main.get_window().content_scale_factor = hud.ui_scale
 	hud.colorblind_mode = bool(cfg.get_value("ui", "colorblind", false))
@@ -234,7 +239,12 @@ func sync_achievements_local() -> void:
 		_save_cfg_atomic(cfg, ACH_PATH)
 
 
+var _was_paused_before_menu: bool = false
+
+
 func toggle_system_menu() -> void:
+	if faulted:
+		return
 	var hud = main.hud_coord
 	hud.system_open = not hud.system_open
 	if hud.system_overlay != null: hud.system_overlay.visible = hud.system_open
@@ -244,11 +254,12 @@ func toggle_system_menu() -> void:
 	if hud.system_open:
 		if hud._sys_resume_btn != null:
 			hud._sys_resume_btn.grab_focus()
+		_was_paused_before_menu = (main.sim.get_speed() == 0)
 		if main.sim.get_speed() > 0:
 			main.input_ctrl.last_active_speed = main.sim.get_speed()
 		main.sim.set_speed(0)
 	else:
-		main.sim.set_speed(main.input_ctrl.last_active_speed)
+		main.sim.set_speed(0 if _was_paused_before_menu else main.input_ctrl.last_active_speed)
 
 
 func is_ironman() -> bool:
@@ -256,7 +267,7 @@ func is_ironman() -> bool:
 
 
 func clear_ironman_autosave() -> void:
-	for p in ["user://saves/autosave_0.ccsv", "user://saves/autosave_0.ccsv.bak", "user://saves/autosave_0.meta.json", "user://saves/autosave_0.meta.json.bak"]:
+	for p in ["user://saves/autosave_0.ccsv", "user://saves/autosave_0.ccsv.bak", "user://saves/autosave_0.ccsv.tmp", "user://saves/autosave_0.meta.json", "user://saves/autosave_0.meta.json.bak", "user://saves/autosave_0.meta.json.tmp"]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
@@ -283,10 +294,13 @@ func tick_autosave(delta: float) -> void:
 
 
 func get_slot_meta_label(slot_idx: int) -> String:
+	if slot_idx < 1 or slot_idx > 3:
+		return ""
 	var meta_path := "user://saves/slot_%d.meta.json" % slot_idx
-	if not FileAccess.file_exists(meta_path):
+	var read_p := meta_path if FileAccess.file_exists(meta_path) else (meta_path + ".bak" if FileAccess.file_exists(meta_path + ".bak") else "")
+	if read_p.is_empty():
 		return tr("UI_SLOT_EMPTY") % slot_idx
-	var fa := FileAccess.open(meta_path, FileAccess.READ)
+	var fa := FileAccess.open(read_p, FileAccess.READ)
 	if fa == null:
 		return tr("UI_SLOT_FALLBACK") % slot_idx
 	if fa.get_length() > 64 * 1024:
@@ -295,11 +309,12 @@ func get_slot_meta_label(slot_idx: int) -> String:
 	var parsed = JSON.parse_string(fa.get_as_text())
 	fa.close()
 	if parsed is Dictionary:
+		var raw_seed := str(parsed.get("seed", "")).left(24).replace("\n", "").replace("\r", "")
 		return tr("UI_SLOT_META") % [
 			slot_idx,
-			int(parsed.get("day", 1)),
-			int(parsed.get("bytes", 0)) / 1024,
-			str(parsed.get("seed", "")),
+			maxi(1, int(parsed.get("day", 1))),
+			maxi(0, int(parsed.get("bytes", 0)) / 1024),
+			raw_seed,
 		]
 	return tr("UI_SLOT_FALLBACK") % slot_idx
 
@@ -418,7 +433,12 @@ func _reset_client_after_load() -> void:
 	main.input_ctrl.build_mode = false
 	main.input_ctrl.overlay_mode = 0
 	main.input_ctrl.artillery_target_mode = false
+	main.input_ctrl.rotation_step_45 = 0
+	main.input_ctrl.last_active_speed = maxi(1, int(main.sim.get_speed()))
+	main.input_ctrl.local_alarm_on = false
 	main.input_ctrl.clear_selection()
+	if main.atmosphere != null and main.atmosphere.audio != null:
+		main.atmosphere.audio.clear_delayed_cues()
 	main._camera_rig.position = Vector3(0.0, 0.0, 2.0)
 	main.world_renderer.active_tracers.clear()
 	main.world_renderer.last_stream_chunk = Vector2i(99999, 99999)
@@ -483,8 +503,7 @@ func load_latest_autosave() -> bool:
 		main.hud_coord.show_toast(tr("UI_IRONMAN_LOCKED"))
 		if main.atmosphere.audio != null: main.atmosphere.audio.trigger_ui_error()
 		return false
-	var best_path := ""
-	var best_time := -1
+	var ranked: Array = []
 	var candidates: Array[String] = ["user://saves/autosave_0.ccsv"]
 	if not is_ironman() or main.hud_coord.title_open:
 		for i in range(1, AUTOSAVE_SLOTS + 1):
@@ -493,14 +512,15 @@ func load_latest_autosave() -> bool:
 		var check_p: String = p if FileAccess.file_exists(p) else (p + ".bak" if FileAccess.file_exists(p + ".bak") else "")
 		if check_p.is_empty():
 			continue
-		var t := FileAccess.get_modified_time(check_p)
-		if t >= best_time:
-			best_time = t
-			best_path = p
-	if best_path.is_empty():
+		ranked.append([FileAccess.get_modified_time(check_p), p])
+	if ranked.is_empty():
 		main.hud_coord.show_toast(tr("UI_SAVE_NO_AUTO"))
 		return false
-	return _load_save_path(best_path, tr("UI_AUTOSAVE_WORD"))
+	ranked.sort_custom(func(a, b): return int(a[0]) > int(b[0]))
+	for entry in ranked:
+		if _load_save_path(String(entry[1]), tr("UI_AUTOSAVE_WORD")):
+			return true
+	return false
 
 
 func open_title_screen() -> void:

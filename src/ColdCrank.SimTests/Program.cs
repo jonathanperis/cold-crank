@@ -8,10 +8,12 @@ using ColdCrank.Simulation.World;
 internal static class Program
 {
     private static int s_failedCount;
+    private static int s_runCount;
 
     private static int Main()
     {
         s_failedCount = 0;
+        s_runCount = 0;
         RunTest("EcsGenerationalSparseSet", TestEcsGenerationalSparseSet);
             RunTest("ChunkDeterminismAndZones", TestChunkDeterminismAndZones);
             RunTest("TacticalPauseAndShiftClock", TestTacticalPauseAndShiftClock);
@@ -63,18 +65,20 @@ internal static class Program
             RunTest("Wave6DHardeningRegressions", TestWave6DHardeningRegressions);
             RunTest("Wave6FHardeningRegressions", TestWave6FHardeningRegressions);
             RunTest("Wave6HHardeningRegressions", TestWave6HHardeningRegressions);
+            RunTest("Wave6JHardeningRegressions", TestWave6JHardeningRegressions);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/51)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/{s_runCount})");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (51/51)");
+        Console.WriteLine($"ALL_TESTS_PASSED ({s_runCount}/{s_runCount})");
         return 0;
     }
 
     private static void RunTest(string name, Action test)
     {
+        s_runCount++;
         try
         {
             test();
@@ -1098,9 +1102,8 @@ internal static class Program
         SimulationWorld world = new(0x1337C01DC2A4UL, enableM8: true);
         world.PopulateM8InfiniteFrontierScenario();
         InfiniteFrontierSystem.StreamFrontierAround(world, 340, -340);
-        world.StepFixedTicks(120);
 
-        // Verify starter-city spacing invariant: every pair of non-linear buildings has Chebyshev >= 5.
+        // Verify starter-city spacing invariant before combat collapses adjacent linear rail tiles into ruins.
         ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
         for (int i = 0; i < bEnts.Length; i++)
         {
@@ -1116,6 +1119,8 @@ internal static class Program
                 Assert(cheb >= 5, $"Buildings {bEnts[i].Raw} (def {da}) at ({ta.CurrX},{ta.CurrY}) and {bEnts[j].Raw} (def {db}) at ({tb.CurrX},{tb.CurrY}) violate 5-tile spacing (cheb={cheb}).");
             }
         }
+
+        world.StepFixedTicks(120);
 
         byte[] saveBytes = SimSaveSerializer.SaveToBytes(world);
         SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(saveBytes);
@@ -2552,5 +2557,117 @@ internal static class Program
         Assert(pBlr.IsValid && ew.DieselReservoirs.GetRef(pBlr).CurrentVolume <= 0.01f, "Player-placed Boiler must start with 0 Diesel.");
         Assert(pCnt.IsValid && ew.Canteens.GetRef(pCnt).HotMealsBuffer <= 0.01f, "Player-placed Canteen must start with 0 Hot Meals.");
         Assert(pGar.IsValid && ew.Vehicles.Count == vehPre, "Player-placed SnowplowGarage must not print a free Snowplow in Expedition.");
+    }
+
+    private static void TestWave6JHardeningRegressions()
+    {
+        // 1. CommandQueue hard cap (4096) prevents unbounded growth
+        CommandQueue q = new();
+        for (int i = 0; i < CommandQueue.MaxQueuedCommands + 64; i++)
+        {
+            q.Enqueue(SimCommand.SetSpeed(SimSpeed.Normal1x));
+        }
+        Assert(q.Count == CommandQueue.MaxQueuedCommands, $"CommandQueue must cap at {CommandQueue.MaxQueuedCommands} (got {q.Count}).");
+
+        // 2. Deterministic SimMath.SinCos identity & range
+        for (int i = -12; i <= 12; i++)
+        {
+            float ang = i * 0.5235988f;
+            SimMath.SinCos(ang, out float s, out float c);
+            float r2 = s * s + c * c;
+            Assert(MathF.Abs(r2 - 1f) < 0.002f, $"SimMath.SinCos unit circle drifted at {ang}: r2={r2:F5}");
+        }
+
+        // 3. Militia cooldown (15s) + ammo refund + HP persistence + Armory check
+        SimulationWorld mw = new(20260630UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true);
+        mw.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        mw.Economy.Ammo = 10f;
+        mw.SpawnBuilding(0, 8, (ushort)VisualKind.BuildingMilitiaArmory, 0, factionId: 0);
+        mw.ToggleEmergencyMilitia();
+        int mobilized = 0;
+        for (int i = 0; i < mw.Citizens.Count; i++)
+        {
+            EntityId ce = mw.Citizens.Entities[i];
+            if (mw.Citizens.GetRef(ce).IsMilitia != 0)
+            {
+                mobilized++;
+                if (mw.CombatUnits.Has(ce)) mw.CombatUnits.GetRef(ce).CurrentHp = mw.CombatUnits.GetRef(ce).MaxHp * 0.5f;
+            }
+        }
+        Assert(mobilized > 0, "ToggleEmergencyMilitia with intact Armory should mobilize workers.");
+        mw.ToggleEmergencyMilitia();
+        Assert(mw.MilitiaCooldownSeconds >= 14.5f, $"Demob must start 15s militia cooldown (got {mw.MilitiaCooldownSeconds:F2}).");
+        Assert(mw.Economy.Ammo >= 9.5f, $"Demob must refund unused militia ammo (got {mw.Economy.Ammo:F2}).");
+        mw.ToggleEmergencyMilitia();
+        int reMob = 0;
+        for (int i = 0; i < mw.Citizens.Count; i++)
+        {
+            if (mw.Citizens.GetRef(mw.Citizens.Entities[i]).IsMilitia != 0) reMob++;
+        }
+        Assert(reMob == 0, "Militia mobilization must be blocked during cooldown.");
+
+        // 4. DepositPhysicalAdditiveBounty never leaks into phantom Economy.AdditiveReservePool
+        SimulationWorld aw = new(20260631UL, enableM1: true, enableM2: true, enableM5: true);
+        aw.PopulateM2BlizzardScenario();
+        Assert(aw.Economy.AdditiveReservePool == 0f, "M2 scenario must keep AdditiveReservePool at 0.");
+        aw.DepositPhysicalAdditiveBounty(5000f);
+        Assert(aw.Economy.AdditiveReservePool == 0f, "Overflow Additive bounty must not create phantom reserve pool.");
+
+        // 5. QueueVehicleProductionImmediate: paid Snowplow at Garage + Tier-3 lock for Tank
+        SimulationWorld vw = new(20260632UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true);
+        vw.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        EntityId gar = vw.SpawnBuilding(-8, 8, (ushort)VisualKind.BuildingSnowplowGarage, 0, factionId: 0);
+        vw.Economy.Steel = 200f;
+        vw.SpawnCitizen(-8f, 8f, CitizenClass.Driver);
+        float s0 = vw.Economy.Steel;
+        Assert(vw.QueueVehicleProductionImmediate(gar, (byte)VisualKind.VehicleSnowplow), "Garage must build paid Snowplow when Driver is idle.");
+        Assert(MathF.Abs((s0 - vw.Economy.Steel) - 25f) < 0.01f, "Snowplow production must cost exactly 25 Steel.");
+        EntityId df = vw.SpawnBuilding(8, -8, (ushort)VisualKind.BuildingDualFactory, 0, factionId: 0);
+        Assert(!vw.QueueVehicleProductionImmediate(df, (byte)VisualKind.VehicleMediumTank), "Tank production must enforce Tier 3 unlock.");
+
+        // 6. DispatchEngineerPurge rejects rival faction target
+        SimulationWorld pw = new(20260633UL, enableM1: true, enableM2: true);
+        EntityId eng = pw.SpawnCitizen(0f, 0f, CitizenClass.Engineer);
+        pw.CitizenRoutines.Add(eng, new CitizenRoutineComponent { Phase = RoutinePhase.AtHome });
+        EntityId enemyPipe = pw.SpawnBuilding(4, 0, (ushort)VisualKind.BuildingPipe, 0, factionId: 2);
+        pw.PipeNodes.GetRef(enemyPipe).IsGelified = 1;
+        pw.DispatchEngineerPurge(enemyPipe);
+        Assert(pw.CitizenRoutines.GetRef(eng).PurgeTargetEntity != enemyPipe, "Engineer purge must ignore rival faction pipes.");
+
+        // 7. CaptureOutpostIntact rejects non-outpost buildings
+        SimulationWorld cw = new(20260634UL, enableM5: true);
+        EntityId enemyHouse = cw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing, 0, factionId: 2);
+        Assert(!M5WarfareAndDiplomacySystem.CaptureOutpostIntact(cw, enemyHouse), "CaptureOutpostIntact must reject non-outpost buildings.");
+
+        // 8. v4 save round-trip preserves Wave 6J fields & valid-CRC bad fields are rejected
+        mw.BlizzardExposureObserved = 1;
+        mw.MilitiaCooldownSeconds = 12.5f;
+        byte[] okBytes = SimSaveSerializer.SaveToBytes(mw);
+        SimulationWorld loaded = SimSaveSerializer.LoadFromBytes(okBytes);
+        Assert(loaded.BlizzardExposureObserved == 1 && MathF.Abs(loaded.MilitiaCooldownSeconds - 12.5f) < 0.001f,
+            "v4 save round-trip must preserve BlizzardExposureObserved and MilitiaCooldownSeconds.");
+
+        string[] rejectReasons = new[] { "bad_onboarding", "bad_garrison", "bad_housing_occ", "bad_heat_orphan" };
+        for (int ri = 0; ri < rejectReasons.Length; ri++)
+        {
+            SimulationWorld badW = new(20260635UL + (ulong)ri, enableM1: true, enableM2: true, enableM3: true);
+            EntityId h = badW.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing, 0, factionId: 0);
+            EntityId b = badW.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+            switch (ri)
+            {
+                case 0: badW.OnboardingStep = 9; break;
+                case 1: badW.CombatUnits.GetRef(b).GarrisonCount = 9; break;
+                case 2: badW.Housings.GetRef(h).Occupied = (byte)(badW.Housings.GetRef(h).Capacity + 5); break;
+                case 3: badW.HeatEmitters.Add(badW.Entities.Create(), new HeatEmitterComponent { HeatOutput = 50f, RadiusTiles = 12, Active = 1 }); break;
+            }
+            bool threw = false;
+            try
+            {
+                byte[] badBytes = SimSaveSerializer.SaveToBytes(badW);
+                _ = SimSaveSerializer.LoadFromBytes(badBytes);
+            }
+            catch (InvalidDataException) { threw = true; }
+            Assert(threw, $"SimSaveSerializer must reject valid-CRC corrupt save case '{rejectReasons[ri]}'.");
+        }
     }
 }

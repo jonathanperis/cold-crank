@@ -340,6 +340,7 @@ public static class PipelineFluidSystem
                     pNodes[i].IsGelified = 0;
                     pNodes[i].ThawProgress = 0f;
                     world.PipelineGraph.MarkGroupsDirty();
+                    world.MarkPipeRenderDirty();
                 }
             }
         }

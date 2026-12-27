@@ -20,7 +20,11 @@ TMP_DIR=""
 trap '[[ -n "$TMP_DIR" ]] && rm -rf "$TMP_DIR"; [[ -n "$CC_WRAPPER_DIR" ]] && rm -rf "$CC_WRAPPER_DIR"' EXIT
 if [[ "$(uname -s)" == "Linux" ]]; then
   CC_WRAPPER_DIR="$(mktemp -d)"
-  REAL_CLANG="$(command -v clang-18 || command -v clang)"
+  REAL_CLANG="$(command -v clang-18 || command -v clang || true)"
+  if [[ -z "$REAL_CLANG" ]]; then
+    echo "ERROR: clang-18 or clang is required on Linux." >&2
+    exit 1
+  fi
   cat > "$CC_WRAPPER_DIR/cc_no_relr.sh" <<EOF
 #!/usr/bin/env bash
 args=()
@@ -109,15 +113,22 @@ if [[ -n "$EXTRA_CSHARPC_ARGS" ]]; then
 fi
 
 echo "[2/3] Publishing ColdCrank.GdExtension (NativeLib=Shared via Csharpc.Sdk)..."
-rm -f "$OUT_DIR/$LIB_NAME"
-dotnet publish src/ColdCrank.GdExtension/ColdCrank.GdExtension.csproj -c Release -p:PublishCsharpc=true -o "$OUT_DIR_ARG" --nologo
-
-LIB_PATH="$OUT_DIR/$LIB_NAME"
-if [[ ! -f "$LIB_PATH" ]]; then
-  echo "ERROR: expected native library not found at $LIB_PATH" >&2
-  ls -la "$OUT_DIR" >&2
+STAGE_OUT="$(mktemp -d)"
+STAGE_OUT_ARG="$STAGE_OUT"
+if [[ "$IS_WIN" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
+  STAGE_OUT_ARG="$(cygpath -w "$STAGE_OUT")"
+fi
+dotnet publish src/ColdCrank.GdExtension/ColdCrank.GdExtension.csproj -c Release -p:PublishCsharpc=true -o "$STAGE_OUT_ARG" --nologo
+if [[ ! -f "$STAGE_OUT/$LIB_NAME" ]]; then
+  echo "ERROR: expected native library not found at $STAGE_OUT/$LIB_NAME" >&2
+  ls -la "$STAGE_OUT" >&2
+  rm -rf "$STAGE_OUT"
   exit 1
 fi
+mv -f "$STAGE_OUT/$LIB_NAME" "$OUT_DIR/$LIB_NAME"
+rm -rf "$STAGE_OUT"
+
+LIB_PATH="$OUT_DIR/$LIB_NAME"
 
 LIB_SIZE="$(wc -c < "$LIB_PATH" | tr -d ' ')"
 echo "Native GDExtension: $LIB_PATH (${LIB_SIZE} bytes)"
@@ -181,15 +192,28 @@ fi
 
 "$TEST_BIN" "$TEST_LIB_ARG"
 
+if [[ "$(uname -s)" == "Linux" ]]; then
+  if [[ "${COLDCRANK_STRICT_GLIBC231:-0}" == "1" ]] && { ! command -v objdump >/dev/null 2>&1 || ! command -v readelf >/dev/null 2>&1; }; then
+    echo "ERROR: objdump and readelf are required when COLDCRANK_STRICT_GLIBC231=1." >&2
+    exit 1
+  fi
+fi
 if [[ "$(uname -s)" == "Linux" ]] && command -v objdump >/dev/null 2>&1 && command -v readelf >/dev/null 2>&1; then
   ZMM_COUNT="$(objdump -d "$LIB_PATH" | grep -c 'zmm' || true)"
   YMM_COUNT="$(objdump -d "$LIB_PATH" | grep -c 'ymm' || true)"
-  RELR_COUNT="$(readelf -d "$LIB_PATH" | grep -c 'RELR' || true)"
-  SONAME_LINE="$(readelf -d "$LIB_PATH" | grep 'SONAME' || true)"
-  MAX_GLIBC="$(readelf -V "$LIB_PATH" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n 1 || true)"
+  DYN_DUMP="$(readelf -d "$LIB_PATH")"
+  VER_DUMP="$(readelf -V "$LIB_PATH")"
+  RELR_COUNT="$(printf '%s\n' "$DYN_DUMP" | grep -c 'RELR' || true)"
+  SONAME_LINE="$(printf '%s\n' "$DYN_DUMP" | grep 'SONAME' || true)"
+  RPATH_LINE="$(printf '%s\n' "$DYN_DUMP" | grep -E 'RPATH|RUNPATH' || true)"
+  MAX_GLIBC="$(printf '%s\n' "$VER_DUMP" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vu | tail -n 1 || true)"
   echo "ELF_AUDIT zmm=$ZMM_COUNT ymm=$YMM_COUNT relr=$RELR_COUNT soname=[$SONAME_LINE] max_glibc=$MAX_GLIBC"
   if [[ "$SONAME_LINE" != *"[libcoldcrank.so]"* ]]; then
     echo "ERROR: expected SONAME [libcoldcrank.so], got [$SONAME_LINE]!" >&2
+    exit 1
+  fi
+  if [[ -n "$RPATH_LINE" ]]; then
+    echo "ERROR: unexpected RPATH/RUNPATH in $LIB_PATH: $RPATH_LINE" >&2
     exit 1
   fi
   if [[ "$ZMM_COUNT" -gt 40 || "$YMM_COUNT" -gt 60 ]]; then
@@ -201,9 +225,9 @@ if [[ "$(uname -s)" == "Linux" ]] && command -v objdump >/dev/null 2>&1 && comma
       echo "ERROR: DT_RELR found (breaks glibc < 2.36 / SteamOS sniper)!" >&2
       exit 1
     fi
-    HIGH_GLIBC="$(readelf --dyn-syms -W "$LIB_PATH" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]' || true)"
+    HIGH_GLIBC="$(printf '%s\n%s\n' "$(readelf --dyn-syms -W "$LIB_PATH")" "$VER_DUMP" | grep -E 'GLIBC_2\.(3[2-9]|[4-9][0-9])|GLIBC_[3-9]|GLIBC_PRIVATE' || true)"
     if [[ -n "$HIGH_GLIBC" ]]; then
-      echo "ERROR: symbols exceed GLIBC_2.31:" >&2
+      echo "ERROR: symbols/VERNEED exceed GLIBC_2.31 or use GLIBC_PRIVATE:" >&2
       echo "$HIGH_GLIBC" >&2
       exit 1
     fi

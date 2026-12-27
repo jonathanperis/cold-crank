@@ -96,6 +96,8 @@ var _active_items: Array = []
 
 var build_row: HBoxContainer = null
 var items_row: HBoxContainer = null
+var inspect_box: VBoxContainer = null
+var inspect_header_row: HBoxContainer = null
 var inspect_row: HBoxContainer = null
 var _cat_btns: Array[Button] = []
 var _hover_card: PanelContainer = null
@@ -132,15 +134,30 @@ func _ready() -> void:
 	build_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(build_row)
 
-	inspect_row = HBoxContainer.new()
-	inspect_row.position = Vector2(38, 28)
-	inspect_row.size = Vector2(692, 58)
-	inspect_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	inspect_row.add_theme_constant_override("separation", 6)
-	inspect_row.visible = false
-	inspect_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(inspect_row)
+	inspect_box = VBoxContainer.new()
+	inspect_box.position = Vector2(34, 24)
+	inspect_box.size = Vector2(700, 66)
+	inspect_box.add_theme_constant_override("separation", 3)
+	inspect_box.visible = false
+	inspect_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(inspect_box)
 
+	inspect_header_row = HBoxContainer.new()
+	inspect_header_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inspect_header_row.custom_minimum_size = Vector2(0, 26)
+	inspect_header_row.add_theme_constant_override("separation", 6)
+	inspect_header_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inspect_box.add_child(inspect_header_row)
+
+	inspect_row = HBoxContainer.new()
+	inspect_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inspect_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inspect_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	inspect_row.add_theme_constant_override("separation", 4)
+	inspect_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inspect_box.add_child(inspect_row)
+
+	focus_entered.connect(_on_dock_focus_entered)
 	mouse_exited.connect(_on_dock_mouse_exited)
 	_build_hover_card()
 	_chrome_baked = HudAtlas.make_chrome_bake_layer(self, size, _draw_static_chrome) != null
@@ -189,7 +206,7 @@ func _build_hover_card() -> void:
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	_hover_card.add_theme_stylebox_override("panel", sb)
-	_hover_card.custom_minimum_size = Vector2(260, 0)
+	_hover_card.custom_minimum_size = Vector2(256, 0)
 	_hover_card.visible = false
 	_hover_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hover_card)
@@ -224,6 +241,7 @@ func _build_hover_card() -> void:
 	if _semi_font != null:
 		_hover_desc.add_theme_font_override("font", _semi_font)
 	_hover_desc.add_theme_font_size_override("font_size", 12)
+	_hover_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hover_desc.add_theme_color_override("font_color", MUTED)
 	_hover_desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_hover_desc)
@@ -261,23 +279,30 @@ func _compute_layout_rects() -> void:
 	_item_rects.clear()
 	var n_cats := _categories.size()
 	var n_items := _active_items.size()
-	var cats_w := float(n_cats) * 44.0 + float(maxi(0, n_cats - 1)) * 5.0
-	var sep_gap := 18.0
-	var items_w := float(n_items) * 56.0 + float(maxi(0, n_items - 1)) * 4.0
-	var act_w := 56.0
-	var total_w := cats_w + sep_gap + items_w + 14.0 + act_w
-	var x := maxf(28.0, 32.0 + (704.0 - total_w) * 0.5)
+	var compact := n_items >= 7
+	var cat_w := 40.0 if compact else 44.0
+	var cat_gap := 4.0 if compact else 5.0
+	var sep_gap := 12.0 if compact else 18.0
+	var slot_w := 50.0 if compact else 56.0
+	var slot_gap := 3.0 if compact else 4.0
+	var act_w := 64.0 if compact else 68.0
+	var act_gap := 6.0 if compact else 10.0
+	var cats_w := float(n_cats) * cat_w + float(maxi(0, n_cats - 1)) * cat_gap
+	var items_w := float(n_items) * slot_w + float(maxi(0, n_items - 1)) * slot_gap
+	var total_w := cats_w + sep_gap + items_w + act_gap + act_w
+	var x := maxf(28.0, 28.0 + (712.0 - total_w) * 0.5)
 	for _ci in range(n_cats):
-		_cat_rects.append(Rect2(x, 32.0, 44.0, 52.0))
-		x += 49.0
-	_sep_rect = Rect2(x + 4.0, 38.0, 2.0, 40.0)
-	x += 16.0
+		_cat_rects.append(Rect2(x, 32.0, cat_w, 52.0))
+		x += cat_w + cat_gap
+	_sep_rect = Rect2(x + (sep_gap - cat_gap) * 0.5 - 1.0, 38.0, 2.0, 40.0)
+	x += sep_gap - cat_gap
 	for _ii in range(n_items):
-		_item_rects.append(Rect2(x, 29.0, 56.0, 58.0))
-		x += 60.0
-	x += 10.0
-	_demolish_rect = Rect2(x - 6.0, 30.0, 68.0, 26.0)
-	_cancel_rect = Rect2(x - 6.0, 60.0, 68.0, 26.0)
+		_item_rects.append(Rect2(x, 29.0, slot_w, 58.0))
+		x += slot_w + slot_gap
+	x += act_gap - slot_gap
+	var act_x := minf(x, 740.0 - act_w)
+	_demolish_rect = Rect2(act_x, 29.0, act_w, 28.0)
+	_cancel_rect = Rect2(act_x, 60.0, act_w, 28.0)
 
 
 func populate_items(cat_idx: int) -> void:
@@ -292,6 +317,12 @@ func populate_items(cat_idx: int) -> void:
 			_item_icon_texs.append(HudAtlas.get_icon("ico_bld_%d.png" % kind))
 	_compute_layout_rects()
 	queue_redraw()
+
+
+func _on_dock_focus_entered() -> void:
+	if not _inspect_mode and _hovered_slot_idx < 0 and not _active_items.is_empty():
+		show_hover_for_slot(0, _active_items[0], HOTKEYS[0] if HOTKEYS.size() > 0 else "")
+		queue_redraw()
 
 
 func _on_dock_mouse_exited() -> void:
@@ -350,7 +381,7 @@ func _gui_input(event: InputEvent) -> void:
 			_hide_hover_card()
 		if dirty:
 			queue_redraw()
-	elif event is InputEventKey and event.pressed and not event.echo:
+	elif not (event is InputEventMouseButton) and event.is_pressed() and (not (event is InputEventKey) or not (event as InputEventKey).echo):
 		if event.is_action("ui_left"):
 			var prev_s := clampi((_hovered_slot_idx - 1) if _hovered_slot_idx >= 0 else 0, 0, maxi(0, _active_items.size() - 1))
 			if prev_s < _active_items.size():
@@ -371,7 +402,7 @@ func _gui_input(event: InputEvent) -> void:
 			_hide_hover_card()
 			cancel_build_requested.emit()
 			accept_event()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var pos: Vector2 = event.position
 		for ci in range(_cat_rects.size()):
 			if _cat_rects[ci].has_point(pos):
@@ -415,11 +446,13 @@ func show_hover_for_slot(slot_idx: int, item: Dictionary, hk: String) -> void:
 		var lock_key := "UI_SPEC_LOCKED_T3" if kind in [5, 6, 32, 33, 34, 35, 36, 37, 7, 43, 44] else "UI_SPEC_LOCKED_T2"
 		_hover_desc.text += "  " + tr(lock_key)
 	_hover_card.visible = true
+	_hover_card.size = Vector2(280.0, 0.0)
 	_hover_card.reset_size()
-	var card_w := maxf(260.0, _hover_card.size.x)
+	var card_w := clampf(_hover_card.size.x, 256.0, 296.0)
+	_hover_card.size = Vector2(card_w, _hover_card.size.y)
 	var anchor_x := (_item_rects[slot_idx].get_center().x) if slot_idx < _item_rects.size() else (290.0 + float(slot_idx) * 60.0)
 	var vp_w := get_viewport_rect().size.x
-	var local_max_x := (vp_w - global_position.x - card_w - 8.0) / maxf(scale.x, 0.01)
+	var local_max_x := ((vp_w - global_position.x - 8.0) / maxf(scale.x, 0.01)) - card_w
 	var target_x := clampf(anchor_x - card_w * 0.5, 8.0, minf(size.x - card_w - 8.0, local_max_x))
 	_hover_card.position = Vector2(target_x, -_hover_card.size.y - 10.0)
 
@@ -459,7 +492,7 @@ func update_runtime_state(p_steel: float, p_active_build_kind: int, p_inspect_mo
 		_unlocked_map.clear()
 		lock_flip = true
 	build_row.visible = false
-	inspect_row.visible = p_inspect_mode
+	inspect_box.visible = p_inspect_mode
 	if p_inspect_mode:
 		_hide_hover_card()
 		_hovered_cat_idx = -1

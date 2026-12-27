@@ -145,10 +145,10 @@ void fragment() {
 		}
 		if (is_additive && !is_starved && !is_gelified) {
 			if (is_pipe_asset > 1.5) {
-				float collar = smoothstep(0.84, 0.91, abs(v_local_pos.x)) * smoothstep(0.55, 0.68, v_local_pos.y) * (1.0 - roof_mask * 0.55);
+				float collar = smoothstep(0.84, 0.91, abs(v_local_pos.x)) * smoothstep(0.55, 0.68, v_local_pos.y) * (1.0 - roof_mask * 0.90);
 				em += additive_cyan * collar * mix(0.55, 0.35, day_blend);
 			} else if (is_pipe_asset > 0.5) {
-				float collar = smoothstep(0.42, 0.48, abs(v_local_pos.x)) * (1.0 - roof_mask * 0.55);
+				float collar = smoothstep(0.42, 0.48, abs(v_local_pos.x)) * smoothstep(0.08, 0.20, v_local_pos.y) * (1.0 - roof_mask * 0.90);
 				em += additive_cyan * collar * mix(0.55, 0.35, day_blend);
 			} else if (hero_m > 0.22) {
 				float fitting_mask = smoothstep(0.22, 0.48, hero_m) * (1.0 - roof_mask * 0.65);
@@ -225,6 +225,10 @@ void fragment() {
 		ALBEDO = mix(col, snow_col, snow_mask);
 		ROUGHNESS = mix(clamp(sd.a - edge_wear * 0.18, 0.22, 0.94), 0.90, snow_mask);
 		METALLIC = mix(0.72, 0.03, snow_mask);
+		if (is_pipe_asset > 0.5 && is_additive && !is_starved && !is_gelified) {
+			float l1_collar = smoothstep(0.42, 0.48, abs(v_local_pos.x)) * smoothstep(0.08, 0.20, v_local_pos.y);
+			EMISSION = additive_cyan * l1_collar * mix(0.55, 0.35, day_blend);
+		}
 		if (has_pbr_maps > 0.5 && use_real_uv) {
 			NORMAL_MAP = texture(steel_normal_tex, v_uv).rgb;
 			NORMAL_MAP_DEPTH = mix(1.05, 0.18, snow_mask);

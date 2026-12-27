@@ -79,7 +79,7 @@ func _setup_snow_particles() -> void:
 				flake_img.set_pixel(x, y, Color(0.94, 0.97, 1.0, a))
 	var flake_tex := ImageTexture.create_from_image(flake_img)
 	var pmesh := QuadMesh.new()
-	pmesh.size = Vector2(0.22, 0.22)
+	pmesh.size = Vector2(0.12, 0.12)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pmat.albedo_texture = flake_tex
@@ -107,31 +107,31 @@ func _setup_snow_particles() -> void:
 	blizzard_streaks.local_coords = false
 	blizzard_streaks.particle_flag_align_y = true
 	blizzard_streaks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	blizzard_streaks.emission_box_extents = Vector3(36.0, 12.0, 36.0)
-	blizzard_streaks.position = Vector3(0.0, 11.0, 0.0)
-	blizzard_streaks.direction = Vector3(2.4, -0.75, 0.65).normalized()
+	blizzard_streaks.emission_box_extents = Vector3(24.0, 10.0, 24.0)
+	blizzard_streaks.position = Vector3(0.0, 9.5, 0.0)
+	blizzard_streaks.direction = Vector3(2.0, -0.85, 0.50).normalized()
 	blizzard_streaks.spread = 8.0
-	blizzard_streaks.gravity = Vector3(14.0, -2.2, 3.8)
-	blizzard_streaks.initial_velocity_min = 14.0
-	blizzard_streaks.initial_velocity_max = 22.0
-	blizzard_streaks.scale_amount_min = 0.65
-	blizzard_streaks.scale_amount_max = 1.45
+	blizzard_streaks.gravity = Vector3(12.0, -2.5, 3.0)
+	blizzard_streaks.initial_velocity_min = 12.0
+	blizzard_streaks.initial_velocity_max = 18.0
+	blizzard_streaks.scale_amount_min = 0.55
+	blizzard_streaks.scale_amount_max = 1.10
 	var st_img := Image.create(16, 64, false, Image.FORMAT_RGBA8)
 	st_img.fill(Color(0.0, 0.0, 0.0, 0.0))
 	for y in range(64):
-		var vy := (float(y) - 31.5) / 30.0
-		var y_env := pow(maxf(0.0, 1.0 - vy * vy), 0.72)
+		var vy := (float(y) - 31.5) / 31.0
+		var y_env := pow(maxf(0.0, 1.0 - vy * vy), 1.45)
 		for x in range(16):
 			var vx := (float(x) - 7.5) / 6.5
-			var x_env := pow(maxf(0.0, 1.0 - vx * vx), 1.45)
-			var a := x_env * y_env * 0.92
+			var x_env := pow(maxf(0.0, 1.0 - vx * vx), 2.10)
+			var a := x_env * y_env * 0.58
 			if a > 0.004:
-				st_img.set_pixel(x, y, Color(0.94, 0.97, 1.0, a))
+				st_img.set_pixel(x, y, Color(0.92, 0.96, 1.0, a))
 	var st_tex := ImageTexture.create_from_image(st_img)
 	var sq_st := SurfaceTool.new()
 	sq_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hw := 0.0375
-	var hh := 1.05
+	var hw := 0.015
+	var hh := 0.52
 	# Crossed quad A (XY plane)
 	sq_st.set_uv(Vector2(0, 0)); sq_st.add_vertex(Vector3(-hw, hh, 0.0))
 	sq_st.set_uv(Vector2(1, 0)); sq_st.add_vertex(Vector3(hw, hh, 0.0))
@@ -266,6 +266,7 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 	var wr = main.world_renderer
 	if wr.headlight_mat != null:
 		wr.headlight_mat.set_shader_parameter("day_blend", day_blend)
+		wr.headlight_mat.set_shader_parameter("blizzard_factor", blizzard_factor)
 	if spindrift_mmi != null:
 		spindrift_mmi.visible = blizzard_factor >= 0.20
 		if main._camera_rig != null:
@@ -278,19 +279,21 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		var frost := clampf((-main.sim.get_ambient_temp() - 20.0) / 28.0, 0.0, 0.92)
 		vignette_mat.set_shader_parameter("frost_intensity", frost)
 		vignette_mat.set_shader_parameter("time_sec", pulse_t)
+	var sim_running: bool = main.sim.get_speed() > 0
 	if snow_particles != null:
 		snow_particles.local_coords = false
-		snow_particles.speed_scale = lerpf(0.75, 1.35, blizzard_factor)
-		snow_particles.direction = Vector3(lerpf(0.2, 1.8, blizzard_factor), -1.0, lerpf(0.1, 0.45, blizzard_factor)).normalized()
-		snow_particles.gravity = Vector3(lerpf(0.5, 8.0, blizzard_factor), -2.5, lerpf(0.2, 2.0, blizzard_factor))
+		snow_particles.speed_scale = lerpf(0.75, 1.35, blizzard_factor) if sim_running else 0.0
+		snow_particles.direction = Vector3(lerpf(0.2, 2.0, blizzard_factor), -0.85, lerpf(0.1, 0.50, blizzard_factor)).normalized()
+		snow_particles.gravity = Vector3(lerpf(0.5, 10.0, blizzard_factor), -2.5, lerpf(0.2, 2.5, blizzard_factor))
 		snow_particles.initial_velocity_min = lerpf(3.2, 7.5, blizzard_factor)
 		snow_particles.initial_velocity_max = lerpf(6.8, 12.0, blizzard_factor)
 	if blizzard_streaks != null:
 		var show_streaks := blizzard_factor >= 0.30
 		blizzard_streaks.visible = show_streaks
-		blizzard_streaks.speed_scale = lerpf(1.0, 1.75, blizzard_factor) if (show_streaks and main.sim.get_speed() > 0) else 0.0
+		blizzard_streaks.speed_scale = lerpf(1.0, 1.65, blizzard_factor) if (show_streaks and sim_running) else 0.0
 		if blizzard_streak_mat != null:
-			blizzard_streak_mat.albedo_color = Color(0.90, 0.95, 1.0, clampf((blizzard_factor - 0.25) / 0.55, 0.0, 0.72))
+			var streak_a := clampf((blizzard_factor - 0.25) / 0.55, 0.0, 0.32) * (1.0 if sim_running else 0.45)
+			blizzard_streak_mat.albedo_color = Color(0.90, 0.95, 1.0, streak_a)
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
 	if absf(day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
@@ -329,7 +332,7 @@ func update_audio_and_fire_lights(delta: float) -> void:
 	_flicker_time += delta
 	if audio != null:
 		var eco_a: PackedFloat32Array = main.sim.get_economy_snapshot()
-		var raiders_live: bool = eco_a.size() >= 30 and eco_a[28] > 0.5
+		var raiders_live: bool = eco_a.size() >= 30 and eco_a[29] > 0.5
 		audio.set_state(main.sim.get_speed() == 0, main.sim.get_climate_tier(), raiders_live)
 		if main._camera_rig != null:
 			audio.set_zoom(main._camera_rig.zoom_t)
@@ -398,7 +401,7 @@ func update_audio_and_fire_lights(delta: float) -> void:
 	if headlight_spots.size() > 0:
 		var tier: int = main.sim.get_climate_tier()
 		var blizz := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
-		var spot_energy := lerpf(4.4, 1.15, day_blend) + blizz * 1.1
+		var spot_energy := lerpf(4.2, 0.38, day_blend) + blizz * 1.2
 		var v_cands: Array = []
 		for vk_spec in [[30, 0.0], [48, 0.0], [50, 0.0], [46, 1.0], [39, 1.0], [49, 2.0]]:
 			var vk: int = vk_spec[0]; var prio: float = vk_spec[1]
@@ -440,6 +443,8 @@ func apply_graphics_preset(preset: String) -> void:
 		main._sun_light.directional_shadow_max_distance = 72.0 if is_deck else 96.0
 	max_hearth_lights = 3 if is_deck else 6
 	max_streetlamp_lights = 3 if is_deck else 6
+	if main.world_renderer != null:
+		main.world_renderer.invalidate_render_caches()
 	var vp := main.get_viewport()
 	if vp != null:
 		vp.scaling_3d_scale = 0.75 if is_deck else 1.0

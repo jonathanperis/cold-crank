@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (v4 organic human sculpt + zero-outline photorealistic 5-view repaint matched to `#38 cit_worker`; 360° & connected 3D audited; approved 2026-12-25)  
 **Category:** Citizens (`5` total · `#39` of `49` — 2nd citizen using v2 organic human helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Specialist · High-tech facility operator, hospital medic & Cold Crank purger  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) (coat hem `Z = 0.272 m`, side pouches tucked to `|x| <= 0.1339 < 0.138` arm-swing threshold).
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs (render/mount helpers)`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) (coat hem `Z = 0.272 m`, side pouches tucked to `|x| <= 0.1339 < 0.138` arm-swing threshold).
 
 ## Dossier Images
 
@@ -31,11 +31,11 @@
 | :--- | :--- | :--- |
 | `VisualKind` | `VisualKind.CitizenEngineer = 11` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:64`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Engineer = 1` · `SIM_CLASS_ENGINEER` | `src/game/localization/strings.csv:74`, `LocalizationTable.cs:24` |
-| Accent Color | Cyan `(0.247, 0.820, 0.910)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2852` |
+| Accent Color | Cyan `(0.247, 0.820, 0.910)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs (render/mount helpers)` |
 | Training Building | `bld_tech_school` (`40 s`, `0.25×` self-taught, `maxCap = 14`) | `SimulationWorld.cs:633`, `HospitalAndTrainingSystem.cs:186-254` |
 | Required Staffing | `bld_hospital` (`2`), `bld_radar` (`1`), `bld_chemical_plant` (`1`), `bld_additive_refinery` (`1`), `bld_tech_school` (`1`), `bld_ammo_factory` (`1`), `bld_dual_factory` (`1`) | `src/ColdCrank.Simulation/Data/BuildingCatalog.cs` |
 | Hospital / Purge Role | `+1.2 * engRatio °C/s` recovery · `RoutinePhase.PurgingColdCrank` | `HospitalAndTrainingSystem.cs:90` |
-| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs:3456,3465`, `postprocess_glb.py:76` |
+| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs (render/mount helpers)`, `postprocess_glb.py:76` |
 
 ## Hero v4 Organic Human Build, Zero-Outline Repaint & Bake Metrics
 

@@ -37,10 +37,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
 
         Environment.SetEnvironmentVariable("SteamAppId", _appId.ToString());
         string baseDir = AppContext.BaseDirectory;
-        string? asmDir = Path.GetDirectoryName(typeof(SteamPlatformServices).Assembly.Location);
-        string[] probeDirs = !string.IsNullOrEmpty(asmDir) && asmDir != baseDir
-            ? new[] { asmDir, baseDir, Path.Combine(baseDir, "bin") }
-            : new[] { baseDir, Path.Combine(baseDir, "bin") };
+        string[] probeDirs = new[] { baseDir, Path.Combine(baseDir, "bin") };
         string[] names = OperatingSystem.IsWindows()
             ? new[] { "steam_api64.dll", "steam_api.dll" }
             : OperatingSystem.IsMacOS()
@@ -94,6 +91,10 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
             NativeLibrary.Free(_libHandle);
             _libHandle = 0;
         }
+        else if (_nativeActive)
+        {
+            _libHandleOwned = _libHandle;
+        }
     }
 
     public uint AppId => _appId;
@@ -119,22 +120,32 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
         }
     }
 
+    private nint _libHandleOwned;
+
     public void Shutdown()
     {
         lock (_lifecycleLock)
         {
-            if (_shutdownDone || !_nativeActive) return;
+            if (_shutdownDone) return;
             _shutdownDone = true;
+            bool wasActive = _nativeActive;
             _nativeActive = false;
-            try { if (_apiShutdown != null) _apiShutdown(); } catch { }
+            try { if (wasActive && _apiShutdown != null) _apiShutdown(); } catch { }
+            nint h = _libHandleOwned;
+            _libHandleOwned = 0;
+            if (h != 0)
+            {
+                try { NativeLibrary.Free(h); } catch { }
+            }
         }
     }
 
     public void UnlockAchievement(string achievementId)
     {
-        if (string.IsNullOrEmpty(achievementId)) return;
+        if (!NullPlatformServices.IsValidAchievementId(achievementId)) return;
         lock (_unlockLock)
         {
+            if (_unlocked.Count >= 32) return;
             for (int i = 0; i < _unlocked.Count; i++)
             {
                 if (string.Equals(_unlocked[i], achievementId, StringComparison.Ordinal)) return;
@@ -154,7 +165,6 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
                     if (!ok || _storeStats(stats) == 0) return;
                 }
             }
-            if (_unlocked.Count >= 32) return;
             _unlocked.Add(achievementId);
         }
     }
@@ -171,6 +181,10 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
 
     public static uint ReadConfiguredAppId()
     {
+        if (!string.Equals(Environment.GetEnvironmentVariable("COLD_CRANK_STEAM_ENABLED"), "1", StringComparison.Ordinal))
+        {
+            return 0U;
+        }
         string? env = Environment.GetEnvironmentVariable("STEAM_APP_ID");
         if (!string.IsNullOrEmpty(env) && uint.TryParse(env, out uint parsed) && parsed > 0 && parsed != 480U)
         {
@@ -178,21 +192,24 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
         }
         try
         {
-            if (string.Equals(Environment.GetEnvironmentVariable("COLD_CRANK_STEAM_ENABLED"), "1", StringComparison.Ordinal))
+            string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
+            if (File.Exists(baseAppId))
             {
-                string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
-                if (File.Exists(baseAppId))
+                using FileStream fs = File.OpenRead(baseAppId);
+                if (fs.Length > 0 && fs.Length <= 64)
                 {
-                    using FileStream fs = File.OpenRead(baseAppId);
-                    if (fs.Length > 0 && fs.Length <= 64)
+                    byte[] buf = new byte[(int)fs.Length];
+                    int total = 0;
+                    while (total < buf.Length)
                     {
-                        byte[] buf = new byte[(int)fs.Length];
-                        int read = fs.Read(buf, 0, buf.Length);
-                        string txt = System.Text.Encoding.UTF8.GetString(buf, 0, read).Trim();
-                        if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
-                        {
-                            return fileId;
-                        }
+                        int n = fs.Read(buf, total, buf.Length - total);
+                        if (n <= 0) break;
+                        total += n;
+                    }
+                    string txt = System.Text.Encoding.UTF8.GetString(buf, 0, total).Trim();
+                    if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                    {
+                        return fileId;
                     }
                 }
             }

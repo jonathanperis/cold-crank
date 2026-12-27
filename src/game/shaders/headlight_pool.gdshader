@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform float day_blend : hint_range(0.0, 1.0) = 1.0;
+uniform float blizzard_factor : hint_range(0.0, 1.0) = 0.0;
 
 varying vec2 v_uv;
 varying vec4 v_custom;
@@ -21,7 +22,7 @@ void fragment() {
 	float beam2 = smoothstep(half_w, 0.03, dy2);
 	float cones = clamp(max(beam1, beam2) + 0.38 * min(beam1, beam2), 0.0, 1.0);
 	float len_fade = smoothstep(0.0, 0.14, dx) * smoothstep(1.0, 0.16, dx);
-	float strength = cones * len_fade * clamp(v_custom.a, 0.0, 1.0) * mix(0.66, 0.18, day_blend);
+	float strength = cones * len_fade * clamp(v_custom.a, 0.0, 1.0) * clamp(mix(0.62, 0.03, day_blend) + blizzard_factor * 0.26, 0.0, 0.78);
 	if (strength < 0.01) discard;
 	vec3 core_cream = vec3(1.0, 0.92, 0.70);
 	vec3 edge_amber = vec3(1.0, 0.62, 0.20);

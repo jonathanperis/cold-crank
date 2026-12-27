@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (v4 organic human sculpt + zero-outline photorealistic 5-view repaint matched to `#38 cit_worker` & `#39 cit_engineer`; 360° & connected 3D audited; approved 2026-12-25)  
 **Category:** Citizens (`5` total · `#40` of `49` — 3rd citizen using v2 organic human helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Crew · Armored vehicle, snowplow & locomotive operator  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) (coat hem `Z = 0.272 m`, side pouches tucked to analytic max `|x| = 0.1170` body / `0.1216` flap `< 0.138` arm-swing threshold).
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs (render/mount helpers)`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) (coat hem `Z = 0.272 m`, side pouches tucked to analytic max `|x| = 0.1170` body / `0.1216` flap `< 0.138` arm-swing threshold).
 
 ## Dossier Images
 
@@ -31,11 +31,11 @@ Keeping *Cold Crank*'s roads plowed, armored convoys running, and rail stations 
 | :--- | :--- | :--- |
 | `VisualKind` | `VisualKind.CitizenDriver = 12` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:65`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Driver = 2` · `SIM_CLASS_DRIVER` | `src/game/localization/strings.csv:75`, `LocalizationTable.cs:25` |
-| Accent Color | Amber `(0.949, 0.624, 0.239)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2853` |
+| Accent Color | Amber `(0.949, 0.624, 0.239)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs (render/mount helpers)` |
 | Training Building | `bld_driving_center` (`28 s`, `0.25×` self-taught, `maxCap = 10`) | `SimulationWorld.cs:640-646`, `HospitalAndTrainingSystem.cs:186-254` |
 | Required Staffing | `bld_snowplow_garage` (`1`), `bld_driving_center` (`1`), `bld_train_station` (`1`) | `src/ColdCrank.Simulation/Data/BuildingCatalog.cs:135,163,190` |
 | Starting Roster | `6` total (`Garage 1+1`, `DrivingCenter 1 day`, `3` reserve) | `SimulationWorld.cs:1791-1797` |
-| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs:3456,3465`, `postprocess_glb.py:76` |
+| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs (render/mount helpers)`, `postprocess_glb.py:76` |
 
 ## Hero v4 Organic Human Build, Zero-Outline Repaint & Bake Metrics
 

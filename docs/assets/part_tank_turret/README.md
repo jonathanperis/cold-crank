@@ -12,7 +12,7 @@ Both the Medium Tank and Trench Tank share a standardized modular winter-pattern
 
 ## What It Does
 
-- Articulated gun turret mounted atop **both** `veh_medium_tank` (`VisualKind.VehicleMediumTank`, **`Y = 0.87 m`**) and `veh_trench_tank` (`VisualKind.VehicleTrenchTank`, **`Y = 0.84 m`**), `scale = 0.82` (`SimBridgeNode.cs:3928-3949`).
+- Articulated gun turret mounted atop **both** `veh_medium_tank` (`VisualKind.VehicleMediumTank`, **`Y = 0.87 m`**) and `veh_trench_tank` (`VisualKind.VehicleTrenchTank`, **`Y = 0.84 m`**), `scale = 0.82` (`SimBridgeNode.cs (render/mount helpers)`).
 - Active only when `world.IsM5Enabled`; tracks the nearest hostile via `AimAngleToNearestHostile` regardless of cold-stall/gelification state.
 - Strictly non-emissive (`has_emit=False`). Pair with [`veh_medium_tank`](../veh_medium_tank/README.md) and [`veh_trench_tank`](../veh_trench_tank/README.md).
 
@@ -20,9 +20,9 @@ Both the Medium Tank and Trench Tank share a standardized modular winter-pattern
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 9` (`ARTICULATED_GLB_MAP[9]`) | `SimBridgeNode.cs:3926`, `main.gd` |
-| Host Vehicles & Mount | `veh_medium_tank` (**`Y = 0.87 m`**) & `veh_trench_tank` (**`Y = 0.84 m`**) · `scale = 0.82` | `SimBridgeNode.cs:3945-3946` |
-| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs:3940-3942` |
+| Articulated Kind ID | `partKind = 9` (`ARTICULATED_GLB_MAP[9]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd` |
+| Host Vehicles & Mount | `veh_medium_tank` (**`Y = 0.87 m`**) & `veh_trench_tank` (**`Y = 0.84 m`**) · `scale = 0.82` | `SimBridgeNode.cs (render/mount helpers)` |
+| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_tank_turret.py` |
 
@@ -50,5 +50,5 @@ Both the Medium Tank and Trench Tank share a standardized modular winter-pattern
 
 - **Geometry & Silhouette Parity:** Elongated sloped riveted polygonal turret grounded on a toothed azimuth race ring at `Y = 0.000`, heavy cast-steel mantlet with coax MG stub (`-Y`) and dark gunner sight slot (`+Y`), long tapered cannon ending in a chunky double-baffle muzzle brake with soot-darkened vents and hollow bore, raised commander cupola (`+Y`) with dark vision slits & tall vertical whip antenna, lower loader hatch (`-Y`), forward periscope, roof vent cap, side grab rails, rear beveled stowage bin with vertical clasp straps, and flanking canted X-embossed armored jerrycans match `01_concept_alone.jpg` and `03_turnaround_angles.jpg` cleanly across all 360° views.
 - **Material & Lighting:** Matte dark winter slate-gunmetal tone-matched across **both** heavy tank hulls (`B-R=+0.020`), fine rivets, subtle warm rust streaks, oily gear grime, soot-darkened muzzle vents/bore, and light frost dusting read crisply with **`0 px` white-edge leak (`> 0.85`)** and zero back-face holes.
-- **Dual-Tank Connected Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs:3945-3946` heights (`scale = 0.82`) on **both** `veh_medium_tank` (**`Y = 0.870 m`**, TR close-up showing the double-baffle muzzle brake, coax MG stub, and 24-bolt race collar) and `veh_trench_tank` (**`Y = 0.840 m`**, BL close-up showing the rear stowage bin, canted X-jerrycans, whip antenna, and 24-bolt race collar), backed by `#43 bld_rival_outpost`, `Y = 0.880 m` diesel pipe line, `#23 bld_bunker`, `#22 bld_ruined`, `#41 cit_soldier` ×2, and `#42 cit_militia`.
+- **Dual-Tank Connected Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs (render/mount helpers)` heights (`scale = 0.82`) on **both** `veh_medium_tank` (**`Y = 0.870 m`**, TR close-up showing the double-baffle muzzle brake, coax MG stub, and 24-bolt race collar) and `veh_trench_tank` (**`Y = 0.840 m`**, BL close-up showing the rear stowage bin, canted X-jerrycans, whip antenna, and 24-bolt race collar), backed by `#43 bld_rival_outpost`, `Y = 0.880 m` diesel pipe line, `#23 bld_bunker`, `#22 bld_ruined`, `#41 cit_soldier` ×2, and `#42 cit_militia`.
 - **Paid API / fal.ai Spend:** `$0.00`

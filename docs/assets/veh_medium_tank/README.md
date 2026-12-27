@@ -16,7 +16,7 @@ Light half-tracks cannot crack fortified rival bunkers or withstand enemy armor 
 - Heavy armored combat vehicle (`SpawnMediumTank`, `SimulationWorld.cs:913-934`; initial player hero tank spawned at `(20.5, 2.0)` facing west at `SimulationWorld.cs:1027-1028`).
 - Carries `220 HP`, `26` damage per shell at `18`-tile range (`1.4 s` cooldown), `24 / 32` ammo, `80 / 80 L` `AdditiveDiesel` tank, and `4.0` tiles/s speed (`FactionId = 0`, `IsMilitarySelectable = 1`).
 - Uses the heavy armor collision radius (`1.35 m`; `SpatialCollisionSystem.cs:62-65`).
-- Dynamically mounts the separately articulated tank turret (`ARTICULATED_GLB_MAP[9] = "part_tank_turret"`, `main.gd (post-Wave 2B controllers)`) flush on the widened bolted turret race collar at `(px, 0.87f, pz)`, scale `0.82`, rotating to engage the nearest hostile even when gelified (`SimBridgeNode.cs:3926-3946`). Rebuilt `libcoldcrank.dylib` to match the updated `0.87f` seating height.
+- Dynamically mounts the separately articulated tank turret (`ARTICULATED_GLB_MAP[9] = "part_tank_turret"`, `main.gd (post-Wave 2B controllers)`) flush on the widened bolted turret race collar at `(px, 0.87f, pz)`, scale `0.82`, rotating to engage the nearest hostile even when gelified (`SimBridgeNode.cs (render/mount helpers)`). Rebuilt `libcoldcrank.dylib` to match the updated `0.87f` seating height.
 
 ## Simulation Specifications (from C# Source)
 
@@ -26,7 +26,7 @@ Light half-tracks cannot crack fortified rival bunkers or withstand enemy armor 
 | Combat Profile | `220 HP` · `26` dmg · `18` tile range · `1.4 s` cooldown · `24 / 32` ammo | `SimulationWorld.cs:921-925` |
 | Fuel & Mobility | `80 / 80 L` `AdditiveDiesel` · `4.0` tiles/s | `SimulationWorld.cs:917-920` |
 | Collision Radius | `1.35 m` (heavy armor vehicle class) | `SpatialCollisionSystem.cs:62-65` |
-| Articulated Turret | `part_tank_turret` at `(px, 0.87f, pz)`, scale `0.82` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3926-3946` |
+| Articulated Turret | `part_tank_turret` at `(px, 0.87f, pz)`, scale `0.82` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs (render/mount helpers)` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -64,5 +64,5 @@ Light half-tracks cannot crack fortified rival bunkers or withstand enemy armor 
 
 Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png):
 
-- **Live Turret Seating (`SimBridgeNode.cs:3944-3945`, `ty = 0.87 m, scale = 0.82`):** Eliminated the legacy `8.0 cm` floating air gap and `8.6 cm` radial overhang by lowering `VehicleMediumTank` mount height from `0.95f` → `0.87f` (leaving `VehicleTrenchTank` unchanged until Asset `#34`) and widening the hull race collar. Foreground Unit A (`+42°` traverse) confirms flush contact and 24 clamping bolts framing the toothed race ring; Unit B (`+164°` aft traverse) proves clean clearance over the transverse rear blue fuel drum (`1.047 m`) and twin curved exhaust stacks (`1.124 m`).
+- **Live Turret Seating (`SimBridgeNode.cs (render/mount helpers)`, `ty = 0.87 m, scale = 0.82`):** Eliminated the legacy `8.0 cm` floating air gap and `8.6 cm` radial overhang by lowering `VehicleMediumTank` mount height from `0.95f` → `0.87f` (leaving `VehicleTrenchTank` unchanged until Asset `#34`) and widening the hull race collar. Foreground Unit A (`+42°` traverse) confirms flush contact and 24 clamping bolts framing the toothed race ring; Unit B (`+164°` aft traverse) proves clean clearance over the transverse rear blue fuel drum (`1.047 m`) and twin curved exhaust stacks (`1.124 m`).
 - **Frontier Breakthrough (`ASSET_CONNECTED_OK count=15`):** Two Medium Tanks advancing with `#30 veh_halftrack` + `#44` and two `cit_soldier` escorts against `#28 bld_rival_outpost` (fed by its `-Z` `Y = 0.880 m` heated diesel supply line), `#32 veh_nomad_raider` + `#45`, and `#22 bld_ruined`.

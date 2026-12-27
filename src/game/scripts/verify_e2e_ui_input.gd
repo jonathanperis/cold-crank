@@ -205,8 +205,17 @@ func _process(_delta: float) -> bool:
 			if sim.get_selected_combat_count() <= 0:
 				_fail("Rotated box-select failed to select any combat unit.")
 				return true
+			var sq_pre: PackedFloat32Array = sim.get_archetype_multimesh_buffer(40)
+			var sq_pos0 := Vector2(sq_pre[3], sq_pre[11]) if sq_pre.size() >= 12 else Vector2.ZERO
 			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, true)
 			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, false)
+			var sq_summary_pre: String = sim.get_selected_units_summary()
+			sim.step_real_time(1.5)
+			var sq_post: PackedFloat32Array = sim.get_archetype_multimesh_buffer(40)
+			var sq_pos1 := Vector2(sq_post[3], sq_post[11]) if sq_post.size() >= 12 else Vector2.ZERO
+			if sq_pre.size() >= 12 and sq_post.size() >= 12 and sq_pos1.distance_to(sq_pos0) < 0.05 and sq_summary_pre == sim.get_selected_units_summary():
+				_fail("RMB unit order produced no movement or state change (p0=%s p1=%s)." % [str(sq_pos0), str(sq_pos1)])
+				return true
 			var well_ent: int = sim.get_entity_at_tile(-16, -8)
 			if well_ent == 0:
 				_fail("Placed Oil Well missing for Demolish test.")
@@ -219,6 +228,35 @@ func _process(_delta: float) -> bool:
 				_fail("Demolish did not refund Steel.")
 				return true
 			print("PASS e2e_rotated_box_select_rmb_and_demolish")
+			_phase = 25
+			_wait_frames = 2
+			return false
+		25:
+			# Phase 2.5: Clear combat selection so build_dock exits inspect mode, then test gamepad DPAD + A
+			_scene.input_ctrl.clear_selection()
+			hud.refresh_hud()
+			hud.build_dock.grab_focus()
+			_push_joy_btn(JOY_BUTTON_DPAD_RIGHT, true)
+			_push_joy_btn(JOY_BUTTON_DPAD_RIGHT, false)
+			_push_joy_btn(JOY_BUTTON_A, true)
+			_push_joy_btn(JOY_BUTTON_A, false)
+			if not _scene.input_ctrl.build_mode:
+				_fail("Gamepad DPAD_RIGHT + A inside focused build_dock did not enter build mode (inspect=%s slot=%d)." % [str(hud.build_dock._inspect_mode), int(hud.build_dock._hovered_slot_idx)])
+				return true
+			_push_key(KEY_ESCAPE, true)
+			_push_key(KEY_ESCAPE, false)
+			# Verify manual pause is preserved when opening & closing System modal
+			_scene.input_ctrl.set_speed(0)
+			_scene.session_ctrl.toggle_system_menu()
+			if not hud.system_open or sim.get_speed() != 0:
+				_fail("toggle_system_menu failed to open paused.")
+				return true
+			_scene.session_ctrl.toggle_system_menu()
+			if hud.system_open or sim.get_speed() != 0:
+				_fail("toggle_system_menu failed to preserve manual pause (speed=%d)." % sim.get_speed())
+				return true
+			_scene.input_ctrl.set_speed(1)
+			print("PASS e2e_gamepad_dock_and_pause_preserve")
 			_phase = 3
 			_wait_frames = 2
 			return false
@@ -259,6 +297,12 @@ func _process(_delta: float) -> bool:
 			_click_control_center(cb_btn)
 			if not hud.colorblind_mode or not FileAccess.file_exists("user://settings.cfg"):
 				_fail("Clicking colorblind button did not enable mode and auto-save settings.cfg (cb=%s rect=%s vp=%s)." % [str(hud.colorblind_mode), str(cb_btn.get_global_rect()), str(root.size)])
+				return true
+			# Verify settings.cfg reload actually restores colorblind_mode == true
+			hud.set_colorblind_mode(false)
+			_scene.session_ctrl.load_settings()
+			if not hud.colorblind_mode:
+				_fail("load_settings() did not restore colorblind_mode=true from settings.cfg.")
 				return true
 			_click_control_center(cb_btn)
 			if hud.colorblind_mode:
@@ -397,13 +441,20 @@ func _process(_delta: float) -> bool:
 			if lbl == "1280x720@1.00" and not hud.onboarding_panel.visible:
 				_fail("onboarding_panel should be visible at 1280x720@1.00.")
 				return true
-			if lbl == "1280x720@1.50":
+			if lbl == "1280x800@1.25" or lbl == "1280x720@1.50":
 				if hud.milestones_panel.visible and hud.diplo_panel.visible:
-					_fail("Compact 1280x720@1.50 should keep right drawers mutually exclusive.")
+					_fail("Compact %s should keep right drawers mutually exclusive." % lbl)
 					return true
+				_click_control_center(hud.milestones_btn)
+				var ms_after: bool = hud.milestones_panel.visible
+				var dip_after_ms: bool = hud.diplo_panel.visible
+				_click_control_center(hud.diplo_btn)
 				var active_dr: Control = hud.diplo_panel if hud.diplo_panel.visible else hud.milestones_panel
-				if active_dr.visible and active_dr.size.y < 140.0:
-					_fail("Compact 1280x720@1.50 right drawer crushed: h=%.1f" % active_dr.size.y)
+				if not active_dr.visible or (hud.milestones_panel.visible and hud.diplo_panel.visible) or (ms_after and dip_after_ms):
+					_fail("Compact %s drawer toggle exclusivity failed." % lbl)
+					return true
+				if active_dr.size.y < 140.0:
+					_fail("Compact %s right drawer crushed: h=%.1f" % [lbl, active_dr.size.y])
 					return true
 			if not _check_layout_no_overlap(lbl):
 				return true

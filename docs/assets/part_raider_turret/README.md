@@ -12,7 +12,7 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 
 ## What It Does
 
-- Articulated gun turret mounted atop every hostile `veh_nomad_raider` (`FactionId == 1`) at `Y = 0.90 m`, **`aft offset = -0.64 m`**, `scale = 0.78` (`SimBridgeNode.cs:3616-3638`).
+- Articulated gun turret mounted atop every hostile `veh_nomad_raider` (`FactionId == 1`) at `Y = 0.90 m`, **`aft offset = -0.64 m`**, `scale = 0.78` (`SimBridgeNode.cs (render/mount helpers)`).
 - Automatically rotates toward the nearest player hostile via `AimAngleToNearestHostile` even when cold-stalled or gelified.
 - Strictly non-emissive (`has_emit=False`). Pair with [`veh_nomad_raider`](../veh_nomad_raider/README.md).
 
@@ -20,9 +20,9 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 3` (`ARTICULATED_GLB_MAP[3]`) | `SimBridgeNode.cs:3616`, `main.gd (post-Wave 2B controllers)` |
-| Host Vehicle & Mount | `veh_nomad_raider` · `Y = 0.90 m` · `aft offset = -0.64 m` · `scale = 0.78` | `SimBridgeNode.cs:3631-3637` |
-| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs:3630,3636` |
+| Articulated Kind ID | `partKind = 3` (`ARTICULATED_GLB_MAP[3]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
+| Host Vehicle & Mount | `veh_nomad_raider` · `Y = 0.90 m` · `aft offset = -0.64 m` · `scale = 0.78` | `SimBridgeNode.cs (render/mount helpers)` |
+| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_raider_turret.py` |
 
@@ -50,5 +50,5 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 
 - **Geometry & Silhouette Parity:** Steeply sloped riveted scrap-steel turret grounded on a bolted circular bearing ring at `Y = 0.000`, 4 flush-tilted bolted weld patch plates, front-left dark recessed vision slit, slightly `-Y`-offset boxy mantlet with perforated cooling-jacket autocannon barrel, flared notched flash hider with hollow soot-black inner bore, under-barrel gas cylinder rod, external `+Y` cylindrical drum ammo magazine in U-cradle with curved gleaming brass cartridge feed belt, propped-open hinged roof hatch with grab handle over a deep soot-black open interior well, roof ventilator cap, and flush rear hinged access door with strap hinges & latch bar match `01_concept_alone.jpg` and `03_turnaround_angles.jpg` cleanly across all 360° views.
 - **Material & Lighting:** Heavily weathered oxidized rust-brown and dark scavenged gunmetal with soot-scorched barrel perforations, brushed-brass cartridge belt links, oily bearing-ring grime, and zero glow read cleanly with zero back-face holes and `luma > 0.95: 1 px`.
-- **Connected 3D Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs:3633-3637` coordinates (`aftOffset = -0.64 m`, `Y = 0.900 m`, `scale = 0.78`) inside `veh_nomad_raider`'s 16-bolt salvaged collar. TR close-up showcases the drum magazine, gleaming brass cartridge feed belt, perforated barrel, notched flash hider, and open hatch; BL confirms the rear hinged door, open U-cutout, and full 360° clearance over the cab roof grid rack and tall exhaust stack facing `#30 veh_halftrack` + `#44 part_halftrack_turret`, `#41 cit_soldier` ×2, and `#23 bld_bunker`.
+- **Connected 3D Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs (render/mount helpers)` coordinates (`aftOffset = -0.64 m`, `Y = 0.900 m`, `scale = 0.78`) inside `veh_nomad_raider`'s 16-bolt salvaged collar. TR close-up showcases the drum magazine, gleaming brass cartridge feed belt, perforated barrel, notched flash hider, and open hatch; BL confirms the rear hinged door, open U-cutout, and full 360° clearance over the cab roof grid rack and tall exhaust stack facing `#30 veh_halftrack` + `#44 part_halftrack_turret`, `#41 cit_soldier` ×2, and `#23 bld_bunker`.
 - **Paid API / fal.ai Spend:** `$0.00`

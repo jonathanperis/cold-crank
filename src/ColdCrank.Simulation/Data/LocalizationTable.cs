@@ -233,6 +233,7 @@ public static class LocalizationTable
         ["SIM_MS_FIRES"] = "Chemical fires",
         ["SIM_MS_RUINS"] = "Ruins created",
         ["SIM_MS_RUIN_POLICY"] = "Ruin Policy (D0)",
+        ["SIM_MS_SANDBOX_FREEPLAY"] = "Sandbox Freeplay — No win/loss timers",
 
         // M5 Frontier, Trains, Rivals & Diplomacy
         ["SIM_BLD_TRAIN_STATION"] = "Train Station",
@@ -246,6 +247,7 @@ public static class LocalizationTable
         ["SIM_FAC_NOMADS"] = "Nomads",
         ["SIM_FAC_TRENCH"] = "Trench State",
         ["SIM_FAC_CONSORTIUM"] = "Rail Consortium",
+        ["SIM_FAC_PLAYER"] = "Expedition",
         ["SIM_DIP_HOSTILE"] = "HOSTILE",
         ["SIM_DIP_TRUCE"] = "TRUCE",
         ["SIM_DIP_TRADE"] = "TRADE",

@@ -315,19 +315,27 @@ func set_volumes(master_db: float, ambience_scale: float, sfx_scale: float, musi
 		_apply_ambience_mix()
 
 
+var _cue_last_ms: Dictionary = {}
+
+
+func clear_delayed_cues() -> void:
+	_delayed_cues.clear()
+	_cue_last_ms.clear()
+
+
 func trigger_ui_confirm() -> void:
-	if _is_headless or _ui_player == null or _ui_confirm == null: return
+	if _is_headless or _ui_player == null or _ui_confirm == null or _sfx_scale <= 0.0001 or _master_db <= -47.9: return
 	_ui_player.stream = _ui_confirm
 	_ui_player.pitch_scale = 1.0
-	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.65)), -60.0, 0.0)
+	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.65)), -80.0, 0.0)
 	_ui_player.play()
 
 
 func trigger_ui_error() -> void:
-	if _is_headless or _ui_player == null or _ui_error == null: return
+	if _is_headless or _ui_player == null or _ui_error == null or _sfx_scale <= 0.0001 or _master_db <= -47.9: return
 	_ui_player.stream = _ui_error
 	_ui_player.pitch_scale = 1.0
-	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.72)), -60.0, 0.0)
+	_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.72)), -80.0, 0.0)
 	_ui_player.play()
 
 
@@ -336,14 +344,19 @@ func trigger_cue(cue_kind: int) -> void:
 
 
 func trigger_cue_3d(cue_kind: int, world_x: float, world_z: float, intensity: float = 1.0) -> void:
-	if _is_headless or cue_kind <= 0:
+	if _is_headless or cue_kind <= 0 or _sfx_scale <= 0.0001 or _master_db <= -47.9:
 		return
+	var now_ms := Time.get_ticks_msec()
+	var prev_ms: int = int(_cue_last_ms.get(cue_kind, -1000))
+	if now_ms - prev_ms < 60:
+		return
+	_cue_last_ms[cue_kind] = now_ms
 	if cue_kind == 10 and _ui_player != null:
 		var ui_s: AudioStream = _cue_streams.get(10) as AudioStream
 		if ui_s != null:
 			_ui_player.stream = ui_s
 			_ui_player.pitch_scale = _rng.randf_range(0.96, 1.04)
-			_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.75)), -60.0, 0.0)
+			_ui_player.volume_db = clampf(linear_to_db(maxf(0.0001, _sfx_scale * 0.75)), -80.0, 0.0)
 			_ui_player.play()
 		return
 	if cue_kind == 11:
@@ -391,8 +404,10 @@ func _play_3d_now(cue_kind: int, world_x: float, world_z: float, intensity: floa
 	voice.pitch_scale = _rng.randf_range(0.94, 1.06)
 	var db_jitter := _rng.randf_range(-1.5, 1.5)
 	var pause_duck := 0.35 if _paused else 1.0
-	var linear_gain := clampf(_sfx_scale * intensity * pause_duck, 0.0001, 2.0)
-	voice.volume_db = clampf(linear_to_db(linear_gain) + db_jitter, -60.0, 2.0)
+	var linear_gain := clampf(_sfx_scale * intensity * pause_duck, 0.0, 2.0)
+	if linear_gain <= 0.0001 or _master_db <= -47.9:
+		return
+	voice.volume_db = clampf(linear_to_db(linear_gain) + db_jitter, -80.0, 2.0)
 	voice.play()
 
 	if prio == 3:
@@ -430,8 +445,10 @@ func _process(delta: float) -> void:
 	for stem in _ost_players.keys():
 		var cur_g := float(_ost_gains.get(stem, 0.0))
 		var tgt_g := float(targets.get(stem, 0.0)) * (0.45 if _paused else 1.0)
-		var next_g := lerpf(cur_g, tgt_g, minf(1.0, delta * 1.4))
-		if absf(next_g - cur_g) > 0.002:
+		if absf(cur_g - tgt_g) > 0.0005:
+			var next_g := lerpf(cur_g, tgt_g, minf(1.0, delta * 1.4))
+			if absf(next_g - tgt_g) < 0.002:
+				next_g = tgt_g
 			_ost_gains[stem] = next_g
 			var mp: AudioStreamPlayer = _ost_players[stem]
 			mp.volume_db = -80.0 if (next_g * _music_scale) <= 0.0001 else clampf(linear_to_db(next_g * _music_scale * 0.48), -80.0, 0.0)
@@ -447,7 +464,9 @@ func _apply_ambience_mix() -> void:
 	_mix_dirty = false
 	var master_idx := AudioServer.get_bus_index(BUS_MASTER)
 	if master_idx >= 0 and master_idx < AudioServer.bus_count:
-		AudioServer.set_bus_volume_db(master_idx, _master_db)
+		var muted := _master_db <= -47.9
+		AudioServer.set_bus_mute(master_idx, muted)
+		AudioServer.set_bus_volume_db(master_idx, -80.0 if muted else _master_db)
 	if _amb_bus_idx >= 0 and _amb_bus_idx < AudioServer.bus_count:
 		var duck_db := -6.0 if _paused else (-4.5 * clampf(_duck_timer / 0.85, 0.0, 1.0))
 		AudioServer.set_bus_volume_db(_amb_bus_idx, duck_db)

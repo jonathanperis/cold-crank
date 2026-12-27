@@ -35,7 +35,7 @@ mkdir -p "$ROOT/artifacts"
 "$GODOT_BIN" --headless --path "$ROOT/src/game" --script res://scripts/verify_m4_headless.gd 2>&1 | tee "$OUT_LOG"
 
 grep -q "M4_GODOT_VERIFY_OK" "$OUT_LOG"
-if grep -qE '^ERROR:|^SCRIPT ERROR:' "$OUT_LOG"; then
+if grep -qE '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file' "$OUT_LOG"; then
   echo "ERROR: Godot emitted runtime/script errors during M4 verification." >&2
   exit 1
 fi

@@ -99,12 +99,14 @@ public sealed class CityEconomyState
     public sbyte TrendFood;
     public sbyte TrendChemicals;
     public sbyte TrendAmmo;
+    public sbyte TrendAdditive;
 
     internal float PrevSteel;
     internal float PrevDiesel;
     internal float PrevFood;
     internal float PrevChemicals;
     internal float PrevAmmo;
+    internal float PrevAdditive;
 
     public readonly int[] ThoughtHistogram = new int[16];
     public readonly AlertEntry[] Alerts = new AlertEntry[MaxAlerts];
@@ -117,11 +119,13 @@ public sealed class CityEconomyState
         PrevFood = RawFood + HotMeals;
         PrevChemicals = Chemicals;
         PrevAmmo = Ammo;
+        PrevAdditive = AdditiveDieselStored;
         TrendSteel = 0;
         TrendDiesel = 0;
         TrendFood = 0;
         TrendChemicals = 0;
         TrendAmmo = 0;
+        TrendAdditive = 0;
     }
 
     public void UpdateTrends()
@@ -134,12 +138,14 @@ public sealed class CityEconomyState
         TrendFood = ComputeTrend(foodNow, PrevFood, 0.05f);
         TrendChemicals = ComputeTrend(Chemicals, PrevChemicals, 0.05f);
         TrendAmmo = ComputeTrend(Ammo, PrevAmmo, 0.05f);
+        TrendAdditive = ComputeTrend(AdditiveDieselStored, PrevAdditive, 0.05f);
 
         PrevSteel = Steel;
         PrevDiesel = dieselNow;
         PrevFood = foodNow;
         PrevChemicals = Chemicals;
         PrevAmmo = Ammo;
+        PrevAdditive = AdditiveDieselStored;
     }
 
     private static sbyte ComputeTrend(float now, float prev, float eps)

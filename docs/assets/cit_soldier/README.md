@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (v4 organic human sculpt + zero-outline photorealistic 5-view repaint + rigid two-handed rifle carry shader fix; 360° & connected 3D audited; approved 2026-12-25)  
 **Category:** Citizens (`5` total · `#41` of `49` — 4th citizen using v2 organic human helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Combat · Professional garrison infantry & mobile perimeter rifleman  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with new **`arm_swing_scale = 0.0`** uniform set for armed riflemen (`cit_soldier` kind `13`, `cit_militia` kind `14` in `main.gd (post-Wave 2B controllers)` and `render_asset_connected.gd:186`) — greatcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.298 m`, sling `Z >= 0.278 m`, keeping steel rifle barrels 100% rigid during leg stride.
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs (render/mount helpers)`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with new **`arm_swing_scale = 0.0`** uniform set for armed riflemen (`cit_soldier` kind `13`, `cit_militia` kind `14` in `main.gd (post-Wave 2B controllers)` and `render_asset_connected.gd:186`) — greatcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.298 m`, sling `Z >= 0.278 m`, keeping steel rifle barrels 100% rigid during leg stride.
 
 ## Dossier Images
 
@@ -31,11 +31,11 @@ Regular garrison infantry are *Cold Crank*'s mobile line of defense against Noma
 | :--- | :--- | :--- |
 | `VisualKind` | `VisualKind.CitizenSoldier = 13` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:66`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Soldier = 3` · `SIM_CLASS_SOLDIER` | `src/game/localization/strings.csv:76`, `LocalizationTable.cs:26` |
-| Accent Color | Olive `(0.29, 0.36, 0.30)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2854` |
+| Accent Color | Olive `(0.29, 0.36, 0.30)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs (render/mount helpers)` |
 | Training Building | `bld_barracks` (`TrainDurationSeconds = 32f`) | `SimulationWorld.cs:651` |
 | Combat Stats | `MaxHp=80`, `AttackDamage=9`, `AttackRange=13`, `AttackCooldown=0.85s`, `Ammo=24/30` | `SimulationWorld.cs:873-890` |
 | Starting Squad / Shift | `4` garrison soldiers · `IsMilitarySelectable=1` · exempt from civilian shifts | `SimulationWorld.cs:873-890`, `CitizenRoutineSystem.cs:151` |
-| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs:3456,3465`, `postprocess_glb.py:76` |
+| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs (render/mount helpers)`, `postprocess_glb.py:76` |
 
 ## Hero v4 Organic Human Build, Zero-Outline Repaint & Bake Metrics
 

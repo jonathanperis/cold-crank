@@ -311,32 +311,33 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	append_st_box(st_ps, Vector3(0.0, 1.99, 0.0), Vector3(0.24, 0.12, 0.66), Color(0.15, 0.18, 0.22, 0.80), 0.86)
 	st_ps.generate_normals()
 	var ps_mesh := st_ps.commit(); ps_mesh.surface_set_material(0, brutalist_mat)
-	pipe_stanchion_mmi = _make_dressing_mmi(rig, "PipeStanchionMmi", ps_mesh)
+	pipe_stanchion_mmi = _make_dressing_mmi(rig, "PipeStanchionMmi", ps_mesh, false, true)
 
 	var st_pr := SurfaceTool.new()
 	st_pr.begin(Mesh.PRIMITIVE_TRIANGLES)
-	append_st_box(st_pr, Vector3(0.0, 2.048, 0.0), Vector3(0.42, 0.26, 0.44), Color(0.13, 0.16, 0.20, 0.80), 0.82)
+	append_st_box(st_pr, Vector3(0.0, 2.28, 0.0), Vector3(0.46, 0.52, 0.52), Color(0.13, 0.16, 0.20, 0.80), 0.84)
 	_append_st_cyl(st_pr, Vector3(0.0, 1.024, -0.145), 0.128, 2.048, 6, Color(0.19, 0.22, 0.26, 0.80), 0.80)
 	_append_st_cyl(st_pr, Vector3(0.0, 1.024, 0.145), 0.104, 2.048, 6, Color(0.16, 0.19, 0.23, 0.80), 0.78)
 	append_st_box(st_pr, Vector3(0.0, 1.22, 0.0), Vector3(0.32, 0.06, 0.50), Color(0.13, 0.16, 0.20, 0.80), 0.76)
 	append_st_box(st_pr, Vector3(0.0, 0.14, 0.0), Vector3(0.42, 0.28, 0.66), Color(0.24, 0.27, 0.31, 1.00), 0.76)
 	st_pr.generate_normals()
 	var pr_mesh := st_pr.commit(); pr_mesh.surface_set_material(0, brutalist_mat)
-	pipe_riser_mmi = _make_dressing_mmi(rig, "PipeRiserMmi", pr_mesh)
+	pipe_riser_mmi = _make_dressing_mmi(rig, "PipeRiserMmi", pr_mesh, false, true)
 
 	var st_np := SurfaceTool.new()
 	st_np.begin(Mesh.PRIMITIVE_TRIANGLES)
-	append_st_box(st_np, Vector3(0.0, 0.11, 0.0), Vector3(1.12, 0.22, 1.12), Color(0.18, 0.21, 0.25, 1.00), 0.72)
-	append_st_box(st_np, Vector3(0.0, 0.76, 0.0), Vector3(0.94, 1.12, 0.94), Color(0.24, 0.27, 0.31, 1.00), 0.80)
-	append_st_box(st_np, Vector3(0.0, 1.36, 0.0), Vector3(1.04, 0.12, 1.04), Color(0.13, 0.16, 0.20, 0.80), 0.86)
+	append_st_box(st_np, Vector3(0.0, 0.11, 0.0), Vector3(1.12, 0.22, 1.12), Color(0.16, 0.19, 0.23, 1.00), 0.70)
+	append_st_box(st_np, Vector3(0.0, 0.72, 0.0), Vector3(0.92, 1.04, 0.92), Color(0.20, 0.23, 0.27, 1.00), 0.80)
+	append_st_box(st_np, Vector3(0.0, 1.29, 0.0), Vector3(1.06, 0.12, 1.06), Color(0.12, 0.15, 0.19, 0.82), 0.84)
+	append_st_box(st_np, Vector3(0.0, 1.39, 0.0), Vector3(1.02, 0.10, 1.02), Color(0.10, 0.12, 0.16, 0.84), 0.88)
 	st_np.generate_normals()
 	var np_mesh := st_np.commit(); np_mesh.surface_set_material(0, brutalist_mat)
-	pipe_node_pier_mmi = _make_dressing_mmi(rig, "PipeNodePierMmi", np_mesh)
+	pipe_node_pier_mmi = _make_dressing_mmi(rig, "PipeNodePierMmi", np_mesh, false, true)
 
 	var st_pe := SurfaceTool.new()
 	st_pe.begin(Mesh.PRIMITIVE_TRIANGLES)
-	append_st_box(st_pe, Vector3(0.0, 2.048, 0.0), Vector3(0.48, 0.32, 0.48), Color(0.16, 0.19, 0.23, 0.80), 0.82)
-	append_st_box(st_pe, Vector3(0.0, 2.22, 0.0), Vector3(0.54, 0.045, 0.54), Color(0.12, 0.15, 0.19, 0.80), 0.86)
+	append_st_box(st_pe, Vector3(0.0, 2.28, 0.0), Vector3(0.54, 0.56, 0.54), Color(0.16, 0.19, 0.23, 0.80), 0.82)
+	append_st_box(st_pe, Vector3(0.0, 2.58, 0.0), Vector3(0.60, 0.055, 0.60), Color(0.12, 0.15, 0.19, 0.80), 0.86)
 	st_pe.generate_normals()
 	var pe_mesh := st_pe.commit(); pe_mesh.surface_set_material(0, brutalist_mat)
 	pipe_elbow_mmi = _make_dressing_mmi(rig, "PipeElbowMmi", pe_mesh)
@@ -437,7 +438,7 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 			b_records.append(Vector3(buf[o + 3], buf[o + 11], float(k)))
 			var fvec := Vector2(buf[o + 2], buf[o + 10])
 			b_fwds.append(fvec.normalized() if fvec.length_squared() > 0.01 else Vector2(0.0, 1.0))
-	var sig := "%d_%d_%d_%d" % [b_records.size(), bld_rev, origin_x, origin_y]
+	var sig := "%d_%d_%d_%d_%d" % [b_records.size(), bld_rev, main.world_renderer.last_surf_rev, origin_x, origin_y]
 	if sig == _last_dressing_sig:
 		return
 	_last_dressing_sig = sig
@@ -558,7 +559,7 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var has_next := span_keys.has(ck + step)
 		var has_perp_prev := span_keys.has(ck + back + perp) or span_keys.has(ck + back - perp)
 		var has_perp_next := span_keys.has(ck - back + perp) or span_keys.has(ck - back - perp)
-		var is_elbow := (i > 0 and absf(absf(pbuf[(i - 1) * 16]) - absf(pbuf[o])) > 0.5)
+		var is_elbow := (has_perp_prev or has_perp_next)
 		if pipe_riser_mmi != null:
 			if not has_prev and not has_perp_prev and riser_map.size() < 256:
 				var rp0 := Vector3(wx, 0.0, wz) + (Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46))

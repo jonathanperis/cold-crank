@@ -14,6 +14,7 @@ public sealed class PipelineNetworkGraph
 {
     private const int ConnectManhattanMax = 8;
     private const int DirectBuildingManhattanMax = 5;
+    internal const float FluidEps = 0.01f;
     private const int CellShift = 3; // 8x8 tile cells => 3x3 scan is mathematically exact for Manhattan <= 8.
     private const int BucketTableSize = 4096;
     private const int BucketMask = BucketTableSize - 1;
@@ -788,6 +789,7 @@ public sealed class PipelineNetworkGraph
         if (n == 0)
         {
             world.Economy.GelifiedPipesCount = 0;
+            LastTickAdditiveDepleted = false;
             return;
         }
 
@@ -825,10 +827,10 @@ public sealed class PipelineNetworkGraph
                     EntityId se = pipeEntities[s];
                     if (!world.DieselReservoirs.Has(se)) continue;
                     ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= 0.05f) continue;
+                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
                     avail += sr.CurrentVolume;
                 }
-                if (avail >= 1.99f)
+                if (avail >= 2.0f - FluidEps)
                 {
                     float remaining = 2.0f;
                     for (int s = 0; s < n && remaining > 0.0001f; s++)
@@ -837,7 +839,7 @@ public sealed class PipelineNetworkGraph
                         EntityId se = pipeEntities[s];
                         if (!world.DieselReservoirs.Has(se)) continue;
                         ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= 0.05f) continue;
+                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
                         float pull = MathF.Min(remaining, sr.CurrentVolume);
                         sr.CurrentVolume -= pull;
                         remaining -= pull;
@@ -846,6 +848,7 @@ public sealed class PipelineNetworkGraph
                     pipeNodes[i].IsGelified = 0;
                     pipeNodes[i].ThawProgress = 0f;
                     pipeNodes[i].CurrentFluid = FluidType.AdditiveDiesel;
+                    world.MarkPipeRenderDirty();
                     anyValveSelfPurged = true;
                     break;
                 }
@@ -885,10 +888,10 @@ public sealed class PipelineNetworkGraph
                     EntityId se = pipeEntities[s];
                     if (!world.DieselReservoirs.Has(se)) continue;
                     ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= 0.05f) continue;
+                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
                     avail += sr.CurrentVolume;
                 }
-                if (avail >= 1.99f)
+                if (avail >= 2.0f - FluidEps)
                 {
                     float remaining = 2.0f;
                     for (int s = 0; s < n && remaining > 0.0001f; s++)
@@ -898,7 +901,7 @@ public sealed class PipelineNetworkGraph
                         EntityId se = pipeEntities[s];
                         if (!world.DieselReservoirs.Has(se)) continue;
                         ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= 0.05f) continue;
+                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
                         float pull = MathF.Min(remaining, sr.CurrentVolume);
                         sr.CurrentVolume -= pull;
                         remaining -= pull;
@@ -907,6 +910,7 @@ public sealed class PipelineNetworkGraph
                     pipeNodes[j].IsGelified = 0;
                     pipeNodes[j].ThawProgress = 0f;
                     pipeNodes[j].CurrentFluid = FluidType.AdditiveDiesel;
+                    world.MarkPipeRenderDirty();
                     anyPurged = true;
                 }
                 else
@@ -963,11 +967,13 @@ public sealed class PipelineNetworkGraph
                     }
                 }
             }
-            else if (b.DefId == (ushort)VisualKind.BuildingRefinery ||
+            else if ((b.DefId == (ushort)VisualKind.BuildingRefinery &&
+                 world.DieselReservoirs.Has(e) &&
+                 world.DieselReservoirs.GetRef(e).CurrentVolume > FluidEps) ||
                 (b.DefId == (ushort)VisualKind.BuildingReserveTank &&
                  world.DieselReservoirs.Has(e) &&
                  world.DieselReservoirs.GetRef(e).Fluid == FluidType.CommonDiesel &&
-                 world.DieselReservoirs.GetRef(e).CurrentVolume > 0.01f))
+                 world.DieselReservoirs.GetRef(e).CurrentVolume > FluidEps))
             {
                 _groupHadCommon[g] = 1;
             }
@@ -1089,11 +1095,11 @@ public sealed class PipelineNetworkGraph
                     res.CurrentVolume += transfer;
                     _groupSupply[g] -= transfer;
                 }
-                if (takeAdd > 0.01f && transfer <= 0.01f && (prevVol <= 0.01f || takeAdd >= prevVol))
+                if (takeAdd > FluidEps && transfer <= FluidEps && (prevVol <= FluidEps || takeAdd >= prevVol))
                 {
                     res.Fluid = FluidType.AdditiveDiesel;
                 }
-                else if (prevVol <= 0.01f && transfer > 0.01f && takeAdd <= 0.01f)
+                else if (transfer > FluidEps && (res.Fluid == FluidType.CommonDiesel || prevVol <= FluidEps || takeAdd <= FluidEps || transfer >= prevVol))
                 {
                     res.Fluid = FluidType.CommonDiesel;
                 }
@@ -1256,13 +1262,7 @@ public sealed class PipelineNetworkGraph
             }
             else if (pipeNodes[i].IsGelified != 0 && tileTemp > -22f)
             {
-                pipeNodes[i].ThawProgress += 12f * dt;
-                if (pipeNodes[i].ThawProgress >= 100f)
-                {
-                    pipeNodes[i].IsGelified = 0;
-                    pipeNodes[i].ThawProgress = 0f;
-                    anyGelChanged = true;
-                }
+                // Natural thaw handled exclusively in PipelineFluidSystem.StepChemicalsAndAdditive (avoid double thawing).
             }
 
             if (pipeNodes[i].IsGelified != 0)
@@ -1312,7 +1312,7 @@ public sealed class PipelineNetworkGraph
                 res.CountdownSeconds = totalAvail / res.ConsumptionPerSecond;
             }
 
-            if (res.CurrentVolume <= 0.001f) b.Flags |= BuildingFlags.StarvedOfFuel;
+            if (res.CurrentVolume <= FluidEps) b.Flags |= BuildingFlags.StarvedOfFuel;
             else b.Flags &= ~BuildingFlags.StarvedOfFuel;
             if (b.Flags != prevFlags) anyBldVisChanged = true;
         }

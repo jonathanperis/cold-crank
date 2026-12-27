@@ -17,6 +17,9 @@ on:
       - "tools/verify-*.sh"
       - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
+      - "tools/assets/build_locales.py"
+      - "LICENSE*"
+      - "src/game/assets/fonts/**"
       - ".github/workflows/ci.yml"
   pull_request:
     paths:
@@ -30,6 +33,9 @@ on:
       - "tools/verify-*.sh"
       - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
+      - "tools/assets/build_locales.py"
+      - "LICENSE*"
+      - "src/game/assets/fonts/**"
       - ".github/workflows/ci.yml"
   workflow_dispatch:
     inputs:
@@ -58,6 +64,8 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Cache .NET 11 SDK
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -154,7 +162,11 @@ jobs:
           sudo install -m 0755 "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
           godot --version
 
-      - name: Verify M0a dotnet == csharpc 0.2.1-alpha parity (50/50)
+      - name: Verify localization CSV & SimLocaleKeys drift
+        shell: bash
+        run: python3 tools/assets/build_locales.py --check
+
+      - name: Verify M0a dotnet == csharpc 0.2.1-alpha parity (52/52)
         shell: bash
         run: bash tools/verify-m0a.sh
 
@@ -166,6 +178,27 @@ jobs:
         if: matrix.os == 'linux'
         shell: bash
         run: bash tools/build-gdextension-sniper.sh
+
+      - name: Audit Mach-O dependencies & arm64 arch (macOS)
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCH_OUT="$(file src/game/bin/libcoldcrank.dylib)"
+          echo "$ARCH_OUT"
+          echo "$ARCH_OUT" | grep -q 'arm64' || { echo "ERROR: libcoldcrank.dylib is not arm64!" >&2; exit 1; }
+          DEPS="$(otool -L src/game/bin/libcoldcrank.dylib | tail -n +2 | awk '{print $1}')"
+          echo "$DEPS"
+          while IFS= read -r d; do
+            [[ -z "$d" ]] && continue
+            case "$d" in
+              @rpath/libcoldcrank.dylib|/usr/lib/*|/System/Library/*) ;;
+              *)
+                echo "ERROR: non-system Mach-O dependency in libcoldcrank.dylib: $d" >&2
+                exit 1
+                ;;
+            esac
+          done <<< "$DEPS"
 
       - name: Run PE/DLL clean-PATH dependency check (Windows)
         if: matrix.os == 'windows'
@@ -201,12 +234,29 @@ jobs:
             echo "ERROR: Godot --import logged script/resource errors!" >&2
             exit 1
           fi
-          for g in verify_m0b_headless.gd verify_m1_headless.gd verify_m2_headless.gd verify_m3_headless.gd verify_m4_headless.gd verify_m5_headless.gd verify_m6_headless.gd verify_m7_headless.gd verify_m8_headless.gd verify_m9_headless.gd verify_e2e_ui_input.gd; do
+          for pair in \
+            "verify_m0b_headless.gd:M0B_GODOT_VERIFY_OK" \
+            "verify_m1_headless.gd:M1_GODOT_VERIFY_OK" \
+            "verify_m2_headless.gd:M2_GODOT_VERIFY_OK" \
+            "verify_m3_headless.gd:M3_GODOT_VERIFY_OK" \
+            "verify_m4_headless.gd:M4_GODOT_VERIFY_OK" \
+            "verify_m5_headless.gd:M5_GODOT_VERIFY_OK" \
+            "verify_m6_headless.gd:M6_GODOT_VERIFY_OK" \
+            "verify_m7_headless.gd:M7_GODOT_VERIFY_OK" \
+            "verify_m8_headless.gd:M8_GODOT_VERIFY_OK" \
+            "verify_m9_headless.gd:M9_GODOT_VERIFY_OK" \
+            "verify_e2e_ui_input.gd:E2E_UI_INPUT_VERIFY_OK"; do
+            g="${pair%%:*}"
+            sentinel="${pair##*:}"
             UD="$RUNNER_TEMP/gd_$g"
             mkdir -p "$UD/data" "$UD/cfg" "$UD/cache"
             OUT="$(XDG_DATA_HOME="$UD/data" XDG_CONFIG_HOME="$UD/cfg" XDG_CACHE_HOME="$UD/cache" \
               godot --headless --path src/game --script "res://scripts/$g" 2>&1)" || { echo "$OUT" >&2; exit 1; }
             echo "$OUT"
+            if ! echo "$OUT" | grep -q "$sentinel"; then
+              echo "ERROR: Godot gate $g missing sentinel $sentinel!" >&2
+              exit 1
+            fi
             if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
               echo "ERROR: Godot gate $g logged script/resource errors!" >&2
               exit 1

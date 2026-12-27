@@ -25,7 +25,7 @@ Confronting rival factions across the frozen frontier does not have to end in sc
 | Wreck Salvage | `36.0 Steel` (`max(6, 80 × 0.45)`) | `CombatAndDestructionSystem.cs:96` |
 | Fuel & Pipeline | `0.25 L/s` diesel · `40 L` tank · `isPipelineNode: true` · `LogisticsPriority.Critical` (`ShiftMode.TwoShifts24h`) | `BuildingCatalog.cs:195-198` |
 | Enemy Drain & Capture | `factionId: 2` drains `0.20 L/s`; capture on `<= 1.0 L` OR `<= 35%` HP w/ friendly unit `<= 18` tiles | `M5WarfareAndDiplomacySystem.cs:490-509` |
-| Capture Reward | Flips rival buildings `<= 16` tiles · subjugates faction (`100` standing) · `+4` Worker refugees (`42` morale) · `ACH_OUTPOST_INTERDICTED` · `+40%` Frontier | `M5WarfareAndDiplomacySystem.cs:528-583`, `InfiniteFrontierSystem.cs:128,142`, `SimBridgeNode.cs:4044` |
+| Capture Reward | Flips rival buildings `<= 16` tiles · subjugates faction (`100` standing) · `+4` Worker refugees (`42` morale) · `ACH_OUTPOST_INTERDICTED` · `+40%` Frontier | `M5WarfareAndDiplomacySystem.cs:528-583`, `InfiniteFrontierSystem.cs:128,142`, `SimBridgeNode.cs (render/mount helpers)` |
 | Shelter Warmth | `+22 °C` warmth (`>= -1 °C` floor) when fueled | `CitizenRoutineSystem.cs:374-382` |
 | Collision Half-Extents | `halfW = 2.15 m`, `halfD = 2.15 m` | `SpatialCollisionSystem.cs:49-52` |
 

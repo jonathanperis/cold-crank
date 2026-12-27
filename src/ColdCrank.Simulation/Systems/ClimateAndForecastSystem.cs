@@ -38,7 +38,7 @@ public static class ClimateAndForecastSystem
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
         {
-            if (buildings[i].DefId != (ushort)VisualKind.BuildingRadar)
+            if (buildings[i].FactionId != 0 || buildings[i].DefId != (ushort)VisualKind.BuildingRadar)
             {
                 continue;
             }
@@ -212,7 +212,8 @@ public static class ClimateAndForecastSystem
         {
             EntityId ve = vEntities[i];
             if (!world.Buildings.Has(ve)) continue;
-            if (world.Buildings.GetRef(ve).DistrictId == districtId && valves[i].IsOpen != 0)
+            ref readonly BuildingComponent vb = ref world.Buildings.GetRef(ve);
+            if (vb.FactionId == 0 && vb.DistrictId == districtId && valves[i].IsOpen != 0)
             {
                 valves[i].InjectedFluid = fluid;
             }

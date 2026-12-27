@@ -12,7 +12,7 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 ## What It Does
 
 - Serves as the canonical diesel coal smoke puff 3D asset reference and M4 asset-gate mesh (`part_smoke_puff.glb`, `<= 8,000 tris`).
-- Emitted by `SimBridgeNode.cs:3824-3929` (`case 8`) across four live sources:
+- Emitted by `SimBridgeNode.cs (render/mount helpers)` (`case 8`) across four live sources:
   1. `ChemicalFires` (`7` rising puffs per fire, downwind drift + ember glow below `p < 0.22`).
   2. Active/critical industrial smokestacks (boilers `2×12`, refineries `12`, foundries/dual/ammo/additive/core/critical `8` puffs, with ember glow on boilers, foundries, dual factories, and refineries).
   3. Delicate white-blue exhaust steam wisps on boilers, canteens, greenhouses, and refineries (`3` wisps each).
@@ -23,11 +23,11 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 8` (`ARTICULATED_GLB_MAP[8]`) | `SimBridgeNode.cs:3824`, `main.gd (post-Wave 2B controllers)` |
-| Fire Plume Puffs | `7` puffs/fire (`s = 0.90 + p × 2.25`) | `SimBridgeNode.cs:3829-3837` |
-| Stack Puffs | `12` (boiler×2, refinery) · `8` (foundry/dual/ammo/addRef/core/crit) | `SimBridgeNode.cs:3863-3881` |
-| Steam Wisps | `3` wisps (boiler, canteen, greenhouse, refinery) | `SimBridgeNode.cs:3885-3900` |
-| Train Exhaust | `6` puffs/active train (`baseY = 2.58` Consortium / `2.16` Armored) | `SimBridgeNode.cs:3903-3926` |
+| Articulated Kind ID | `partKind = 8` (`ARTICULATED_GLB_MAP[8]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
+| Fire Plume Puffs | `7` puffs/fire (`s = 0.90 + p × 2.25`) | `SimBridgeNode.cs (render/mount helpers)` |
+| Stack Puffs | `12` (boiler×2, refinery) · `8` (foundry/dual/ammo/addRef/core/crit) | `SimBridgeNode.cs (render/mount helpers)` |
+| Steam Wisps | `3` wisps (boiler, canteen, greenhouse, refinery) | `SimBridgeNode.cs (render/mount helpers)` |
+| Train Exhaust | `6` puffs/active train (`baseY = 2.58` Consortium / `2.16` Armored) | `SimBridgeNode.cs (render/mount helpers)` |
 | Runtime Replacement | M7 volumetric billboard quads | `WorldRenderer` (archived `.glb`) |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_smoke_puff.py` |

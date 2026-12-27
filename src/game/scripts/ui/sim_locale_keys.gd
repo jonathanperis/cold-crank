@@ -267,4 +267,6 @@ const SIM_KEYS: PackedStringArray = [
 	"SIM_UNIT_TANK",
 	"SIM_UNIT_ARTY",
 	"SIM_UNIT_TRAIN",
+	"SIM_MS_SANDBOX_FREEPLAY",
+	"SIM_FAC_PLAYER",
 ]

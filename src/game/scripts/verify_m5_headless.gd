@@ -65,7 +65,7 @@ func _process(_delta: float) -> bool:
 	for _i in range(40):
 		sim.step_real_time(0.25)
 	var m5: PackedFloat32Array = sim.get_m5_status_snapshot()
-	if m5.size() != 12 or int(m5[0]) != 1 or int(m5[3]) < 1:
+	if m5.size() != 15 or int(m5[0]) != 1 or int(m5[3]) < 1:
 		_fail("Expected operational train and delivered diplomatic deal: size=%d trainOp=%.0f deals=%.0f" % [m5.size(), m5[0], m5[3]])
 		return true
 	print("PASS m5_trains_and_diplomacy trainOp=%.0f deals=%.0f salvos=%.0f" % [m5[0], m5[3], m5[2]])

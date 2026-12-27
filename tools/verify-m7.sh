@@ -18,7 +18,7 @@ fi
 echo "[Godot] Running M7 Brutalist PBR, Sastrugi Snow, Volumetric Fire/Smoke & Combat VFX verification..."
 OUT="$("$GODOT_BIN" --headless --path src/game --script res://scripts/verify_m7_headless.gd 2>&1)"
 echo "$OUT"
-if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|M7_VERIFY_FAIL"; then
+if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can't find file|M7_VERIFY_FAIL"; then
   echo "ERROR: Godot M7 verification reported errors." >&2
   exit 1
 fi

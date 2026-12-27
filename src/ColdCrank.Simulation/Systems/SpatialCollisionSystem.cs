@@ -420,8 +420,8 @@ public static class SpatialCollisionSystem
         float cxA = tileX + 0.5f;
         float czA = tileY + 0.5f;
 
-        // Tactical ice ridges block structures and linear infra (5x5 buildings check radius 2).
-        int ridgeRadius = aLin ? 0 : 2;
+        // Tactical ice ridges block structures and linear infra (5x5 buildings check radius 2; TrainStation checks radius 3).
+        int ridgeRadius = aLin ? 0 : (defId == (ushort)VisualKind.BuildingTrainStation ? 3 : 2);
         for (int oz = -ridgeRadius; oz <= ridgeRadius; oz++)
         {
             for (int ox = -ridgeRadius; ox <= ridgeRadius; ox++)
@@ -612,31 +612,21 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across 4 corners + 4 cardinal probes.
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges via exact integer tile sweep (zero center blind spot).
             bool ridgeHit = false;
-            for (int cyi = -1; cyi <= 1; cyi += 2)
+            int rtx0 = (int)MathF.Floor(vt.CurrX - vr);
+            int rtx1 = (int)MathF.Floor(vt.CurrX + vr);
+            int rtz0 = (int)MathF.Floor(vt.CurrY - vr);
+            int rtz1 = (int)MathF.Floor(vt.CurrY + vr);
+            for (int vtz = rtz0; vtz <= rtz1; vtz++)
             {
-                for (int cxi = -1; cxi <= 1; cxi += 2)
+                for (int vtx = rtx0; vtx <= rtx1; vtx++)
                 {
-                    int vtx = (int)MathF.Floor(vt.CurrX + (cxi * vr * 0.72f));
-                    int vtz = (int)MathF.Floor(vt.CurrY + (cyi * vr * 0.72f));
                     if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
                     {
                         ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
                         ridgeHit = true;
                     }
-                }
-            }
-            for (int dir = 0; dir < 4; dir++)
-            {
-                float ox = dir == 0 ? vr : dir == 1 ? -vr : 0f;
-                float oz = dir == 2 ? vr : dir == 3 ? -vr : 0f;
-                int vtx = (int)MathF.Floor(vt.CurrX + ox);
-                int vtz = (int)MathF.Floor(vt.CurrY + oz);
-                if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
-                {
-                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
-                    ridgeHit = true;
                 }
             }
             if (ridgeHit)
@@ -759,31 +749,21 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across 4 corners + 4 cardinal probes.
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges via exact integer tile sweep (zero center blind spot).
             bool ridgeHit = false;
-            for (int cyi = -1; cyi <= 1; cyi += 2)
+            int rtx0 = (int)MathF.Floor(vt.CurrX - vr);
+            int rtx1 = (int)MathF.Floor(vt.CurrX + vr);
+            int rtz0 = (int)MathF.Floor(vt.CurrY - vr);
+            int rtz1 = (int)MathF.Floor(vt.CurrY + vr);
+            for (int vtz = rtz0; vtz <= rtz1; vtz++)
             {
-                for (int cxi = -1; cxi <= 1; cxi += 2)
+                for (int vtx = rtx0; vtx <= rtx1; vtx++)
                 {
-                    int vtx = (int)MathF.Floor(vt.CurrX + (cxi * vr * 0.72f));
-                    int vtz = (int)MathF.Floor(vt.CurrY + (cyi * vr * 0.72f));
                     if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
                     {
                         ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
                         ridgeHit = true;
                     }
-                }
-            }
-            for (int dir = 0; dir < 4; dir++)
-            {
-                float ox = dir == 0 ? vr : dir == 1 ? -vr : 0f;
-                float oz = dir == 2 ? vr : dir == 3 ? -vr : 0f;
-                int vtx = (int)MathF.Floor(vt.CurrX + ox);
-                int vtz = (int)MathF.Floor(vt.CurrY + oz);
-                if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
-                {
-                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
-                    ridgeHit = true;
                 }
             }
             if (ridgeHit)

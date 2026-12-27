@@ -18,7 +18,7 @@ fi
 echo "[Godot] Running M9 1940s Audio Bank & 3-OS Steam Packaging verification..."
 OUT="$("$GODOT_BIN" --headless --path src/game --script res://scripts/verify_m9_headless.gd 2>&1)"
 echo "$OUT"
-if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|M9_VERIFY_FAIL"; then
+if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can't find file|M9_VERIFY_FAIL"; then
   echo "ERROR: Godot M9 verification reported errors." >&2
   exit 1
 fi

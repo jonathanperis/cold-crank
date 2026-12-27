@@ -15,7 +15,7 @@ When nomad raiders and Trench State armor push down exposed Arctic boulevards, t
 - Serves as an automated/garrisonable defensive emplacement (`CombatUnitComponent`, `InCover = 1`) holding physical ammo reserves and engaging hostile units within `14–16` tiles.
 - Built fresh for `20 Steel` or raised directly on top of a ruined building via `RuinDestiny.FortifyBunker` for `10 Steel` (`CombatAndDestructionSystem.cs:387-412`).
 - Requires `0` mandatory workers and `0` diesel (`isPipelineNode: false`), provides `+22 °C` sheltered warmth (floored at `-1 °C`) for nearby routine checks (`CitizenRoutineSystem.cs:378-383`), and counts as a local ammunition supply anchor (`IsNearSupply`, `CombatAndDestructionSystem.cs:663`).
-- Actively targeted by rival nomad raids (`RivalNomadAISystem.cs:106`) and marked in steel-blue cover overlays on Radar mode `F5` (`SimBridgeNode.cs:3275`).
+- Actively targeted by rival nomad raids (`RivalNomadAISystem.cs:106`) and marked in steel-blue cover overlays on Radar mode `F5` (`SimBridgeNode.cs (render/mount helpers)`).
 
 ## Simulation Specifications (from C# Source)
 

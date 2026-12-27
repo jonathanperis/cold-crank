@@ -65,15 +65,19 @@ public static class InfiniteFrontierSystem
             int roll = rng.NextInt(0, 3);
             if (roll == 0)
             {
-                // Peripheral Nomad camp / oil deposit skirmish
-                world.SpawnNomadRaider(ox, oy, FluidType.AdditiveDiesel);
-                world.SpawnNomadRaider(ox + 3f, oy + 2f, FluidType.CommonDiesel);
+                // Peripheral Nomad camp / oil deposit skirmish (skip spawning raiders once Nomads are subjugated).
+                if (world.FactionDiplomacy[1].Status != DiplomacyStatus.Subjugated)
+                {
+                    world.SpawnNomadRaider(ox, oy, FluidType.AdditiveDiesel);
+                    world.SpawnNomadRaider(ox + 3f, oy + 2f, FluidType.CommonDiesel);
+                }
                 world.SpawnBuilding(ox - 5, oy, (ushort)VisualKind.BuildingOilWell, districtId: 1, factionId: 1);
             }
             else if (roll == 1)
             {
-                // Trench border outpost
+                // Trench border outpost with its own Oil Well supply
                 world.SpawnBuilding(ox, oy, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
+                world.SpawnBuilding(ox - 5, oy, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
                 world.SpawnMediumTank(ox + 4f, oy + 4f, factionId: 2);
             }
             else
@@ -81,7 +85,10 @@ public static class InfiniteFrontierSystem
                 // Salvageable derelict ruin from an earlier failed expedition
                 EntityId ruin = world.SpawnBuilding(ox, oy, (ushort)VisualKind.BuildingReserveTank, districtId: 0, factionId: 0);
                 CombatAndDestructionSystem.CollapseBuildingIntoRuin(world, ruin);
-                world.SpawnNomadRaider(ox - 6f, oy + 4f, FluidType.CommonDiesel);
+                if (world.FactionDiplomacy[1].Status != DiplomacyStatus.Subjugated)
+                {
+                    world.SpawnNomadRaider(ox - 6f, oy + 4f, FluidType.CommonDiesel);
+                }
             }
             return;
         }
@@ -90,6 +97,7 @@ public static class InfiniteFrontierSystem
         if (rng.NextInt(0, 2) == 0)
         {
             world.SpawnBuilding(ox, oy, (ushort)VisualKind.BuildingRivalOutpost, districtId: 2, factionId: 2);
+            world.SpawnBuilding(ox + 6, oy - 2, (ushort)VisualKind.BuildingOilWell, districtId: 2, factionId: 2);
             world.SpawnBuilding(ox - 6, oy + 4, (ushort)VisualKind.BuildingBunker, districtId: 2, factionId: 2);
             EntityId bk = world.FindBuildingAtTile(ox - 6, oy + 4, 1);
             if (bk.IsValid && world.CombatUnits.Has(bk))
