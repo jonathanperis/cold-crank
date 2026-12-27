@@ -243,7 +243,7 @@ public sealed class NavigationGrid
         }
 
         SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
-        if (cell.TerrainKind == 1 && !isStartOrGoal)
+        if (cell.TerrainKind == 1)
         {
             return -1;
         }

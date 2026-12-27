@@ -582,7 +582,7 @@ internal static unsafe class GdApi
         return false;
     }
 
-    public static bool TryReadVariantPackedByteArray(void* argPtr, out byte[] bytes)
+    public static bool TryReadVariantPackedByteArray(void* argPtr, out byte[] bytes, long maxBytes = 16L * 1024L * 1024L)
     {
         bytes = [];
         if (argPtr == null) return false;
@@ -592,11 +592,11 @@ internal static unsafe class GdApi
         try
         {
             long len = GetPackedByteArraySize(&temp);
-            if (len < 0 || len > 16L * 1024L * 1024L)
+            if (len < 0 || len > maxBytes)
             {
                 return false;
             }
-            bytes = ReadManagedBytesFromPacked(&temp);
+            bytes = ReadManagedBytesFromPacked(&temp, maxBytes);
             return true;
         }
         finally
@@ -628,10 +628,10 @@ internal static unsafe class GdApi
         return ret;
     }
 
-    public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr)
+    public static byte[] ReadManagedBytesFromPacked(GdPackedByteArray* arr, long maxBytes = 16L * 1024L * 1024L)
     {
         long len = GetPackedByteArraySize(arr);
-        if (len <= 0 || len > 16L * 1024L * 1024L)
+        if (len <= 0 || len > maxBytes)
         {
             return [];
         }

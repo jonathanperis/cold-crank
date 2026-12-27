@@ -65,7 +65,7 @@
 | **Concrete Tone Match (`-X`)** | `bunker_L_wall [0.565, 0.557, 0.529]` vs. `man_housing_L` avg `[0.568, 0.560, 0.541]` (`<1%` avg sRGB delta via `conc_L_match=(3.35, 3.05, 2.73)`) |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned; `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + reused existing Option A 5-view plates) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=428839`, `archetypes=42`, `pipes=125`, `avg_ms=0.271`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=428839`, `archetypes=42`, `pipes=125`, `avg_ms=0.271`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

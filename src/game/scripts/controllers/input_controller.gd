@@ -125,7 +125,8 @@ func handle_unhandled_input(event: InputEvent) -> void:
 		return
 	if hud.confirm_overlay != null and hud.confirm_overlay.visible:
 		if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
-			hud.confirm_overlay.visible = false
+			if hud.confirm_allow_cancel and not main.session_ctrl.faulted:
+				hud.confirm_overlay.visible = false
 		return
 	if hud.outcome_overlay != null and hud.outcome_overlay.visible:
 		return

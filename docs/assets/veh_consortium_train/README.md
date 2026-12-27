@@ -57,7 +57,7 @@
   - `GDEXT_DLOPEN_OK` (`libcoldcrank.dylib`, `900,704` bytes, `SimBridgeNode.cs` `Y = 0.226f` & `baseY = 2.58f`)
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=26` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=473333 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.289 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=473333 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.289 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

@@ -529,7 +529,7 @@ SIM_SQ_AMMO,Ammo,Mun,Mun,Mun
 SIM_SQ_FUEL,Fuel,Comb,Comb,Dies
 SIM_SQ_WARM,WARM,QUENTE,CAL.,WARM
 SIM_SQ_OFF,OFF,DESL,OFF,AUS
-UI_SYS_DISPLAY_MODE,Display,Tela,Pantalla,Anzeige
+UI_SYS_DISPLAY_MODE,DISPLAY,TELA,PANTALLA,ANZEIGE
 UI_SYS_FULLSCREEN,Fullscreen,Tela Cheia,Pantalla Completa,Vollbild
 UI_SYS_WINDOWED,Windowed,Janela,Ventana,Fenster
 UI_SYS_VSYNC,VSync,VSync,VSync,VSync
@@ -546,3 +546,21 @@ SIM_BLIZZ_AUTO,Auto-Inject,Auto-Injeção,Auto-Inyección,Auto-Einspritz.
 SIM_SEC_NORMAL,Normal,Normal,Normal,Normal
 SIM_SEC_ALARM,Alarm,Alarme,Alarma,Alarm
 SIM_SEC_EVAC,Evacuate,Evacuar,Evacuar,Evakuieren
+SIM_MS_VICTORY,Frontier Victory Progress,Progresso de Vitória na Fronteira,Progreso de Victoria en la Frontera,Grenzsieg-Fortschritt
+SIM_MS_TRAIN,Armored Train,Trem Blindado,Tren Blindado,Panzerzug
+SIM_MS_DEALS,Deals,Acordos,Acuerdos,Abkommen
+SIM_MS_OUTPOST,Outpost,Posto Avançado,Puesto Avanzado,Außenposten
+SIM_STANCE_ATK,Atk-Move,Atq-Mover,Atq-Mover,Angr-Beweg
+SIM_STANCE_HOLD,Hold,Manter,Mantener,Halten
+SIM_STANCE_RETREAT,Retreat,Recuar,Retirada,Rückzug
+SIM_UNIT_PLOW,Snowplow,Limpa-Neve,Quitanieves,Schneepflug
+SIM_UNIT_TRACTOR,Tractor,Trator,Tractor,Traktor
+SIM_UNIT_HT,Half-Track,Meia-Lagarta,Semioruga,Halbkette
+SIM_UNIT_TANK,Tank,Tanque,Tanque,Panzer
+SIM_UNIT_ARTY,Artillery,Artilharia,Artillería,Artillerie
+SIM_UNIT_TRAIN,Train,Trem,Tren,Zug
+UI_SPEC_LOCKED_T2,[LOCKED — Requires Refinery + Boiler + Foundry],[BLOQUEADO — Requer Refinaria + Caldeira + Fundição],[BLOQUEADO — Requiere Refinería + Caldera + Fundición],[GESPERRT — Benötigt Raffinerie + Kessel + Gießerei]
+UI_SPEC_LOCKED_T3,[LOCKED — Requires Chem Plant + Additive Ref + Dual Fac + School],[BLOQUEADO — Requer Química + Ref. Aditivo + Fábr. Dual + Escola],[BLOQUEADO — Requiere Química + Ref. Aditivo + Fábr. Dual + Escuela],[GESPERRT — Benötigt Chemie + Additiv-Raff. + Dualfabrik + Schule]
+UI_TIP_DIP_1,Send 25–45 L Diesel + 15 Steel convoy to Nomads for truce (escalates raids if repeated).,Envia 25–45 L de Diesel + 15 Aço aos Nômades por trégua (escala ataques se repetido).,Envía 25–45 L de Diésel + 15 Acero a los Nómadas por tregua (escala asaltos si se repite).,Sendet 25–45 L Diesel + 15 Stahl an Nomaden für Waffenruhe (eskaliert spätere Angriffe).
+UI_TIP_DIP_2,Send 20 Chemicals + 20 Steel convoy to Trench State for timed winter truce.,Envia 20 Químicos + 20 Aço ao Estado Trincheira por trégua de inverno.,Envía 20 Químicos + 20 Acero al Estado Trinchera por tregua invernal.,Sendet 20 Chemie + 20 Stahl an Schützengraben-Staat für Winter-Waffenruhe.
+UI_TIP_DIP_3,Send 30 Steel convoy to Rail Consortium to trade for rail supplies & standing.,Envia 30 Aço ao Consórcio Ferroviário em troca de suprimentos e prestígio.,Envía 30 Acero al Consorcio Ferroviario a cambio de suministros y reputación.,Sendet 30 Stahl ans Bahn-Konsortium gegen Vorräte und Ansehen.

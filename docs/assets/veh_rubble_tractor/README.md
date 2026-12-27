@@ -47,7 +47,7 @@ Artillery strikes, raids, and structural collapses leave shattered concrete ruin
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=468977 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.274 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=468977 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.274 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

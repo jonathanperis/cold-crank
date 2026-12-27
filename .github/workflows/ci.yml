@@ -197,7 +197,7 @@ jobs:
           IMP_OUT="$(XDG_DATA_HOME="$IMP_UD/data" XDG_CONFIG_HOME="$IMP_UD/cfg" XDG_CACHE_HOME="$IMP_UD/cache" \
             godot --headless --path src/game --import 2>&1)" || { echo "$IMP_OUT" >&2; exit 1; }
           echo "$IMP_OUT"
-          if echo "$IMP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+          if echo "$IMP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
             echo "ERROR: Godot --import logged script/resource errors!" >&2
             exit 1
           fi
@@ -207,7 +207,7 @@ jobs:
             OUT="$(XDG_DATA_HOME="$UD/data" XDG_CONFIG_HOME="$UD/cfg" XDG_CACHE_HOME="$UD/cache" \
               godot --headless --path src/game --script "res://scripts/$g" 2>&1)" || { echo "$OUT" >&2; exit 1; }
             echo "$OUT"
-            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
               echo "ERROR: Godot gate $g logged script/resource errors!" >&2
               exit 1
             fi
@@ -222,7 +222,7 @@ jobs:
           VK_OUT="$(XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
             xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3 2>&1)" || { echo "$VK_OUT" >&2; exit 1; }
           echo "$VK_OUT"
-          if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+          if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
             echo "ERROR: Vulkan Lavapipe smoke logged script/resource errors!" >&2
             exit 1
           fi

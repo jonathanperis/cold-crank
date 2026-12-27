@@ -379,9 +379,15 @@ func _draw() -> void:
 		elif kind == 3:
 			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 4.0), Vector2(10.4, 8.0)), Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
 			_append_quad(pts, cols, Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
-		elif kind == 5:
-			var dcol := Color(0.94, 0.89, 0.26, 0.52) if colorblind_mode else Color(0.80, 0.72, 0.42, 0.48)
-			_append_diamond(pts, cols, bp, 2.8, dcol)
+		elif kind == 5: # Oil seep
+			var ocol := Color(0.94, 0.89, 0.26, 0.88) if colorblind_mode else Color(0.96, 0.74, 0.24, 0.88)
+			_append_diamond(pts, cols, bp, 4.2, ocol)
+		elif kind == 6: # Ore outcrop
+			var rcol := Color(0.84, 0.37, 0.0, 0.88) if colorblind_mode else Color(0.88, 0.56, 0.38, 0.88)
+			_append_diamond(pts, cols, bp, 4.2, rcol)
+		elif kind == 7: # Chemical vent
+			var ccol := Color(0.34, 0.71, 0.91, 0.88) if colorblind_mode else Color(0.42, 0.88, 0.76, 0.88)
+			_append_diamond(pts, cols, bp, 4.2, ccol)
 
 	_append_diamond(pts, cols, c, 2.2, AMBER)
 	if pts.size() >= 3:

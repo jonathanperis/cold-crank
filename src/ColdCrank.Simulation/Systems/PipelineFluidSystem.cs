@@ -195,6 +195,10 @@ public static class PipelineFluidSystem
         world.Economy.CommonDieselStored = commonStored;
         world.Economy.AdditiveDieselStored = additiveStored;
         world.Economy.StarvedBuildingsCount = starvedCount;
+        if (world.PipelineGraph.LastTickAdditiveDepleted)
+        {
+            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.AdditiveDepleted, 0, additiveStored);
+        }
     }
 
     public static float GetStaffRatio(SimulationWorld world, EntityId building)
@@ -335,6 +339,7 @@ public static class PipelineFluidSystem
                 {
                     pNodes[i].IsGelified = 0;
                     pNodes[i].ThawProgress = 0f;
+                    world.PipelineGraph.MarkGroupsDirty();
                 }
             }
         }

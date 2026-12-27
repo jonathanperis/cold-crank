@@ -47,7 +47,7 @@ public static class CitizenRoutineSystem
                 ref readonly BuildingComponent b = ref bData[bi];
                 if (b.FactionId != 0) continue;
                 bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
-                          || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+                          || ((b.DefId == (ushort)VisualKind.BuildingGreenhouse || b.DefId == (ushort)VisualKind.BuildingExpeditionCore) && b.OutputBuffer >= 2f);
                 if (!ready) continue;
                 if (readyCount < readyProducers.Length)
                 {
@@ -943,7 +943,7 @@ public static class CitizenRoutineSystem
             }
             ref BuildingComponent sb = ref world.Buildings.GetRef(src);
             bool isFoundry = sb.DefId == (ushort)VisualKind.BuildingSteelFoundry;
-            bool isGh = sb.DefId == (ushort)VisualKind.BuildingGreenhouse;
+            bool isGh = sb.DefId == (ushort)VisualKind.BuildingGreenhouse || sb.DefId == (ushort)VisualKind.BuildingExpeditionCore;
             float threshold = isFoundry ? 6f : 2f;
             if ((!isFoundry && !isGh) || sb.OutputBuffer < threshold)
             {
@@ -1066,7 +1066,7 @@ public static class CitizenRoutineSystem
                 int i = readyProducers[ri];
                 ref readonly BuildingComponent b = ref buildings[i];
                 bool ready = (b.DefId == (ushort)VisualKind.BuildingSteelFoundry && b.OutputBuffer >= 6f)
-                          || (b.DefId == (ushort)VisualKind.BuildingGreenhouse && b.OutputBuffer >= 2f);
+                          || ((b.DefId == (ushort)VisualKind.BuildingGreenhouse || b.DefId == (ushort)VisualKind.BuildingExpeditionCore) && b.OutputBuffer >= 2f);
                 if (!ready) continue;
                 ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
                 float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
@@ -1210,6 +1210,7 @@ public static class CitizenRoutineSystem
                 ref PipeNodeComponent pn = ref world.PipeNodes.GetRef(tgt);
                 pn.IsGelified = 0;
                 pn.ThawProgress = 100f; // Thermal purge grace window prevents same-tick instant re-gelification.
+                world.PipelineGraph.MarkGroupsDirty();
             }
             if (world.Vehicles.Has(tgt))
             {

@@ -62,13 +62,14 @@ internal static class Program
             RunTest("Wave5LocalizationAllowlistAndPlatformSafety", TestWave5LocalizationAllowlistAndPlatformSafety);
             RunTest("Wave6DHardeningRegressions", TestWave6DHardeningRegressions);
             RunTest("Wave6FHardeningRegressions", TestWave6FHardeningRegressions);
+            RunTest("Wave6HHardeningRegressions", TestWave6HHardeningRegressions);
 
         if (s_failedCount > 0)
         {
-            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/50)");
+            Console.WriteLine($"TESTS_FAILED ({s_failedCount}/51)");
             return 1;
         }
-        Console.WriteLine("ALL_TESTS_PASSED (50/50)");
+        Console.WriteLine("ALL_TESTS_PASSED (51/51)");
         return 0;
     }
 
@@ -2432,16 +2433,24 @@ internal static class Program
             && gw.ShiftSchedules.GetRef(foundry).PresentWorkers == 0,
             $"Hospital/workforce/combat must skip Garrisoned citizen (phase={gw.CitizenRoutines.GetRef(garSol).Phase}, beds={gw.Hospitals.GetRef(hosp).OccupiedBeds}).");
 
-        // 4. Nomad Camp collapse awards bounty (+45 Steel / +25 Additive) and clears NomadCampEntity
-        SimulationWorld nw = new(20260613UL, enableM3: true);
+        // 4. Nomad Camp collapse awards physical bounty (+45 Steel / +25 Additive into tank), clears camp, subjugates Nomads & stops ghost raids
+        SimulationWorld nw = new(20260613UL, enableM3: true, enableM5: true);
+        EntityId pTank = nw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingReserveTank, 0, factionId: 0);
+        nw.DieselReservoirs.GetRef(pTank).CurrentVolume = 0f;
+        nw.DieselReservoirs.GetRef(pTank).Fluid = FluidType.AdditiveDiesel;
         EntityId camp = nw.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingRivalOutpost, 0, factionId: 1);
         nw.NomadCampEntity = camp;
+        nw.FactionDiplomacy[1].OutpostEntity = camp;
         float st0 = nw.Economy.Steel;
-        float ad0 = nw.Economy.AdditiveReservePool;
+        float tv0 = nw.DieselReservoirs.GetRef(pTank).CurrentVolume;
         CombatAndDestructionSystem.CollapseBuildingIntoRuin(nw, camp);
-        Assert(!nw.NomadCampEntity.IsValid, "Collapsing Nomad camp must clear NomadCampEntity.");
-        Assert(nw.Economy.Steel >= st0 + 44.5f && nw.Economy.AdditiveReservePool >= ad0 + 24.5f,
-            $"Nomad camp collapse must award +45 Steel / +25 Additive (dSteel={nw.Economy.Steel - st0:F1}, dAdd={nw.Economy.AdditiveReservePool - ad0:F1}).");
+        Assert(!nw.NomadCampEntity.IsValid && !nw.FactionDiplomacy[1].OutpostEntity.IsValid, "Collapsing Nomad camp must clear NomadCampEntity and OutpostEntity.");
+        Assert(nw.FactionDiplomacy[1].Status == DiplomacyStatus.Subjugated, "Collapsing Nomad camp must mark Nomads Subjugated.");
+        Assert(nw.Economy.Steel >= st0 + 44.5f && nw.DieselReservoirs.GetRef(pTank).CurrentVolume >= tv0 + 24.5f && nw.DieselReservoirs.GetRef(pTank).Fluid == FluidType.AdditiveDiesel,
+            $"Nomad camp collapse must deposit physical +25 Additive into player tank (dSteel={nw.Economy.Steel - st0:F1}, dTank={nw.DieselReservoirs.GetRef(pTank).CurrentVolume - tv0:F1}).");
+        int vehBeforeGhost = nw.Vehicles.Count;
+        RivalNomadAISystem.SpawnEscalatedRaidWave(nw);
+        Assert(nw.Vehicles.Count == vehBeforeGhost, "Subjugated Nomads must not spawn ghost raid waves.");
 
         // 5. QueueVehicleProductionImmediate bool return + TrainStation 50% queued-train refund
         SimulationWorld tw = new(20260614UL, enableM5: true);
@@ -2457,5 +2466,91 @@ internal static class Program
         Assert(tw.DemolishBuildingImmediate(sta), "Demolishing player TrainStation must succeed.");
         Assert(tw.Economy.Steel >= preDem + 60f,
             $"Demolishing TrainStation with 1 queued train must refund at least 60 Steel train refund (dSteel={tw.Economy.Steel - preDem:F1}).");
+    }
+
+    private static void TestWave6HHardeningRegressions()
+    {
+        // 1. Enemy-faction command rejection (valves, shift, alarm, retool, district assign, additive toggle)
+        SimulationWorld fw = new(20260620UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true);
+        EntityId ev = fw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingValve, districtId: 0, factionId: 2);
+        EntityId edf = fw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingDualFactory, districtId: 0, factionId: 2);
+        fw.Commands.Enqueue(SimCommand.ToggleValveOpen((int)ev.Raw, false));
+        fw.Commands.Enqueue(SimCommand.SetValveFluid((int)ev.Raw, 1));
+        fw.Commands.Enqueue(SimCommand.SetBuildingShiftMode((int)edf.Raw, 3));
+        fw.Commands.Enqueue(SimCommand.ToggleDualFactoryRetool((int)edf.Raw));
+        fw.Commands.Enqueue(SimCommand.SetDistrictAlarm(0, true));
+        fw.Commands.Enqueue(SimCommand.AssignBuildingDistrict((int)ev.Raw, 3));
+        fw.SetDistrictAdditiveDiesel(0, true);
+        fw.StepFixedTicks(1);
+        Assert(fw.Valves.GetRef(ev).IsOpen == 1 && fw.Valves.GetRef(ev).InjectedFluid == FluidType.CommonDiesel, "Enemy valve must ignore player commands.");
+        Assert(fw.DualFactories.GetRef(edf).IsRetooling == 0 && fw.Buildings.GetRef(ev).DistrictId == 0, "Enemy buildings must ignore player retool/district commands.");
+        Assert((fw.Buildings.GetRef(ev).Flags & (BuildingFlags.UnderLocalAlarm | BuildingFlags.UsesAdditiveDiesel)) == 0, "Enemy buildings must ignore district alarm/additive flags.");
+
+        // 2. SimSaveSerializer rejects non-citizen TraineeEntity (building EntityId)
+        SimulationWorld sw = new(20260621UL, enableM2: true);
+        EntityId sch = sw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingTechSchool, 0, factionId: 0);
+        EntityId fakeBld = sw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingHousing, 0, factionId: 0);
+        sw.TrainingCenters.GetRef(sch).TraineeEntity = fakeBld;
+        bool rejected = false;
+        try
+        {
+            byte[] bad = SimSaveSerializer.SaveToBytes(sw);
+            _ = SimSaveSerializer.LoadFromBytes(bad);
+        }
+        catch (InvalidDataException)
+        {
+            rejected = true;
+        }
+        Assert(rejected, "SimSaveSerializer must reject TrainingCenter.TraineeEntity pointing to a building.");
+
+        // 3. ToggleEmergencyMilitia demob releases garrisoned militia & mob skips Hospitalized/Training/Garrisoned
+        SimulationWorld mw = new(20260622UL, enableM3: true);
+        EntityId bnk = mw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        EntityId hosp = mw.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingHospital, 0, factionId: 0);
+        EntityId wHosp = mw.SpawnCitizen(8f, 0f, CitizenClass.Worker);
+        mw.CitizenRoutines.Add(wHosp, new CitizenRoutineComponent { HomeEntity = bnk, HospitalEntity = hosp, Phase = RoutinePhase.Hospitalized });
+        EntityId wMob = mw.SpawnCitizen(2f, 0f, CitizenClass.Worker);
+        mw.CitizenRoutines.Add(wMob, new CitizenRoutineComponent { HomeEntity = bnk, Phase = RoutinePhase.AtHome });
+        mw.ToggleEmergencyMilitia();
+        Assert(mw.Citizens.GetRef(wHosp).IsMilitia == 0 && mw.Citizens.GetRef(wMob).IsMilitia == 1, "Militia mobilization must skip hospitalized workers.");
+        Assert(mw.GarrisonBunkerImmediate(bnk) && mw.CombatUnits.GetRef(bnk).GarrisonCount == 1, "Militia must garrison bunker.");
+        mw.ToggleEmergencyMilitia();
+        Assert(mw.CitizenRoutines.GetRef(wMob).Phase != RoutinePhase.Garrisoned && mw.CombatUnits.GetRef(bnk).GarrisonCount == 0,
+            "Demobilizing militia must release garrisoned workers and decrement GarrisonCount.");
+
+        // 4. Minute-0 starting 60 RawFood survives Tick 1 (stored physically in Core OutputBuffer)
+        SimulationWorld m0 = new(20260623UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        m0.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        m0.StepFixedTicks(1);
+        Assert(m0.Economy.RawFood >= 59.5f, $"Minute-0 starting 60 RawFood must survive Tick 1 (got {m0.Economy.RawFood:F2}).");
+
+        // 5. IssueDiplomacyAction rejects Subjugated / ruined-outpost factions
+        SimulationWorld dw = new(20260624UL, enableM5: true);
+        dw.PopulateM5FrontierWarScenario();
+        dw.Economy.Steel = 500f; dw.Economy.Chemicals = 200f;
+        dw.FactionDiplomacy[1].Status = DiplomacyStatus.Subjugated;
+        Assert(!M5WarfareAndDiplomacySystem.IssueDiplomacyAction(dw, 1, 1), "Subjugated faction must reject diplomacy deals.");
+        if (dw.FactionDiplomacy[2].OutpostEntity.IsValid)
+            CombatAndDestructionSystem.CollapseBuildingIntoRuin(dw, dw.FactionDiplomacy[2].OutpostEntity);
+        Assert(!M5WarfareAndDiplomacySystem.IssueDiplomacyAction(dw, 2, 2), "Destroyed outpost faction must reject diplomacy deals.");
+
+        // 6. Expedition anti-exploit: player-placed Refinery/Boiler/Canteen/SnowplowGarage start empty with 0 free Snowplows
+        SimulationWorld ew = new(20260625UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        ew.PopulateMinuteZeroExpeditionScenario(DifficultyMode.Standard);
+        ew.Economy.Steel = 400f;
+        int vehPre = ew.Vehicles.Count;
+        ew.Commands.Enqueue(SimCommand.PlaceBuilding(-8, -8, (ushort)VisualKind.BuildingRefinery));
+        ew.Commands.Enqueue(SimCommand.PlaceBuilding(0, -8, (ushort)VisualKind.BuildingBoiler));
+        ew.Commands.Enqueue(SimCommand.PlaceBuilding(0, 8, (ushort)VisualKind.BuildingCanteen));
+        ew.Commands.Enqueue(SimCommand.PlaceBuilding(8, -8, (ushort)VisualKind.BuildingSnowplowGarage));
+        ew.StepFixedTicks(1);
+        EntityId pRef = ew.FindBuildingAtTile(-8, -8, 1);
+        EntityId pBlr = ew.FindBuildingAtTile(0, -8, 1);
+        EntityId pCnt = ew.FindBuildingAtTile(0, 8, 1);
+        EntityId pGar = ew.FindBuildingAtTile(8, -8, 1);
+        Assert(pRef.IsValid && ew.DieselReservoirs.GetRef(pRef).CurrentVolume <= 0.01f, "Player-placed Refinery must start with 0 Diesel.");
+        Assert(pBlr.IsValid && ew.DieselReservoirs.GetRef(pBlr).CurrentVolume <= 0.01f, "Player-placed Boiler must start with 0 Diesel.");
+        Assert(pCnt.IsValid && ew.Canteens.GetRef(pCnt).HotMealsBuffer <= 0.01f, "Player-placed Canteen must start with 0 Hot Meals.");
+        Assert(pGar.IsValid && ew.Vehicles.Count == vehPre, "Player-placed SnowplowGarage must not print a free Snowplow in Expedition.");
     }
 }

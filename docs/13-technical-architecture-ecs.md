@@ -8,13 +8,13 @@ This document translates the **12 Design Invariants** ([09-match-arc-and-foundat
 
 | Decision | Choice | Technical Rationale |
 | :--- | :--- | :--- |
-| **Native C# Compiler** | **`csharpc 0.2.1-alpha` (Roslyn + LLVM 18 `-O2` LTO)** | Compiles **100% of game C#** directly to native machine code (`NativeLib=Shared`), producing compact libraries (`~1.38 MB` Linux `.so`) with zero Mono/CoreCLR dependency at runtime |
+| **Native C# Compiler** | **`csharpc 0.2.1-alpha` (Roslyn + LLVM 18 `-O2` LTO)** | Compiles **100% of game C#** directly to native machine code (`NativeLib=Shared`), producing compact libraries (`1.33 MiB` Linux `.so`) with zero Mono/CoreCLR dependency at runtime |
 | **Visual Engine & UI** | **Godot 4.7.2 Standard (pure C++, no Mono/.NET)** | Loads native C# via **GDExtension (C-ABI)**; drives `MultiMeshInstance3D` LOD buckets, `.gdshader` (Vulkan/Metal), responsive HUD, and 5-bus `AudioServer` |
 | **ECS Model** | **Custom Sparse-Set SoA ECS (100% AOT-safe)** | Unmanaged structs in dense arrays + generational `uint32` `EntityId` (12-bit generation / 20-bit index), **zero reflection**, zero external ECS deps |
-| **Decoupled Simulation** | **`ColdCrank.Simulation` (pure C# — zero Godot)** | All rules, climate, fluids, shifts, combat, and AI run headless, verified with **byte-for-byte differential parity** (`50/50` tests, `dotnet == csharpc 0.2.1-alpha`) |
+| **Decoupled Simulation** | **`ColdCrank.Simulation` (pure C# — zero Godot)** | All rules, climate, fluids, shifts, combat, and AI run headless, verified with **byte-for-byte differential parity** (`51/51` tests, `dotnet == csharpc 0.2.1-alpha`) |
 | **Simulation Rate** | **Fixed `10 Hz` Timestep + `60+ FPS` Interpolation** | At `4×` speed only `40 ticks/s` execute, scaling smoothly past `5,000` citizens and streamed chunks via deterministic spatial hash grids |
 | **Steam Targets** | **`linux-x64` (`GLIBC_2.28`, `relr=0`) · `win-x64` · `osx-arm64`** | Linux sniper cross-link verified in `debian:11`; Windows PE and macOS Mach-O verified via GitHub Actions matrix |
-| **Assets & Audio (`$0.00`)** | **`47` runtime `.glb` + `7`× `1024px` DXT5/RGTC_RG PBR maps + `32` `44.1 kHz` WAVs** | Option A 5-view studio pipeline (`49` dossiers in [`docs/assets/INDEX.md`](assets/INDEX.md); `part_fire_plume`/`part_smoke_puff` archived as shader-replaced VFX), BC7/BC5 `.import`s (`vram_mb=347.5`, `draws=144` on Vulkan Lavapipe), `5`-bus audio w/ `352,800`-sample circular OST stems |
+| **Assets & Audio (`$0.00`)** | **`47` runtime `.glb` + `7`× `1024px` DXT5/RGTC_RG PBR maps + `32` `44.1 kHz` WAVs** | Option A 5-view studio pipeline (`49` dossiers in [`docs/assets/INDEX.md`](assets/INDEX.md); `part_fire_plume`/`part_smoke_puff` archived as shader-replaced VFX), BC7/BC5 `.import`s (`vram_mb=347.5`, `draws=158`, `prims=326,567` on Vulkan Lavapipe), `5`-bus audio w/ `352,800`-sample circular OST stems |
 
 ---
 
@@ -38,10 +38,10 @@ cold-crank/
 │   │   ├── GdNativeAbi.cs         # Null-checked GDExtension C-ABI bindings + safe destructors
 │   │   ├── SimBridgeNode.cs       # Lock-guarded generational handles, dirty revisions, Okabe-Ito overlays
 │   │   └── Platform/              # IPlatformServices (NullPlatformServices / dynamic NativeLibrary.TryLoad Steamworks)
-│   ├── ColdCrank.SimTests/        # Zero-reflection parity runner (50/50 tests, soak + v1–v4 fixtures + fuzz)
+│   ├── ColdCrank.SimTests/        # Zero-reflection parity runner (51/51 tests, soak + v1–v4 fixtures + fuzz)
 │   └── game/                      # Godot 4.7.2 Standard project
 │       ├── bin/                   # coldcrank.gdextension + libcoldcrank.so / .dylib / .dll
-│       ├── scripts/               # main.gd (251 LOC) + 6 modular controllers + batched UI widgets + 11 verify_*.gd gates
+│       ├── scripts/               # main.gd (274 LOC) + 6 modular controllers + batched UI widgets + 11 verify_*.gd gates
 │       ├── scenes/                # main.tscn (exact 4.0m GroundMesh subdivisions, Lookdev v4 Sky IBL)
 │       ├── shaders/               # brutalist_pbr, snow_ground, cold_vignette, vfx_*, unit_status_bar
 │       └── assets/                # 47 runtime .glb, 7× 1024px PBR maps, 32 WAVs, Barlow + DejaVu fallback fonts
@@ -56,10 +56,10 @@ flowchart LR
     Ext["ColdCrank.GdExtension<br/>([UnmanagedCallersOnly] C-ABI)"] --> Build
     Build --> Lib["libcoldcrank.so (GLIBC 2.28, relr=0)<br/>libcoldcrank.dylib (osx-arm64)<br/>coldcrank.dll (win-x64)"]
     Lib -->|"GDExtension C-ABI"| Godot["Godot 4.7.2 Standard<br/>MultiMesh LODs · Shaders · 5-Bus Audio"]
-    Sim --> Tests["ColdCrank.SimTests<br/>50/50 dotnet == csharpc native"]
+    Sim --> Tests["ColdCrank.SimTests<br/>51/51 dotnet == csharpc native"]
 ```
 
-- **GDScript (`src/game/scripts/`):** Thin UI/camera/scene glue split into `main.gd` (`251` LOC) and 6 controllers (`world_renderer.gd`, `urban_dressing.gd`, `atmosphere_director.gd`, `input_controller.gd`, `hud_coordinator.gd`, `session_persistence.gd`). Zero simulation rules in GDScript.
+- **GDScript (`src/game/scripts/`):** Thin UI/camera/scene glue split into `main.gd` (`274` LOC) and 6 controllers (`world_renderer.gd`, `urban_dressing.gd`, `atmosphere_director.gd`, `input_controller.gd`, `hud_coordinator.gd`, `session_persistence.gd`). Zero simulation rules in GDScript.
 - **Godot → Simulation:** Issues validated commands (`PlaceBuilding`, `DemolishBuilding`, `GarrisonBunker`, `QueueVehicleProduction`, `OrderArtilleryFireMission`, `IssueDiplomacyAction`, `SetDistrictPolicy`). All float inputs reject `NaN`/`±Infinity`.
 - **Simulation → Godot:** Exposes dirty-revision-gated flat arrays (`GetRenderRevisions`, `MultiMesh` buffers trimmed cleanly to written count, `FillOverlayRgba8` with Okabe-Ito colorblind palette, packed FoW radar contacts, numeric `AlertKind` entries, and `AudioEvent` queues).
 
@@ -69,7 +69,7 @@ flowchart LR
 
 1. **Zero Runtime Reflection / Emit:** All serialization (`SimSaveSerializer` v1–v4), entity registration, and tests are explicit static code compatible with closed-world AOT.
 2. **Unmanaged Hot-Path Structs:** Contiguous arrays maximize LLVM 18 auto-vectorization and eliminate GC spikes during 10-day soaks and `5,000`-citizen scaling.
-3. **Hardened C-ABI Boundary:** Every `[UnmanagedCallersOnly]` entry catches managed exceptions, logs via allocation-safe ASCII fallbacks, sets `Faulted` cleanly, verifies `Variant` types and null pointers on both `CallMethod` and `PtrCallMethod` (`1..116`), uses `try/finally` around packed-array destructors, and manages instance slots with lock-guarded generational handles.
+3. **Hardened C-ABI Boundary:** Every `[UnmanagedCallersOnly]` entry catches managed exceptions, logs via allocation-safe ASCII fallbacks, sets `Faulted` cleanly, verifies `Variant` types and null pointers on both `CallMethod` and `PtrCallMethod` (`117` registered methods), uses `try/finally` around packed-array destructors, and manages instance slots with lock-guarded generational handles.
 4. **Deterministic Math:** Replaces OS-divergent `MathF.Atan2` with algebraic octants and standardizes `MathF.Floor` across negative quadrants.
 
 ---
@@ -94,9 +94,9 @@ flowchart LR
 
 | OS | Target | Native Artifact | Verification Notes |
 | :--- | :--- | :--- | :--- |
-| **Linux / SteamOS** | `linux-x64` | `libcoldcrank.so` (`~1.38 MB`) | Built via `tools/build-gdextension-sniper.sh` (`debian:11` sysroot, `GLIBC_2.28`, `relr=0`, `SONAME=[libcoldcrank.so]`, live `debian:11` `dlopen` verified) |
+| **Linux / SteamOS** | `linux-x64` | `libcoldcrank.so` (`1.33 MiB`) | Built via `tools/build-gdextension-sniper.sh` (`debian:11` sysroot, `GLIBC_2.28`, `relr=0`, `SONAME=[libcoldcrank.so]`, live `debian:11` `dlopen` verified) |
 | **macOS** | `osx-arm64` | `libcoldcrank.dylib` | Built & audited on GitHub Actions `macos-15` (Apple Developer ID signing/notarization external) |
 | **Windows** | `win-x64` | `coldcrank.dll` | Built & PE DLL-allowlist audited on GitHub Actions `windows-latest` |
 
 - **`IPlatformServices` & Steamworks:** `SteamPlatformServices` probes `libsteam_api` dynamically via `NativeLibrary.TryLoad` (`SteamAPI_InitFlat`/`Init`, `ISteamUserStats` `v013`/`v012`), mirroring `SteamAppId`, running callbacks, freeing on failure, and falling back cleanly to `user://achievements.cfg` offline. Spacewar `480` is rejected in `--release`.
-- **Localization (`i18n`):** `src/game/localization/strings.csv` ships `547` keys across `en`, `pt_BR`, `es`, and `de` (`0` missing translations) with generated `SimLocaleKeys.SIM_KEYS` (`250` keys, kept inside exported PCKs where Godot strips raw CSV sources), DejaVu Sans / DejaVu Sans Bold glyph fallback, and allowlisted UTF-8 TSV injection scrubbing inside `LocalizationTable`.
+- **Localization (`i18n`):** `src/game/localization/strings.csv` ships `565` keys across `en`, `pt_BR`, `es`, and `de` (`0` missing translations) with generated `SimLocaleKeys.SIM_KEYS` (`263` keys, kept inside exported PCKs where Godot strips raw CSV sources), DejaVu Sans / DejaVu Sans Bold glyph fallback, and allowlisted UTF-8 TSV injection scrubbing inside `LocalizationTable`.

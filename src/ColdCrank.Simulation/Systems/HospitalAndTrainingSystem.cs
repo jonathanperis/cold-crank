@@ -218,6 +218,7 @@ public static class HospitalAndTrainingSystem
 
             // Validate or recruit a trainee Worker.
             if (!tc.TraineeEntity.IsValid || !world.Entities.IsAlive(tc.TraineeEntity) ||
+                !world.Citizens.Has(tc.TraineeEntity) ||
                 world.Citizens.GetRef(tc.TraineeEntity).Class != CitizenClass.Worker)
             {
                 tc.TraineeEntity = EntityId.None;
@@ -310,7 +311,7 @@ public static class HospitalAndTrainingSystem
         {
             EntityId id = entities[i];
             if (world.Citizens.GetRef(id).Class != CitizenClass.Worker) continue;
-            if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training) continue;
+            if (routines[i].Phase is RoutinePhase.Hospitalized or RoutinePhase.Training or RoutinePhase.Garrisoned) continue;
             if (routines[i].WorkplaceEntity.IsValid && world.Entities.IsAlive(routines[i].WorkplaceEntity)) continue;
             if (routines[i].ColdState >= ColdStage.Freezing) continue;
             return id;

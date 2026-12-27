@@ -17,6 +17,7 @@ var rubble_props_mmi: MultiMeshInstance3D = null
 var pipe_wheel_mmi: MultiMeshInstance3D = null
 var pipe_stanchion_mmi: MultiMeshInstance3D = null
 var pipe_riser_mmi: MultiMeshInstance3D = null
+var pipe_node_pier_mmi: MultiMeshInstance3D = null
 var pipe_elbow_mmi: MultiMeshInstance3D = null
 var viaduct_abutment_mmi: MultiMeshInstance3D = null
 
@@ -323,6 +324,15 @@ func _setup_urban_dressing(rig: Node3D, brutalist_mat: ShaderMaterial) -> void:
 	var pr_mesh := st_pr.commit(); pr_mesh.surface_set_material(0, brutalist_mat)
 	pipe_riser_mmi = _make_dressing_mmi(rig, "PipeRiserMmi", pr_mesh)
 
+	var st_np := SurfaceTool.new()
+	st_np.begin(Mesh.PRIMITIVE_TRIANGLES)
+	append_st_box(st_np, Vector3(0.0, 0.11, 0.0), Vector3(1.12, 0.22, 1.12), Color(0.18, 0.21, 0.25, 1.00), 0.72)
+	append_st_box(st_np, Vector3(0.0, 0.76, 0.0), Vector3(0.94, 1.12, 0.94), Color(0.24, 0.27, 0.31, 1.00), 0.80)
+	append_st_box(st_np, Vector3(0.0, 1.36, 0.0), Vector3(1.04, 0.12, 1.04), Color(0.13, 0.16, 0.20, 0.80), 0.86)
+	st_np.generate_normals()
+	var np_mesh := st_np.commit(); np_mesh.surface_set_material(0, brutalist_mat)
+	pipe_node_pier_mmi = _make_dressing_mmi(rig, "PipeNodePierMmi", np_mesh)
+
 	var st_pe := SurfaceTool.new()
 	st_pe.begin(Mesh.PRIMITIVE_TRIANGLES)
 	append_st_box(st_pe, Vector3(0.0, 2.048, 0.0), Vector3(0.48, 0.32, 0.48), Color(0.16, 0.19, 0.23, 0.80), 0.82)
@@ -417,6 +427,7 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 	var all_bld_kinds := [1, 2, 3, 4, 5, 6, 7, 20, 21, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 43, 45]
 	var b_positions: Array[Vector2] = []
 	var b_records: Array[Vector3] = []
+	var b_fwds: Array[Vector2] = []
 	for k in all_bld_kinds:
 		var buf: PackedFloat32Array = cached_arch_bufs.get(k, PackedFloat32Array())
 		var cnt := buf.size() / 16
@@ -424,6 +435,8 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 			var o := i * 16
 			b_positions.append(Vector2(buf[o + 3], buf[o + 11]))
 			b_records.append(Vector3(buf[o + 3], buf[o + 11], float(k)))
+			var fvec := Vector2(buf[o + 2], buf[o + 10])
+			b_fwds.append(fvec.normalized() if fvec.length_squared() > 0.01 else Vector2(0.0, 1.0))
 	var sig := "%d_%d_%d_%d" % [b_records.size(), bld_rev, origin_x, origin_y]
 	if sig == _last_dressing_sig:
 		return
@@ -433,15 +446,17 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 	var prop_xfs: Array[Transform3D] = []
 	var rubble_xfs: Array[Transform3D] = []
 	var sides := [[Vector2(0.0, -1.0), 0.0], [Vector2(0.0, 1.0), PI], [Vector2(-1.0, 0.0), PI * 0.5], [Vector2(1.0, 0.0), -PI * 0.5]]
-	for rec in b_records:
+	for rec_i in range(b_records.size()):
+		var rec := b_records[rec_i]
 		var cx: float = rec.x; var cz: float = rec.y; var k := int(rec.z)
+		var bfwd := b_fwds[rec_i]
 		if absf(cx - (origin_x + 64.0)) > 58.0 or absf(cz - (origin_y + 64.0)) > 58.0:
 			continue
 		var placed_w := 0; var placed_p := 0; var placed_r := 0
 		var is_mil := mil_kinds.has(k); var is_ruin := (k == 38); var is_heavy_ind := heavy_ind_kinds.has(k)
 		for s in sides:
 			var nrm: Vector2 = s[0]
-			if k == 1 and nrm.y > 0.5:
+			if k == 1 and nrm.dot(bfwd) > 0.7:
 				continue
 			var tan := Vector2(-nrm.y, nrm.x); var yaw: float = s[1]
 			var wx := cx + nrm.x * 2.25; var wz := cz + nrm.y * 2.25
@@ -510,7 +525,11 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 	var origin_x: int = main.world_renderer.win_origin_x
 	var origin_y: int = main.world_renderer.win_origin_y
 	var surf_rev: int = main.world_renderer.last_surf_rev
-	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ surf_rev
+	var pipe_rev: int = main.world_renderer.last_pipe_rev
+	var n22: int = (cached_arch_bufs.get(22, PackedFloat32Array()) as PackedFloat32Array).size() / 16
+	var n23: int = (cached_arch_bufs.get(23, PackedFloat32Array()) as PackedFloat32Array).size() / 16
+	var n31: int = (cached_arch_bufs.get(31, PackedFloat32Array()) as PackedFloat32Array).size() / 16
+	var sig := (cnt * 73856093) ^ (origin_x * 19349663) ^ (origin_y * 83492791) ^ surf_rev ^ (pipe_rev * 16777619) ^ (n22 * 4099) ^ (n31 * 8191) ^ (n23 * 16381)
 	for i in range(0, mini(cnt, 24)):
 		sig = sig * 31 + int(roundf(pbuf[i * 16 + 12] * 4.0))
 	if sig == _last_pipe_sig:
@@ -519,7 +538,7 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 	var wheel_xfs: Array[Transform3D] = []
 	var wheel_cs: Array[Color] = []
 	var stanch_xfs: Array[Transform3D] = []
-	var riser_xfs: Array[Transform3D] = []
+	var riser_map: Dictionary = {}
 	var elbow_xfs: Array[Transform3D] = []
 	var span_keys: Dictionary = {}
 	for i in range(cnt):
@@ -532,35 +551,56 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var along_x := absf(pbuf[o]) > 0.5
 		var yaw := 0.0 if along_x else PI * 0.5
 		var step := Vector2i(2, 0) if along_x else Vector2i(0, 2)
+		var back := Vector2i(-1, 0) if along_x else Vector2i(0, -1)
+		var perp := Vector2i(0, 1) if along_x else Vector2i(1, 0)
 		var ck := Vector2i(int(roundf(wx * 2.0)), int(roundf(wz * 2.0)))
 		var has_prev := span_keys.has(ck - step)
 		var has_next := span_keys.has(ck + step)
-		var has_perp := span_keys.has(ck + Vector2i(1, 1)) or span_keys.has(ck + Vector2i(-1, 1)) or span_keys.has(ck + Vector2i(1, -1)) or span_keys.has(ck + Vector2i(-1, -1))
+		var has_perp_prev := span_keys.has(ck + back + perp) or span_keys.has(ck + back - perp)
+		var has_perp_next := span_keys.has(ck - back + perp) or span_keys.has(ck - back - perp)
 		var is_elbow := (i > 0 and absf(absf(pbuf[(i - 1) * 16]) - absf(pbuf[o])) > 0.5)
 		if pipe_riser_mmi != null:
-			if not has_prev and not has_perp and riser_xfs.size() < 256:
-				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46))))
-			if not has_next and not has_perp and riser_xfs.size() < 256:
-				riser_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz) + (Vector3(0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, 0.46))))
-		if pipe_elbow_mmi != null and (is_elbow or has_perp) and elbow_xfs.size() < 96:
+			if not has_prev and not has_perp_prev and riser_map.size() < 256:
+				var rp0 := Vector3(wx, 0.0, wz) + (Vector3(-0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, -0.46))
+				var rk0 := Vector2i(int(roundf(rp0.x * 2.0)), int(roundf(rp0.z * 2.0)))
+				if not riser_map.has(rk0):
+					riser_map[rk0] = Transform3D(Basis(Vector3.UP, yaw), rp0)
+			if not has_next and not has_perp_next and riser_map.size() < 256:
+				var rp1 := Vector3(wx, 0.0, wz) + (Vector3(0.46, 0.0, 0.0) if along_x else Vector3(0.0, 0.0, 0.46))
+				var rk1 := Vector2i(int(roundf(rp1.x * 2.0)), int(roundf(rp1.z * 2.0)))
+				if not riser_map.has(rk1):
+					riser_map[rk1] = Transform3D(Basis(Vector3.UP, yaw), rp1)
+		if pipe_elbow_mmi != null and (is_elbow or has_perp_prev or has_perp_next) and elbow_xfs.size() < 96:
 			elbow_xfs.append(Transform3D(Basis.IDENTITY, Vector3(wx, 0.0, wz)))
 		if (is_elbow or (i % 14) == 6) and wheel_xfs.size() < 24:
 			wheel_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, wy, wz) + (Vector3(0.0, 0.0, 0.30) if along_x else Vector3(0.30, 0.0, 0.0))))
 			wheel_cs.append(Color(pbuf[o + 12], 0.0, 0.5, 0.0))
-		if pipe_stanchion_mmi != null and stanch_xfs.size() < 256:
+		if pipe_stanchion_mmi != null and stanch_xfs.size() < 256 and (has_prev or has_next):
 			if road_at_world(wx, wz, surface_bytes, origin_x, origin_y) < 35:
 				var prev_r := road_at_world(wx - (1.0 if along_x else 0.0), wz - (0.0 if along_x else 1.0), surface_bytes, origin_x, origin_y) >= 35
 				var next_r := road_at_world(wx + (1.0 if along_x else 0.0), wz + (0.0 if along_x else 1.0), surface_bytes, origin_x, origin_y) >= 35
 				if is_elbow or prev_r or next_r or (i % 4) == 0:
 					stanch_xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(wx, 0.0, wz)))
 
-	if pipe_riser_mmi != null:
-		for pk_node in [22, 31]:
+	var riser_xfs: Array[Transform3D] = []
+	for rv in riser_map.values():
+		riser_xfs.append(rv)
+
+	var pier_xfs: Array[Transform3D] = []
+	if pipe_node_pier_mmi != null:
+		var pier_scales := {
+			22: Vector3(0.92, 1.0, 0.74),
+			31: Vector3(0.68, 1.0, 0.58),
+			23: Vector3(1.56, 1.0, 1.26),
+		}
+		for pk_node in [22, 31, 23]:
 			var nbuf: PackedFloat32Array = cached_arch_bufs.get(pk_node, PackedFloat32Array())
+			var psc: Vector3 = pier_scales[pk_node]
 			for ni in range(nbuf.size() / 16):
-				if riser_xfs.size() >= 256: break
+				if pier_xfs.size() >= 256: break
 				var no := ni * 16
-				riser_xfs.append(Transform3D(Basis(Vector3.UP, 0.0 if absf(nbuf[no]) > 0.5 else PI * 0.5), Vector3(nbuf[no + 3], 0.0, nbuf[no + 11])))
+				var pyaw := 0.0 if absf(nbuf[no]) > 0.5 else PI * 0.5
+				pier_xfs.append(Transform3D(Basis(Vector3.UP, pyaw).scaled(psc), Vector3(nbuf[no + 3], 0.0, nbuf[no + 11])))
 
 	var mm := pipe_wheel_mmi.multimesh
 	if mm.instance_count != wheel_xfs.size(): mm.instance_count = wheel_xfs.size()
@@ -575,6 +615,10 @@ func rebuild_pipe_valve_wheels(cached_art_bufs: Dictionary, cached_arch_bufs: Di
 		var rmm := pipe_riser_mmi.multimesh
 		if rmm.instance_count != riser_xfs.size(): rmm.instance_count = riser_xfs.size()
 		for i in range(riser_xfs.size()): rmm.set_instance_transform(i, riser_xfs[i])
+	if pipe_node_pier_mmi != null:
+		var pmm_n := pipe_node_pier_mmi.multimesh
+		if pmm_n.instance_count != pier_xfs.size(): pmm_n.instance_count = pier_xfs.size()
+		for i in range(pier_xfs.size()): pmm_n.set_instance_transform(i, pier_xfs[i])
 	if pipe_elbow_mmi != null:
 		var emm := pipe_elbow_mmi.multimesh
 		if emm.instance_count != elbow_xfs.size(): emm.instance_count = elbow_xfs.size()

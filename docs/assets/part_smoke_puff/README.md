@@ -23,7 +23,7 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 8` (`ARTICULATED_GLB_MAP[8]`) | `SimBridgeNode.cs:3824`, `main.gd:417-419` |
+| Articulated Kind ID | `partKind = 8` (`ARTICULATED_GLB_MAP[8]`) | `SimBridgeNode.cs:3824`, `main.gd (post-Wave 2B controllers)` |
 | Fire Plume Puffs | `7` puffs/fire (`s = 0.90 + p × 2.25`) | `SimBridgeNode.cs:3829-3837` |
 | Stack Puffs | `12` (boiler×2, refinery) · `8` (foundry/dual/ammo/addRef/core/crit) | `SimBridgeNode.cs:3863-3881` |
 | Steam Wisps | `3` wisps (boiler, canteen, greenhouse, refinery) | `SimBridgeNode.cs:3885-3900` |

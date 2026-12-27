@@ -174,7 +174,7 @@ if [[ "$IS_WIN" -eq 1 ]]; then
   fi
   clang -O1 "$TMP_DIR/dlopen_test.c" -o "$TEST_BIN"
 elif [[ "$(uname -s)" == "Linux" ]]; then
-  clang -O1 "$TMP_DIR/dlopen_test.c" -o "$TEST_BIN" -ldl
+  "${REAL_CLANG:-clang}" -O1 "$TMP_DIR/dlopen_test.c" -o "$TEST_BIN" -ldl
 else
   clang -O1 "$TMP_DIR/dlopen_test.c" -o "$TEST_BIN"
 fi

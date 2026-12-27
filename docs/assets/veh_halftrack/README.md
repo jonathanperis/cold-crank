@@ -16,7 +16,7 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
 - Produced by the `BuildingDualFactory` in **Military Mode** (`df.MilitaryMode != 0`): caps at `< 3` active friendly half-tracks, advancing `+3.5 %/s` while draining `0.15 Steel/s` (`>= 0.4 * dt` Steel check), spawning at `(CurrX + 2, CurrY + 2)` (`CombatAndDestructionSystem.cs:215-228`). One initial friendly half-track spawns at `(-20, -3.5)` (`SimulationWorld.cs:851`).
 - Selectable combat vehicle (`IsMilitarySelectable = 1`) carrying `140 HP`, `14` damage per shot at `15`-tile range (`0.65 s` cooldown), `32 / 48` ammo, `60 L` `AdditiveDiesel` tank, and `5.2` tiles/s speed (`SimulationWorld.cs:672-688`).
 - Doubles as the M5 Diplomatic Convoy carrier (`45 / 45 L` `AdditiveDiesel`, `7.5` tiles/s; `M5WarfareAndDiplomacySystem.cs:412-418`).
-- Mounts a separately articulated gun turret (`ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"`, `main.gd:214`) dead-center on the integrated bed-mounted armored turret ring pedestal at `-0.58 m` rearward along heading, `ty = 0.88 m`, scale `0.78`, which continues to rotate and engage even when the engine is gelified (`SimBridgeNode.cs:3615-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.58 m` offset.
+- Mounts a separately articulated gun turret (`ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the integrated bed-mounted armored turret ring pedestal at `-0.58 m` rearward along heading, `ty = 0.88 m`, scale `0.78`, which continues to rotate and engage even when the engine is gelified (`SimBridgeNode.cs:3615-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.58 m` offset.
 
 ## Simulation Specifications (from C# Source)
 
@@ -26,7 +26,7 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
 | Combat Profile | `140 HP` · `14` dmg · `15` tile range · `0.65 s` cooldown · `32 / 48` ammo | `SimulationWorld.cs:672-688` |
 | Fuel & Mobility | `60 / 60 L` `AdditiveDiesel` · `5.2` tiles/s (`45 L` / `7.5` tiles/s convoy) | `SimulationWorld.cs:678`, `M5WarfareAndDiplomacySystem.cs:412-418` |
 | Collision Radius | `1.20 m` (shared non-tank vehicle radius) | `SpatialCollisionSystem.cs:67` |
-| Articulated Turret | `part_halftrack_turret` at `-0.58 m` X, `0.88 m` Y, scale `0.78` (tracks while gelified) | `main.gd:214`, `SimBridgeNode.cs:3615-3638` |
+| Articulated Turret | `part_halftrack_turret` at `-0.58 m` X, `0.88 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3615-3638` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -51,7 +51,7 @@ Frozen streets expose towed supply trains and infantry squads to brutal bandit r
   - `GDEXT_DLOPEN_OK symbol=coldcrank_gdextension_init` (`src/game/bin/libcoldcrank.dylib`, `900,704` bytes)
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=468977 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.343`, `avg_ms=0.274 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=468977 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.343`, `avg_ms=0.274 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

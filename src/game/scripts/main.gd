@@ -87,6 +87,7 @@ var input_ctrl: Node = null
 var hud_coord: Node = null
 var session_ctrl: Node = null
 
+var _last_grid_mode: int = -1
 @onready var _camera_rig: Node3D = $TacticalCameraRig
 @onready var _world_env: WorldEnvironment = $WorldEnvironment
 @onready var _sun_light: DirectionalLight3D = $DirectionalLight3D
@@ -233,7 +234,10 @@ func _process(delta: float) -> void:
 	input_ctrl.update_selection_ring_and_follow(delta)
 	var gmat := _ground_mesh.material_override as ShaderMaterial
 	if gmat != null:
-		gmat.set_shader_parameter("build_grid_alpha", 0.24 if input_ctrl.build_mode else 0.0)
+		var want_grid: int = 1 if input_ctrl.build_mode else 0
+		if want_grid != _last_grid_mode:
+			_last_grid_mode = want_grid
+			gmat.set_shader_parameter("build_grid_alpha", 0.24 if want_grid == 1 else 0.0)
 	world_renderer.update_ghost_preview()
 	hud_coord.tick_hud(delta)
 	session_ctrl.tick_autosave(delta)

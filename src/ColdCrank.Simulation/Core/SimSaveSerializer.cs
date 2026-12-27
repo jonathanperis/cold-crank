@@ -1062,27 +1062,50 @@ public static class SimSaveSerializer
         {
             float heat = ReadFiniteFloat(br);
             int rad = br.ReadInt32();
-            if (rad < 0 || rad > 64) throw new InvalidDataException($"Invalid HeatEmitter RadiusTiles {rad}.");
-            return new HeatEmitterComponent { HeatOutput = heat, RadiusTiles = rad, Active = br.ReadByte() };
+            byte act = br.ReadByte();
+            if (rad < 0 || rad > 64 || act > 1) throw new InvalidDataException($"Invalid HeatEmitter r={rad} act={act}.");
+            return new HeatEmitterComponent { HeatOutput = heat, RadiusTiles = rad, Active = act };
         });
-        ReadPool(r, world, world.Citizens, 26, static br => new CitizenComponent
+        ReadPool(r, world, world.Citizens, 26, static br =>
         {
-            Class = (CitizenClass)br.ReadByte(), IsMilitia = br.ReadByte(),
-            BodyTemp = ReadFiniteFloat(br), Hunger = ReadFiniteFloat(br),
-            Health = ReadFiniteFloat(br), Morale = ReadFiniteFloat(br),
-            VelX = ReadFiniteFloat(br), VelY = ReadFiniteFloat(br),
+            byte cls = br.ReadByte();
+            byte mil = br.ReadByte();
+            if (cls > (byte)CitizenClass.Soldier || mil > 1) throw new InvalidDataException($"Invalid Citizen cls={cls} mil={mil}.");
+            return new CitizenComponent
+            {
+                Class = (CitizenClass)cls, IsMilitia = mil,
+                BodyTemp = ReadFiniteFloat(br), Hunger = ReadFiniteFloat(br),
+                Health = ReadFiniteFloat(br), Morale = ReadFiniteFloat(br),
+                VelX = ReadFiniteFloat(br), VelY = ReadFiniteFloat(br),
+            };
         });
 
-        ReadPool(r, world, world.DieselReservoirs, 17, static br => new DieselReservoir
+        ReadPool(r, world, world.DieselReservoirs, 17, static br =>
         {
-            CurrentVolume = ReadFiniteFloat(br), MaxVolume = ReadFiniteFloat(br), Fluid = (FluidType)br.ReadByte(),
-            ConsumptionPerSecond = ReadFiniteFloat(br), CountdownSeconds = ReadFiniteFloat(br),
+            float cur = ReadFiniteFloat(br);
+            float max = ReadFiniteFloat(br);
+            byte fld = br.ReadByte();
+            float cps = ReadFiniteFloat(br);
+            float cd = ReadFiniteFloat(br);
+            if (cur < 0f || max < 0f || cps < 0f || fld > (byte)FluidType.AdditiveDiesel)
+                throw new InvalidDataException($"Invalid DieselReservoir cur={cur} max={max} fld={fld}.");
+            return new DieselReservoir
+            {
+                CurrentVolume = cur, MaxVolume = max, Fluid = (FluidType)fld,
+                ConsumptionPerSecond = cps, CountdownSeconds = cd,
+            };
         });
-        ReadPool(r, world, world.ShiftSchedules, 12, static br => new ShiftSchedule
+        ReadPool(r, world, world.ShiftSchedules, 12, static br =>
         {
-            Mode = (ShiftMode)br.ReadByte(), RequiredWorkers = br.ReadByte(), RequiredDrivers = br.ReadByte(), RequiredEngineers = br.ReadByte(),
-            PresentWorkers = br.ReadByte(), PresentDrivers = br.ReadByte(), PresentEngineers = br.ReadByte(),
-            DelayedArrivals = br.ReadByte(), FatigueAccumulator = ReadFiniteFloat(br),
+            byte mode = br.ReadByte();
+            if (mode is < (byte)ShiftMode.OneShift12h or > (byte)ShiftMode.DoubleShiftEmergency)
+                throw new InvalidDataException($"Invalid ShiftMode {mode}.");
+            return new ShiftSchedule
+            {
+                Mode = (ShiftMode)mode, RequiredWorkers = br.ReadByte(), RequiredDrivers = br.ReadByte(), RequiredEngineers = br.ReadByte(),
+                PresentWorkers = br.ReadByte(), PresentDrivers = br.ReadByte(), PresentEngineers = br.ReadByte(),
+                DelayedArrivals = br.ReadByte(), FatigueAccumulator = ReadFiniteFloat(br),
+            };
         });
         ReadPool(r, world, world.GreenhouseThermals, 13, static br => new GreenhouseThermal
         {
@@ -1098,14 +1121,25 @@ public static class SimSaveSerializer
             BaseYieldPerSecond = ReadFiniteFloat(br), RemainingRichness = ReadFiniteFloat(br),
             InitialRichness = ReadFiniteFloat(br), ResidualFloorFraction = ReadFiniteFloat(br),
         });
-        ReadPool(r, world, world.Valves, 7, static br => new ValveComponent
+        ReadPool(r, world, world.Valves, 7, static br =>
         {
-            Priority = (LogisticsPriority)br.ReadByte(), IsOpen = br.ReadByte(), InjectedFluid = (FluidType)br.ReadByte(), SegmentId = br.ReadInt32(),
+            byte pr = br.ReadByte();
+            byte op = br.ReadByte();
+            byte fl = br.ReadByte();
+            if (pr > (byte)LogisticsPriority.Critical || op > 1 || fl > (byte)FluidType.AdditiveDiesel)
+                throw new InvalidDataException($"Invalid Valve ({pr},{op},{fl}).");
+            return new ValveComponent { Priority = (LogisticsPriority)pr, IsOpen = op, InjectedFluid = (FluidType)fl, SegmentId = br.ReadInt32() };
         });
-        ReadPool(r, world, world.PipeNodes, 12, static br => new PipeNodeComponent
+        ReadPool(r, world, world.PipeNodes, 12, static br =>
         {
-            SegmentId = br.ReadInt32(), CurrentFluid = (FluidType)br.ReadByte(), IsHeated = br.ReadByte(), IsGelified = br.ReadByte(),
-            FlowReduced = br.ReadByte(), ThawProgress = ReadFiniteFloat(br),
+            int seg = br.ReadInt32();
+            byte fl = br.ReadByte();
+            byte ht = br.ReadByte();
+            byte gel = br.ReadByte();
+            byte fr = br.ReadByte();
+            if (fl > (byte)FluidType.AdditiveDiesel || ht > 1 || gel > 1 || fr > 1)
+                throw new InvalidDataException($"Invalid PipeNode ({fl},{ht},{gel},{fr}).");
+            return new PipeNodeComponent { SegmentId = seg, CurrentFluid = (FluidType)fl, IsHeated = ht, IsGelified = gel, FlowReduced = fr, ThawProgress = ReadFiniteFloat(br) };
         });
         ReadPool(r, world, world.Housings, 2, static br => new HousingComponent { Capacity = br.ReadByte(), Occupied = br.ReadByte() });
 
@@ -1153,14 +1187,16 @@ public static class SimSaveSerializer
         });
         ReadPool(r, world, world.TrainingCenters, 18, static br =>
         {
-            CitizenClass cls = (CitizenClass)br.ReadByte();
+            byte clsRaw = br.ReadByte();
             float prog = ReadFiniteFloat(br);
             float dur = ReadFiniteFloat(br);
-            if (dur <= 0.01f || dur > 10_000f) throw new InvalidDataException($"Invalid TrainingCenter duration {dur}.");
+            byte hi = br.ReadByte();
+            if (clsRaw > (byte)CitizenClass.Soldier || hi > 1 || dur <= 0.01f || dur > 10_000f || prog < 0f)
+                throw new InvalidDataException($"Invalid TrainingCenter cls={clsRaw} dur={dur}.");
             return new TrainingCenterComponent
             {
-                TargetClass = cls, Progress = prog, TrainDurationSeconds = dur,
-                HasInstructor = br.ReadByte(), TrainedCount = br.ReadInt32(), TraineeEntity = new EntityId(br.ReadUInt32()),
+                TargetClass = (CitizenClass)clsRaw, Progress = prog, TrainDurationSeconds = dur,
+                HasInstructor = hi, TrainedCount = br.ReadInt32(), TraineeEntity = new EntityId(br.ReadUInt32()),
             };
         });
         ReadPool(r, world, world.CitizenProfiles, 90, static br => new CitizenProfileComponent
@@ -1739,24 +1775,25 @@ public static class SimSaveSerializer
         RequireTransform(world, world.CitizenProfiles, "CitizenProfiles");
         RequireTransform(world, world.M5UnitKinds, "M5UnitKinds");
 
-        // Validate cross-entity target references (either None or alive).
-        if (world.NomadCampEntity.IsValid && !world.Entities.IsAlive(world.NomadCampEntity))
-            throw new InvalidDataException($"Dead NomadCampEntity {world.NomadCampEntity}.");
+        // Validate cross-entity target references & pool membership (either None or alive in expected pool).
+        if (world.NomadCampEntity.IsValid && (!world.Entities.IsAlive(world.NomadCampEntity) || !world.Buildings.Has(world.NomadCampEntity)))
+            throw new InvalidDataException($"Invalid NomadCampEntity {world.NomadCampEntity}.");
         if (world.QueuedTrainStationEntity.IsValid)
         {
             if (!world.Entities.IsAlive(world.QueuedTrainStationEntity) || !world.Buildings.Has(world.QueuedTrainStationEntity) ||
-                world.Buildings.GetRef(world.QueuedTrainStationEntity).DefId != (ushort)VisualKind.BuildingTrainStation)
+                world.Buildings.GetRef(world.QueuedTrainStationEntity).DefId != (ushort)VisualKind.BuildingTrainStation ||
+                world.Buildings.GetRef(world.QueuedTrainStationEntity).FactionId != 0)
                 throw new InvalidDataException($"Invalid QueuedTrainStationEntity {world.QueuedTrainStationEntity}.");
         }
-        if (world.QueuedTrainCount > 3)
+        if (world.QueuedTrainCount > 3 || (world.QueuedTrainCount > 0 && !world.QueuedTrainStationEntity.IsValid))
             throw new InvalidDataException($"Invalid QueuedTrainCount {world.QueuedTrainCount}.");
         if (!float.IsFinite(world.TrainBuildProgress) || world.TrainBuildProgress < 0f)
             throw new InvalidDataException($"Invalid TrainBuildProgress {world.TrainBuildProgress}.");
         for (int f = 0; f < world.FactionDiplomacy.Length; f++)
         {
             EntityId oe = world.FactionDiplomacy[f].OutpostEntity;
-            if (oe.IsValid && !world.Entities.IsAlive(oe))
-                throw new InvalidDataException($"FactionDiplomacy[{f}] dead OutpostEntity {oe}.");
+            if (oe.IsValid && (!world.Entities.IsAlive(oe) || !world.Buildings.Has(oe)))
+                throw new InvalidDataException($"FactionDiplomacy[{f}] invalid OutpostEntity {oe}.");
         }
         ReadOnlySpan<EntityId> rtEnts = world.CitizenRoutines.Entities;
         for (int i = 0; i < rtEnts.Length; i++)
@@ -1764,12 +1801,12 @@ public static class SimSaveSerializer
             ref readonly CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(rtEnts[i]);
             if (rt.Phase > RoutinePhase.Garrisoned)
                 throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} invalid Phase {rt.Phase}.");
-            if (rt.HomeEntity.IsValid && !world.Entities.IsAlive(rt.HomeEntity))
-                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HomeEntity {rt.HomeEntity}.");
-            if (rt.WorkplaceEntity.IsValid && !world.Entities.IsAlive(rt.WorkplaceEntity))
-                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead WorkplaceEntity {rt.WorkplaceEntity}.");
-            if (rt.HospitalEntity.IsValid && !world.Entities.IsAlive(rt.HospitalEntity))
-                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead HospitalEntity {rt.HospitalEntity}.");
+            if (rt.HomeEntity.IsValid && (!world.Entities.IsAlive(rt.HomeEntity) || !world.Buildings.Has(rt.HomeEntity)))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} invalid HomeEntity {rt.HomeEntity}.");
+            if (rt.WorkplaceEntity.IsValid && (!world.Entities.IsAlive(rt.WorkplaceEntity) || !world.Buildings.Has(rt.WorkplaceEntity)))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} invalid WorkplaceEntity {rt.WorkplaceEntity}.");
+            if (rt.HospitalEntity.IsValid && (!world.Entities.IsAlive(rt.HospitalEntity) || !world.Buildings.Has(rt.HospitalEntity)))
+                throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} invalid HospitalEntity {rt.HospitalEntity}.");
             if (rt.PurgeTargetEntity.IsValid && !world.Entities.IsAlive(rt.PurgeTargetEntity))
                 throw new InvalidDataException($"CitizenRoutine {rtEnts[i]} dead PurgeTargetEntity {rt.PurgeTargetEntity}.");
             if (rt.HaulTargetEntity.IsValid && !world.Entities.IsAlive(rt.HaulTargetEntity))
@@ -1779,17 +1816,17 @@ public static class SimSaveSerializer
         for (int i = 0; i < vEnts.Length; i++)
         {
             ref readonly VehicleComponent v = ref world.Vehicles.GetRef(vEnts[i]);
-            if (v.DriverEntity.IsValid && !world.Entities.IsAlive(v.DriverEntity))
-                throw new InvalidDataException($"Vehicle {vEnts[i]} dead DriverEntity {v.DriverEntity}.");
-            if (v.HomeGarage.IsValid && !world.Entities.IsAlive(v.HomeGarage))
-                throw new InvalidDataException($"Vehicle {vEnts[i]} dead HomeGarage {v.HomeGarage}.");
+            if (v.DriverEntity.IsValid && (!world.Entities.IsAlive(v.DriverEntity) || !world.Citizens.Has(v.DriverEntity)))
+                throw new InvalidDataException($"Vehicle {vEnts[i]} invalid DriverEntity {v.DriverEntity}.");
+            if (v.HomeGarage.IsValid && (!world.Entities.IsAlive(v.HomeGarage) || !world.Buildings.Has(v.HomeGarage)))
+                throw new InvalidDataException($"Vehicle {vEnts[i]} invalid HomeGarage {v.HomeGarage}.");
         }
         ReadOnlySpan<EntityId> tcEnts = world.TrainingCenters.Entities;
         for (int i = 0; i < tcEnts.Length; i++)
         {
             EntityId te = world.TrainingCenters.GetRef(tcEnts[i]).TraineeEntity;
-            if (te.IsValid && !world.Entities.IsAlive(te))
-                throw new InvalidDataException($"TrainingCenter {tcEnts[i]} dead TraineeEntity {te}.");
+            if (te.IsValid && (!world.Entities.IsAlive(te) || !world.Citizens.Has(te)))
+                throw new InvalidDataException($"TrainingCenter {tcEnts[i]} invalid TraineeEntity {te}.");
         }
         ReadOnlySpan<EntityId> cuEnts = world.CombatUnits.Entities;
         for (int i = 0; i < cuEnts.Length; i++)

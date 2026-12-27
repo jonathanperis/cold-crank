@@ -12,6 +12,8 @@ var streetlamp_lights: Array[OmniLight3D] = []
 var headlight_spots: Array[SpotLight3D] = []
 var rim_light: DirectionalLight3D = null
 var snow_particles: CPUParticles3D = null
+var blizzard_streaks: CPUParticles3D = null
+var blizzard_streak_mat: StandardMaterial3D = null
 var spindrift_mmi: MultiMeshInstance3D = null
 var spindrift_mat: ShaderMaterial = null
 var vignette_mat: ShaderMaterial = null
@@ -65,28 +67,27 @@ func _setup_snow_particles() -> void:
 	snow_particles.gravity = Vector3(0.75, -2.2, 0.30)
 	snow_particles.initial_velocity_min = 3.2
 	snow_particles.initial_velocity_max = 6.8
-	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.0, 0.0, 0.0, 0.0))
-	var c_ang := cos(deg_to_rad(28.0)); var s_ang := sin(deg_to_rad(28.0))
-	for y in range(64):
-		for x in range(64):
-			var rx := float(x) - 31.5; var ry := float(y) - 31.5
-			var lx := (rx * c_ang - ry * s_ang) * 0.58; var ly := (rx * s_ang + ry * c_ang) * 1.18
-			var d := sqrt(lx * lx + ly * ly)
-			if d < 16.0:
-				var f := 1.0 - d / 16.0
-				var a := f * f * f * 0.78
-				if a > 0.004:
-					img.set_pixel(x, y, Color(0.92, 0.96, 1.0, a))
-	var gtex := ImageTexture.create_from_image(img)
+	var flake_img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	flake_img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	for y in range(32):
+		var vy := (float(y) - 15.5) / 14.0
+		for x in range(32):
+			var vx := (float(x) - 15.5) / 14.0
+			var d := sqrt(vx * vx + vy * vy)
+			if d < 1.0:
+				var a := pow(1.0 - d, 1.55) * 0.88
+				flake_img.set_pixel(x, y, Color(0.94, 0.97, 1.0, a))
+	var flake_tex := ImageTexture.create_from_image(flake_img)
 	var pmesh := QuadMesh.new()
-	pmesh.size = Vector2(0.26, 0.26)
+	pmesh.size = Vector2(0.22, 0.22)
 	var pmat := StandardMaterial3D.new()
 	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.albedo_texture = gtex
+	pmat.albedo_texture = flake_tex
 	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	pmat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	pmat.vertex_color_use_as_albedo = true
+	pmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	snow_particles.particle_flag_align_y = false
 	pmesh.material = pmat
 	snow_particles.mesh = pmesh
 	snow_particles.scale_amount_min = 0.55
@@ -96,6 +97,71 @@ func _setup_snow_particles() -> void:
 	ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.92), Color(1, 1, 1, 0.80), Color(1, 1, 1, 0)])
 	snow_particles.color_ramp = ramp
 	main._camera_rig.add_child(snow_particles)
+
+	blizzard_streaks = CPUParticles3D.new()
+	blizzard_streaks.name = "BlizzardStreaks"
+	blizzard_streaks.amount = 480
+	blizzard_streaks.lifetime = 1.1
+	blizzard_streaks.preprocess = 2.0
+	blizzard_streaks.emitting = true
+	blizzard_streaks.local_coords = false
+	blizzard_streaks.particle_flag_align_y = true
+	blizzard_streaks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	blizzard_streaks.emission_box_extents = Vector3(36.0, 12.0, 36.0)
+	blizzard_streaks.position = Vector3(0.0, 11.0, 0.0)
+	blizzard_streaks.direction = Vector3(2.4, -0.75, 0.65).normalized()
+	blizzard_streaks.spread = 8.0
+	blizzard_streaks.gravity = Vector3(14.0, -2.2, 3.8)
+	blizzard_streaks.initial_velocity_min = 14.0
+	blizzard_streaks.initial_velocity_max = 22.0
+	blizzard_streaks.scale_amount_min = 0.65
+	blizzard_streaks.scale_amount_max = 1.45
+	var st_img := Image.create(16, 64, false, Image.FORMAT_RGBA8)
+	st_img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	for y in range(64):
+		var vy := (float(y) - 31.5) / 30.0
+		var y_env := pow(maxf(0.0, 1.0 - vy * vy), 0.72)
+		for x in range(16):
+			var vx := (float(x) - 7.5) / 6.5
+			var x_env := pow(maxf(0.0, 1.0 - vx * vx), 1.45)
+			var a := x_env * y_env * 0.92
+			if a > 0.004:
+				st_img.set_pixel(x, y, Color(0.94, 0.97, 1.0, a))
+	var st_tex := ImageTexture.create_from_image(st_img)
+	var sq_st := SurfaceTool.new()
+	sq_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := 0.0375
+	var hh := 1.05
+	# Crossed quad A (XY plane)
+	sq_st.set_uv(Vector2(0, 0)); sq_st.add_vertex(Vector3(-hw, hh, 0.0))
+	sq_st.set_uv(Vector2(1, 0)); sq_st.add_vertex(Vector3(hw, hh, 0.0))
+	sq_st.set_uv(Vector2(1, 1)); sq_st.add_vertex(Vector3(hw, -hh, 0.0))
+	sq_st.set_uv(Vector2(0, 0)); sq_st.add_vertex(Vector3(-hw, hh, 0.0))
+	sq_st.set_uv(Vector2(1, 1)); sq_st.add_vertex(Vector3(hw, -hh, 0.0))
+	sq_st.set_uv(Vector2(0, 1)); sq_st.add_vertex(Vector3(-hw, -hh, 0.0))
+	# Crossed quad B (ZY plane)
+	sq_st.set_uv(Vector2(0, 0)); sq_st.add_vertex(Vector3(0.0, hh, -hw))
+	sq_st.set_uv(Vector2(1, 0)); sq_st.add_vertex(Vector3(0.0, hh, hw))
+	sq_st.set_uv(Vector2(1, 1)); sq_st.add_vertex(Vector3(0.0, -hh, hw))
+	sq_st.set_uv(Vector2(0, 0)); sq_st.add_vertex(Vector3(0.0, hh, -hw))
+	sq_st.set_uv(Vector2(1, 1)); sq_st.add_vertex(Vector3(0.0, -hh, hw))
+	sq_st.set_uv(Vector2(0, 1)); sq_st.add_vertex(Vector3(0.0, -hh, -hw))
+	var streak_mesh := sq_st.commit()
+	blizzard_streak_mat = StandardMaterial3D.new()
+	blizzard_streak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	blizzard_streak_mat.albedo_texture = st_tex
+	blizzard_streak_mat.albedo_color = Color(0.90, 0.95, 1.0, 0.0)
+	blizzard_streak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	blizzard_streak_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	blizzard_streak_mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	blizzard_streak_mat.vertex_color_use_as_albedo = true
+	blizzard_streak_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	streak_mesh.surface_set_material(0, blizzard_streak_mat)
+	blizzard_streaks.mesh = streak_mesh
+	blizzard_streaks.color_ramp = ramp
+	blizzard_streaks.visible = false
+	blizzard_streaks.speed_scale = 0.0
+	main._camera_rig.add_child(blizzard_streaks)
 
 	if ResourceLoader.exists("res://shaders/vfx_spindrift.gdshader"):
 		var sd_sh := load("res://shaders/vfx_spindrift.gdshader") as Shader
@@ -214,15 +280,17 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		vignette_mat.set_shader_parameter("time_sec", pulse_t)
 	if snow_particles != null:
 		snow_particles.local_coords = false
-		snow_particles.amount = (180 if current_graphics_preset == "Steam Deck" else (960 if blizzard_factor >= 0.60 else 380))
-		snow_particles.speed_scale = lerpf(0.75, 2.45, blizzard_factor)
-		snow_particles.direction = Vector3(lerpf(0.2, 2.4, blizzard_factor), -1.0, lerpf(0.1, 0.6, blizzard_factor)).normalized()
-		snow_particles.gravity = Vector3(lerpf(0.5, 16.0, blizzard_factor), -3.0, lerpf(0.2, 4.0, blizzard_factor))
-		snow_particles.initial_velocity_min = lerpf(4.0, 14.0, blizzard_factor)
-		snow_particles.initial_velocity_max = lerpf(7.0, 22.0, blizzard_factor)
-		var pmesh := snow_particles.mesh as QuadMesh
-		if pmesh != null:
-			pmesh.size = Vector2(0.09, 0.75) if blizzard_factor >= 0.60 else Vector2(0.26, 0.26)
+		snow_particles.speed_scale = lerpf(0.75, 1.35, blizzard_factor)
+		snow_particles.direction = Vector3(lerpf(0.2, 1.8, blizzard_factor), -1.0, lerpf(0.1, 0.45, blizzard_factor)).normalized()
+		snow_particles.gravity = Vector3(lerpf(0.5, 8.0, blizzard_factor), -2.5, lerpf(0.2, 2.0, blizzard_factor))
+		snow_particles.initial_velocity_min = lerpf(3.2, 7.5, blizzard_factor)
+		snow_particles.initial_velocity_max = lerpf(6.8, 12.0, blizzard_factor)
+	if blizzard_streaks != null:
+		var show_streaks := blizzard_factor >= 0.30
+		blizzard_streaks.visible = show_streaks
+		blizzard_streaks.speed_scale = lerpf(1.0, 1.75, blizzard_factor) if (show_streaks and main.sim.get_speed() > 0) else 0.0
+		if blizzard_streak_mat != null:
+			blizzard_streak_mat.albedo_color = Color(0.90, 0.95, 1.0, clampf((blizzard_factor - 0.25) / 0.55, 0.0, 0.72))
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
 	if absf(day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
@@ -366,6 +434,8 @@ func apply_graphics_preset(preset: String) -> void:
 		main._world_env.environment.glow_enabled = not is_deck
 	if snow_particles != null:
 		snow_particles.amount = 140 if is_deck else 380
+	if blizzard_streaks != null:
+		blizzard_streaks.amount = 160 if is_deck else 480
 	if main._sun_light != null:
 		main._sun_light.directional_shadow_max_distance = 72.0 if is_deck else 96.0
 	max_hearth_lights = 3 if is_deck else 6

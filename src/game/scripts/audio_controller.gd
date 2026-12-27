@@ -128,7 +128,7 @@ func _ready() -> void:
 		add_child(mp)
 		if st != null:
 			var init_g := float(_ost_gains.get(stem, 0.0))
-			mp.volume_db = clampf(linear_to_db(maxf(0.0001, init_g * _music_scale * 0.48)), -60.0, 0.0)
+			mp.volume_db = -80.0 if (init_g * _music_scale) <= 0.0001 else clampf(linear_to_db(init_g * _music_scale * 0.48), -80.0, 0.0)
 			mp.play()
 		_ost_players[stem] = mp
 
@@ -424,8 +424,8 @@ func _process(delta: float) -> void:
 	# Smooth crossfade across 4 bar-aligned adaptive industrial OST stems (no calm mud during combat/whiteout).
 	var target_calm := 1.0 if (_climate_tier <= 1 and not _combat_active) else 0.0
 	var target_blizz := 0.85 if (_climate_tier >= 2 and _climate_tier <= 3 and not _combat_active) else 0.0
-	var target_combat := 0.90 if _combat_active else 0.0
-	var target_whiteout := 1.0 if _climate_tier >= 4 else 0.0
+	var target_combat := (0.58 if _climate_tier >= 4 else 0.90) if _combat_active else 0.0
+	var target_whiteout := (0.60 if _combat_active else 1.0) if _climate_tier >= 4 else 0.0
 	var targets := {"calm": target_calm, "blizzard": target_blizz, "combat": target_combat, "whiteout": target_whiteout}
 	for stem in _ost_players.keys():
 		var cur_g := float(_ost_gains.get(stem, 0.0))
@@ -434,7 +434,7 @@ func _process(delta: float) -> void:
 		if absf(next_g - cur_g) > 0.002:
 			_ost_gains[stem] = next_g
 			var mp: AudioStreamPlayer = _ost_players[stem]
-			mp.volume_db = clampf(linear_to_db(maxf(0.0001, next_g * _music_scale * 0.48)), -60.0, 0.0)
+			mp.volume_db = -80.0 if (next_g * _music_scale) <= 0.0001 else clampf(linear_to_db(next_g * _music_scale * 0.48), -80.0, 0.0)
 
 	if _duck_timer > 0.0:
 		_duck_timer = maxf(0.0, _duck_timer - delta)
@@ -461,13 +461,13 @@ func _apply_ambience_mix() -> void:
 	for stem in _ost_players.keys():
 		var mp: AudioStreamPlayer = _ost_players[stem]
 		var g := float(_ost_gains.get(stem, 0.0))
-		mp.volume_db = clampf(linear_to_db(maxf(0.0001, g * _music_scale * 0.48)), -60.0, 0.0)
+		mp.volume_db = -80.0 if (g * _music_scale) <= 0.0001 else clampf(linear_to_db(g * _music_scale * 0.48), -80.0, 0.0)
 
 	var wind_zoom := lerpf(0.75, 1.25, _zoom_t)
 	var city_zoom := lerpf(1.20, 0.55, _zoom_t)
 	if _wind_player != null:
 		var wind_lin: float = lerpf(0.28, 1.0, _blizzard_level) * wind_zoom * _ambience_scale
-		_wind_player.volume_db = clampf(linear_to_db(maxf(0.0001, wind_lin)), -60.0, 0.0)
+		_wind_player.volume_db = -80.0 if wind_lin <= 0.0001 else clampf(linear_to_db(wind_lin), -80.0, 0.0)
 	if _city_player != null:
 		var city_lin: float = lerpf(0.55, 0.25, _blizzard_level) * city_zoom * _ambience_scale
-		_city_player.volume_db = clampf(linear_to_db(maxf(0.0001, city_lin)), -60.0, 0.0)
+		_city_player.volume_db = -80.0 if city_lin <= 0.0001 else clampf(linear_to_db(city_lin), -80.0, 0.0)

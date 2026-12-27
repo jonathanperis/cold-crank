@@ -57,7 +57,7 @@ In *Cold Crank*, freezing blizzards and nomad raids push workers, engineers, and
 - **Legacy Cleanup:** Pruned 6 orphaned files (`bld_hospital_{diffuse,normal,orm}.{jpg,png}` + `.import`); purged `uid_cache.bin` and reimported cleanly with zero UID/missing-file errors.
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` `-X` flank check)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=431459 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok`, `avg_ms=0.282`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=431459 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok`, `avg_ms=0.282` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=180°` vs. Concepts)
 

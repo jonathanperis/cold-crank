@@ -281,6 +281,7 @@ func _build_pipe_lod1_mesh() -> ArrayMesh:
 	if _pipe_lod1_mat == null and brutalist_mat != null:
 		_pipe_lod1_mat = brutalist_mat.duplicate() as ShaderMaterial
 		_pipe_lod1_mat.set_shader_parameter("is_pipe_asset", 1.0)
+		baked_brutalist_mats.append(_pipe_lod1_mat)
 	if _pipe_lod1_mat != null:
 		pm.surface_set_material(0, _pipe_lod1_mat)
 	pm.custom_aabb = AABB(Vector3(-0.5, 0.0, -0.228), Vector3(1.0, 0.46, 0.456))
@@ -430,7 +431,8 @@ func _setup_archetype_glb_rig() -> void:
 		var is_cit: bool = kind in CIT_KINDS
 		var is_pipe: bool = (kind in PIPE_ARCH_KINDS) or kind == 44
 		var base_mat: ShaderMaterial = citizen_mat if is_cit else brutalist_mat
-		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit, kind, kind in PIPE_ARCH_KINDS)
+		var pmode: float = 2.0 if (kind in PIPE_ARCH_KINDS) else 0.0
+		var mat: ShaderMaterial = _bind_mesh_material(am, base_mat, is_cit, kind, pmode)
 		for s in range(am.get_surface_count()):
 			am.surface_set_material(s, mat)
 		archetype_meshes[kind] = am
@@ -473,7 +475,7 @@ func _setup_archetype_glb_rig() -> void:
 		if am == null:
 			continue
 		var is_pipe: bool = (pk == 4)
-		var mat: ShaderMaterial = _bind_mesh_material(am, brutalist_mat, false, -1, is_pipe)
+		var mat: ShaderMaterial = _bind_mesh_material(am, brutalist_mat, false, -1, 1.0 if is_pipe else 0.0)
 		for s in range(am.get_surface_count()):
 			am.surface_set_material(s, mat)
 		var lod_meshes := _build_lod_meshes(am, mat, false, is_pipe, pk, true)
@@ -549,7 +551,7 @@ func _setup_citizen_contact_shadows() -> void:
 	archetype_rig.add_child(citizen_shadows_mmi)
 
 
-func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind: int = -1, is_pipe: bool = false) -> ShaderMaterial:
+func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind: int = -1, pipe_mode: float = 0.0) -> ShaderMaterial:
 	if am.get_surface_count() > 0:
 		var sm := am.surface_get_material(0) as StandardMaterial3D
 		if sm != null and sm.albedo_texture != null:
@@ -567,8 +569,8 @@ func _bind_mesh_material(am: Mesh, base_mat: ShaderMaterial, is_cit: bool, kind:
 				dup.set_shader_parameter("has_baked_emission", 1.0)
 			if not is_cit and kind == 21:
 				dup.set_shader_parameter("pumpjack_anim", 1.0)
-			if not is_cit and is_pipe:
-				dup.set_shader_parameter("is_pipe_asset", 1.0)
+			if not is_cit and pipe_mode > 0.5:
+				dup.set_shader_parameter("is_pipe_asset", pipe_mode)
 			if not is_cit and surface_texture != null:
 				dup.set_shader_parameter("surface_tex", surface_texture)
 				dup.set_shader_parameter("has_surface_tex", 1.0)
@@ -869,6 +871,14 @@ func _upload_lod_bucketed(
 		var pz := buf[o + 11]
 		var pos := Vector3(px, py + 1.0, pz)
 		var dsq := cam_pos.distance_squared_to(pos)
+		var f_dsq := focus_pos.distance_squared_to(pos)
+		if shadow_proxy_mmi != null and f_dsq <= sh_max_dsq:
+			var ss := sh_cursor * 16
+			sh_cursor += 1
+			for k in range(16):
+				sh_bucket[ss + k] = buf[o + k]
+		if collect_shadows and f_dsq <= sh_max_dsq:
+			shadow_out.append(Vector3(px, 0.165, pz))
 		if dsq > max_d_sq:
 			continue
 		if not _in_frustum(planes, pos, cull_radius):
@@ -888,14 +898,6 @@ func _upload_lod_bucketed(
 		for k in range(16):
 			b[start + k] = buf[o + k]
 		buckets[li] = b
-		var f_dsq := focus_pos.distance_squared_to(pos)
-		if shadow_proxy_mmi != null and f_dsq <= sh_max_dsq:
-			var ss := sh_cursor * 16
-			sh_cursor += 1
-			for k in range(16):
-				sh_bucket[ss + k] = buf[o + k]
-		if collect_shadows and f_dsq <= sh_max_dsq:
-			shadow_out.append(Vector3(px, 0.165, pz))
 
 	for li in range(n_lods):
 		var b := buckets[li]
@@ -938,13 +940,38 @@ func refresh_visuals() -> void:
 		var cit_shadow_pts: Array[Vector3] = []
 		var need_shadow_upload := false
 
+		var pre_fetched_pipe := false
+		if articulated_mmis.has(4) and (pipe_dirty or not cached_art_bufs.has(4)):
+			cached_art_bufs[4] = main.sim.get_articulated_multimesh_buffer(4)
+			pre_fetched_pipe = true
+		var pipe_span_keys: Dictionary = {}
+		var pbuf_pre: PackedFloat32Array = cached_art_bufs.get(4, PackedFloat32Array())
+		for pi in range(pbuf_pre.size() / 16):
+			var po := pi * 16
+			pipe_span_keys[Vector2i(int(roundf(pbuf_pre[po + 3] * 2.0)), int(roundf(pbuf_pre[po + 11] * 2.0)))] = true
+
 		for kind in archetype_lod_mmis.keys():
 			var is_dyn: bool = kind in DYN_ARCH_KINDS
 			var is_cit: bool = kind in CIT_KINDS
-			var is_pipe: bool = (kind in PIPE_ARCH_KINDS) or kind == 44
-			var fetch_needed := (is_dyn and dyn_dirty) or (not is_dyn and bld_dirty) or not cached_arch_bufs.has(kind)
+			var is_pipe_node: bool = kind in PIPE_ARCH_KINDS
+			var is_pipe: bool = is_pipe_node or kind == 44
+			var fetch_needed := (is_dyn and dyn_dirty) or (is_pipe_node and (pipe_dirty or bld_dirty)) or (not is_dyn and bld_dirty) or not cached_arch_bufs.has(kind)
 			if fetch_needed:
-				cached_arch_bufs[kind] = main.sim.get_archetype_multimesh_buffer(kind)
+				var abuf: PackedFloat32Array = main.sim.get_archetype_multimesh_buffer(kind)
+				if is_pipe_node:
+					var n_cnt := abuf.size() / 16
+					for ni in range(n_cnt):
+						var no := ni * 16
+						abuf[no + 7] = 1.40
+						var ck := Vector2i(int(roundf(abuf[no + 3] * 2.0)), int(roundf(abuf[no + 11] * 2.0)))
+						var span_x := pipe_span_keys.has(ck + Vector2i(1, 0)) or pipe_span_keys.has(ck + Vector2i(-1, 0))
+						var span_z := pipe_span_keys.has(ck + Vector2i(0, 1)) or pipe_span_keys.has(ck + Vector2i(0, -1))
+						if span_z and not span_x:
+							abuf[no] = 0.0
+							abuf[no + 2] = -1.0
+							abuf[no + 8] = 1.0
+							abuf[no + 10] = 0.0
+				cached_arch_bufs[kind] = abuf
 			if fetch_needed or cam_moved:
 				var buf: PackedFloat32Array = cached_arch_bufs[kind]
 				if is_cit:
@@ -973,10 +1000,12 @@ func refresh_visuals() -> void:
 				need_fetch = bld_dirty
 			else:
 				need_fetch = dyn_dirty
-			if need_fetch or not cached_art_bufs.has(pk):
+			if pk == 4 and pre_fetched_pipe:
+				pass
+			elif need_fetch or not cached_art_bufs.has(pk):
 				cached_art_bufs[pk] = main.sim.get_articulated_multimesh_buffer(pk)
 			if articulated_lod_mmis.has(pk):
-				if need_fetch or cam_moved:
+				if need_fetch or (pk == 4 and pre_fetched_pipe) or cam_moved:
 					var rad := 2.5 if pk in [2, 3, 4, 9] else 5.0
 					var p_d1 := 576.0 if pk == 4 else 900.0
 					var p_d2 := 16900.0 if pk == 4 else 3600.0
@@ -985,13 +1014,15 @@ func refresh_visuals() -> void:
 			elif need_fetch:
 				_apply_mm((articulated_mmis[pk] as MultiMeshInstance3D).multimesh, cached_art_bufs[pk])
 
+		last_bld_rev = bld_rev
+		last_pipe_rev = pipe_rev
+		last_sim_tick = tick
+		if bld_dirty and not last_surface_bytes.is_empty():
+			main.urban_dressing.rebuild_urban_dressing(last_surface_bytes, cached_arch_bufs, bld_rev, win_origin_x, win_origin_y)
 		if pipe_dirty or bld_dirty:
 			main.urban_dressing.rebuild_pipe_valve_wheels(cached_art_bufs, cached_arch_bufs, last_surface_bytes)
 		if dyn_dirty or selection_dirty:
 			update_unit_status_bars()
-		last_bld_rev = bld_rev
-		last_pipe_rev = pipe_rev
-		last_sim_tick = tick
 		selection_dirty = false
 		return
 
@@ -1109,7 +1140,8 @@ func update_ghost_preview() -> void:
 			main._ghost_preview.mesh = archetype_meshes[kind]
 		else:
 			main._ghost_preview.mesh = ghost_default_mesh
-	main._ghost_preview.position = Vector3(float(tile.x) + 0.5, 0.0 if (kind < 100 and archetype_meshes.has(kind)) else 1.5, float(tile.y) + 0.5)
+	var gy: float = 1.40 if (kind in PIPE_ARCH_KINDS) else (0.0 if (kind < 100 and archetype_meshes.has(kind)) else 1.5)
+	main._ghost_preview.position = Vector3(float(tile.x) + 0.5, gy, float(tile.y) + 0.5)
 	main._ghost_preview.rotation = Vector3(0.0, -float(main.input_ctrl.rotation_step_45) * (PI / 4.0), 0.0)
 	var is_full_bld: bool = kind < 100 and not (kind in [22, 23, 31, 44])
 	var valid := false

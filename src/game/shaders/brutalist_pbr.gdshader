@@ -77,7 +77,7 @@ void fragment() {
 	vec3 lin_base = max(v_color.rgb, vec3(0.0)) * inst_var;
 
 	vec3 snow_col = vec3(0.72, 0.78, 0.86);
-	vec3 frost_col = vec3(0.32, 0.54, 0.76);
+	vec3 frost_col = vec3(0.46, 0.54, 0.62);
 	vec3 additive_cyan = vec3(0.10, 0.48, 0.62);
 	vec3 common_amber = vec3(0.82, 0.42, 0.08);
 	vec3 alarm_red = vec3(0.68, 0.10, 0.07);
@@ -144,17 +144,20 @@ void fragment() {
 			em += baked_em * mix(1.45, 0.95, day_blend) * flick;
 		}
 		if (is_additive && !is_starved && !is_gelified) {
-			if (is_pipe_asset > 0.5) {
-				float collar = smoothstep(0.86, 0.96, max(abs(sin(v_world_pos.x * 3.14159)), abs(sin(v_world_pos.z * 3.14159)))) * (1.0 - roof_mask * 0.55);
-				em += additive_cyan * collar * mix(0.62, 0.42, day_blend);
+			if (is_pipe_asset > 1.5) {
+				float collar = smoothstep(0.84, 0.91, abs(v_local_pos.x)) * smoothstep(0.55, 0.68, v_local_pos.y) * (1.0 - roof_mask * 0.55);
+				em += additive_cyan * collar * mix(0.55, 0.35, day_blend);
+			} else if (is_pipe_asset > 0.5) {
+				float collar = smoothstep(0.42, 0.48, abs(v_local_pos.x)) * (1.0 - roof_mask * 0.55);
+				em += additive_cyan * collar * mix(0.55, 0.35, day_blend);
 			} else if (hero_m > 0.22) {
 				float fitting_mask = smoothstep(0.22, 0.48, hero_m) * (1.0 - roof_mask * 0.65);
 				em += additive_cyan * fitting_mask * mix(0.58, 0.36, day_blend);
 			}
 		}
-		if (is_alarm && v_local_pos.y > 2.25 && roof_mask < 0.45) {
+		if (is_alarm && v_local_pos.y > 1.35 && roof_mask < 0.45) {
 			float pulse = 0.45 + 0.55 * abs(sin(sim_time * 5.8));
-			em += alarm_red * pulse * smoothstep(2.25, 2.75, v_local_pos.y) * mix(1.85, 1.35, day_blend);
+			em += alarm_red * pulse * smoothstep(1.35, 1.95, v_local_pos.y) * mix(1.85, 1.35, day_blend);
 		}
 		EMISSION = em;
 
@@ -192,7 +195,7 @@ void fragment() {
 		else if (is_additive) ind_col = additive_cyan;
 		else if (is_starved) ind_col = vec3(0.06, 0.07, 0.09);
 		ALBEDO = ind_col;
-		EMISSION = is_starved ? vec3(0.0) : ind_col * mix(0.88, 0.48, day_blend);
+		EMISSION = (is_starved || is_gelified) ? vec3(0.0) : ind_col * mix(0.88, 0.48, day_blend);
 		ROUGHNESS = 0.30;
 		METALLIC = 0.20;
 	} else if (mat_cls <= 0.73) {

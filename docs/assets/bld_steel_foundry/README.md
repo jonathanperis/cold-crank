@@ -63,7 +63,7 @@
 | **Concrete & Dark Bore Checks** | `left_wall=[0.510, 0.506, 0.471]` vs `manL_side=[0.514, 0.518, 0.475]` · `back_wall=[0.482, 0.451, 0.412]` vs `manB_side=[0.471, 0.443, 0.408]` · `bore_L=[0.067, 0.067, 0.067]` · `bore_B=[0.067, 0.067, 0.067]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_steel_foundry_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=419115`, `archetypes=42`, `pipes=125`, `avg_ms=0.290`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=419115`, `archetypes=42`, `pipes=125`, `avg_ms=0.290`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

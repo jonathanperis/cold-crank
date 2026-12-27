@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (v4 organic human sculpt + zero-outline photorealistic 5-view repaint + rigid two-handed rifle carry shader fix; 360° & connected 3D audited; approved 2026-12-25)  
 **Category:** Citizens (`5` total · `#41` of `49` — 4th citizen using v2 organic human helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Combat · Professional garrison infantry & mobile perimeter rifleman  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with new **`arm_swing_scale = 0.0`** uniform set for armed riflemen (`cit_soldier` kind `13`, `cit_militia` kind `14` in `main.gd:481` and `render_asset_connected.gd:186`) — greatcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.298 m`, sling `Z >= 0.278 m`, keeping steel rifle barrels 100% rigid during leg stride.
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with new **`arm_swing_scale = 0.0`** uniform set for armed riflemen (`cit_soldier` kind `13`, `cit_militia` kind `14` in `main.gd (post-Wave 2B controllers)` and `render_asset_connected.gd:186`) — greatcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.298 m`, sling `Z >= 0.278 m`, keeping steel rifle barrels 100% rigid during leg stride.
 
 ## Dossier Images
 
@@ -29,7 +29,7 @@ Regular garrison infantry are *Cold Crank*'s mobile line of defense against Noma
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| `VisualKind` | `VisualKind.CitizenSoldier = 13` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:66`, `main.gd:199` |
+| `VisualKind` | `VisualKind.CitizenSoldier = 13` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:66`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Soldier = 3` · `SIM_CLASS_SOLDIER` | `src/game/localization/strings.csv:76`, `LocalizationTable.cs:26` |
 | Accent Color | Olive `(0.29, 0.36, 0.30)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2854` |
 | Training Building | `bld_barracks` (`TrainDurationSeconds = 32f`) | `SimulationWorld.cs:651` |
@@ -56,7 +56,7 @@ Regular garrison infantry are *Cold Crank*'s mobile line of defense against Noma
   - `top` (`+Z`): `0.9879`
 - **Projection, White-Leak & ORM Calibration:** `coverage_pct = 54.7%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.2` · `v2_fallback_gain = [0.85, 0.85, 0.85]` · `lid_orm_median = [0.0, 0.902, 0.0021]` · `project_emissive = false` · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (**`luma > 0.95: 1 px`**, `luma > 0.90: 6 px`, **`0 px > 0.90`** across `helmet_top`, `coat_front`, `coat_back`, `rucksack`, `rifle_front`, `pants`, and `boots`!) · `coat_skirt_front = 0.269` (rifle-occluded wool shadow) vs `coat_skirt_back = 0.330` (frost-dusted rear skirt).
 - **Legacy Texture Hygiene:** All `6` legacy `cit_soldier_texture_*.png{,.import}` files already pruned; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
-- **Godot Verification (archived pre-Wave-2A studio gate):** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=487145 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.274 tick=57`; post-Wave-2A runtime validates `47` `.glb`s after pruning archived VFX meshes `part_fire_plume` and `part_smoke_puff`).
+- **Godot Verification (archived pre-Wave-2A studio gate):** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=487145 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.274 tick=57`; post-Wave-2A runtime validates `47` `.glb`s after pruning archived VFX meshes `part_fire_plume` and `part_smoke_puff`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

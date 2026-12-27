@@ -19,7 +19,7 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 7` (`ARTICULATED_GLB_MAP[7]`) | `SimBridgeNode.cs:3809`, `main.gd:417-419` |
+| Articulated Kind ID | `partKind = 7` (`ARTICULATED_GLB_MAP[7]`) | `SimBridgeNode.cs:3809`, `main.gd (post-Wave 2B controllers)` |
 | Scale Formula | `s = Math.Clamp(RadiusTiles * 0.85f, 1.35f, 3.0f)` | `SimBridgeNode.cs:3816` |
 | Pairing & Offsets | Primary `(s×1.15, s×1.45)` + secondary `(s×0.72, s×0.95)` offset | `SimBridgeNode.cs:3818-3819` |
 | Runtime Replacement | M7 volumetric billboard quads (`vfx_fire.gdshader`) | `WorldRenderer` (archived `.glb`) |

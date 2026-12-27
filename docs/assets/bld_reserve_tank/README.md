@@ -62,7 +62,7 @@
 | **Color & Snow Checks** | `shoulder p90=[0.855, 0.882, 0.914]` · `wheel p90=[0.812, 0.431, 0.424]` · `catwalk med=[0.369, 0.380, 0.400]` · `vent_cap med=[0.486, 0.498, 0.525]` · `hatch_lid med=[0.373, 0.380, 0.384]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_reserve_tank_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=410403`, `archetypes=42`, `pipes=125`, `avg_ms=0.285`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=410403`, `archetypes=42`, `pipes=125`, `avg_ms=0.285`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 
@@ -90,4 +90,4 @@ Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected
 - **Tactical Role:** Buffers `180 L` (`140.4 L` initial) of `CommonDiesel` or `AdditiveDiesel` so districts run down `CountdownSeconds` during upstream outages; top Nomad raid target (`weight = 1.0`).
 
 **Socket Upgrade Verification (2026-12-24, `$0.00`):**
-- `16,944 tris`, `4.52 MB` (`4,738,664 bytes`), `coverage=41.80%`, `IoU=0.9082–0.9702`, `lid_orm_median=[0.1255, 0.920, 0.0288]`, `emit_max_rgb=[0.761, 0.333, 0.048]`, `bund_end_R prot=[0.529, 0.533, 0.522]` vs `bund_end_L=[0.533, 0.537, 0.518]`, zero orphan textures, zero bund-wall elbow ghosting on `+X` or `-X`, and **`M4_GODOT_VERIFY_OK`** (`glbs=49`, `total_tris=410403`, `avg_ms=0.285`, `tick=57`).
+- `16,944 tris`, `4.52 MB` (`4,738,664 bytes`), `coverage=41.80%`, `IoU=0.9082–0.9702`, `lid_orm_median=[0.1255, 0.920, 0.0288]`, `emit_max_rgb=[0.761, 0.333, 0.048]`, `bund_end_R prot=[0.529, 0.533, 0.522]` vs `bund_end_L=[0.533, 0.537, 0.518]`, zero orphan textures, zero bund-wall elbow ghosting on `+X` or `-X`, and **`M4_GODOT_VERIFY_OK`** (`glbs=49`, `total_tris=410403`, `avg_ms=0.285`, `tick=57`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*

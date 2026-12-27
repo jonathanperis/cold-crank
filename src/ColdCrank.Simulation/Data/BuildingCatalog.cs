@@ -87,7 +87,6 @@ public static class BuildingCatalog
         for (int i = 0; i < bEnts.Length; i++)
         {
             if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
-            if ((bData[i].Flags & BuildingFlags.StarvedOfFuel) != 0) continue;
             switch ((VisualKind)bData[i].DefId)
             {
                 case VisualKind.BuildingRefinery: hasRefinery = true; break;

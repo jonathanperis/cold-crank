@@ -15,6 +15,7 @@ public static class RivalNomadAISystem
         // Trigger 1st Nomad Raid automatically when Severe Blizzard hits (Shift 4).
         int currentShift = (int)(world.Clock.Tick / SimConstants.TicksPerShift);
         if (currentShift >= 4 && world.Milestones.FirstRaidSpawned == 0 && world.Economy.ActiveRaidersCount == 0
+            && world.FactionDiplomacy[1].Status != DiplomacyStatus.Subjugated
             && (!world.IsM5Enabled || M5WarfareAndDiplomacySystem.AreFactionsHostile(world, 1, 0)))
         {
             float ox = -32f, oz = -6f;
@@ -44,14 +45,20 @@ public static class RivalNomadAISystem
         if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0 && world.Citizens.Count >= 10)
         {
             int fueledCount = 0;
+            int starvedFueledCount = 0;
             ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
             for (int bi = 0; bi < bEnts.Length; bi++)
             {
                 EntityId be = bEnts[bi];
-                if (world.Buildings.GetRef(be).FactionId != 0 || !world.DieselReservoirs.Has(be)) continue;
-                if (world.DieselReservoirs.GetRef(be).ConsumptionPerSecond > 0f) fueledCount++;
+                ref readonly BuildingComponent bb = ref world.Buildings.GetRef(be);
+                if (bb.FactionId != 0 || bb.DefId == (ushort)VisualKind.BuildingRuined || !world.DieselReservoirs.Has(be)) continue;
+                if (world.DieselReservoirs.GetRef(be).ConsumptionPerSecond > 0f)
+                {
+                    fueledCount++;
+                    if ((bb.Flags & BuildingFlags.StarvedOfFuel) != 0) starvedFueledCount++;
+                }
             }
-            if (fueledCount > 0 && world.Economy.StarvedBuildingsCount * 2 < fueledCount)
+            if (fueledCount > 0 && starvedFueledCount * 2 < fueledCount)
             {
                 world.Milestones.SurvivedFirstBlizzard = 1;
             }
@@ -364,6 +371,7 @@ public static class RivalNomadAISystem
 
     public static void SpawnEscalatedRaidWave(SimulationWorld world)
     {
+        if (world.FactionDiplomacy[1].Status == DiplomacyStatus.Subjugated) return;
         float ox = -36f, oz = -10f;
         if (world.NomadCampEntity.IsValid && world.Buildings.Has(world.NomadCampEntity))
         {
@@ -392,6 +400,7 @@ public static class RivalNomadAISystem
 
     public static void SpawnRaidWave(SimulationWorld world, float originX, float originZ)
     {
+        if (world.FactionDiplomacy[1].Status == DiplomacyStatus.Subjugated) return;
         // 1 lead Raider with looted Additive Diesel + 2 flankers on Common Diesel (vulnerable to Cold Crank!).
         world.SpawnNomadRaider(originX, originZ, FluidType.AdditiveDiesel);
         world.SpawnNomadRaider(originX - 2f, originZ - 4f, FluidType.CommonDiesel);

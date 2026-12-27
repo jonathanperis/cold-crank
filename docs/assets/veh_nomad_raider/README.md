@@ -16,7 +16,7 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
 - Spawned symmetrically by `RivalNomadAISystem.SpawnRaidWave` starting at **Shift 4 Severe Blizzard** (`1` lead raider on `AdditiveDiesel` + `2` flankers on `CommonDiesel`; `RivalNomadAISystem.cs:15-20, 86-94`) and as frontier oil-camp defenders (`InfiniteFrontierSystem.cs:68-71`).
 - Hostile combat vehicle (`FactionId = 1`) with `75 HP`, `10` damage at `12`-tile range (`0.9 s` cooldown), `24 / 24` ammo, `45 / 45 L` diesel tank, and `5.0` tiles/s speed (`SimulationWorld.cs:707-723`).
 - Burns `0.08 L/s` moving toward peripheral player targets; siphons `1.0 L/s` Diesel physically from player `DieselReservoir`s within `6` tiles (`dSq <= 36`). Common Diesel raiders gelify after `6 s` in `SevereBlizzard` (`<= -40 °C`; `RivalNomadAISystem.cs:40-78`).
-- Mounts a separately articulated turret (`ARTICULATED_GLB_MAP[3] = "part_raider_turret"`, `main.gd:215`) dead-center on the salvaged bed-mounted bolted turret ring pedestal at `-0.64 m` rearward along heading, `ty = 0.90 m`, scale `0.78`, continuing to track even when gelified (`SimBridgeNode.cs:3616-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.64 m` offset.
+- Mounts a separately articulated turret (`ARTICULATED_GLB_MAP[3] = "part_raider_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the salvaged bed-mounted bolted turret ring pedestal at `-0.64 m` rearward along heading, `ty = 0.90 m`, scale `0.78`, continuing to track even when gelified (`SimBridgeNode.cs:3616-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.64 m` offset.
 
 ## Simulation Specifications (from C# Source)
 
@@ -27,7 +27,7 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
 | Fuel & Raiding | `45 / 45 L` (`Additive`/`Common`) · `5.0` tiles/s · `0.08 L/s` burn · `1.0 L/s` siphon (`<= 6` tiles) | `RivalNomadAISystem.cs:40-78` |
 | Cold Crank Rules | `CommonDiesel` flankers gelify after `6 s` in `SevereBlizzard`; `AdditiveDiesel` lead immune | `RivalNomadAISystem.cs:42-54` |
 | Collision Radius | `1.20 m` (shared non-tank vehicle radius) | `SpatialCollisionSystem.cs:67` |
-| Articulated Turret | `part_raider_turret` at `-0.64 m` X, `0.90 m` Y, scale `0.78` (tracks while gelified) | `main.gd:215`, `SimBridgeNode.cs:3616-3638` |
+| Articulated Turret | `part_raider_turret` at `-0.64 m` X, `0.90 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3616-3638` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -52,7 +52,7 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
   - `GDEXT_DLOPEN_OK symbol=coldcrank_gdextension_init` (`src/game/bin/libcoldcrank.dylib`, `900,704` bytes)
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=470817 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.290 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=470817 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.290 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

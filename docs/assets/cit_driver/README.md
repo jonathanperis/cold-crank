@@ -29,7 +29,7 @@ Keeping *Cold Crank*'s roads plowed, armored convoys running, and rail stations 
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| `VisualKind` | `VisualKind.CitizenDriver = 12` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:65`, `main.gd:199` |
+| `VisualKind` | `VisualKind.CitizenDriver = 12` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:65`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Driver = 2` · `SIM_CLASS_DRIVER` | `src/game/localization/strings.csv:75`, `LocalizationTable.cs:25` |
 | Accent Color | Amber `(0.949, 0.624, 0.239)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2853` |
 | Training Building | `bld_driving_center` (`28 s`, `0.25×` self-taught, `maxCap = 10`) | `SimulationWorld.cs:640-646`, `HospitalAndTrainingSystem.cs:186-254` |
@@ -57,7 +57,7 @@ Keeping *Cold Crank*'s roads plowed, armored convoys running, and rail stations 
   - `top` (`+Z`): `0.9872`
 - **Projection, Parity, Shearling & ORM Calibration:** `coverage_pct = 63.93%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.4` · `v2_fallback_gain = [0.862, 0.855, 0.969]` · `lid_orm_median = [0.0, 0.851, 0.0063]` · `project_emissive = false` · `p_s max |x| = 0.1170 m` body / `0.1216 m` flap (`< 0.138`) · `coat_skirt_front = 0.269` vs `coat_skirt_back = 0.277` (**`+2.8%` delta**) · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (`luma > 0.95: 4 px`, `luma > 0.90: 13 px`, `0 px > 0.90` on `jacket_front`, `jacket_back`, `pants`, `shear_collar`, and `boot_cuffs`; `helmet_top: 2 px`, `boots: 1 px`; `shear_collar med = 0.356`, `boot_cuffs med = 0.333`).
 - **Legacy Texture Hygiene:** All `6` legacy `cit_driver_texture_*.png{,.import}` files already pruned; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
-- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=483679 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.283 tick=57`).
+- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=483679 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.283 tick=57`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

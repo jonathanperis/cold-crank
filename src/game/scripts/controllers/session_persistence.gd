@@ -93,6 +93,7 @@ func sync_sim_localization() -> void:
 
 func _write_atomic_text(target_path: String, text: String) -> bool:
 	var tmp_path := target_path + ".tmp"
+	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var fa := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if fa == null:
 		return false
@@ -101,8 +102,8 @@ func _write_atomic_text(target_path: String, text: String) -> bool:
 	var err := fa.get_error()
 	fa.close()
 	if err != OK:
+		if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 		return false
-	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var abs_tgt := ProjectSettings.globalize_path(target_path)
 	var abs_bak := abs_tgt + ".bak"
 	var had_orig := FileAccess.file_exists(target_path)
@@ -110,8 +111,10 @@ func _write_atomic_text(target_path: String, text: String) -> bool:
 		if FileAccess.file_exists(target_path + ".bak"):
 			DirAccess.remove_absolute(abs_bak)
 		if DirAccess.rename_absolute(abs_tgt, abs_bak) != OK:
+			if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 			return false
 	if DirAccess.rename_absolute(abs_tmp, abs_tgt) != OK:
+		if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 		if had_orig:
 			DirAccess.rename_absolute(abs_bak, abs_tgt)
 		return false
@@ -150,10 +153,12 @@ func _load_cfg_capped(cfg: ConfigFile, path: String) -> bool:
 	if fa == null:
 		return false
 	var length := fa.get_length()
-	fa.close()
 	if length <= 0 or length > 256 * 1024:
+		fa.close()
 		return false
-	return cfg.load(path) == OK
+	var txt := fa.get_as_text()
+	fa.close()
+	return cfg.parse(txt) == OK
 
 
 func load_settings() -> void:
@@ -237,6 +242,8 @@ func toggle_system_menu() -> void:
 	if main.sim == null:
 		return
 	if hud.system_open:
+		if hud._sys_resume_btn != null:
+			hud._sys_resume_btn.grab_focus()
 		if main.sim.get_speed() > 0:
 			main.input_ctrl.last_active_speed = main.sim.get_speed()
 		main.sim.set_speed(0)
@@ -306,6 +313,7 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 		log_event("ERROR: save %s invalid size=%d" % [label, bytes.size()])
 		return false
 	var tmp_path := target_path + ".tmp"
+	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var fa := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if fa == null:
 		log_event("ERROR: save %s cannot open tmp" % label)
@@ -315,20 +323,22 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 	var err := fa.get_error()
 	fa.close()
 	if err != OK:
+		if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 		log_event("ERROR: save %s write error=%d" % [label, err])
 		return false
 	var abs_target := ProjectSettings.globalize_path(target_path)
-	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var abs_bak := abs_target + ".bak"
 	var had_target := FileAccess.file_exists(target_path)
 	if had_target:
 		if FileAccess.file_exists(target_path + ".bak"):
 			DirAccess.remove_absolute(abs_bak)
 		if DirAccess.rename_absolute(abs_target, abs_bak) != OK:
+			if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 			log_event("ERROR: save %s backup rotation failed" % label)
 			return false
 	var ren_err := DirAccess.rename_absolute(abs_tmp, abs_target)
 	if ren_err != OK:
+		if FileAccess.file_exists(tmp_path): DirAccess.remove_absolute(abs_tmp)
 		if had_target:
 			DirAccess.rename_absolute(abs_bak, abs_target)
 		log_event("ERROR: save %s rename error=%d" % [label, ren_err])
@@ -455,6 +465,17 @@ func load_slot(slot_idx: int) -> bool:
 	return _load_save_path("user://saves/slot_%d.ccsv" % slot_idx, "%s %d" % [tr("UI_SLOT_WORD"), slot_idx])
 
 
+func has_any_autosave() -> bool:
+	var candidates: Array[String] = ["user://saves/autosave_0.ccsv"]
+	if not is_ironman() or (main != null and main.hud_coord != null and main.hud_coord.title_open):
+		for i in range(1, AUTOSAVE_SLOTS + 1):
+			candidates.append("user://saves/autosave_%d.ccsv" % i)
+	for p: String in candidates:
+		if FileAccess.file_exists(p) or FileAccess.file_exists(p + ".bak"):
+			return true
+	return false
+
+
 func load_latest_autosave() -> bool:
 	if faulted:
 		return false
@@ -492,6 +513,7 @@ func open_title_screen() -> void:
 	if hud.outcome_panel != null: hud.outcome_panel.visible = false
 	if hud.title_overlay != null: hud.title_overlay.visible = true
 	if hud.title_panel != null: hud.title_panel.visible = true
+	if hud._title_fw_btn != null: hud._title_fw_btn.grab_focus()
 	if main.sim != null:
 		if main.sim.get_speed() > 0:
 			main.input_ctrl.last_active_speed = main.sim.get_speed()
@@ -499,6 +521,8 @@ func open_title_screen() -> void:
 
 
 func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void:
+	if faulted or main.sim == null:
+		return
 	current_seed = seed_val
 	_autosave_accum = 0.0
 	var hud = main.hud_coord
@@ -530,6 +554,8 @@ func start_expedition_first_whiteout(seed_val: int, difficulty: int = 0) -> void
 
 
 func start_new_expedition(seed_val: int) -> void:
+	if faulted or main.sim == null:
+		return
 	current_seed = seed_val
 	_autosave_accum = 0.0
 	var hud = main.hud_coord
@@ -557,6 +583,8 @@ func start_new_expedition(seed_val: int) -> void:
 
 
 func start_sandbox_metropolis(seed_val: int) -> void:
+	if faulted or main.sim == null:
+		return
 	current_seed = seed_val
 	_autosave_accum = 0.0
 	var hud = main.hud_coord

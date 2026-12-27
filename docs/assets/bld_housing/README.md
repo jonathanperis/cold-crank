@@ -62,7 +62,7 @@
 | **Color & Snow Checks** | `roof_slab alb_med=[0.376, 0.404, 0.431]` (dark damp tar/gravel concrete) · `rf_F p90=[0.898, 0.925, 0.953]` · `rf_B p90=[0.890, 0.914, 0.941]` · `plinth_snow p90=[0.890, 0.922, 0.953]` · `par_top med=[0.616, 0.635, 0.655]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_housing_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=291250`, `archetypes=42`, `pipes=125`, `avg_ms=0.278`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=291250`, `archetypes=42`, `pipes=125`, `avg_ms=0.278`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

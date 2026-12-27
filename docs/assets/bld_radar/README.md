@@ -54,11 +54,11 @@ During severe Arctic blizzards and dense chemical fires, optical line-of-sight c
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` `-X` flank check)
   - `ASSET_CONNECTED_OK count=14` on `05_connected_3d.png` (refreshed with live `part_radar_dish` at `Y=3.218 m`)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.281 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.281 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Integration Note (Articulated Dish Mount)
 
-Completed with Asset `#43` (`part_radar_dish`): the static circular roof dish (`3,216` tris) was stripped from `bld_radar.glb` (now `8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`), leaving the bolted iron `az_base` turntable collar (`Y = 3.220 m`, 8 outer hex bolts intact). `SimBridgeNode.cs:3600-3612` now mounts live rotating `part_radar_dish.glb` at `Y = 3.218 m` (`2 mm` gasket seat, zero Z-fighting), `src/game/bin/libcoldcrank.dylib` was rebuilt (`GDEXT_DLOPEN_OK`), and the `main.gd:435` hide workaround was removed so live sweeping renders in-game. Refreshed [`04_real_render_3d.png`](./04_real_render_3d.png) and [`05_connected_3d.png`](./05_connected_3d.png) reflect the split pedestal + live dish assembly.
+Completed with Asset `#43` (`part_radar_dish`): the static circular roof dish (`3,216` tris) was stripped from `bld_radar.glb` (now `8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`), leaving the bolted iron `az_base` turntable collar (`Y = 3.220 m`, 8 outer hex bolts intact). `SimBridgeNode.cs:3600-3612` now mounts live rotating `part_radar_dish.glb` at `Y = 3.218 m` (`2 mm` gasket seat, zero Z-fighting), `src/game/bin/libcoldcrank.dylib` was rebuilt (`GDEXT_DLOPEN_OK`), and the `main.gd (post-Wave 2B controllers)` hide workaround was removed so live sweeping renders in-game. Refreshed [`04_real_render_3d.png`](./04_real_render_3d.png) and [`05_connected_3d.png`](./05_connected_3d.png) reflect the split pedestal + live dish assembly.
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=180°` vs. Concepts)
 
