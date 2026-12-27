@@ -365,7 +365,6 @@ TR = {
     "UI_SYS_SAVE_SLOT": ("Salvar Slot", "Guardar Ranura", "Speichern"),
     "UI_SYS_LOAD_SLOT": ("Carregar Slot", "Cargar Ranura", "Laden"),
     "UI_SYS_LOAD_AUTOSAVE": ("Carregar Salvamento Automático", "Cargar Autoguardado", "Autom. Speichern laden"),
-    "UI_SYS_DISPLAY_MODE": ("Tela", "Pantalla", "Anzeige"),
     "UI_SYS_FULLSCREEN": ("Tela Cheia", "Pantalla Completa", "Vollbild"),
     "UI_SYS_WINDOWED": ("Janela", "Ventana", "Fenster"),
     "UI_SYS_VSYNC": ("VSync", "VSync", "VSync"),
@@ -859,7 +858,7 @@ def main() -> None:
     seen = set()
     with open(CSV_PATH, "r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
-        _header = next(reader, None)
+        next(reader, None)
         for row in reader:
             if not row:
                 continue
@@ -897,8 +896,14 @@ def main() -> None:
     gd_text = "".join(gd_lines)
 
     if check_mode:
-        cur_csv = open(CSV_PATH, "r", encoding="utf-8", newline="").read() if os.path.exists(CSV_PATH) else ""
-        cur_gd = open(SIM_KEYS_GD_PATH, "r", encoding="utf-8", newline="").read() if os.path.exists(SIM_KEYS_GD_PATH) else ""
+        cur_csv = ""
+        if os.path.exists(CSV_PATH):
+            with open(CSV_PATH, "r", encoding="utf-8", newline="") as f:
+                cur_csv = f.read().replace("\r\n", "\n")
+        cur_gd = ""
+        if os.path.exists(SIM_KEYS_GD_PATH):
+            with open(SIM_KEYS_GD_PATH, "r", encoding="utf-8", newline="") as f:
+                cur_gd = f.read().replace("\r\n", "\n")
         ok = (not missing) and (cur_csv == csv_text) and (cur_gd == gd_text)
         if missing:
             print("MISSING_KEYS:", ", ".join(missing), file=sys.stderr)

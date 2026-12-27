@@ -199,7 +199,8 @@ public static class ClimateAndForecastSystem
             10 => -62f,
             _ => -26f,
         };
-        float escalation = MathF.Min(12f, (shiftIndex / 14) * 1.5f);
+        int weekStep = shiftIndex / 14;
+        float escalation = MathF.Min(12f, weekStep * 1.5f);
         float jitter = (rng.NextFloat01() * 6f) - 3f;
         return MathF.Max(-70f, MathF.Round(baseT - escalation + jitter + difficultyOffsetC));
     }
