@@ -35,9 +35,9 @@ Em **Cold Crank**, o jogador alterna o tempo todo entre planejar uma metrópole 
 | **`RMB` com Unidade Selecionada** | **Ordem Contextual RTS:** Mover · Atacar · Ocupar Bunker/Ruína · Escoltar Comboio · Purgar Duto/Reparar *(se Engenheiro)* | Fluxo clássico e imediato de RTS |
 | **`RMB` ou `Esc` em Modo Construção** | **Cancela imediatamente** o posicionamento de prédio/duto/trilho | Impede construir estruturas por acidente ao reagir a um ataque |
 | **Grupos de Controle RTS** | `Ctrl + 1..9` (salvar) · `1..9` (selecionar) | Acesso instantâneo a pelotões móveis, baterias de artilharia e trens blindados |
-| **Marcos & Balanço Global** | `Tab` | Abre/fecha o resumo de Marcos Estratégicos e balanço de turnos sem poluir o HUD fixo |
+| **Marcos & Balanço Global** | `N` | Abre/fecha o resumo de Marcos Estratégicos e balanço de turnos sem poluir o HUD fixo *(Diplomacia: `Y`)* |
 
-> **Regra de Zero Colisão:** Teclas `1..9` são 100% exclusivas para **Grupos de Controle RTS**; `WASD` + `Q/E` são exclusivos da câmera; `Espaço` e `Z/X/C` (`-`/`+`) controlam o tempo; atalhos de ações contextuais (`B`, `V`, `T`, `G`, `K`, `F`) nunca sobrepõem câmera nem grupos.
+> **Regra de Zero Colisão:** Em modo normal, `1..9` selecionam **Grupos de Controle RTS**; com o **Dock de Construção** aberto, `1..7` escolhem slots de construção; `WASD` + `Q/E` controlam a câmera; `Espaço` e `Z/X/C` (`-`/`+`) controlam o tempo; `N` (Marcos), `Y` (Diplomacia) e atalhos contextuais (`B`, `V`, `T`, `G`, `K`, `F`) nunca sobrepõem câmera nem grupos.
 
 ---
 
@@ -106,4 +106,4 @@ Cada overlay responde a uma pergunta estratégica específica em 1 segundo e fun
   - Em conformidade com o **Invariante #2 (Diesel como energia única)**, o build 3D e os ícones finais não devem conter postes/fios elétricos nas ruas nem símbolo de raio elétrico no alerta de *Cold Crank* (usar ícone de pistão/manivela congelada).
 
 ### Status de Implementação (1:1 Riveted Brutalist HUD)
-- Implementado em `src/game/assets/ui/` (`30` PNGs gerados por `tools/assets/build_ui_pack.py`), `src/game/scripts/ui/climate_gauge_cluster.gd` (mostrador analógico `-42°C` + disco `2×12h` + controles `|| / 1× / 2× / 4×` + previsão visual), `src/game/scripts/ui/crt_radar_minimap.gd` (radar CRT interativo + `F1–F5`) e tela título limpa (`_hud_gameplay_root` oculto atrás do modal rebitado de `Launch Expedition`).
+- Implementado em `src/game/assets/ui/` (atlas `HudAtlas` gerado por `tools/assets/build_ui_pack.py` + `build_hud_atlas.py`, **`47` assets 3D runtime**), `src/game/scripts/ui/climate_gauge_cluster.gd` (mostrador analógico `-42°C` + disco `2×12h` + controles `|| / 1× / 2× / 4×` + previsão `+12h..+48h`), `src/game/scripts/ui/crt_radar_minimap.gd` (radar CRT interativo + `F1–F5`) e tela título limpa (`GameplayHudRoot` oculto atrás do painel rebitado).

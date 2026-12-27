@@ -77,8 +77,9 @@ void fragment() {
 	float sas_fine = vnoise(vec2(wp_w.x * 0.14, wp_w.y * 0.49) + vec2(-3.1, 5.4));
 	float wind_streak = 0.5 + 0.5 * sin(wp_w.y * 0.34 + sas_macro * 4.2 + sas_fine * 1.2);
 	float micro = hash21(floor(world_pos.xz * 5.0)) * 0.022 - 0.011;
-	// Subtle ice-crystal glints on sunlit powdery snow ridges
-	float glint = step(0.985, hash21(floor(world_pos.xz * 14.0))) * smoothstep(0.55, 0.88, sas_macro * 0.6 + wind_streak * 0.4);
+	// Subtle ice-crystal glints on sunlit powdery snow ridges (distance-faded to prevent shimmer)
+	float glint_fade = 1.0 - smoothstep(26.0, 62.0, length(world_pos - CAMERA_POSITION_WORLD));
+	float glint = step(0.987, hash21(floor(world_pos.xz * 14.0))) * smoothstep(0.55, 0.88, sas_macro * 0.6 + wind_streak * 0.4) * glint_fade;
 
 	vec3 n_map = vec3(0.5, 0.5, 1.0);
 	float height_val = sas_macro * 0.72 + sas_fine * 0.28;
@@ -106,9 +107,10 @@ void fragment() {
 	if (has_surface_tex > 0.5 && rel.x >= 0.0 && rel.x <= 1.0 && rel.y >= 0.0 && rel.y <= 1.0) {
 		vec2 rel_snap = (floor(world_pos.xz - surface_origin) + 0.5) * inv_span;
 		vec4 surf_snap = textureLod(surface_tex, clamp(rel_snap, vec2(0.0), vec2(1.0)), 0.0);
-		float snow_frac = clamp(texture(surface_tex, rel).r, 0.0, 1.0);
+		vec4 surf_lin = texture(surface_tex, rel);
+		float snow_frac = clamp(surf_lin.r, 0.0, 1.0);
 		float road_tier = surf_snap.g;
-		float surf_g_lin = texture(surface_tex, rel).g;
+		float surf_g_lin = surf_lin.g;
 		float drift_n = (vnoise(world_pos.xz * 0.85) - 0.5) + (vnoise(world_pos.xz * 2.4) - 0.5) * 0.4;
 		float road_blend = smoothstep(0.10, 0.44, surf_g_lin + drift_n * 0.14);
 		float ground_fx = surf_snap.a; // 0=clean, ~0.55=rubble gravel, ~1.0=charred chemical fire soot
@@ -171,9 +173,9 @@ void fragment() {
 				+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
 			float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
 			if ((adj_e || adj_w) && (adj_n || adj_s) && (ew_score >= 1.5 && ns_score >= 1.5 || (ew_score >= 1.0 && ns_score >= 1.0))) {
-				// Clean paved intersection / T-junction / L-corner apron without snapping cross-ruts.
-				ruts = 0.0;
-				center_spine = 0.0;
+				// Soften cross-ruts inside junctions while keeping subtle slush variation.
+				ruts *= 0.22;
+				center_spine *= 0.15;
 			}
 
 			vec4 rdet = vec4(0.24, 0.29, 0.35, 0.42);
@@ -182,13 +184,16 @@ void fragment() {
 			}
 
 			if (road_tier > 0.78) {
-				// Heated promenade: calm wet dark slate + restrained straight amber outer curb strips (no harsh mirror glare!)
+				// Heated promenade: dark wet slate with weathered ironstone curbs feathered by wind-blown snow drifts.
 				vec3 rdet_cool = rdet.rgb * vec3(0.68, 0.80, 1.04);
 				vec3 heated_slate = mix(vec3(0.13, 0.17, 0.23) * (0.88 + 0.18 * vnoise(world_pos.xz * 2.2)), rdet_cool * 0.88, has_road_detail * 0.42);
 				heated_slate = mix(heated_slate, vec3(0.07, 0.09, 0.13), ruts * 0.68);
 				heated_slate = mix(heated_slate, snow_mid.rgb * 0.76, center_spine * 0.14);
-				float curb = smoothstep(0.14, 0.02, straight_curb_d);
-				col = mix(heated_slate, vec3(0.76, 0.49, 0.21), curb * mix(0.26, 0.34, vnoise(world_pos.xz * 3.8)));
+				float curb_n = vnoise(world_pos.xz * 3.8);
+				float curb_edge = smoothstep(0.14, 0.02, straight_curb_d + drift_n * 0.05) * smoothstep(0.15, 0.72, 1.0 - snow_frac * 0.65);
+				vec3 stone_curb = mix(vec3(0.22, 0.25, 0.29), vec3(0.42, 0.34, 0.25), smoothstep(0.62, 0.90, curb_n) * 0.55);
+				col = mix(heated_slate, stone_curb, curb_edge * 0.55);
+				col = mix(col, snow_col, smoothstep(0.52, 0.88, snow_frac + drift_n * 0.25) * 0.22);
 				rough = mix(0.46, 0.34, ruts);
 				spec = mix(0.40, 0.50, ruts);
 			} else if (road_tier > 0.46 || road_blend > 0.35) {

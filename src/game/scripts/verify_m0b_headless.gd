@@ -25,8 +25,8 @@ func _init() -> void:
 	# 1. Exact M0a parity check executed through GDExtension C-ABI!
 	sim.init_m0a_parity_scenario()
 	var hash_hex: String = sim.get_state_hash_hex()
-	if hash_hex != "0xCEFE1238B3FA7211":
-		_fail("Parity hash mismatch: expected 0xCEFE1238B3FA7211, got " + hash_hex)
+	if hash_hex != "0x4D9B97B9BB86F5D7":
+		_fail("Parity hash mismatch: expected 0x4D9B97B9BB86F5D7, got " + hash_hex)
 		return
 	if sim.get_building_count() != 20 or sim.get_citizen_count() != 1000 or sim.get_active_chunk_count() != 9:
 		_fail("Unexpected entity/chunk counts: b=%d c=%d ch=%d" % [sim.get_building_count(), sim.get_citizen_count(), sim.get_active_chunk_count()])
@@ -38,7 +38,7 @@ func _init() -> void:
 	if typed_sim == null:
 		_fail("Could not bind ColdCrankSimBridge statically for PtrCall check.")
 		return
-	if typed_sim.get_tick() != 600 or typed_sim.get_building_count() != 20 or typed_sim.get_state_hash_hex() != "0xCEFE1238B3FA7211":
+	if typed_sim.get_tick() != 600 or typed_sim.get_building_count() != 20 or typed_sim.get_state_hash_hex() != "0x4D9B97B9BB86F5D7":
 		_fail("Typed PtrCall returned unexpected state: tick=%d b=%d h=%s" % [typed_sim.get_tick(), typed_sim.get_building_count(), typed_sim.get_state_hash_hex()])
 		return
 	var surf_ok: PackedByteArray = typed_sim.get_surface_rgba8(-16, -16, 32, 32)

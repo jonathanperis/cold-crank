@@ -364,30 +364,38 @@ func _draw() -> void:
 			_append_diamond(pts, cols, bp, 5.0, Color(AMBER.r, AMBER.g, AMBER.b, 0.26))
 			_append_diamond(pts, cols, bp, 2.5, AMBER)
 		elif kind == 1:
-			var hcol := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED # Okabe-Ito vermilion
-			_append_diamond(pts, cols, bp, 7.2 * hpulse, Color(hcol.r, hcol.g, hcol.b, 0.36 * hpulse))
-			_append_diamond(pts, cols, bp, 3.8, hcol)
+			# Hostile: distinct sharp upward triangle (never collides with Ore diamond/ring!)
+			var hcol := Color(0.84, 0.37, 0.0, 1.0) if colorblind_mode else RED
+			var ho := 6.6 * hpulse
+			pts.append_array([bp + Vector2(0, -ho), bp + Vector2(ho * 0.9, ho * 0.72), bp + Vector2(-ho * 0.9, ho * 0.72)])
+			var hc := Color(hcol.r, hcol.g, hcol.b, 0.34 * hpulse)
+			cols.append_array([hc, hc, hc])
+			pts.append_array([bp + Vector2(0, -4.4), bp + Vector2(4.0, 3.2), bp + Vector2(-4.0, 3.2)])
+			cols.append_array([hcol, hcol, hcol])
 		elif kind == 4:
-			# Radar-only unconfirmed contact echo (Okabe-Ito sky ring in CB mode)
-			var ecol := Color(0.34, 0.71, 0.91, 0.72 * hpulse) if colorblind_mode else Color(1.0, 0.42, 0.16, 0.55 * hpulse)
+			# Radar-only unconfirmed contact echo: hollow diamond ring
+			var ecol := Color(0.34, 0.71, 0.91, 0.78 * hpulse) if colorblind_mode else Color(1.0, 0.42, 0.16, 0.62 * hpulse)
 			_append_diamond(pts, cols, bp, 6.8 * hpulse, ecol)
 			_append_diamond(pts, cols, bp, 3.6 * hpulse, BG_CRT_EDGE)
 		elif kind == 2:
+			# Chemical fire: bold cross (+)
 			var fcol := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else Color(1.0, 0.62, 0.18, 0.98)
-			_append_diamond(pts, cols, bp, 7.0, Color(fcol.r, fcol.g, fcol.b, 0.42))
-			_append_diamond(pts, cols, bp, 3.3, fcol)
+			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 1.6), Vector2(10.4, 3.2)), fcol)
+			_append_quad(pts, cols, Rect2(bp - Vector2(1.6, 5.2), Vector2(3.2, 10.4)), fcol)
 		elif kind == 3:
 			_append_quad(pts, cols, Rect2(bp - Vector2(5.2, 4.0), Vector2(10.4, 8.0)), Color(CYAN.r, CYAN.g, CYAN.b, 0.32))
 			_append_quad(pts, cols, Rect2(bp - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), Color(0.68, 0.96, 1.0, 1.0))
-		elif kind == 5: # Oil seep
-			var ocol := Color(0.94, 0.89, 0.26, 0.88) if colorblind_mode else Color(0.96, 0.74, 0.24, 0.88)
-			_append_diamond(pts, cols, bp, 4.2, ocol)
-		elif kind == 6: # Ore outcrop
-			var rcol := Color(0.84, 0.37, 0.0, 0.88) if colorblind_mode else Color(0.88, 0.56, 0.38, 0.88)
-			_append_diamond(pts, cols, bp, 4.2, rcol)
-		elif kind == 7: # Chemical vent
-			var ccol := Color(0.34, 0.71, 0.91, 0.88) if colorblind_mode else Color(0.42, 0.88, 0.76, 0.88)
-			_append_diamond(pts, cols, bp, 4.2, ccol)
+		elif kind == 5: # Oil seep: outlined gold square + dark core
+			var ocol := Color(0.94, 0.89, 0.26, 0.92) if colorblind_mode else Color(0.96, 0.78, 0.22, 0.92)
+			_append_quad(pts, cols, Rect2(bp - Vector2(3.8, 3.8), Vector2(7.6, 7.6)), ocol)
+			_append_quad(pts, cols, Rect2(bp - Vector2(1.8, 1.8), Vector2(3.6, 3.6)), BG_CRT_EDGE)
+		elif kind == 6: # Ore outcrop: distinct hollow ring (never shares shape with hostile triangle!)
+			var rcol := Color(0.84, 0.37, 0.0, 0.92) if colorblind_mode else Color(0.88, 0.56, 0.38, 0.92)
+			_append_diamond(pts, cols, bp, 4.8, rcol)
+			_append_diamond(pts, cols, bp, 2.2, BG_CRT_EDGE)
+		elif kind == 7: # Chemical vent: solid small square badge (distinct from hollow echo diamond)
+			var ccol := Color(0.34, 0.71, 0.91, 0.92) if colorblind_mode else Color(0.36, 0.90, 0.76, 0.92)
+			_append_quad(pts, cols, Rect2(bp - Vector2(3.4, 3.4), Vector2(6.8, 6.8)), ccol)
 
 	_append_diamond(pts, cols, c, 2.2, AMBER)
 	if pts.size() >= 3:

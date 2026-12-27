@@ -82,17 +82,10 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "", sim_speed
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var am_tr: int = _trend_dir(eco[26]) if eco.size() >= 31 else 0
 
-	var now_s := float(Time.get_ticks_msec()) * 0.001
-	if _prev_add < 0.0:
-		_prev_add = add_tot
-		_add_trend_t = now_s
-	elif sim_speed > 0 and (now_s - _add_trend_t) >= 1.0:
-		_add_trend_cached = _trend_dir(add_tot - _prev_add)
-		_prev_add = add_tot
-		_add_trend_t = now_s
-	var add_tr := _add_trend_cached
-	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, "%.0f" % eco[5], "%.0f" % am]
-	var next_tr := [_trend_dir(eco[17]), add_tr, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
+	var add_tr: int = _trend_dir(eco[31]) if eco.size() >= 32 else 0
+	var is_paused := (sim_speed <= 0)
+	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, ("%.0f/%.0f" % [eco[5], eco[4]] if eco[5] < 1.0 and eco[4] >= 1.0 else "%.0f" % eco[5]), "%.0f" % am]
+	var next_tr := [0, 0, 0, 0, 0, 0] if is_paused else [_trend_dir(eco[17]), add_tr, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
 	var next_wrk := ["%d" % int(eco[7]), "%d" % int(eco[8]), "%d" % int(eco[9]), "%d" % int(eco[10])]
 	var next_mor := clampf(eco[6], 0.0, 100.0)
 	var next_mor_txt := "%.0f%%" % next_mor

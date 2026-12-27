@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (v4 organic human sculpt + zero-outline photorealistic 5-view repaint — completes **5/5 citizens**; green-lit 2026-12-25)  
 **Category:** Citizens (`5` total · `#42` of `49` — completes **5/5 citizens** using v2 organic human helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Defense · Emergency mobilized worker-militia rifleman  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with `arm_swing_scale = 0.0` (landed in `3226c81` for `cit_soldier`/`cit_militia`) — overcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.284 m`, keeping steel rifle barrels 100% rigid during hip-pivot stride.
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs (render/mount helpers)`) using upgraded pivot-based [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) with `arm_swing_scale = 0.0` (landed in `3226c81` for `cit_soldier`/`cit_militia`) — overcoat hem `Z = 0.272 m`, rifle muzzle `Z = 0.284 m`, keeping steel rifle barrels 100% rigid during hip-pivot stride.
 
 ## Dossier Images
 
@@ -29,12 +29,12 @@ When Nomad Raiders hit the district before regular Barracks infantry arrive, *Co
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| Archetype ID | `14` (`"cit_militia"`, `IsMilitia != 0`) | `src/game/scripts/main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3434-3442` |
+| Archetype ID | `14` (`"cit_militia"`, `IsMilitia != 0`) | `src/game/scripts/main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs (render/mount helpers)` |
 | Mobilization Command | `ToggleEmergencyMilitia()` / `SimCommandKind.ToggleMilitia` (up to `4` Workers) | `SimulationWorld.cs:800-835`, `verify_m3_headless.gd:96-105` |
-| Accent Color | Crimson `(0.78, 0.28, 0.22)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2861` |
+| Accent Color | Crimson `(0.78, 0.28, 0.22)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs (render/mount helpers)` |
 | Combat Stats | `MaxHp=60`, `AttackDamage=6`, `AttackRange=10`, `AttackCooldown=1.0s`, `Ammo=16/20` | `SimulationWorld.cs:826-830` |
 | Selection / Building | `IsMilitarySelectable=1` · paired with `bld_militia_armory` | `SimulationWorld.cs:828`, `BuildingCatalog.cs:172` |
-| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs:3456,3465`, `postprocess_glb.py:76` |
+| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs (render/mount helpers)`, `postprocess_glb.py:76` |
 
 ## Hero v4 Organic Human Build, Zero-Outline Repaint & Bake Metrics
 

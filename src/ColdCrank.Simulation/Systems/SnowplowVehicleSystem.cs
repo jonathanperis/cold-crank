@@ -47,7 +47,7 @@ public static class SnowplowVehicleSystem
                 }
             }
 
-            if (!hasDriver || v.Fuel <= 0.05f)
+            if (!hasDriver || v.Fuel <= 0.01f)
             {
                 v.Active = 0;
                 if (world.IsM2Enabled && v.FuelType == FluidType.CommonDiesel && tier >= ThermalTier.IntenseCold)

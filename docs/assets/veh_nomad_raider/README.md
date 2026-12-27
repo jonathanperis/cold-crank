@@ -16,7 +16,7 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
 - Spawned symmetrically by `RivalNomadAISystem.SpawnRaidWave` starting at **Shift 4 Severe Blizzard** (`1` lead raider on `AdditiveDiesel` + `2` flankers on `CommonDiesel`; `RivalNomadAISystem.cs:15-20, 86-94`) and as frontier oil-camp defenders (`InfiniteFrontierSystem.cs:68-71`).
 - Hostile combat vehicle (`FactionId = 1`) with `75 HP`, `10` damage at `12`-tile range (`0.9 s` cooldown), `24 / 24` ammo, `45 / 45 L` diesel tank, and `5.0` tiles/s speed (`SimulationWorld.cs:707-723`).
 - Burns `0.08 L/s` moving toward peripheral player targets; siphons `1.0 L/s` Diesel physically from player `DieselReservoir`s within `6` tiles (`dSq <= 36`). Common Diesel raiders gelify after `6 s` in `SevereBlizzard` (`<= -40 °C`; `RivalNomadAISystem.cs:40-78`).
-- Mounts a separately articulated turret (`ARTICULATED_GLB_MAP[3] = "part_raider_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the salvaged bed-mounted bolted turret ring pedestal at `-0.64 m` rearward along heading, `ty = 0.90 m`, scale `0.78`, continuing to track even when gelified (`SimBridgeNode.cs:3616-3638`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.64 m` offset.
+- Mounts a separately articulated turret (`ARTICULATED_GLB_MAP[3] = "part_raider_turret"`, `main.gd (post-Wave 2B controllers)`) dead-center on the salvaged bed-mounted bolted turret ring pedestal at `-0.64 m` rearward along heading, `ty = 0.90 m`, scale `0.78`, continuing to track even when gelified (`SimBridgeNode.cs (render/mount helpers)`). Rebuilt `libcoldcrank.dylib` to match the updated `-0.64 m` offset.
 
 ## Simulation Specifications (from C# Source)
 
@@ -27,7 +27,7 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
 | Fuel & Raiding | `45 / 45 L` (`Additive`/`Common`) · `5.0` tiles/s · `0.08 L/s` burn · `1.0 L/s` siphon (`<= 6` tiles) | `RivalNomadAISystem.cs:40-78` |
 | Cold Crank Rules | `CommonDiesel` flankers gelify after `6 s` in `SevereBlizzard`; `AdditiveDiesel` lead immune | `RivalNomadAISystem.cs:42-54` |
 | Collision Radius | `1.20 m` (shared non-tank vehicle radius) | `SpatialCollisionSystem.cs:67` |
-| Articulated Turret | `part_raider_turret` at `-0.64 m` X, `0.90 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3616-3638` |
+| Articulated Turret | `part_raider_turret` at `-0.64 m` X, `0.90 m` Y, scale `0.78` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs (render/mount helpers)` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -65,5 +65,5 @@ Frozen frontier routes leave exposed oil wells, reserve tanks, and radar posts v
 
 Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected.gd`](../../../tools/assets/render_asset_connected.gd) → [`05_connected_3d.png`](./05_connected_3d.png):
 
-- **Live Turret Seating (`SimBridgeNode.cs:3635-3637`, `aftOffset = -0.64 m, ty = 0.90 m, scale = 0.78`):** Replaced the legacy `0.00 m` offset that embedded `#45 part_raider_turret` `-42.5 cm` straight into the cab roof and grid rack. Foreground Unit A (`+38°` traverse) confirms flush contact and seamless oxidized rust-steel material harmony on the bolted collar with 16 proud bolts framing it. Unit B (`+155°` aft traverse) proves full 360° clearance over the roof grid rack, tall exhaust stack, and forward siphon drums.
+- **Live Turret Seating (`SimBridgeNode.cs (render/mount helpers)`, `aftOffset = -0.64 m, ty = 0.90 m, scale = 0.78`):** Replaced the legacy `0.00 m` offset that embedded `#45 part_raider_turret` `-42.5 cm` straight into the cab roof and grid rack. Foreground Unit A (`+38°` traverse) confirms flush contact and seamless oxidized rust-steel material harmony on the bolted collar with 16 proud bolts framing it. Unit B (`+155°` aft traverse) proves full 360° clearance over the roof grid rack, tall exhaust stack, and forward siphon drums.
 - **Frontier Oil-Well Ambush (`ASSET_CONNECTED_OK count=15`):** Two Nomad Raiders staged raiding an exposed `Y = 0.880 m` frontier fuel line (`#3 bld_oil_well` → `#5 bld_pipe` → `#7 bld_valve` → `#6 bld_heated_pipe` → `#8 bld_reserve_tank`), flanked by `#22 bld_ruined`, with `#23 bld_bunker`, `#30 veh_halftrack` + `#44 part_halftrack_turret`, and two `cit_soldier` defenders responding.

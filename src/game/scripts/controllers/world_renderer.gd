@@ -22,6 +22,7 @@ var articulated_lod_mmis: Dictionary = {} # pk -> Array[MultiMeshInstance3D]
 var archetype_meshes: Dictionary = {}
 var citizen_shadows_mmi: MultiMeshInstance3D = null
 var _pipe_lod1_mat: ShaderMaterial = null
+var _pipe_shadow_proxy_mmi: MultiMeshInstance3D = null
 
 var brutalist_mat: ShaderMaterial = null
 var citizen_mat: ShaderMaterial = null
@@ -496,6 +497,17 @@ func _setup_archetype_glb_rig() -> void:
 			p_list.append(mmi)
 		articulated_mmis[pk] = p_list[0]
 		articulated_lod_mmis[pk] = p_list
+		if pk == 4 and p_list.size() >= 2:
+			var psm := MultiMesh.new()
+			psm.transform_format = MultiMesh.TRANSFORM_3D
+			psm.use_colors = false
+			psm.use_custom_data = true
+			psm.mesh = p_list[p_list.size() - 1].multimesh.mesh
+			_pipe_shadow_proxy_mmi = MultiMeshInstance3D.new()
+			_pipe_shadow_proxy_mmi.name = "Part_4_pipe_Shadow"
+			_pipe_shadow_proxy_mmi.multimesh = psm
+			_pipe_shadow_proxy_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			archetype_rig.add_child(_pipe_shadow_proxy_mmi)
 
 	_setup_citizen_contact_shadows()
 	_setup_m7_vfx_layers()
@@ -863,7 +875,7 @@ func _upload_lod_bucketed(
 		sh_bucket.resize(cnt * 16)
 	var sh_cursor := 0
 	var focus_pos: Vector3 = main._camera_rig.global_position if main._camera_rig != null else cam_pos
-	var sh_max_dsq: float = 9216.0 if (main.atmosphere != null and main.atmosphere.current_graphics_preset != "Steam Deck") else 5184.0
+	var sh_max_dsq: float = (2500.0 if shadow_proxy_mmi == _pipe_shadow_proxy_mmi else (9216.0 if (main.atmosphere != null and main.atmosphere.current_graphics_preset != "Steam Deck") else 5184.0))
 	for i in range(cnt):
 		var o := i * 16
 		var px := buf[o + 3]
@@ -968,22 +980,22 @@ func refresh_visuals() -> void:
 						var span_z := pipe_span_keys.has(ck + Vector2i(0, 1)) or pipe_span_keys.has(ck + Vector2i(0, -1))
 						if span_z and not span_x:
 							abuf[no] = 0.0
-							abuf[no + 2] = -1.0
-							abuf[no + 8] = 1.0
+							abuf[no + 2] = 1.0
+							abuf[no + 8] = -1.0
 							abuf[no + 10] = 0.0
 				cached_arch_bufs[kind] = abuf
 			if fetch_needed or cam_moved:
 				var buf: PackedFloat32Array = cached_arch_bufs[kind]
 				if is_cit:
 					need_shadow_upload = true
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 2500.0, 18225.0, 2.5, cit_shadow_pts, true, null)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 2500.0, 22500.0, 2.5, cit_shadow_pts, true, null)
 				elif kind == 44:
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 16900.0, 16900.0, 2.5, cit_shadow_pts, false, null)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 36100.0, 36100.0, 2.5, cit_shadow_pts, false, null)
 				elif is_pipe:
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 576.0, 3600.0, 16900.0, 2.5, cit_shadow_pts, false, null)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 576.0, 3600.0, 36100.0, 2.5, cit_shadow_pts, false, null)
 				else:
 					var sp_mmi: MultiMeshInstance3D = archetype_shadow_mmis.get(kind, null)
-					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 1936.0, 19600.0, 12.0, cit_shadow_pts, false, sp_mmi)
+					_upload_lod_bucketed(archetype_lod_mmis[kind], buf, cam_pos, planes, 484.0, 1936.0, 36100.0, 12.0, cit_shadow_pts, false, sp_mmi)
 
 		if need_shadow_upload and citizen_shadows_mmi != null and not _is_headless:
 			var smm := citizen_shadows_mmi.multimesh
@@ -1008,9 +1020,10 @@ func refresh_visuals() -> void:
 				if need_fetch or (pk == 4 and pre_fetched_pipe) or cam_moved:
 					var rad := 2.5 if pk in [2, 3, 4, 9] else 5.0
 					var p_d1 := 576.0 if pk == 4 else 900.0
-					var p_d2 := 16900.0 if pk == 4 else 3600.0
-					var p_max := 16900.0 if pk == 4 else 18225.0
-					_upload_lod_bucketed(articulated_lod_mmis[pk], cached_art_bufs[pk], cam_pos, planes, p_d1, p_d2, p_max, rad, cit_shadow_pts, false, null)
+					var p_d2 := 36100.0 if pk == 4 else 3600.0
+					var p_max := 36100.0 if pk == 4 else 22500.0
+					var art_sh: MultiMeshInstance3D = _pipe_shadow_proxy_mmi if pk == 4 else null
+					_upload_lod_bucketed(articulated_lod_mmis[pk], cached_art_bufs[pk], cam_pos, planes, p_d1, p_d2, p_max, rad, cit_shadow_pts, false, art_sh)
 			elif need_fetch:
 				_apply_mm((articulated_mmis[pk] as MultiMeshInstance3D).multimesh, cached_art_bufs[pk])
 

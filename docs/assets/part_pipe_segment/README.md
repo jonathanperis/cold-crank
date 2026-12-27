@@ -12,7 +12,7 @@ Cold Crank's fuel network links wells, refineries, tanks, boilers, and valves ac
 
 ## What It Does
 
-- Modular `1.000 m` unit segment emitted orthogonally (`rot = 0` along X, `rot = PI/2` along Z, zero diagonals) by `EmitOrthogonalPipeRun` using Prim's Minimum Spanning Tree at **`Y = 2.048 m`** (saddle base grounded at `Y = 0.000`, pipe centerline at `+0.232 m` → **`Y = 2.280 m`** coaxial with `_pipe_riser_mmi`, `_pipe_elbow_mmi`, and `_pipe_wheel_mmi`; `SimBridgeNode.cs:3574,3587`, `main.gd (post-Wave 2B controllers),1744`).
+- Modular `1.000 m` unit segment emitted orthogonally (`rot = 0` along X, `rot = PI/2` along Z, zero diagonals) by `EmitOrthogonalPipeRun` using Prim's Minimum Spanning Tree at **`Y = 2.048 m`** (saddle base grounded at `Y = 0.000`, pipe centerline at `+0.232 m` → **`Y = 2.280 m`** coaxial with `_pipe_riser_mmi`, `_pipe_elbow_mmi`, and `_pipe_wheel_mmi`; `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers),1744`).
 - Currently renders `125` live active pipeline segments in the headless M4 verification colony (`pipes=125`).
 - Color-shifted per shader state (`AdditiveDiesel` `0.25`, `IsGelified` `0.75`, closed valve `1.0`). Strictly non-emissive (`has_emit=False`).
 
@@ -20,9 +20,9 @@ Cold Crank's fuel network links wells, refineries, tanks, boilers, and valves ac
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 4` (`ARTICULATED_GLB_MAP[4]`) | `SimBridgeNode.cs:3643`, `main.gd` |
-| Span & Elevation | `1.000 m` orthogonal tiles · saddle **`Y = 2.048 m`** (centerline `Y = 2.280 m`) | `SimBridgeNode.cs:3574,3587` |
-| Routing Algorithm | Prim MST over `PipeNodes` (`<= 8` Manhattan tile links) | `SimBridgeNode.cs:3643-3745` |
+| Articulated Kind ID | `partKind = 4` (`ARTICULATED_GLB_MAP[4]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd` |
+| Span & Elevation | `1.000 m` orthogonal tiles · saddle **`Y = 2.048 m`** (centerline `Y = 2.280 m`) | `SimBridgeNode.cs (render/mount helpers)` |
+| Routing Algorithm | Prim MST over `PipeNodes` (`<= 8` Manhattan tile links) | `SimBridgeNode.cs (render/mount helpers)` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_pipe_segment.py` |
 

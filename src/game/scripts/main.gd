@@ -207,6 +207,8 @@ func _process(delta: float) -> void:
 			_fault_shown = true
 			if session_ctrl != null:
 				session_ctrl.faulted = true
+			if input_ctrl != null:
+				input_ctrl.cancel_drag_and_box()
 			if hud_coord != null:
 				hud_coord.request_confirm(tr("UI_ERR_NATIVE_FAULT"), func(): get_tree().reload_current_scene(), false)
 			return

@@ -6,6 +6,7 @@ onboarding steps, legends, specs, and confirmation/toast copy with zero untransl
 """
 import csv
 import os
+import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CSV_PATH = os.path.join(REPO_ROOT, "src", "game", "localization", "strings.csv")
@@ -59,7 +60,7 @@ EXTRA_EN = {
     "UI_TIP_SPD_PLAY": "Resume simulation speed [Space]",
     "UI_TIP_SPD_PAUSE": "Pause simulation [Space]",
     "UI_TIP_SPD_MULT": "Run simulation at %dx speed",
-    "UI_TIP_FORECAST": "4-slot shifting temperature forecast (from Radar & Climate Director)",
+    "UI_TIP_FORECAST": "4-slot shifting forecast (+12h / +24h / +36h / +48h from Radar & Climate Director)",
     "UI_TIP_CLOCK_DIAL": "24-hour shift dial (Day amber / Night slate)",
     "UI_TIP_THERMOMETER": "Ambient: %d°C · Climate Tier %d",
     "UI_TIP_RES_COMMON": "Common Diesel: %.0f L · Crude Oil: %.0f L",
@@ -186,7 +187,11 @@ EXTRA_EN = {
     "UI_SYS_VSYNC": "VSync",
     "UI_SYS_ON": "ON",
     "UI_SYS_OFF": "OFF",
-    "UI_DIP_NOMAD_TRIBUTE": "Nomad Tribute (25–45 Dsl, 15 Stl)",
+    "UI_DIP_NOMAD_TRIBUTE": "Nomad Tribute (25–45 Diesel, 15 Steel)",
+    "UI_DIP_TRENCH_TRUCE": "Trench Truce (20 Chem, 20 Steel)",
+    "UI_DIP_RAIL_TRADE": "Rail Trade (30 Steel → Chem/Oil)",
+    "SIM_MS_SANDBOX_FREEPLAY": "Sandbox Freeplay — No win/loss timers",
+    "SIM_FAC_PLAYER": "Expedition",
     "UI_TITLE_SANDBOX": "Sandbox Metropolis (47 Assets)",
     "UI_TOAST_SANDBOX": "Sandbox Metropolis — Open Frontier",
     "UI_TITLE_FOOTER": "47 HERO ASSETS · OPEN FRONTIER",
@@ -292,7 +297,7 @@ TR = {
     "UI_HUD_STL": ("Aç", "Ac", "St"),
     "UI_HUD_OIL": ("Ól", "Cr", "Öl"),
     "UI_HUD_CHM": ("Qm", "Qm", "Ch"),
-    "UI_HUD_DSL": ("Dsl", "Dsl", "Dsl"),
+    "UI_HUD_DSL": ("Diesel", "Diésel", "Diesel"),
     "UI_HUD_FD": ("Cm", "Cm", "Nh"),
     "UI_HUD_AM": ("Mn", "Mn", "Mu"),
     "UI_HUD_W": ("O", "O", "A"),
@@ -326,7 +331,7 @@ TR = {
     "UI_BLD_ARMORY": ("Arsenal (20)", "Armería (20)", "Waffenl. (20)"),
     "UI_BLD_AMMO": ("Fáb. Mun (45)", "Fáb. Mun (45)", "Munition (45)"),
     "UI_BLD_DUAL": ("Fáb. Dupla (50)", "Fáb. Dual (50)", "Doppelw. (50)"),
-    "UI_BLD_BUNKER": ("Bunker (20)", "Búnker (20)", "Bunker (20)"),
+    "UI_BLD_BUNKER": ("Casamata (20)", "Búnquer (20)", "Bunker (20)"),
     "UI_BLD_RAIL": ("Trilho (8)", "Riel (8)", "Schiene (8)"),
     "UI_BLD_STATION": ("Estação (65)", "Estación (65)", "Bahnhof (65)"),
     "UI_ROAD_COMPACT": ("Compacta (1)", "Compacta (1)", "Schneeweg (1)"),
@@ -345,16 +350,18 @@ TR = {
     "UI_BTN_UNGARRISON": ("Retirar", "Retirar", "Räumen"),
     "UI_DIPLO_BTN": ("Diplomacia", "Diplomacia", "Diplomatie"),
     "UI_DIPLO_TITLE": ("DIPLOMACIA PRAGMÁTICA", "DIPLOMACIA PRAGMÁTICA", "PRAGMATISCHE DIPLOMATIE"),
-    "UI_DIP_NOMAD_TRIBUTE": ("Tributo Nômade (25–45 Dsl, 15 Aç)", "Tributo Nómada (25–45 Dsl, 15 Ac)", "Nomadentribut (25–45 Dsl, 15 St)"),
-    "UI_DIP_TRENCH_TRUCE": ("Trégua Trincheira (20 Qm, 20 Aç)", "Tregua Trinchera (20 Qm, 20 Ac)", "Waffenruhe (20 Ch, 20 St)"),
-    "UI_DIP_RAIL_TRADE": ("Troca Ferrovia (30 Aç -> Qm/Ól)", "Comercio Riel (30 Ac -> Qm/Cr)", "Bahnhandel (30 St -> Ch/Öl)"),
+    "UI_DIP_NOMAD_TRIBUTE": ("Tributo Nômade (25–45 Diesel, 15 Aço)", "Tributo Nómada (25–45 Diésel, 15 Acero)", "Nomadentribut (25–45 Diesel, 15 Stahl)"),
+    "UI_DIP_TRENCH_TRUCE": ("Trégua Trincheira (20 Quím, 20 Aço)", "Tregua Trinchera (20 Quím, 20 Acero)", "Waffenruhe (20 Chemie, 20 Stahl)"),
+    "UI_DIP_RAIL_TRADE": ("Troca Ferrovia (30 Aço → Quím/Óleo)", "Comercio Riel (30 Acero → Quím/Crudo)", "Bahnhandel (30 Stahl → Chemie/Öl)"),
+    "SIM_MS_SANDBOX_FREEPLAY": ("Modo Livre — Sem metas de vitória/derrota", "Modo Libre — Sin metas de victoria/derrota", "Sandkasten-Freispiel — Kein Sieg/Niederlage-Timer"),
+    "SIM_FAC_PLAYER": ("Expedição", "Expedición", "Expedition"),
     "UI_MENU_BTN": ("Menu", "Menú", "Menü"),
     "UI_SYS_TITLE": ("COLD CRANK — SISTEMA", "COLD CRANK — SISTEMA", "COLD CRANK — SYSTEM"),
     "UI_SYS_RESUME": ("Continuar", "Reanudar", "Fortsetzen"),
     "UI_SYS_SAVES": ("SLOTS DE SALVAMENTO", "RANURAS DE GUARDADO", "SPEICHERPLÄTZE"),
     "UI_SYS_SAVE_SLOT": ("Salvar Slot", "Guardar Ranura", "Speichern"),
     "UI_SYS_LOAD_SLOT": ("Carregar Slot", "Cargar Ranura", "Laden"),
-    "UI_SYS_LOAD_AUTOSAVE": ("Carregar Autosave", "Cargar Auto", "Autosave laden"),
+    "UI_SYS_LOAD_AUTOSAVE": ("Carregar Salvamento Automático", "Cargar Autoguardado", "Autom. Speichern laden"),
     "UI_SYS_DISPLAY_MODE": ("Tela", "Pantalla", "Anzeige"),
     "UI_SYS_FULLSCREEN": ("Tela Cheia", "Pantalla Completa", "Vollbild"),
     "UI_SYS_WINDOWED": ("Janela", "Ventana", "Fenster"),
@@ -407,7 +414,7 @@ TR = {
     "UI_CONFIRM_TITLE_RET": ("Voltar ao título? Progresso não salvo será perdido.", "¿Volver al título? Se perderá el progreso no guardado.", "Zum Titel zurück? Ungespeicherter Fortschritt geht verloren."),
     "UI_CONFIRM_OVERWRITE": ("Sobrescrever Slot %d?", "¿Sobrescribir Ranura %d?", "Speicherplatz %d überschreiben?"),
     "UI_CONFIRM_LOAD": ("Carregar Slot %d? Progresso não salvo será perdido.", "¿Cargar Ranura %d? Se perderá el progreso no guardado.", "Platz %d laden? Ungespeicherter Fortschritt geht verloren."),
-    "UI_CONFIRM_LOAD_AUTO": ("Carregar último autosave?", "¿Cargar último autoguardado?", "Letztes Autosave laden?"),
+    "UI_CONFIRM_LOAD_AUTO": ("Carregar último salvamento automático?", "¿Cargar último autoguardado?", "Letztes automatisches Speichern laden?"),
     "UI_CONFIRM_SALVAGE": ("Desmontar ruína por aço?", "¿Desguazar ruina por acero?", "Ruine für Stahl ausschlachten?"),
     "UI_CONFIRM_DEMOLISH": ("Demolir estrutura (reembolso de 50% de aço)?", "¿Demoler estructura (50% de acero)?", "Gebäude abreißen (50% Stahl zurück)?"),
     "UI_DEMOLISH_BTN": ("Demolir", "Demoler", "Abreißen"),
@@ -424,7 +431,7 @@ TR = {
     "UI_TIP_SPD_PLAY": ("Retomar velocidade [Espaço]", "Reanudar velocidad [Espacio]", "Fortsetzen [Leertaste]"),
     "UI_TIP_SPD_PAUSE": ("Pausar simulação [Espaço]", "Pausar simulación [Espacio]", "Pause [Leertaste]"),
     "UI_TIP_SPD_MULT": ("Executar simulação em %dx", "Ejecutar simulación a %dx", "Simulation mit %dx"),
-    "UI_TIP_FORECAST": ("Previsão térmica em 4 janelas (Radar e Diretor Climático)", "Pronóstico térmico de 4 franjas (Radar y Clima)", "4-Slot-Wetterprognose (Radar & Klima)"),
+    "UI_TIP_FORECAST": ("Previsão térmica de 4 janelas (+12h / +24h / +36h / +48h)", "Pronóstico térmico de 4 franjas (+12h / +24h / +36h / +48h)", "4-Slot-Wetterprognose (+12h / +24h / +36h / +48h)"),
     "UI_TIP_CLOCK_DIAL": ("Mostrador de turnos 24h (Dia âmbar / Noite cinza)", "Dial de turnos 24h (Día ámbar / Noche pizarra)", "24h-Schichtuhr (Tag bernstein / Nacht schiefer)"),
     "UI_TIP_THERMOMETER": ("Ambiente: %d°C · Nível Climático %d", "Ambiente: %d°C · Nivel Climático %d", "Umgebung: %d°C · Klimastufe %d"),
     "UI_TIP_RES_COMMON": ("Diesel Comum: %.0f L · Petróleo Bruto: %.0f L", "Diésel Común: %.0f L · Crudo: %.0f L", "Normaldiesel: %.0f L · Rohöl: %.0f L"),
@@ -432,7 +439,7 @@ TR = {
     "UI_TIP_RES_STEEL": ("Aço: %.0f (obras e veículos)", "Acero: %.0f (obras y vehículos)", "Stahl: %.0f (Bau & Fahrzeuge)"),
     "UI_TIP_RES_CHEM": ("Químicos: %.0f (aditivo e munição)", "Químicos: %.0f (aditivo y munición)", "Chemie: %.0f (Additiv & Munition)"),
     "UI_TIP_RES_FOOD": ("Refeições: %.0f · Alimento Cru: %.0f", "Comidas: %.0f · Alimento Crudo: %.0f", "Mahlzeiten: %.0f · Rohnahrung: %.0f"),
-    "UI_TIP_RES_AMMO": ("Munição: %.0f (bunkers, tanques, artilharia)", "Munición: %.0f (búnkeres, tanques, artillería)", "Munition: %.0f (Bunker, Panzer, Artillerie)"),
+    "UI_TIP_RES_AMMO": ("Munição: %.0f (casamatas, tanques, artilharia)", "Munición: %.0f (búnqueres, tanques, artillería)", "Munition: %.0f (Bunker, Panzer, Artillerie)"),
     "UI_TIP_WRK_W": ("Operários: %d", "Obreros: %d", "Arbeiter: %d"),
     "UI_TIP_WRK_E": ("Engenheiros: %d", "Ingenieros: %d", "Ingenieure: %d"),
     "UI_TIP_WRK_D": ("Motoristas: %d", "Conductores: %d", "Fahrer: %d"),
@@ -452,13 +459,13 @@ TR = {
     "UI_LEG_CB_2": ("DIESEL (CB): Celeste=Aditivo · Âmbar=Comum · Vermelho=Seco", "DIÉSEL (CB): Celeste=Aditivo · Ámbar=Común · Berm=Seco", "DIESEL (CB): Himmel=Additiv · Bern=Normal · Zinn=Leer"),
     "UI_LEG_CB_3": ("NEVE (CB): Petróleo=Limpo · Âmbar=Médio · Vermelho=Fundo", "NIEVE (CB): VerdeAz=Libre · Ámbar=Medio · Berm=Prof.", "SCHNEE (CB): Petrol=Frei · Bern=Mittel · Zinn=Tief"),
     "UI_LEG_CB_4": ("RADAR (CB): Celeste=Ambos · Azul=Radar · Petróleo=Óptico · Marinho=Cego", "RADAR (CB): Celeste=Ambos · Azul=Radar · VerdeAz=Óptico · Marino=Ciego", "RADAR (CB): Himmel=Beides · Blau=Radar · Petrol=Optik · Marine=Blind"),
-    "UI_LEG_CB_5": ("DISTRITOS (CB): Celeste=Bunker · Petróleo=Forte · Verm=Fogo", "DISTRITOS (CB): Celeste=Búnker · VerdeAz=Fuerte · Berm=Fuego", "BEZIRKE (CB): Himmel=Bunker · Petrol=Fest · Zinn=Feuer"),
+    "UI_LEG_CB_5": ("DISTRITOS (CB): Celeste=Casamata · Petróleo=Forte · Verm=Fogo", "DISTRITOS (CB): Celeste=Búnquer · VerdeAz=Fuerte · Berm=Fuego", "BEZIRKE (CB): Himmel=Bunker · Petrol=Fest · Zinn=Feuer"),
     "UI_SPEC_21": ("Extrai 3,2 Petróleo/s · 2 Op. · 24h", "Extrae 3,2 Crudo/s · 2 Obr. · 24h", "Fördert 3,2 Rohöl/s · 2 Arb. · 24h"),
     "UI_SPEC_3": ("Refina 2,4 Diesel/s · 3 Op. · 24h", "Refina 2,4 Diésel/s · 3 Obr. · 24h", "Raffiniert 2,4 Diesel/s · 3 Arb. · 24h"),
     "UI_SPEC_22": ("Conecta fluxo de Diesel em vãos de 8 tiles", "Conecta diésel en tramos de 8 casillas", "Verbindet Dieselfluss über 8 Felder"),
     "UI_SPEC_23": ("Isola trechos, define Prioridade e Aditivo", "Aísla tramos, Prioridad y Aditivo", "Trennt Abschnitte, Priorität & Additiv"),
     "UI_SPEC_24": ("Armazena 180 L de reserva de Diesel na rede", "Almacena 180 L de Diésel en la red", "Speichert 180 L Diesel im Rohrnetz"),
-    "UI_SPEC_1": ("Aquece raio de 21 tiles · 0,45 Dsl/s · 2 Op.", "Calienta radio de 21 · 0,45 Dsl/s · 2 Obr.", "Heizt 21-Felder-Radius · 0,45 Dsl/s · 2A"),
+    "UI_SPEC_1": ("Aquece raio de 21 tiles · 0,45 Diesel/s · 2 Op.", "Calienta radio de 21 · 0,45 Diésel/s · 2 Obr.", "Heizt 21-Felder-Radius · 0,45 Diesel/s · 2A"),
     "UI_SPEC_2": ("Abriga 18 cidadãos · Precisa de Caldeira", "Aloja 18 ciudadanos · Requiere Caldera", "Beherbergt 18 Bürger · Braucht Kessel"),
     "UI_SPEC_4": ("Cultiva 0,45 Comida/s · Manter acima de -1°C", "Cultiva 0,45 Comida/s · Sobre -1°C", "Erzeugt 0,45 Nahrung/s · Über -1°C"),
     "UI_SPEC_25": ("Serve sopa quente (+Resist. Frio) · 1 Op.", "Sirve sopa caliente (+Resist. Frío) · 1 Obr.", "Serviert Eintopf (+Kälteres.) · 1 Arb."),
@@ -474,7 +481,7 @@ TR = {
     "UI_SPEC_34": ("Treina Soldados · 1 Op. · 12h", "Entrena Soldados · 1 Obr. · 12h", "Bildet Soldaten aus · 1 Arb. · 12h"),
     "UI_SPEC_35": ("Mobiliza até 4 milicianos de emergência", "Moviliza hasta 4 milicianos", "Mobilisiert bis zu 4 Milizen"),
     "UI_SPEC_36": ("Produz 0,85 Munição/s · Quím. + Aço", "Produce 0,85 Munición/s · Quím. + Ac.", "Fertigt 0,85 Munition/s · Chem. + Stahl"),
-    "UI_SPEC_37": ("Alterna entre Half-Tracks e Tratores", "Alterna entre Half-Tracks y Tractores", "Rüstet um: Half-Track / Traktor"),
+    "UI_SPEC_37": ("Alterna entre Meias-Lagartas e Tratores", "Alterna entre Semiorugas y Tractores", "Rüstet um: Halbkette / Traktor"),
     "UI_SPEC_7": ("Cobertura fortificada · Guarnecer soldados", "Cobertura fortificada · Guarnecer tropas", "Befestigte Deckung · Soldaten besetzen"),
     "UI_SPEC_44": ("Linha férrea blindada · Conecta Estações", "Vía blindada · Conecta Estaciones", "Panzerschiene · Verbindet Bahnhöfe"),
     "UI_SPEC_43": ("Hub ferroviário e depósito · 2 Op. + 1 Mot.", "Hub ferroviario · 2 Obr. + 1 Cond.", "Bahnhof & Frachtdepot · 2A + 1F"),
@@ -510,10 +517,10 @@ TR = {
     "UI_TOAST_INSUFFICIENT": ("Recursos insuficientes.", "Recursos insuficientes.", "Unzureichende Ressourcen."),
     "UI_TOAST_TRIBUTE_OK": ("Tributo enviado.", "Tributo enviado.", "Tribut entsandt."),
     "UI_TOAST_ULT_REFUSED": ("Ultimato recusado — prepare-se!", "¡Ultimátum rechazado — alerta!", "Ultimatum abgelehnt — Angriff naht!"),
-    "UI_TOAST_GARRISON_OK": ("Soldado guarnecido no bunker.", "Soldado guarnecido en búnker.", "Soldat im Bunker stationiert."),
-    "UI_TOAST_GARRISON_FAIL": ("Sem soldado livre ou bunker cheio.", "Sin soldado libre o búnker lleno.", "Kein freier Soldat / Bunker voll."),
-    "UI_TOAST_UNGARRISON_OK": ("Soldado retirado do bunker.", "Soldado retirado del búnker.", "Soldat aus Bunker abgezogen."),
-    "UI_TOAST_UNGARRISON_FAIL": ("Bunker sem guarnição.", "Búnker sin guarnición.", "Bunker unbesetzt."),
+    "UI_TOAST_GARRISON_OK": ("Soldado guarnecido na casamata.", "Soldado guarnecido en búnquer.", "Soldat im Bunker stationiert."),
+    "UI_TOAST_GARRISON_FAIL": ("Sem soldado livre ou casamata cheia.", "Sin soldado libre o búnquer lleno.", "Kein freier Soldat / Bunker voll."),
+    "UI_TOAST_UNGARRISON_OK": ("Soldado retirado da casamata.", "Soldado retirado del búnquer.", "Soldat aus Bunker abgezogen."),
+    "UI_TOAST_UNGARRISON_FAIL": ("Casamata sem guarnição.", "Búnquer sin guarnición.", "Bunker unbesetzt."),
     "UI_TOAST_QUEUED_UNIT": ("Unidade na fila de produção.", "Unidad en cola de producción.", "Einheit in Warteschlange."),
     "UI_TOAST_QUEUED_TRAIN": ("Trem Blindado na fila.", "Tren Blindado en cola.", "Panzerzug in Warteschlange."),
     "UI_TOAST_FIRE_TARGET": ("Clique no solo para alvo da artilharia.", "Haz clic en el suelo para artillería.", "Boden für Artillerieziel anklicken."),
@@ -555,10 +562,10 @@ TR = {
     "UI_SAVE_LOADED": ("%s carregado.", "%s cargada.", "%s geladen."),
     "UI_SAVE_LOADED_BAK": ("%s carregado (cópia .bak).", "%s cargada (respaldo .bak).", "%s geladen (.bak-Sicherung)."),
     "UI_SAVE_INVALID": ("Arquivo salvo corrompido ou incompatível.", "Guardado corrupto o incompatible.", "Speicherstand beschädigt oder inkompatibel."),
-    "UI_SAVE_NO_AUTO": ("Nenhum autosave encontrado.", "No se encontró autoguardado.", "Kein Autosave gefunden."),
+    "UI_SAVE_NO_AUTO": ("Nenhum salvamento automático encontrado.", "No se encontró autoguardado.", "Kein automatisches Speichern gefunden."),
     "UI_SLOT_WORD": ("Slot", "Ranura", "Platz"),
     "UI_SLOT_FALLBACK": ("Slot %d", "Ranura %d", "Platz %d"),
-    "UI_AUTOSAVE_WORD": ("Autosave", "Autoguardado", "Autosave"),
+    "UI_AUTOSAVE_WORD": ("Salvamento Automático", "Autoguardado", "Autom. Speichern"),
     "UI_DIFF_STD_NAME": ("Padrão", "Estándar", "Standard"),
     "UI_DIFF_HARSH_NAME": ("Rigoroso", "Duro", "Hart"),
     "UI_DIFF_IRON_NAME": ("Ferro", "Hierro", "Eisenmann"),
@@ -679,7 +686,7 @@ TR = {
     "SIM_BLD_RADAR": ("Torre de Radar", "Torre de Radar", "Radarturm"),
     "SIM_BLD_TECH_SCHOOL": ("Escola Técnica", "Escuela Técnica", "Technikschule"),
     "SIM_BLD_DRIVING_CENTER": ("Centro de Direção", "Centro de Conducción", "Fahrschule"),
-    "SIM_BLD_BUNKER": ("Bunker", "Búnker", "Bunker"),
+    "SIM_BLD_BUNKER": ("Casamata", "Búnquer", "Bunker"),
     "SIM_BLD_BARRACKS": ("Quartel", "Cuartel", "Kaserne"),
     "SIM_BLD_MILITIA_ARMORY": ("Arsenal da Milícia", "Armería de Milicia", "Miliz-Waffenkammer"),
     "SIM_BLD_AMMO_FACTORY": ("Fábrica de Munição", "Fábrica de Munición", "Munitionsfabrik"),
@@ -690,7 +697,7 @@ TR = {
     "SIM_BLD_RUIN": ("Ruína", "Ruina", "Ruine"),
     "SIM_BLD_GENERIC": ("Estrutura", "Estructura", "Gebäude"),
     "SIM_VEH_SNOWPLOW": ("Limpa-Neve", "Quitanieves", "Schneepflug"),
-    "SIM_VEH_HALFTRACK": ("Half-Track Blindado", "Half-Track Blindado", "Gep. Half-Track"),
+    "SIM_VEH_HALFTRACK": ("Meia-Lagarta Blindado", "Semioruga Blindado", "Gep. Halbkettenfahrzeug"),
     "SIM_VEH_TRACTOR": ("Trator de Entulho", "Tractor de Escombros", "Trümmertraktor"),
     "SIM_VEH_RAIDER": ("Incursor Nômade", "Asaltante Nómada", "Nomadenräuber"),
     "SIM_VEH_MEDIUM_TANK": ("Tanque Médio", "Tanque Medio", "Mittl. Panzer"),
@@ -707,7 +714,7 @@ TR = {
     "SIM_SHIFT_DOUBLE": ("Duplo!", "¡Doble!", "Doppel!"),
     "SIM_RUIN_RECONSTRUCT": ("Reconstruir", "Reconstruir", "Wiederaufbau"),
     "SIM_RUIN_CANNIBALIZE": ("Desmontar", "Desguazar", "Ausschlachten"),
-    "SIM_RUIN_FORTIFY": ("Fortificar (Bunker)", "Fortificar (Búnker)", "Befestigen (Bunker)"),
+    "SIM_RUIN_FORTIFY": ("Fortificar (Casamata)", "Fortificar (Búnquer)", "Befestigen (Bunker)"),
     "SIM_POLICY_MANUAL": ("Manual", "Manual", "Manuell"),
     "SIM_POLICY_AUTO_REBUILD": ("Auto-Reconstruir", "Auto-Reconstruir", "Auto-Wiederaufbau"),
     "SIM_POLICY_AUTO_FORTIFY": ("Auto-Fortificar", "Auto-Fortificar", "Auto-Befestigen"),
@@ -744,7 +751,7 @@ TR = {
     "SIM_LBL_INERTIA": ("Inércia", "Inercia", "Trägheit"),
     "SIM_LBL_RANGE": ("Alcance", "Alcance", "Reichweite"),
     "SIM_LBL_MODE": ("Modo", "Modo", "Modus"),
-    "SIM_LBL_MODE_MIL": ("Militar (Half-Track)", "Militar (Half-Track)", "Militär (Half-Track)"),
+    "SIM_LBL_MODE_MIL": ("Militar (Meia-Lagarta)", "Militar (Semioruga)", "Militär (Halbkette)"),
     "SIM_LBL_MODE_CIV": ("Civil (Tratores)", "Civil (Tractores)", "Zivil (Traktoren)"),
     "SIM_LBL_RETOOLING": ("RECONFIGURANDO", "RECONFIGURANDO", "RÜSTET UM"),
     "SIM_LBL_DESTINY": ("Destino", "Destino", "Bestimmung"),
@@ -841,6 +848,7 @@ SIM_KEYS_GD_PATH = os.path.join(REPO_ROOT, "src", "game", "scripts", "ui", "sim_
 
 
 def main() -> None:
+    check_mode = "--check" in sys.argv[1:]
     rows = []
     seen = set()
     with open(CSV_PATH, "r", encoding="utf-8", newline="") as f:
@@ -859,24 +867,49 @@ def main() -> None:
         if k not in seen:
             rows.append((k, en))
             seen.add(k)
-    with open(CSV_PATH, "w", encoding="utf-8", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["keys", "en", "pt_BR", "es", "de"])
-        for k, en in rows:
-            pt, es, de = TR.get(k, (en, en, en))
-            w.writerow([k, en, pt, es, de])
+    missing = [k for k, _ in rows if k not in TR]
+    import io
+    csv_buf = io.StringIO(newline="")
+    w = csv.writer(csv_buf)
+    w.writerow(["keys", "en", "pt_BR", "es", "de"])
+    for k, en in rows:
+        pt, es, de = TR.get(k, (en, en, en))
+        w.writerow([k, en, pt, es, de])
+    csv_text = csv_buf.getvalue()
+
     sim_keys = [k for k, _ in rows if k.startswith("SIM_")]
+    gd_lines = [
+        "class_name SimLocaleKeys\n",
+        "extends RefCounted\n\n",
+        "## Generated by tools/assets/build_locales.py — keeps SIM_* key list inside exported PCK\n",
+        "## where Godot strips raw localization CSV source files.\n",
+        "const SIM_KEYS: PackedStringArray = [\n",
+    ]
+    for sk in sim_keys:
+        gd_lines.append(f'\t"{sk}",\n')
+    gd_lines.append("]\n")
+    gd_text = "".join(gd_lines)
+
+    if check_mode:
+        cur_csv = open(CSV_PATH, "r", encoding="utf-8", newline="").read() if os.path.exists(CSV_PATH) else ""
+        cur_gd = open(SIM_KEYS_GD_PATH, "r", encoding="utf-8", newline="").read() if os.path.exists(SIM_KEYS_GD_PATH) else ""
+        ok = (not missing) and (cur_csv == csv_text) and (cur_gd == gd_text)
+        if missing:
+            print("MISSING_KEYS:", ", ".join(missing), file=sys.stderr)
+        if cur_csv != csv_text:
+            print(f"DRIFT: {CSV_PATH} out of sync with build_locales.py", file=sys.stderr)
+        if cur_gd != gd_text:
+            print(f"DRIFT: {SIM_KEYS_GD_PATH} out of sync with build_locales.py", file=sys.stderr)
+        if not ok:
+            sys.exit(1)
+        print(f"LOCALES_CHECK_OK rows={len(rows)} sim_keys={len(sim_keys)} missing_tr=0")
+        return
+
+    with open(CSV_PATH, "w", encoding="utf-8", newline="") as f:
+        f.write(csv_text)
     os.makedirs(os.path.dirname(SIM_KEYS_GD_PATH), exist_ok=True)
     with open(SIM_KEYS_GD_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write("class_name SimLocaleKeys\n")
-        f.write("extends RefCounted\n\n")
-        f.write("## Generated by tools/assets/build_locales.py — keeps SIM_* key list inside exported PCK\n")
-        f.write("## where Godot strips raw localization CSV source files.\n")
-        f.write("const SIM_KEYS: PackedStringArray = [\n")
-        for sk in sim_keys:
-            f.write(f'\t"{sk}",\n')
-        f.write("]\n")
-    missing = [k for k, _ in rows if k not in TR]
+        f.write(gd_text)
     print(f"LOCALES_BUILT rows={len(rows)} sim_keys={len(sim_keys)} missing_tr={len(missing)}")
     if missing:
         print("MISSING_KEYS:", ", ".join(missing))

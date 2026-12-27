@@ -35,7 +35,7 @@ Late-game winter survival and defense demand shifting industrial capacity betwee
 - **Builder Script:** [`tools/assets/studio/hero_bld_dual_factory.py`](../../../tools/assets/studio/hero_bld_dual_factory.py)
 - **Live Mesh:** `src/game/assets/meshes/bld_dual_factory.glb` (`2,441,456` bytes / `2,384.2 KB` / `2.33 MB`, `12,008` tris)
 - **Material & Attributes:** `StudioHero_bld_dual_factory_optA` · `POSITION, NORMAL, TEXCOORD_0, TEXCOORD_1, TANGENT, COLOR_0`
-- **Bounds (Godot Y-up, m):** `min=(-1.732, 0.000, -2.040)` · `max=(1.732, 2.860, 2.080)` · `size=(3.464, 2.860, 4.120)` (strictly grounded at `Y=0.000`, inside `±2.15 m` collision bounds; twin stack crown `2.860 m` matches legacy `2.862 m` and `SimBridgeNode.cs:3862` `baseY=2.75f`; dual rear furnace fuel manifolds at `X_mating=±1.720 m`, `Y=0.880 m`, `Z=-1.600 m`, `12 mm` proud hex bolts)
+- **Bounds (Godot Y-up, m):** `min=(-1.732, 0.000, -2.040)` · `max=(1.732, 2.860, 2.080)` · `size=(3.464, 2.860, 4.120)` (strictly grounded at `Y=0.000`, inside `±2.15 m` collision bounds; twin stack crown `2.860 m` matches legacy `2.862 m` and `SimBridgeNode.cs (render/mount helpers)` `baseY=2.75f`; dual rear furnace fuel manifolds at `X_mating=±1.720 m`, `Y=0.880 m`, `Z=-1.600 m`, `12 mm` proud hex bolts)
 - **UV Packing & Guide Bake:** `uv_utilization=70.0%` (`span=0.939`) · `2048×2048` UV pos/nrm `valid_pct=82.4%` + `protected_boxes` isolating both rear furnace fuel manifolds and tie-flue bridges
 - **5-View Silhouette IoU & Luminance Match:**
   - `front`: `iou=0.9165`, `gain=[1.000, 1.000, 1.000]`, `covered=136,946`

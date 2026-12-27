@@ -12,7 +12,7 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 
 ## What It Does
 
-- Articulated gun turret mounted atop every player-selectable `veh_halftrack` (`FactionId == 0`, `IsMilitarySelectable != 0`) at `Y = 0.88 m`, offset **`-0.58 m`** aft along heading, `scale = 0.78` (`SimBridgeNode.cs:3615-3638`).
+- Articulated gun turret mounted atop every player-selectable `veh_halftrack` (`FactionId == 0`, `IsMilitarySelectable != 0`) at `Y = 0.88 m`, offset **`-0.58 m`** aft along heading, `scale = 0.78` (`SimBridgeNode.cs (render/mount helpers)`).
 - Traverses continuously to aim toward the nearest hostile via `AimAngleToNearestHostile` even when the vehicle engine is `ColdCrankStalled` or `Gelified`.
 - Pair with [`veh_halftrack`](../veh_halftrack/README.md) (`140 HP`, `14` dmg, `15`-tile range, `0.65 s` cooldown, `32 / 48` ammo).
 
@@ -20,9 +20,9 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 2` (`ARTICULATED_GLB_MAP[2]`) | `SimBridgeNode.cs:3615`, `main.gd (post-Wave 2B controllers)` |
-| Host Vehicle & Mount | `veh_halftrack` · `Y = 0.88 m` · aft `offset = -0.58 m` · `scale = 0.78` | `SimBridgeNode.cs:3631-3636` |
-| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs:3630,3636` |
+| Articulated Kind ID | `partKind = 2` (`ARTICULATED_GLB_MAP[2]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
+| Host Vehicle & Mount | `veh_halftrack` · `Y = 0.88 m` · aft `offset = -0.58 m` · `scale = 0.78` | `SimBridgeNode.cs (render/mount helpers)` |
+| Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | Pale icy-cyan commander cupola vision slits (`emit_max_rgb=[0.457, 0.734, 0.755]`) | `hero_part_halftrack_turret.py` |
 
@@ -56,5 +56,5 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 
 - **Geometry & Silhouette Parity:** Octagonal sloped riveted armor hull on toothed azimuth race ring grounded at `Y = 0.000`, armored mantlet with dual sight/coax slots, corrugated recoil sleeve with under-barrel damper rod, slotted muzzle brake with dark soot inner bore, commander circular cupola hatch (`-Y`) with pale-cyan vision slits, front-left periscope optic (`+Y`), roof vent cap, side tubular grab rails, and flush rear ammo stowage box with non-Z-fighting raised X-emboss ribs match `01_concept_alone.jpg` and `03_turnaround_angles.jpg` cleanly across all 360° views.
 - **Material & Lighting:** Matte weathered dark-gunmetal armor tone-matched directly to `veh_halftrack`'s cab/bed (`B-R = +0.012`), fine rivets, warm rust streaks, oily gear grime, soot-darkened muzzle vents/bore, and soft icy-cyan armored glass slits read crisply with **`0 px` white-edge leak (`> 0.90`)** and zero back-face holes.
-- **Connected 3D Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs:3633-3636` coordinates (`aftOffset = -0.58 m`, `Y = 0.880 m`, `scale = 0.78`) inside `veh_halftrack`'s 16-bolt circular pedestal collar across forward (`+34°`) and rear (`+153°`) traverse angles with zero gap, zero Z-fighting, and full cab-roof/hatch clearance beside `#27 bld_dual_factory`, the `Y = 0.880 m` diesel pipe spine, `#23 bld_bunker`, `#41 cit_soldier` ×2, and `#40 cit_driver`.
+- **Connected 3D Integration (`05_connected_3d.png`):** Seated flush at live `SimBridgeNode.cs (render/mount helpers)` coordinates (`aftOffset = -0.58 m`, `Y = 0.880 m`, `scale = 0.78`) inside `veh_halftrack`'s 16-bolt circular pedestal collar across forward (`+34°`) and rear (`+153°`) traverse angles with zero gap, zero Z-fighting, and full cab-roof/hatch clearance beside `#27 bld_dual_factory`, the `Y = 0.880 m` diesel pipe spine, `#23 bld_bunker`, `#41 cit_soldier` ×2, and `#40 cit_driver`.
 - **Paid API / fal.ai Spend:** `$0.00`

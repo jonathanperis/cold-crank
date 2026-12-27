@@ -18,7 +18,7 @@ fi
 echo "[Godot] Running M6 Steam UX, Disk Saves, Settings & Achievements verification..."
 OUT="$("$GODOT_BIN" --headless --path src/game --script res://scripts/verify_m6_headless.gd 2>&1)"
 echo "$OUT"
-if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|M6_VERIFY_FAIL"; then
+if echo "$OUT" | grep -qE "^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can't find file|M6_VERIFY_FAIL"; then
   echo "ERROR: Godot M6 verification reported errors." >&2
   exit 1
 fi

@@ -52,7 +52,8 @@ void fragment() {
 	float n3 = vnoise(p * 9.5 + vec2(TIME * 0.65 - seed, -TIME * 1.10));
 	float puff = (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
 
-	float edge = smoothstep(0.92, 0.24, r + (puff - 0.5) * 0.58);
+	float uv_mask = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x) * smoothstep(0.0, 0.12, v_uv.y) * smoothstep(1.0, 0.88, v_uv.y);
+	float edge = smoothstep(0.92, 0.24, r + (puff - 0.5) * 0.58) * uv_mask;
 	float dist_fade = smoothstep(145.0, 42.0, length(v_world_pos - CAMERA_POSITION_WORLD));
 
 	if (tint_dark < 0.40) {

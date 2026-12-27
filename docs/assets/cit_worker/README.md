@@ -3,7 +3,7 @@
 **Review Status:** **Approved** (committed & pushed; v3 organic human rebuild + pivot locomotion + 5-view repaint, `$0.00` spend)  
 **Category:** Citizens (`5` total · `#38` of `49` — establishes v2 organic human sculpting helpers in [`hero_cit_kit.py`](../../../tools/assets/studio/hero_cit_kit.py))  
 **Tier / Role:** Citizen / Labor · Core colony workforce, shift operator & mobilizable militia  
-**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs:3465`) using upgraded [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) — true **pivot-based human locomotion** (hip-pivot leg swing around `y = 0.285` blended smoothly below `0.268`, stride bob, lateral weight shift, forward lean, subtle torso counter-twist around `Y`, and shoulder-pivot arm swing around `y = 0.545` protecting the coat chest & right-hip tool pouch `|x| <= 0.1367`). Zero rest offset when `move_amp == 0.0` or `sin(phase) == 0.0`.
+**Shader / Animation Note:** Rendered at `scale=0.88f` (`SimBridgeNode.cs (render/mount helpers)`) using upgraded [`src/game/shaders/citizens_animated.gdshader`](../../../src/game/shaders/citizens_animated.gdshader) — true **pivot-based human locomotion** (hip-pivot leg swing around `y = 0.285` blended smoothly below `0.268`, stride bob, lateral weight shift, forward lean, subtle torso counter-twist around `Y`, and shoulder-pivot arm swing around `y = 0.545` protecting the coat chest & right-hip tool pouch `|x| <= 0.1367`). Zero rest offset when `move_amp == 0.0` or `sin(phase) == 0.0`.
 
 ## Dossier Images
 
@@ -35,7 +35,7 @@
 | Thermal Stages | `>=35.5°C` Comfortable · `>=33.5°C` Cold · `>=31.0°C` Freezing · `<31.0°C` Hypothermia | `CitizenRoutineSystem.cs:400-402` |
 | Staffing / Training | `RequiredWorkers: 1–3` · Train → Engineer (`cap 14`) / Driver (`cap 10`) | `BuildingCatalog.cs`, `HospitalAndTrainingSystem.cs:189-264` |
 | Militia Mobilization | Up to `4` mobilized · `MaxHp=60`, `AttackDamage=6`, `Range=10` | `SimulationWorld.cs:818-830` |
-| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs:3456,3465`, `postprocess_glb.py:76` |
+| Orientation / Scale | Blender `-Y` → Godot `+Z` front · `scale=0.88f` | `SimBridgeNode.cs (render/mount helpers)`, `postprocess_glb.py:76` |
 
 ## Hero v3 Organic Human Build, Option A Projection & Bake Metrics
 

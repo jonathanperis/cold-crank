@@ -432,6 +432,8 @@ public static class M5WarfareAndDiplomacySystem
             if (!world.CombatUnits.Has(aid) || !world.Transforms.Has(aid)) continue;
 
             ref CombatUnitComponent cu = ref world.CombatUnits.GetRef(aid);
+            if (cu.CurrentHp <= 0f) continue;
+            if (world.Vehicles.Has(aid) && world.Vehicles.GetRef(aid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified) continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(aid);
             art.SalvoTimer = MathF.Max(0f, art.SalvoTimer - dt);
 
@@ -658,23 +660,25 @@ public static class M5WarfareAndDiplomacySystem
                     if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
                     if (world.DieselReservoirs.Has(bEnts[i])) resAvail += world.DieselReservoirs.GetRef(bEnts[i]).CurrentVolume;
                 }
-                if (resAvail + world.Economy.AdditiveReservePool < needDsl) return false;
+                if (resAvail < needDsl) return false;
                 world.Economy.Steel -= 15f;
                 float origNeed = needDsl;
-                for (int i = 0; i < bEnts.Length && needDsl > 0.001f; i++)
+                // Drain CommonDiesel BEFORE precious AdditiveDiesel!
+                for (int pass = 0; pass < 2 && needDsl > 0.001f; pass++)
                 {
-                    ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
-                    if (bc.FactionId != 0 || bc.DefId == (ushort)VisualKind.BuildingRuined) continue;
-                    if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
-                    if (!world.DieselReservoirs.Has(bEnts[i])) continue;
-                    ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(bEnts[i]);
-                    float take = MathF.Min(needDsl, dr.CurrentVolume);
-                    dr.CurrentVolume -= take;
-                    needDsl -= take;
-                }
-                if (needDsl > 0.001f)
-                {
-                    world.Economy.AdditiveReservePool = MathF.Max(0f, world.Economy.AdditiveReservePool - needDsl);
+                    FluidType wantFluid = pass == 0 ? FluidType.CommonDiesel : FluidType.AdditiveDiesel;
+                    for (int i = 0; i < bEnts.Length && needDsl > 0.001f; i++)
+                    {
+                        ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bEnts[i]);
+                        if (bc.FactionId != 0 || bc.DefId == (ushort)VisualKind.BuildingRuined) continue;
+                        if (bc.DefId is not ((ushort)VisualKind.BuildingReserveTank or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingAdditiveRefinery or (ushort)VisualKind.BuildingExpeditionCore)) continue;
+                        if (!world.DieselReservoirs.Has(bEnts[i])) continue;
+                        ref DieselReservoir dr = ref world.DieselReservoirs.GetRef(bEnts[i]);
+                        if (dr.Fluid != wantFluid || dr.CurrentVolume <= 0.01f) continue;
+                        float take = MathF.Min(needDsl, dr.CurrentVolume);
+                        dr.CurrentVolume -= take;
+                        needDsl -= take;
+                    }
                 }
                 float ntx = -40f, nty = -10f;
                 EntityId nomadOp = world.FactionDiplomacy[1].OutpostEntity.IsValid ? world.FactionDiplomacy[1].OutpostEntity : world.NomadCampEntity;
@@ -902,7 +906,7 @@ public static class M5WarfareAndDiplomacySystem
     {
         if (!world.Buildings.Has(outpostId)) return false;
         ref readonly BuildingComponent ob = ref world.Buildings.GetRef(outpostId);
-        if (ob.FactionId == 0 || ob.DefId == (ushort)VisualKind.BuildingRuined) return false;
+        if (ob.FactionId == 0 || ob.DefId != (ushort)VisualKind.BuildingRivalOutpost) return false;
         if (!AreFactionsHostile(world, 0, ob.FactionId)) return false;
         bool starved = world.DieselReservoirs.Has(outpostId) && world.DieselReservoirs.GetRef(outpostId).CurrentVolume <= 1.0f;
         bool weakened = ob.CurrentHp <= ob.MaxHp * 0.35f;
@@ -916,7 +920,7 @@ public static class M5WarfareAndDiplomacySystem
         if (!world.Buildings.Has(outpostId)) return false;
         ref BuildingComponent ob = ref world.Buildings.GetRef(outpostId);
         byte oldFaction = ob.FactionId;
-        if (oldFaction == 0 || ob.DefId == (ushort)VisualKind.BuildingRuined) return false;
+        if (oldFaction == 0 || ob.DefId != (ushort)VisualKind.BuildingRivalOutpost) return false;
 
         ref readonly SimTransform2D ot = ref world.Transforms.GetRef(outpostId);
         if (world.NomadCampEntity.IsValid && outpostId.Raw == world.NomadCampEntity.Raw)
@@ -961,8 +965,21 @@ public static class M5WarfareAndDiplomacySystem
 
         if (oldFaction is >= 1 and <= 3)
         {
-            world.FactionDiplomacy[oldFaction].Status = DiplomacyStatus.Subjugated;
-            world.FactionDiplomacy[oldFaction].Standing = 100;
+            bool anyOutpostLeft = false;
+            for (int i = 0; i < bEntities.Length; i++)
+            {
+                ref readonly BuildingComponent bc2 = ref world.Buildings.GetRef(bEntities[i]);
+                if (bc2.FactionId == oldFaction && bc2.DefId == (ushort)VisualKind.BuildingRivalOutpost)
+                {
+                    anyOutpostLeft = true;
+                    break;
+                }
+            }
+            if (!anyOutpostLeft)
+            {
+                world.FactionDiplomacy[oldFaction].Status = DiplomacyStatus.Subjugated;
+                world.FactionDiplomacy[oldFaction].Standing = 100;
+            }
         }
 
         // Absorb +4 survivor refugees with low initial morale (docs/06 §6.2!) assigned to nearest operational player Housing/Core.

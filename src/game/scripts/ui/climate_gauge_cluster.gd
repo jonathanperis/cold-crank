@@ -356,12 +356,13 @@ func _draw() -> void:
 	var cb_mild := Color(0.34, 0.71, 0.91, 1.0) if colorblind_mode else CYAN
 	var cb_warm := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else AMBER
 	var cold_norm := clampf((-_display_temp - 5.0) / 60.0, 0.0, 1.0)
-	var lit_cells := int(roundf((1.0 - cold_norm) * 10.0))
+	var lit_cells := int(roundf(cold_norm * 10.0))
 	for si in range(10):
 		var sx := 84.0 + float(si) * 10.5
 		var cell_col := Color(0.11, 0.14, 0.18, 1.0)
 		if si < maxi(1, lit_cells):
-			cell_col = (cb_hot if temp_c <= -40.0 else cb_mild) if si < 4 else (cb_mild if si < 7 else cb_warm)
+			# Matches dial polarity left-to-right: amber/warm (-5C) -> cyan/cold -> red/lethal (-65C)
+			cell_col = cb_warm if si < 4 else (cb_mild if si < 7 else cb_hot)
 		_append_quad(pts, cols, Rect2(sx, 48, 8.5, 6.2), cell_col)
 
 	for sr in _speed_rects:
@@ -376,7 +377,7 @@ func _draw() -> void:
 	var led_x_by_code := {0: 329.0, 1: 363.0, 2: 397.0, 4: 431.0}
 	if led_x_by_code.has(_active_speed):
 		var lx: float = led_x_by_code[_active_speed]
-		var led_col := AMBER if _active_speed > 0 else (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.42, 0.24))
+		var led_col := AMBER if _active_speed > 0 else (Color(0.34, 0.71, 0.91) if colorblind_mode else Color(1.0, 0.42, 0.24))
 		_append_quad(pts, cols, Rect2(lx + 1, 61, 29, 5.0), Color(led_col.r, led_col.g, led_col.b, 0.24))
 		_append_quad(pts, cols, Rect2(lx + 4, 62, 23, 3.0), led_col)
 

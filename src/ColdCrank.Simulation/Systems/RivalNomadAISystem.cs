@@ -41,11 +41,16 @@ public static class RivalNomadAISystem
             StepWaveDirectorAndUltimatum(world, dt, currentShift);
         }
 
-        // Record SurvivedFirstBlizzard milestone once weather recovers with >50% of fueled player buildings alive.
-        if (currentShift >= 7 && world.Milestones.SurvivedFirstBlizzard == 0 && world.Citizens.Count >= 10)
+        // Record SurvivedFirstBlizzard milestone once weather recovers after real blizzard exposure with >=1 operational Boiler/Core.
+        if (world.AmbientTempC <= -38f)
+        {
+            world.BlizzardExposureObserved = 1;
+        }
+        if (currentShift >= 7 && world.BlizzardExposureObserved != 0 && world.Milestones.SurvivedFirstBlizzard == 0 && world.Citizens.Count >= 15)
         {
             int fueledCount = 0;
             int starvedFueledCount = 0;
+            bool hasOperationalHeatAnchor = false;
             ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
             for (int bi = 0; bi < bEnts.Length; bi++)
             {
@@ -56,9 +61,10 @@ public static class RivalNomadAISystem
                 {
                     fueledCount++;
                     if ((bb.Flags & BuildingFlags.StarvedOfFuel) != 0) starvedFueledCount++;
+                    else if (bb.DefId is (ushort)VisualKind.BuildingBoiler or (ushort)VisualKind.BuildingExpeditionCore) hasOperationalHeatAnchor = true;
                 }
             }
-            if (fueledCount > 0 && starvedFueledCount * 2 < fueledCount)
+            if (hasOperationalHeatAnchor && fueledCount > 0 && starvedFueledCount * 2 < fueledCount)
             {
                 world.Milestones.SurvivedFirstBlizzard = 1;
             }

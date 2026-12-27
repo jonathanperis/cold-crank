@@ -92,7 +92,10 @@ public sealed class ChunkManager
         }
 
         WorldZone zone = ComputeZone(coord);
-        return CreateChunkInternal(coord, zone, oil, ore, chem);
+        WorldChunk chunk = new(coord, zone, oil, ore, chem);
+        _map.Add(coord, chunk);
+        InsertOrdered(chunk);
+        return chunk;
     }
 
     private WorldChunk CreateChunkInternal(ChunkCoord coord, WorldZone zone, ushort oil, ushort ore, ushort chem)

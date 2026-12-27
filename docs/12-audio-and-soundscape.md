@@ -64,7 +64,7 @@ Para impedir que uma metrópole com 5.000 cidadãos e 200 prédios estoure canai
 - **Em `2×` e `4×`:** **Nunca** acelerar o *pitch* de efeitos sonoros ou música (evita distorção artificial); apenas ajustar *cooldowns* dos sinais de turno e manter o mix em tempo real estável.
 
 ### Nota de Implementação Atual (`$0.00` DSP Pipeline)
-- Os `32` arquivos WAV (`44.1 kHz`, `16-bit PCM`, zero *clipping*) — incluindo os `4` stems adaptativos exatos (`8.000s` / `352.800` amostras, loop circular sem cliques) — são atualmente sintetizados de forma determinística via NumPy/DSP (filtros Butterworth e síntese aditiva) em `tools/assets/build_audio_bank.py`, com `AudioEffectLowPassFilter` em pausa (`750 Hz`), *ducking* dinâmico de UI/explosões e mixagem por zoom já ativos no `audio_controller.gd`. A gravação de sessão orgânica de violoncelo/metais ao vivo permanece como tarefa externa pré-lançamento.
+- Os `32` arquivos WAV (`44.1 kHz`, `16-bit PCM`, zero *clipping*) — incluindo os `4` stems adaptativos exatos (`8.000s` / `352.800` amostras, loop circular sem cliques) — são atualmente sintetizados de forma determinística via NumPy/DSP (filtros Butterworth e síntese aditiva) em `tools/assets/build_studio_audio.py`, com `AudioEffectLowPassFilter` em pausa (`750 Hz`), *ducking* dinâmico de UI/explosões e mixagem por zoom já ativos no `audio_controller.gd`. A gravação de sessão orgânica de violoncelo/metais ao vivo permanece como tarefa externa pré-lançamento.
 
 ---
 

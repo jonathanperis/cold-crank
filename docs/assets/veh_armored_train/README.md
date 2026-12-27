@@ -32,7 +32,7 @@
 | Weapon / Range | `24` dmg · `18` tiles · `1.2 s` cooldown · `48 / 60` ammo | `SimulationWorld.cs:979` |
 | Cargo | `25` Steel · `40` Diesel (`IsIncendiary = false`) | `SimulationWorld.cs:988-990` |
 | Milestone Bonus | `ArmoredTrainOperational` (`+20%` frontier victory) | `InfiniteFrontierSystem.cs:129,141` |
-| Render / Collision / VFX | **`Y=0.226f`**, `scale=1.0`, `IsRailOrStaticVehicle`, smoke **`baseY=2.16f`**, headlight pool `9.0×4.2 m` | `SimBridgeNode.cs:3501,3915,3963-3968`, `SpatialCollisionSystem.cs:72` |
+| Render / Collision / VFX | **`Y=0.226f`**, `scale=1.0`, `IsRailOrStaticVehicle`, smoke **`baseY=2.16f`**, headlight pool `9.0×4.2 m` | `SimBridgeNode.cs (render/mount helpers)`, `SpatialCollisionSystem.cs:72` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 

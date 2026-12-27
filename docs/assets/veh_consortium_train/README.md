@@ -32,7 +32,7 @@
 | Weapon / Range | `24` dmg · `18` tiles · `1.2 s` cooldown · `48 / 60` ammo | `SimulationWorld.cs:979` |
 | Cargo / Flag | `25` Steel · `40` Diesel · `IsIncendiary = true` | `SimulationWorld.cs:988-990` |
 | Incendiary Trigger | Every `120` ticks (`16`-tile hostile check): `ChemicalFire` (`12 s`, `r=2`, `heat=28`) | `M5WarfareAndDiplomacySystem.cs:147-155,196-210` |
-| Render / VFX | **`Y=0.226f`**, `scale=1.0`, `IsRailOrStaticVehicle`, twin-stack smoke **`baseY=2.58f`** | `SimBridgeNode.cs:3501,3915`, `SpatialCollisionSystem.cs:72` |
+| Render / VFX | **`Y=0.226f`**, `scale=1.0`, `IsRailOrStaticVehicle`, twin-stack smoke **`baseY=2.58f`** | `SimBridgeNode.cs (render/mount helpers)`, `SpatialCollisionSystem.cs:72` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 

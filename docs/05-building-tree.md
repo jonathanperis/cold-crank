@@ -130,3 +130,11 @@ Em um planeta congelado, a estrada é tão importante quanto o prédio:
 ## 8. Conexão com Facções Rivais
 
 Com a economia fechada em **4 pilares** e alvos de alto risco bem marcados (Fábricas de Munição que explodem em área, Estufas que congelam se a caldeira cair, Plantas Químicas que travam Aditivos + Munição, Trilhos e Torres de Radar), os 3 arquétipos rivais detalhados em [06-rival-factions-and-units.md](06-rival-factions-and-units.md) exploram exatamente esses pontos fracos distintos da cidade.
+
+---
+
+## 9. Nota de Reconciliação com o Build Atual (`src/ColdCrank.Simulation/Data/BuildingCatalog.cs`)
+
+As tabelas acima preservam o catálogo conceitual completo do GDD. No vertical slice atual (`25` estruturas jogáveis + `3` vias construíveis):
+- **Consolidados em estruturas ativas:** *Pátio de Half-Tracks* e *Bateria de Artilharia* são produzidos na **Fábrica de Produção Dupla** (após *retooling* / Tier 3); **Estação de Transporte** é coberta pelos *Half-Tracks* logísticos/combate e linhas de **Estação de Trem Blindado**.
+- **Pós-Vertical-Slice (expansão futura):** *Caldeira Central de Alta Pressão*, *Refinaria Pesada Integrada* e *Radar de Longo Alcance* ainda não possuem entradas próprias em `BuildingCatalog.cs`.

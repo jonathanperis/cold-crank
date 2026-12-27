@@ -34,6 +34,19 @@ func setup(p_main: Node3D, categories: Array[Dictionary]) -> void:
 	for cat in categories:
 		for item in cat["items"]:
 			build_items_flat.append(item)
+	_ensure_joypad_ui_binding("ui_accept", JOY_BUTTON_A)
+	_ensure_joypad_ui_binding("ui_cancel", JOY_BUTTON_B)
+
+
+func _ensure_joypad_ui_binding(action: String, btn: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		return
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton and (ev as InputEventJoypadButton).button_index == btn:
+			return
+	var j := InputEventJoypadButton.new()
+	j.button_index = btn
+	InputMap.action_add_event(action, j)
 
 
 func get_active_build_item() -> Dictionary:
@@ -44,6 +57,7 @@ func get_active_build_item() -> Dictionary:
 
 func select_build_item_by_kind(target_kind: int) -> void:
 	clear_selection()
+	artillery_target_mode = false
 	for fi in range(build_items_flat.size()):
 		if int(build_items_flat[fi]["kind"]) == target_kind:
 			build_index = fi
@@ -124,16 +138,22 @@ func handle_unhandled_input(event: InputEvent) -> void:
 	if focus is LineEdit or focus is TextEdit:
 		return
 	if hud.confirm_overlay != null and hud.confirm_overlay.visible:
-		if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+		var is_esc: bool = event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_ESCAPE
+		if is_esc or event.is_action_pressed("ui_cancel"):
 			if hud.confirm_allow_cancel and not main.session_ctrl.faulted:
 				hud.confirm_overlay.visible = false
+				hud._confirm_callback = Callable()
 		return
 	if hud.outcome_overlay != null and hud.outcome_overlay.visible:
 		return
 	if hud.title_open:
 		return
-	var sys_key_allowed: bool = event is InputEventKey and ((event as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_F10])
+	var sys_key_allowed: bool = (event is InputEventKey and ((event as InputEventKey).physical_keycode in [KEY_ESCAPE, KEY_F10])) or event.is_action_pressed("ui_cancel")
 	if hud.system_open and not sys_key_allowed:
+		return
+	if hud.system_open and event.is_action_pressed("ui_cancel") and not (event is InputEventKey):
+		cancel_drag_and_box()
+		main.session_ctrl.toggle_system_menu()
 		return
 
 	# Action-based bindings (keyboard + Steam Deck / gamepad buttons)
@@ -152,6 +172,7 @@ func handle_unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("build_toggle"):
 		cancel_drag_and_box()
+		artillery_target_mode = false
 		if not build_mode:
 			build_mode = true
 		else:
@@ -162,12 +183,13 @@ func handle_unhandled_input(event: InputEvent) -> void:
 		var k := event as InputEventKey
 		if not k.pressed or k.echo:
 			return
+		var mod_held: bool = k.ctrl_pressed or k.meta_pressed
 		match k.physical_keycode:
-			KEY_Z: set_speed(1)
-			KEY_X: set_speed(2)
-			KEY_C: set_speed(4)
-			KEY_MINUS: step_speed(-1)
-			KEY_EQUAL: step_speed(1)
+			KEY_Z: if not mod_held: set_speed(1)
+			KEY_X: if not mod_held: set_speed(2)
+			KEY_C: if not mod_held: set_speed(4)
+			KEY_MINUS: if not mod_held: step_speed(-1)
+			KEY_EQUAL: if not mod_held: step_speed(1)
 			KEY_HOME: main._camera_rig.position = Vector3(0.0, 0.0, -3.0)
 			KEY_F1: toggle_overlay(1)
 			KEY_F2: toggle_overlay(2)
@@ -178,24 +200,28 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				if OS.is_debug_build():
 					main.sim.spawn_nomad_raid()
 					main.world_renderer.overlay_dirty = true
-			KEY_TAB: hud.milestones_open = not hud.milestones_open
-			KEY_Y: hud.diplo_open = not hud.diplo_open
+			KEY_N:
+				if not mod_held and hud.has_method("toggle_milestones"): hud.toggle_milestones()
+			KEY_Y:
+				if not mod_held and hud.has_method("toggle_diplo"): hud.toggle_diplo()
 			KEY_F10:
 				cancel_drag_and_box()
 				main.session_ctrl.toggle_system_menu()
 			KEY_S:
-				if k.ctrl_pressed or k.meta_pressed:
+				if mod_held:
 					main.session_ctrl.save_slot(1)
 			KEY_L:
-				if k.ctrl_pressed or k.meta_pressed:
+				if mod_held:
 					main.session_ctrl.load_slot(1)
 			KEY_G:
-				local_alarm_on = not local_alarm_on
-				main.sim.toggle_district_alarm(0, local_alarm_on)
-				main.world_renderer.overlay_dirty = true
+				if not mod_held:
+					local_alarm_on = not local_alarm_on
+					main.sim.toggle_district_alarm(0, local_alarm_on)
+					main.world_renderer.overlay_dirty = true
 			KEY_M:
-				main.sim.toggle_militia_mobilization()
-				main.world_renderer.overlay_dirty = true
+				if not mod_held:
+					main.sim.toggle_militia_mobilization()
+					main.world_renderer.overlay_dirty = true
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				var g_idx := int(k.physical_keycode - KEY_1) + 1
 				if k.ctrl_pressed or k.meta_pressed:
@@ -227,8 +253,13 @@ func handle_unhandled_input(event: InputEvent) -> void:
 					hud.show_toast(tr("UI_TOAST_FIRE_CANCEL"))
 				elif hud.milestones_open:
 					hud.milestones_open = false
+					hud.relayout_hud()
 				elif hud.diplo_open:
 					hud.diplo_open = false
+					hud.relayout_hud()
+				elif hud.district_open:
+					hud.district_open = false
+					hud.relayout_hud()
 				elif build_mode:
 					build_mode = false
 				elif selected_entity_raw != 0:

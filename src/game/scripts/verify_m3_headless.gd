@@ -42,10 +42,10 @@ func _process(_delta: float) -> bool:
 		_fail("Main scene did not initialize sim bridge.")
 		return true
 
-	# 1. Verify M3 vertical slice economy snapshot (31 floats), Bunkers, Half-Track, RubbleTractor & Milestones
+	# 1. Verify M3 vertical slice economy snapshot (32 floats), Bunkers, Half-Track, RubbleTractor & Milestones
 	var eco0: PackedFloat32Array = sim.get_economy_snapshot()
-	if eco0.size() != 31:
-		_fail("Expected 31 economy snapshot floats (M3), got %d" % eco0.size())
+	if eco0.size() != 32:
+		_fail("Expected 32 economy snapshot floats (M3), got %d" % eco0.size())
 		return true
 	if eco0[25] < 40.0:
 		_fail("Expected starter physical Ammo >= 40, got %.1f" % eco0[25])

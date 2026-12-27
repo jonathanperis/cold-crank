@@ -38,4 +38,39 @@ public static class SimMath
 
     public static bool IsFiniteCoord(float v, float maxAbs = 500_000f) =>
         float.IsFinite(v) && MathF.Abs(v) <= maxAbs;
+
+    /// <summary>
+    /// Pure algebraic bit-exact sine/cosine approximation (zero OS libm transcendental calls).
+    /// Range-reduces to [-pi, pi] and evaluates Bhaskara/minimax polynomial with max error < 1.2e-4.
+    /// </summary>
+    public static void SinCos(float rad, out float sin, out float cos)
+    {
+        const float TwoPi = 6.283185307179586f;
+        const float Pi = 3.141592653589793f;
+        const float HalfPi = 1.5707963267948966f;
+        if (!float.IsFinite(rad))
+        {
+            sin = 0f;
+            cos = 1f;
+            return;
+        }
+
+        float turns = MathF.Floor((rad + Pi) / TwoPi);
+        float x = rad - (turns * TwoPi);
+        sin = PolySin(x);
+        float xc = x + HalfPi;
+        if (xc > Pi) xc -= TwoPi;
+        cos = PolySin(xc);
+    }
+
+    private static float PolySin(float x)
+    {
+        // Fold [-pi, pi] to [-pi/2, pi/2]
+        const float Pi = 3.141592653589793f;
+        const float HalfPi = 1.5707963267948966f;
+        if (x > HalfPi) x = Pi - x;
+        else if (x < -HalfPi) x = -Pi - x;
+        float x2 = x * x;
+        return x * (1.0f + x2 * (-0.16666667f + x2 * (0.008333334f + x2 * (-0.0001984127f + x2 * 2.755732e-6f))));
+    }
 }

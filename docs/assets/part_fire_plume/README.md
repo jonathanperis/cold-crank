@@ -12,16 +12,16 @@ Cold Crank's fuel spills, ruptured chemical tanks, and industrial fires need an 
 ## What It Does
 
 - Serves as the canonical chemical fire plume 3D asset reference and M4 asset-gate mesh (`part_fire_plume.glb`, `<= 8,000 tris`).
-- Emitted in pairs per active `ChemicalFires` entity by `SimBridgeNode.cs:3809-3821` (`case 7`), scaled by `Math.Clamp(fires[i].RadiusTiles * 0.85f, 1.35f, 3.0f)`.
+- Emitted in pairs per active `ChemicalFires` entity by `SimBridgeNode.cs (render/mount helpers)` (`case 7`), scaled by `Math.Clamp(fires[i].RadiusTiles * 0.85f, 1.35f, 3.0f)`.
 - In live Godot gameplay (`WorldRenderer`), `pk == 7` is rendered as animated M7 volumetric billboard quads (`vfx_fire.gdshader`); the historical `.glb` is archived and no longer shipped in `src/game/assets/meshes/`.
 
 ## Simulation Specifications (from C# Source)
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 7` (`ARTICULATED_GLB_MAP[7]`) | `SimBridgeNode.cs:3809`, `main.gd (post-Wave 2B controllers)` |
-| Scale Formula | `s = Math.Clamp(RadiusTiles * 0.85f, 1.35f, 3.0f)` | `SimBridgeNode.cs:3816` |
-| Pairing & Offsets | Primary `(s×1.15, s×1.45)` + secondary `(s×0.72, s×0.95)` offset | `SimBridgeNode.cs:3818-3819` |
+| Articulated Kind ID | `partKind = 7` (`ARTICULATED_GLB_MAP[7]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
+| Scale Formula | `s = Math.Clamp(RadiusTiles * 0.85f, 1.35f, 3.0f)` | `SimBridgeNode.cs (render/mount helpers)` |
+| Pairing & Offsets | Primary `(s×1.15, s×1.45)` + secondary `(s×0.72, s×0.95)` offset | `SimBridgeNode.cs (render/mount helpers)` |
 | Runtime Replacement | M7 volumetric billboard quads (`vfx_fire.gdshader`) | `WorldRenderer` (archived `.glb`) |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
 | Emissive Element | Glowing golden-amber core, non-emissive charred soot tips | `hero_part_fire_plume.py` |
