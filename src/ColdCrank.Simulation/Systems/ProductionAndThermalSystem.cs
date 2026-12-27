@@ -123,6 +123,17 @@ public static class ProductionAndThermalSystem
             totalRawFood += b.OutputBuffer;
         }
 
+        // 2b. Include physical starter rations held in Expedition Core output buffers (prevents Tick-1 wipe!)
+        ReadOnlySpan<EntityId> allBEnts = world.Buildings.Entities;
+        Span<BuildingComponent> allB = world.Buildings.Data;
+        for (int i = 0; i < allBEnts.Length; i++)
+        {
+            if (allB[i].FactionId == 0 && allB[i].DefId == (ushort)VisualKind.BuildingExpeditionCore && allB[i].OutputBuffer > 0f)
+            {
+                totalRawFood += allB[i].OutputBuffer;
+            }
+        }
+
         // 3. District Canteens (cook strictly from physical per-canteen RawFoodBuffer -> HotMealsBuffer)
         ReadOnlySpan<EntityId> cEntities = world.Canteens.Entities;
         Span<CanteenComponent> canteens = world.Canteens.Data;

@@ -12,7 +12,7 @@ Cold Crank's fuel network links wells, refineries, tanks, boilers, and valves ac
 
 ## What It Does
 
-- Modular `1.000 m` unit segment emitted orthogonally (`rot = 0` along X, `rot = PI/2` along Z, zero diagonals) by `EmitOrthogonalPipeRun` using Prim's Minimum Spanning Tree at **`Y = 2.048 m`** (saddle base grounded at `Y = 0.000`, pipe centerline at `+0.232 m` → **`Y = 2.280 m`** coaxial with `_pipe_riser_mmi`, `_pipe_elbow_mmi`, and `_pipe_wheel_mmi`; `SimBridgeNode.cs:3574,3587`, `main.gd:1470-1476,1744`).
+- Modular `1.000 m` unit segment emitted orthogonally (`rot = 0` along X, `rot = PI/2` along Z, zero diagonals) by `EmitOrthogonalPipeRun` using Prim's Minimum Spanning Tree at **`Y = 2.048 m`** (saddle base grounded at `Y = 0.000`, pipe centerline at `+0.232 m` → **`Y = 2.280 m`** coaxial with `_pipe_riser_mmi`, `_pipe_elbow_mmi`, and `_pipe_wheel_mmi`; `SimBridgeNode.cs:3574,3587`, `main.gd (post-Wave 2B controllers),1744`).
 - Currently renders `125` live active pipeline segments in the headless M4 verification colony (`pipes=125`).
 - Color-shifted per shader state (`AdditiveDiesel` `0.25`, `IsGelified` `0.75`, closed valve `1.0`). Strictly non-emissive (`has_emit=False`).
 
@@ -45,7 +45,7 @@ Cold Crank's fuel network links wells, refineries, tanks, boilers, and valves ac
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png` (5× X-run + 3× Z-run exact `1.000 m` flange-to-flange pitch beside `Y = 0.880 m` heating spine)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.276 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.276 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=180°` vs. Concepts)
 

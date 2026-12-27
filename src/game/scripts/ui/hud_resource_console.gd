@@ -16,6 +16,8 @@ var _morale_pct: float = 75.0
 var _morale_text: String = "75%"
 var colorblind_mode: bool = false
 var _prev_add: float = -1.0
+var _add_trend_cached: int = 0
+var _add_trend_t: float = 0.0
 var _last_eco: PackedFloat32Array = PackedFloat32Array()
 var _last_extra_tip: String = ""
 var res_labels: Dictionary = {}
@@ -69,7 +71,7 @@ func _trend_dir(v: float) -> int:
 	return 0
 
 
-func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
+func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "", sim_speed: int = 1) -> void:
 	_last_extra_tip = p_tooltip
 	if eco.size() < 19:
 		return
@@ -80,10 +82,15 @@ func update_telemetry(eco: PackedFloat32Array, p_tooltip: String = "") -> void:
 	var am: float = eco[25] if eco.size() >= 31 else 0.0
 	var am_tr: int = _trend_dir(eco[26]) if eco.size() >= 31 else 0
 
-	var add_tr := 0
-	if _prev_add >= 0.0:
-		add_tr = _trend_dir(add_tot - _prev_add)
-	_prev_add = add_tot
+	var now_s := float(Time.get_ticks_msec()) * 0.001
+	if _prev_add < 0.0:
+		_prev_add = add_tot
+		_add_trend_t = now_s
+	elif sim_speed > 0 and (now_s - _add_trend_t) >= 1.0:
+		_add_trend_cached = _trend_dir(add_tot - _prev_add)
+		_prev_add = add_tot
+		_add_trend_t = now_s
+	var add_tr := _add_trend_cached
 	var next_res := ["%.0f" % eco[2], "%.0f" % add_tot, "%.0f" % eco[0], "%.0f" % chm, "%.0f" % eco[5], "%.0f" % am]
 	var next_tr := [_trend_dir(eco[17]), add_tr, _trend_dir(eco[16]), chm_tr, _trend_dir(eco[18]), am_tr]
 	var next_wrk := ["%d" % int(eco[7]), "%d" % int(eco[8]), "%d" % int(eco[9]), "%d" % int(eco[10])]

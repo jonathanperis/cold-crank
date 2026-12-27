@@ -361,7 +361,7 @@ func _draw() -> void:
 		var sx := 84.0 + float(si) * 10.5
 		var cell_col := Color(0.11, 0.14, 0.18, 1.0)
 		if si < maxi(1, lit_cells):
-			cell_col = cb_hot if si < 2 else (cb_mild if si < 5 else cb_warm)
+			cell_col = (cb_hot if temp_c <= -40.0 else cb_mild) if si < 4 else (cb_mild if si < 7 else cb_warm)
 		_append_quad(pts, cols, Rect2(sx, 48, 8.5, 6.2), cell_col)
 
 	for sr in _speed_rects:
@@ -376,7 +376,7 @@ func _draw() -> void:
 	var led_x_by_code := {0: 329.0, 1: 363.0, 2: 397.0, 4: 431.0}
 	if led_x_by_code.has(_active_speed):
 		var lx: float = led_x_by_code[_active_speed]
-		var led_col := AMBER if _active_speed > 0 else Color(1.0, 0.42, 0.24)
+		var led_col := AMBER if _active_speed > 0 else (Color(0.84, 0.37, 0.0) if colorblind_mode else Color(1.0, 0.42, 0.24))
 		_append_quad(pts, cols, Rect2(lx + 1, 61, 29, 5.0), Color(led_col.r, led_col.g, led_col.b, 0.24))
 		_append_quad(pts, cols, Rect2(lx + 4, 62, 23, 3.0), led_col)
 
@@ -385,8 +385,7 @@ func _draw() -> void:
 	for si in range(4):
 		var sx := 98.0 + float(si) * s_w
 		if si >= slot_count:
-			_append_line_quad(pts, cols, Vector2(sx + 10, 114), Vector2(sx + 22, 98), 1.4, Color(0.32, 0.38, 0.46, 0.42))
-			_append_line_quad(pts, cols, Vector2(sx + 20, 114), Vector2(sx + 32, 98), 1.4, Color(0.32, 0.38, 0.46, 0.42))
+			pass
 		elif forecast_temps[si] <= -35.0:
 			var f_bg := Color(0.36, 0.16, 0.0, 0.46) if colorblind_mode else Color(0.42, 0.08, 0.06, 0.42)
 			var f_bd := Color(0.84, 0.37, 0.0, 0.92) if colorblind_mode else Color(0.95, 0.28, 0.20, 0.88)
@@ -453,7 +452,7 @@ func _draw() -> void:
 	for si in range(4):
 		var sx := 98.0 + float(si) * s_w
 		if si >= slot_count:
-			draw_string(f_bold, Vector2(sx + 33, 111), "--°", HORIZONTAL_ALIGNMENT_LEFT, 30, 13, Color(0.46, 0.54, 0.62, 0.58))
+			draw_string(f_bold, Vector2(sx + 3, 111), "??°", HORIZONTAL_ALIGNMENT_CENTER, s_w - 6.0, 13, Color(0.50, 0.58, 0.66, 0.72))
 		else:
 			var tval := forecast_temps[si]
 			var is_blizz := tval <= -35.0

@@ -63,7 +63,7 @@
 | **Color, Door & Socket Checks** | `hall_core med=[0.384, 0.396, 0.384]` vs `man_side=[0.376, 0.380, 0.369]` (`~1%` match) · `man_corbel=[0.412, 0.408, 0.396]` · `bore_plug=[0.063, 0.063, 0.059]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_canteen_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=416335`, `archetypes=42`, `pipes=125`, `avg_ms=0.297`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=416335`, `archetypes=42`, `pipes=125`, `avg_ms=0.297`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

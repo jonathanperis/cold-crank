@@ -29,7 +29,7 @@
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| `VisualKind` | `VisualKind.CitizenWorker = 10` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:63`, `main.gd:199` |
+| `VisualKind` | `VisualKind.CitizenWorker = 10` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:63`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Worker = 0` · `SIM_CLASS_WORKER` | `src/game/localization/strings.csv:73`, `LocalizationTable.cs:23` |
 | Spawn Vitals | `BodyTemp=37.0°C`, `Hunger=0%`, `Health=100%`, `Morale=80%` | `SimulationWorld.cs:1404-1439` |
 | Thermal Stages | `>=35.5°C` Comfortable · `>=33.5°C` Cold · `>=31.0°C` Freezing · `<31.0°C` Hypothermia | `CitizenRoutineSystem.cs:400-402` |
@@ -54,7 +54,7 @@
 - **Projection, Parity, White-Leak Hygiene & ORM Calibration:** `coverage_pct = 64.8%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.4` · `v2_fallback_gain = [0.850, 0.850, 0.850]` · `lid_orm_median = [0.000, 0.8798, 0.0029]` · `project_emissive = false` · `coat_front = 0.284` vs `coat_back = 0.285` (`-0.4%` delta) · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (`luma > 0.95: 11 px`, `luma > 0.90: 49 px`, `luma > 0.82: 221 px`; `0 px > 0.90` on `coat_front`, `coat_back`, `pants`, and `helmet_top`)
 - **Legacy Texture Hygiene:** Pruned all `6` legacy `cit_worker_texture_*` files + `.import`s and cleared `uid_cache.bin`; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
 - **Turntable Framing Upgrade:** Vertical half-height distance floor in [`tools/assets/render_asset_turntable.gd`](../../../tools/assets/render_asset_turntable.gd) keeps generous hard-hat and boot margins across all 4 panels without affecting building/vehicle framing.
-- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=477933 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.344`, `avg_ms=0.281 tick=57`).
+- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=477933 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.344`, `avg_ms=0.281 tick=57`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

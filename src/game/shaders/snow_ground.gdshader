@@ -129,22 +129,30 @@ void fragment() {
 			float r_w = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
 			float r_n = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
 			float r_s = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
-			bool b_e = r_e > 0.16;
-			bool b_w = r_w > 0.16;
-			bool b_n = r_n > 0.16;
-			bool b_s = r_s > 0.16;
+			bool b_e = r_e > 0.78;
+			bool b_w = r_w > 0.78;
+			bool b_n = r_n > 0.78;
+			bool b_s = r_s > 0.78;
+			bool adj_e = r_e > 0.16;
+			bool adj_w = r_w > 0.16;
+			bool adj_n = r_n > 0.16;
+			bool adj_s = r_s > 0.16;
 
 			float curb_d = 1.0;
-			if (!b_e) curb_d = min(curb_d, 1.0 - tile_uv.x);
-			if (!b_w) curb_d = min(curb_d, tile_uv.x);
-			if (!b_n) curb_d = min(curb_d, tile_uv.y);
-			if (!b_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
-			float straight_curb_d = curb_d;
+			if (!adj_e) curb_d = min(curb_d, 1.0 - tile_uv.x);
+			if (!adj_w) curb_d = min(curb_d, tile_uv.x);
+			if (!adj_n) curb_d = min(curb_d, tile_uv.y);
+			if (!adj_s) curb_d = min(curb_d, 1.0 - tile_uv.y);
+			float straight_curb_d = 1.0;
+			if (!b_e) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.x);
+			if (!b_w) straight_curb_d = min(straight_curb_d, tile_uv.x);
+			if (!b_n) straight_curb_d = min(straight_curb_d, tile_uv.y);
+			if (!b_s) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.y);
 			curb_d = max(0.0, curb_d + drift_n * 0.14);
 			snow_normal_mask = mix(1.0, 0.15, road_tier > 0.78 ? 1.0 : road_blend);
 
-			float ew_score = (b_e ? 1.0 : 0.0) + (b_w ? 1.0 : 0.0);
-			float ns_score = (b_n ? 1.0 : 0.0) + (b_s ? 1.0 : 0.0);
+			float ew_score = (adj_e ? 1.0 : 0.0) + (adj_w ? 1.0 : 0.0);
+			float ns_score = (adj_n ? 1.0 : 0.0) + (adj_s ? 1.0 : 0.0);
 			if (abs(ew_score - ns_score) < 0.5 || (ew_score > 1.5 && ns_score > 1.5)) {
 				float r_e2 = textureLod(surface_tex, clamp(rel_snap + vec2(inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
 				float r_w2 = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span * 2.0, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
@@ -162,7 +170,7 @@ void fragment() {
 			float ruts = (smoothstep(0.14, 0.22, f_lane) * (1.0 - smoothstep(0.31, 0.39, f_lane))
 				+ smoothstep(0.61, 0.69, f_lane) * (1.0 - smoothstep(0.78, 0.86, f_lane))) * (0.72 + 0.28 * track_var);
 			float center_spine = 1.0 - smoothstep(0.0, 0.16, abs(f_lane - 0.50));
-			if ((b_e || b_w) && (b_n || b_s) && (ew_score >= 1.5 && ns_score >= 1.5 || (ew_score >= 1.0 && ns_score >= 1.0))) {
+			if ((adj_e || adj_w) && (adj_n || adj_s) && (ew_score >= 1.5 && ns_score >= 1.5 || (ew_score >= 1.0 && ns_score >= 1.0))) {
 				// Clean paved intersection / T-junction / L-corner apron without snapping cross-ruts.
 				ruts = 0.0;
 				center_spine = 0.0;
@@ -180,12 +188,12 @@ void fragment() {
 				heated_slate = mix(heated_slate, vec3(0.07, 0.09, 0.13), ruts * 0.68);
 				heated_slate = mix(heated_slate, snow_mid.rgb * 0.76, center_spine * 0.14);
 				float curb = smoothstep(0.14, 0.02, straight_curb_d);
-				col = mix(heated_slate, vec3(0.82, 0.52, 0.20), curb * 0.52);
+				col = mix(heated_slate, vec3(0.76, 0.49, 0.21), curb * mix(0.26, 0.34, vnoise(world_pos.xz * 3.8)));
 				rough = mix(0.46, 0.34, ruts);
 				spec = mix(0.40, 0.50, ruts);
 			} else if (road_tier > 0.46 || road_blend > 0.35) {
 				// Wide unified plowed boulevard: dark wet blue-slate crawler tracks blended smoothly into snow drifts!
-				float road_mask = road_tier > 0.46 ? smoothstep(0.42, 0.68, road_tier) * max(road_blend, 0.42) : road_blend * 0.85;
+				float road_mask = road_tier > 0.46 ? smoothstep(0.42, 0.68, road_tier) * max(road_blend, 0.42) : smoothstep(0.35, 0.72, road_blend) * 0.85;
 				float outer_berm = (1.0 - smoothstep(0.0, 0.26, curb_d + noise_edge * 0.52));
 				float berm_crest = smoothstep(0.0, 0.14, curb_d) * (1.0 - smoothstep(0.14, 0.30, curb_d));
 				vec3 rdet_cool = rdet.rgb * vec3(0.66, 0.78, 1.04);

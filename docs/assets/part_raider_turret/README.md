@@ -2,7 +2,7 @@
 
 - **Asset #:** 45 / 49 (**third articulated part**)
 - **Status:** **Approved** (`$0.00` Option A 5-view studio pipeline — green-lit 2026-12-25)
-- **Articulated Slot:** `ARTICULATED_GLB_MAP[3] = "part_raider_turret"` (`src/game/scripts/main.gd:215`)
+- **Articulated Slot:** `ARTICULATED_GLB_MAP[3] = "part_raider_turret"` (`src/game/scripts/main.gd (post-Wave 2B controllers)`)
 - **Orientation Convention:** **`+X` Forward** (perforated autocannon barrel) · `+Y` Left (ammo drum & brass belt) / `-Y` Right (Blender) · `-Z` Left / `+Z` Right (Godot) · `Y = 0.000` grounded, race ring centered at `(0, 0)`
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 
@@ -20,7 +20,7 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 3` (`ARTICULATED_GLB_MAP[3]`) | `SimBridgeNode.cs:3616`, `main.gd:215` |
+| Articulated Kind ID | `partKind = 3` (`ARTICULATED_GLB_MAP[3]`) | `SimBridgeNode.cs:3616`, `main.gd (post-Wave 2B controllers)` |
 | Host Vehicle & Mount | `veh_nomad_raider` · `Y = 0.90 m` · `aft offset = -0.64 m` · `scale = 0.78` | `SimBridgeNode.cs:3631-3637` |
 | Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs:3630,3636` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
@@ -44,7 +44,7 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png` (frontier ambush vs. gunmetal-matched `veh_halftrack` + `part_halftrack_turret`)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.274 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.349`, `avg_ms=0.274 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

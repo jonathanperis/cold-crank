@@ -86,8 +86,8 @@ void fragment() {
 			out_col = mix(out_col, vec3(0.55, 0.68, 0.85), 0.35);
 		}
 		ALBEDO = out_col;
-		ROUGHNESS = mix(0.70, 0.88, snow_dust);
-		METALLIC = 0.12;
+		ROUGHNESS = mix(0.86, 0.92, snow_dust);
+		METALLIC = 0.02;
 		if (has_baked_normal > 0.5) {
 			NORMAL_MAP = texture(baked_normal_tex, v_uv).rgb;
 			NORMAL_MAP_DEPTH = 1.05;

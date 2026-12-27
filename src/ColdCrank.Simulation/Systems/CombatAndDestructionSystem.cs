@@ -111,6 +111,12 @@ public static class CombatAndDestructionSystem
                 {
                     grt.Phase = RoutinePhase.AtHome;
                     grt.WorkplaceEntity = EntityId.None;
+                    if (world.Transforms.Has(gEnts[gi]))
+                    {
+                        ref SimTransform2D gtr = ref world.Transforms.GetRef(gEnts[gi]);
+                        gtr.CurrX += 2.2f;
+                        gtr.PrevX = gtr.CurrX;
+                    }
                     if (world.Citizens.Has(gEnts[gi]))
                     {
                         ref CitizenComponent gc = ref world.Citizens.GetRef(gEnts[gi]);
@@ -154,8 +160,17 @@ public static class CombatAndDestructionSystem
         if (world.NomadCampEntity.IsValid && world.NomadCampEntity.Raw == id.Raw)
         {
             world.Economy.Steel += 45f;
-            world.Economy.AdditiveReservePool += 25f;
+            world.DepositPhysicalAdditiveBounty(25f);
             world.NomadCampEntity = EntityId.None;
+            world.FactionDiplomacy[1].OutpostEntity = EntityId.None;
+            world.FactionDiplomacy[1].Status = DiplomacyStatus.Subjugated;
+        }
+        for (int f = 0; f < world.FactionDiplomacy.Length; f++)
+        {
+            if (world.FactionDiplomacy[f].OutpostEntity.Raw == id.Raw)
+            {
+                world.FactionDiplomacy[f].OutpostEntity = EntityId.None;
+            }
         }
         // Strip ALL functional building pools so ruins never keep pumping, cooking, housing, conducting, or shooting.
         world.OilWells.Remove(id);
@@ -939,6 +954,11 @@ public static class CombatAndDestructionSystem
                             if (world.CitizenRoutines.Has(target))
                             {
                                 ref CitizenRoutineComponent crt = ref world.CitizenRoutines.GetRef(target);
+                                if (crt.Phase == RoutinePhase.Training && crt.WorkplaceEntity.IsValid && world.TrainingCenters.Has(crt.WorkplaceEntity))
+                                {
+                                    ref TrainingCenterComponent tc = ref world.TrainingCenters.GetRef(crt.WorkplaceEntity);
+                                    if (tc.TraineeEntity == target) { tc.TraineeEntity = EntityId.None; tc.Progress = 0f; }
+                                }
                                 crt.Phase = RoutinePhase.Hospitalized;
                                 crt.HospitalEntity = evacHosp;
                                 world.Hospitals.GetRef(evacHosp).OccupiedBeds++;

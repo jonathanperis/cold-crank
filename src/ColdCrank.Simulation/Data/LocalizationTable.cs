@@ -287,6 +287,19 @@ public static class LocalizationTable
         ["SIM_SQ_FUEL"] = "Fuel",
         ["SIM_SQ_WARM"] = "WARM",
         ["SIM_SQ_OFF"] = "OFF",
+        ["SIM_MS_VICTORY"] = "Frontier Victory Progress",
+        ["SIM_MS_TRAIN"] = "Armored Train",
+        ["SIM_MS_DEALS"] = "Deals",
+        ["SIM_MS_OUTPOST"] = "Outpost",
+        ["SIM_STANCE_ATK"] = "Atk-Move",
+        ["SIM_STANCE_HOLD"] = "Hold",
+        ["SIM_STANCE_RETREAT"] = "Retreat",
+        ["SIM_UNIT_PLOW"] = "Snowplow",
+        ["SIM_UNIT_TRACTOR"] = "Tractor",
+        ["SIM_UNIT_HT"] = "Half-Track",
+        ["SIM_UNIT_TANK"] = "Tank",
+        ["SIM_UNIT_ARTY"] = "Artillery",
+        ["SIM_UNIT_TRAIN"] = "Train",
     };
 
     private static readonly Dictionary<string, string> s_overrides = new(StringComparer.Ordinal);

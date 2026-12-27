@@ -612,7 +612,8 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across all 4 footprint corners.
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across 4 corners + 4 cardinal probes.
+            bool ridgeHit = false;
             for (int cyi = -1; cyi <= 1; cyi += 2)
             {
                 for (int cxi = -1; cxi <= 1; cxi += 2)
@@ -622,6 +623,47 @@ public static class SpatialCollisionSystem
                     if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
                     {
                         ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                        ridgeHit = true;
+                    }
+                }
+            }
+            for (int dir = 0; dir < 4; dir++)
+            {
+                float ox = dir == 0 ? vr : dir == 1 ? -vr : 0f;
+                float oz = dir == 2 ? vr : dir == 3 ? -vr : 0f;
+                int vtx = (int)MathF.Floor(vt.CurrX + ox);
+                int vtz = (int)MathF.Floor(vt.CurrY + oz);
+                if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+                {
+                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                    ridgeHit = true;
+                }
+            }
+            if (ridgeHit)
+            {
+                int rMinCx = (int)MathF.Floor(vt.CurrX - vr) >> 2;
+                int rMaxCx = (int)MathF.Floor(vt.CurrX + vr) >> 2;
+                int rMinCz = (int)MathF.Floor(vt.CurrY - vr) >> 2;
+                int rMaxCz = (int)MathF.Floor(vt.CurrY + vr) >> 2;
+                int rStamp = grid.NextStamp();
+                for (int cz = rMinCz; cz <= rMaxCz; cz++)
+                {
+                    for (int cx = rMinCx; cx <= rMaxCx; cx++)
+                    {
+                        int entry = grid.BldHead[SpatialCollisionGrid.HashBld(cx, cz)];
+                        while (entry != -1)
+                        {
+                            int si = grid.BldNodeIdx[entry];
+                            if (grid.BldStamp[si] != rStamp)
+                            {
+                                grid.BldStamp[si] = rStamp;
+                                if (grid.SolidDef[si] != (ushort)VisualKind.BuildingTrainStation && grid.SolidEnt[si] != vData[vi].HomeGarage)
+                                {
+                                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, grid.SolidCx[si], grid.SolidCz[si], grid.SolidHw[si], grid.SolidHd[si], out _, out _);
+                                }
+                            }
+                            entry = grid.BldNodeNext[entry];
+                        }
                     }
                 }
             }
@@ -717,7 +759,8 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
-            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across all 4 footprint corners.
+            // Clamp mobile vehicles out of impassable TerrainKind == 1 ice ridges across 4 corners + 4 cardinal probes.
+            bool ridgeHit = false;
             for (int cyi = -1; cyi <= 1; cyi += 2)
             {
                 for (int cxi = -1; cxi <= 1; cxi += 2)
@@ -727,6 +770,47 @@ public static class SpatialCollisionSystem
                     if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
                     {
                         ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                        ridgeHit = true;
+                    }
+                }
+            }
+            for (int dir = 0; dir < 4; dir++)
+            {
+                float ox = dir == 0 ? vr : dir == 1 ? -vr : 0f;
+                float oz = dir == 2 ? vr : dir == 3 ? -vr : 0f;
+                int vtx = (int)MathF.Floor(vt.CurrX + ox);
+                int vtz = (int)MathF.Floor(vt.CurrY + oz);
+                if (world.Chunks.GetSurfaceAt(vtx, vtz).TerrainKind == 1)
+                {
+                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, vtx + 0.5f, vtz + 0.5f, 0.5f, 0.5f, out _, out _);
+                    ridgeHit = true;
+                }
+            }
+            if (ridgeHit)
+            {
+                int rMinCx = (int)MathF.Floor(vt.CurrX - vr) >> 2;
+                int rMaxCx = (int)MathF.Floor(vt.CurrX + vr) >> 2;
+                int rMinCz = (int)MathF.Floor(vt.CurrY - vr) >> 2;
+                int rMaxCz = (int)MathF.Floor(vt.CurrY + vr) >> 2;
+                int rStamp = grid.NextStamp();
+                for (int cz = rMinCz; cz <= rMaxCz; cz++)
+                {
+                    for (int cx = rMinCx; cx <= rMaxCx; cx++)
+                    {
+                        int entry = grid.BldHead[SpatialCollisionGrid.HashBld(cx, cz)];
+                        while (entry != -1)
+                        {
+                            int si = grid.BldNodeIdx[entry];
+                            if (grid.BldStamp[si] != rStamp)
+                            {
+                                grid.BldStamp[si] = rStamp;
+                                if (grid.SolidDef[si] != (ushort)VisualKind.BuildingTrainStation && grid.SolidEnt[si] != vData[vi].HomeGarage)
+                                {
+                                    ResolveCircleVsAabb(grid, ref vt.CurrX, ref vt.CurrY, vr, grid.SolidCx[si], grid.SolidCz[si], grid.SolidHw[si], grid.SolidHd[si], out _, out _);
+                                }
+                            }
+                            entry = grid.BldNodeNext[entry];
+                        }
                     }
                 }
             }

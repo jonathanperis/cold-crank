@@ -18,8 +18,15 @@ var system_open: bool = false
 var confirm_overlay: ColorRect = null
 var confirm_panel: PanelContainer = null
 var confirm_label: Label = null
+var confirm_allow_cancel: bool = true
+var _confirm_yes_btn: Button = null
 var _confirm_no_btn: Button = null
 var _confirm_callback: Callable = Callable()
+var _sys_resume_btn: Button = null
+var _title_fw_btn: Button = null
+var _outcome_restart_btn: Button = null
+var _prev_outcome_visible: bool = false
+var _diplo_btns: Array[Button] = []
 var outcome_overlay: ColorRect = null
 var outcome_panel: PanelContainer = null
 var outcome_title: Label = null
@@ -379,9 +386,21 @@ func _build_hud() -> void:
 	tr_row.add_child(policy_btn)
 
 	diplo_btn = Button.new(); diplo_btn.add_theme_font_size_override("font_size", 12); diplo_btn.custom_minimum_size = Vector2(78, 26)
-	diplo_btn.text = tr("UI_DIPLO_BTN"); _apply_metal_btn(diplo_btn); diplo_btn.pressed.connect(func(): _sfx_click(); diplo_open = not diplo_open); tr_row.add_child(diplo_btn)
+	diplo_btn.text = tr("UI_DIPLO_BTN"); _apply_metal_btn(diplo_btn); diplo_btn.pressed.connect(func():
+		_sfx_click()
+		diplo_open = not diplo_open
+		if diplo_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 540.0:
+			milestones_open = false
+		relayout_hud()
+	); tr_row.add_child(diplo_btn)
 	milestones_btn = Button.new(); milestones_btn.add_theme_font_size_override("font_size", 12); milestones_btn.custom_minimum_size = Vector2(78, 26)
-	milestones_btn.text = tr("UI_MILESTONES_BTN"); _apply_metal_btn(milestones_btn); milestones_btn.pressed.connect(func(): _sfx_click(); milestones_open = not milestones_open); tr_row.add_child(milestones_btn)
+	milestones_btn.text = tr("UI_MILESTONES_BTN"); _apply_metal_btn(milestones_btn); milestones_btn.pressed.connect(func():
+		_sfx_click()
+		milestones_open = not milestones_open
+		if milestones_open and gameplay_root != null and gameplay_root.get_viewport_rect().size.y <= 540.0:
+			diplo_open = false
+		relayout_hud()
+	); tr_row.add_child(milestones_btn)
 	menu_btn = Button.new(); menu_btn.add_theme_font_size_override("font_size", 12); menu_btn.custom_minimum_size = Vector2(58, 26)
 	menu_btn.text = tr("UI_MENU_BTN"); _apply_metal_btn(menu_btn); menu_btn.pressed.connect(func(): _sfx_click(); main.session_ctrl.toggle_system_menu()); tr_row.add_child(menu_btn)
 
@@ -464,9 +483,11 @@ func _build_hud() -> void:
 	var dip_scroll := ScrollContainer.new(); dip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS; dip_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dip_vbox.add_child(dip_scroll)
 	var dip_inner := VBoxContainer.new(); dip_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; dip_inner.add_theme_constant_override("separation", 5); dip_scroll.add_child(dip_inner)
 	diplo_text = Label.new(); diplo_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; diplo_text.add_theme_font_size_override("font_size", 12); diplo_text.add_theme_color_override("font_color", main.SNOW_TEXT); dip_inner.add_child(diplo_text)
-	for ds in [["UI_DIP_NOMAD_TRIBUTE", 1, 1, main.AMBER], ["UI_DIP_TRENCH_TRUCE", 2, 2, main.CYAN], ["UI_DIP_RAIL_TRADE", 3, 3, Color(0.36, 0.88, 0.62)]]:
-		var db := Button.new(); db.text = tr(ds[0]); db.add_theme_font_size_override("font_size", 12); _apply_accent_btn(db, ds[3], 0.18, 10, 5)
+	_diplo_btns.clear()
+	for ds in [["UI_DIP_NOMAD_TRIBUTE", 1, 1, main.AMBER, "UI_TIP_DIP_1"], ["UI_DIP_TRENCH_TRUCE", 2, 2, main.CYAN, "UI_TIP_DIP_2"], ["UI_DIP_RAIL_TRADE", 3, 3, Color(0.36, 0.88, 0.62), "UI_TIP_DIP_3"]]:
+		var db := Button.new(); db.text = tr(ds[0]); db.tooltip_text = tr(ds[4]); db.add_theme_font_size_override("font_size", 12); _apply_accent_btn(db, ds[3], 0.18, 10, 5)
 		_locale_btns[ds[0]] = db
+		_diplo_btns.append(db)
 		var fid: int = ds[1]; var akind: int = ds[2]
 		db.pressed.connect(func():
 			if main.sim.issue_diplomacy_action(fid, akind):
@@ -571,17 +592,20 @@ func request_confirm(message: String, on_yes: Callable, allow_cancel: bool = tru
 	if confirm_overlay == null:
 		on_yes.call()
 		return
+	confirm_allow_cancel = allow_cancel
 	confirm_label.text = message
 	_confirm_callback = on_yes
 	if _confirm_no_btn != null:
 		_confirm_no_btn.visible = allow_cancel
 	confirm_overlay.visible = true
+	if _confirm_yes_btn != null:
+		_confirm_yes_btn.grab_focus()
 	if toast_label != null: toast_label.visible = false
 
 
 func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font) -> void:
 	system_overlay = ColorRect.new(); system_overlay.name = "SystemModalScrim"
-	system_overlay.color = Color(0.01, 0.02, 0.03, 0.62)
+	system_overlay.color = Color(0.01, 0.02, 0.03, 0.76)
 	system_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	system_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	system_overlay.visible = false; hud_layer.add_child(system_overlay)
@@ -601,6 +625,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	sys_title.add_theme_font_size_override("font_size", 19); sys_title.add_theme_color_override("font_color", main.AMBER); sys_hdr.add_child(sys_title)
 	_locale_labels["UI_SYS_TITLE"] = sys_title
 	var resume_btn := Button.new(); resume_btn.text = tr("UI_SYS_RESUME"); _apply_accent_btn(resume_btn, main.AMBER, 0.22); resume_btn.pressed.connect(func(): _sfx_click(); main.session_ctrl.toggle_system_menu()); sys_hdr.add_child(resume_btn)
+	_sys_resume_btn = resume_btn
 	_locale_btns["UI_SYS_RESUME"] = resume_btn
 	var sandbox_sys_btn := Button.new(); sandbox_sys_btn.text = tr("UI_BTN_SANDBOX"); _apply_accent_btn(sandbox_sys_btn, main.CYAN, 0.20)
 	_locale_btns["UI_BTN_SANDBOX"] = sandbox_sys_btn
@@ -678,13 +703,14 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 		set_colorblind_mode(not colorblind_mode)
 		main.session_ctrl.save_settings()
 		show_toast(tr("UI_TOAST_CB_ON") if colorblind_mode else tr("UI_TOAST_CB_OFF"))
+		show_modal_status(tr("UI_TOAST_CB_ON") if colorblind_mode else tr("UI_TOAST_CB_OFF"))
 	)
 	gfx_row.add_child(_cb_btn)
 
 	var disp_row := HBoxContainer.new(); disp_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(disp_row)
 	var disp_lbl := Label.new(); disp_lbl.text = tr("UI_SYS_DISPLAY_MODE"); disp_lbl.add_theme_font_size_override("font_size", 12); disp_lbl.add_theme_color_override("font_color", main.CYAN); disp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; disp_row.add_child(disp_lbl)
 	_locale_labels["UI_SYS_DISPLAY_MODE"] = disp_lbl
-	_display_mode_btn = Button.new(); _display_mode_btn.text = tr("UI_SYS_WINDOWED"); _display_mode_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_display_mode_btn)
+	_display_mode_btn = Button.new(); _display_mode_btn.text = "%s: %s" % [tr("UI_SYS_FULLSCREEN"), tr("UI_SYS_OFF")]; _display_mode_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(_display_mode_btn)
 	_display_mode_btn.pressed.connect(func():
 		_sfx_click()
 		atm.apply_display_mode(not atm.current_fullscreen)
@@ -715,7 +741,8 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	)
 	_ui_scale_slider.drag_ended.connect(func(_changed: bool): main.session_ctrl.save_settings())
 	var sc_max_lbl := Label.new(); sc_max_lbl.text = "150%"; sc_max_lbl.add_theme_font_size_override("font_size", 10); sc_max_lbl.add_theme_color_override("font_color", Color(0.62, 0.70, 0.78))
-	scale_row.add_child(_ui_scale_slider); scale_row.add_child(sc_max_lbl); scale_row.add_child(_ui_scale_val)
+	var sc_gap := Control.new(); sc_gap.custom_minimum_size = Vector2(8, 0)
+	scale_row.add_child(_ui_scale_slider); scale_row.add_child(sc_max_lbl); scale_row.add_child(sc_gap); scale_row.add_child(_ui_scale_val)
 
 	var lang_row := HBoxContainer.new(); lang_row.add_theme_constant_override("separation", 8); sys_vbox.add_child(lang_row)
 	var lang_lbl := Label.new(); lang_lbl.text = tr("UI_SYS_LANGUAGE"); lang_lbl.add_theme_font_size_override("font_size", 12); lang_lbl.add_theme_color_override("font_color", main.CYAN); lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lang_row.add_child(lang_lbl)
@@ -746,7 +773,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	sys_vbox.add_child(quit_btn)
 
 	confirm_overlay = ColorRect.new(); confirm_overlay.name = "ConfirmModalScrim"
-	confirm_overlay.color = Color(0.0, 0.0, 0.0, 0.72)
+	confirm_overlay.color = Color(0.0, 0.0, 0.0, 0.76)
 	confirm_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	confirm_overlay.visible = false; hud_layer.add_child(confirm_overlay)
@@ -757,6 +784,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	confirm_label.add_theme_font_size_override("font_size", 14); confirm_label.add_theme_color_override("font_color", main.SNOW_TEXT); cv.add_child(confirm_label)
 	var crow := HBoxContainer.new(); crow.alignment = BoxContainer.ALIGNMENT_CENTER; crow.add_theme_constant_override("separation", 12); cv.add_child(crow)
 	var cyes := Button.new(); cyes.text = tr("UI_CONFIRM_YES"); _apply_accent_btn(cyes, main.AMBER, 0.28, 16, 6)
+	_confirm_yes_btn = cyes
 	_locale_btns["UI_CONFIRM_YES"] = cyes
 	cyes.pressed.connect(func():
 		_sfx_confirm()
@@ -828,6 +856,7 @@ func _build_title_and_outcome(hud_theme: Theme, metal_amber_sb: StyleBox, font_b
 		_set_btn_active("diff_%d" % di, db_d, di == selected_difficulty, main.AMBER if di != 2 else main.RED, 0.24, 6, 4)
 
 	var fw_btn := Button.new(); fw_btn.text = tr("UI_TITLE_MODE_FW"); fw_btn.custom_minimum_size = Vector2(0, 42)
+	_title_fw_btn = fw_btn
 	if font_bold != null: fw_btn.add_theme_font_override("font", font_bold)
 	fw_btn.add_theme_font_size_override("font_size", 16); _apply_accent_btn(fw_btn, main.AMBER, 0.28, 12, 7)
 	_locale_btns["UI_TITLE_MODE_FW"] = fw_btn
@@ -873,6 +902,7 @@ func _build_title_and_outcome(hud_theme: Theme, metal_amber_sb: StyleBox, font_b
 	_locale_btns["UI_BTN_CONTINUE_ENDLESS"] = outcome_continue_btn
 	outcome_continue_btn.pressed.connect(func(): _sfx_confirm(); main.sim.accept_endless_continue(); outcome_panel.visible = false; outcome_overlay.visible = false); obtn_row.add_child(outcome_continue_btn)
 	var restart_btn := Button.new(); restart_btn.text = tr("UI_BTN_RESTART"); _apply_accent_btn(restart_btn, main.AMBER, 0.22)
+	_outcome_restart_btn = restart_btn
 	_locale_btns["UI_BTN_RESTART"] = restart_btn
 	restart_btn.pressed.connect(func(): _sfx_click(); outcome_panel.visible = false; outcome_overlay.visible = false; main.session_ctrl.open_title_screen()); obtn_row.add_child(restart_btn)
 	if confirm_overlay != null:
@@ -1088,7 +1118,7 @@ func sync_settings_widgets() -> void:
 	_set_btn_active("preset_high", preset_high_btn, atm.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, atm.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
 	if _display_mode_btn != null:
-		_display_mode_btn.text = tr("UI_SYS_FULLSCREEN" if atm.current_fullscreen else "UI_SYS_WINDOWED")
+		_display_mode_btn.text = "%s: %s" % [tr("UI_SYS_FULLSCREEN"), tr("UI_SYS_ON" if atm.current_fullscreen else "UI_SYS_OFF")]
 		_set_btn_active("disp_mode", _display_mode_btn, atm.current_fullscreen, main.CYAN, 0.22, 8, 4)
 	if _vsync_btn != null:
 		_vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON" if atm.current_vsync else "UI_SYS_OFF")]
@@ -1191,14 +1221,20 @@ func relayout_hud() -> void:
 	var right_top := maxf(alert_top, 4.0 + gauge_h + 6.0)
 	var right_bot := maxf(right_top + 120.0, dock_y - 48.0)
 	var right_avail := right_bot - right_top
-	var ms_h := clampf(right_avail * 0.44, 56.0 if compact_v else 72.0, 176.0)
+	if compact_v and milestones_open and diplo_open:
+		milestones_open = false
+		if milestones_panel != null:
+			milestones_panel.visible = false
+	var both_open := (not compact_v) and milestones_open and diplo_open
+	var ms_h := clampf(right_avail * 0.44, 72.0, 176.0) if both_open else clampf(right_avail, 120.0, 240.0)
 	if milestones_panel != null:
 		milestones_panel.position = Vector2(right_x_end - right_w, right_top)
 		milestones_panel.size = Vector2(right_w, ms_h)
 	if diplo_panel != null:
-		var dip_top := right_top + (ms_h + 8.0 if milestones_open else 0.0)
+		var dip_top := right_top + (ms_h + 8.0 if both_open else 0.0)
+		var dip_h := clampf(right_bot - dip_top, 72.0, 224.0) if both_open else clampf(right_avail, 120.0, 240.0)
 		diplo_panel.position = Vector2(right_x_end - right_w, dip_top)
-		diplo_panel.size = Vector2(right_w, clampf(right_bot - dip_top, 56.0 if compact_v else 72.0, 224.0))
+		diplo_panel.size = Vector2(right_w, dip_h)
 
 	# Center banners (Ultimatum + Toast constrained to true free horizontal corridor)
 	var ult_y := maxf(voices_top + 30.0, 4.0 + gauge_h + 6.0)
@@ -1225,7 +1261,7 @@ func relayout_hud() -> void:
 	if toast_label != null:
 		var tw := minf(480.0, corr_w)
 		var tx := clampf((vp.x - tw) * 0.5, left_edge, maxf(left_edge, right_edge - tw))
-		var ty := ult_y + (96.0 if (ultimatum_panel != null and ultimatum_panel.visible) else 6.0)
+		var ty := ult_y + (96.0 if (ultimatum_panel != null and ultimatum_panel.visible) else 14.0)
 		toast_label.position = Vector2(tx, ty)
 		toast_label.size = Vector2(tw, 48.0 if tw < 340.0 else 28.0)
 
@@ -1357,7 +1393,7 @@ func refresh_hud() -> void:
 	var eco: PackedFloat32Array = main.sim.get_economy_snapshot()
 	var z_txt_cur: String = main.sim.get_active_deposits_summary(int(floor(main._camera_rig.position.x)), int(floor(main._camera_rig.position.z)))
 	if res_console != null and eco.size() >= 19:
-		res_console.update_telemetry(eco, "%s  |  %s: %.0f%%" % [z_txt_cur, tr("UI_CIT_MORALE"), eco[6]])
+		res_console.update_telemetry(eco, "%s  |  %s: %.0f%%" % [z_txt_cur, tr("UI_CIT_MORALE"), eco[6]], main.sim.get_speed())
 
 	var spd: int = main.sim.get_speed()
 	var fc_nums := PackedFloat32Array()
@@ -1411,6 +1447,12 @@ func refresh_hud() -> void:
 				outcome_title.text = tr("UI_VICTORY_TITLE"); outcome_continue_btn.visible = true
 			elif outcome == 2:
 				outcome_title.text = tr("UI_DEFEAT_TITLE"); outcome_continue_btn.visible = false
+			if show_out and not _prev_outcome_visible:
+				if outcome_continue_btn.visible:
+					outcome_continue_btn.grab_focus()
+				elif _outcome_restart_btn != null:
+					_outcome_restart_btn.grab_focus()
+			_prev_outcome_visible = show_out
 	if voices_btn != null:
 		var voices: String = main.sim.get_city_voices_summary()
 		var top_code: int = main.sim.get_top_voice_code()
@@ -1552,7 +1594,14 @@ func refresh_hud() -> void:
 	if diplo_panel != null:
 		var dip_changed := diplo_panel.visible != diplo_open
 		diplo_panel.visible = diplo_open
-		if diplo_open: diplo_text.text = main.sim.get_diplomacy_summary()
+		if diplo_open:
+			diplo_text.text = main.sim.get_diplomacy_summary()
+			if _diplo_btns.size() >= 3 and main.sim.has_method("get_m5_status_snapshot"):
+				var m5: PackedFloat32Array = main.sim.get_m5_status_snapshot()
+				if m5.size() >= 12:
+					_diplo_btns[0].disabled = int(m5[11]) == 3
+					_diplo_btns[1].disabled = int(m5[9]) == 3
+					_diplo_btns[2].disabled = int(m5[10]) == 3
 		if dip_changed:
 			relayout_hud()
 	_set_btn_active("diplo", diplo_btn, diplo_open, main.CYAN, 0.22, 10, 4)
@@ -1573,7 +1622,7 @@ func refresh_hud() -> void:
 				var has_slot := FileAccess.file_exists(sp) or FileAccess.file_exists(sp + ".bak")
 				_slot_load_btns[si].disabled = ironman or (not has_slot)
 			if _autosave_load_btn != null:
-				_autosave_load_btn.disabled = ironman and not title_open
+				_autosave_load_btn.disabled = (ironman and not title_open) or (not main.session_ctrl.has_any_autosave())
 	_set_btn_active("menu", menu_btn, system_open, main.AMBER, 0.24, 10, 4)
 	_set_btn_active("preset_high", preset_high_btn, main.atmosphere.current_graphics_preset == "High", main.CYAN, 0.22)
 	_set_btn_active("preset_deck", preset_deck_btn, main.atmosphere.current_graphics_preset == "Steam Deck", main.AMBER, 0.22)
@@ -1648,7 +1697,9 @@ func apply_locale(locale_code: String) -> void:
 		_cb_btn.text = "%s: %s" % [tr("UI_SYS_COLORBLIND"), tr("UI_SYS_ON" if colorblind_mode else "UI_SYS_OFF")]
 		_set_btn_active("cb_mode", _cb_btn, colorblind_mode, main.CYAN, 0.22, 8, 4)
 	if _display_mode_btn != null:
-		_display_mode_btn.text = tr("UI_SYS_FULLSCREEN" if main.atmosphere.current_fullscreen else "UI_SYS_WINDOWED")
+		_display_mode_btn.text = "%s: %s" % [tr("UI_SYS_FULLSCREEN"), tr("UI_SYS_ON" if main.atmosphere.current_fullscreen else "UI_SYS_OFF")]
+	for di in range(mini(_diplo_btns.size(), 3)):
+		_diplo_btns[di].tooltip_text = tr("UI_TIP_DIP_%d" % (di + 1))
 	if _vsync_btn != null:
 		_vsync_btn.text = "%s: %s" % [tr("UI_SYS_VSYNC"), tr("UI_SYS_ON" if main.atmosphere.current_vsync else "UI_SYS_OFF")]
 	if build_dock != null: build_dock.populate_items(main.input_ctrl.build_cat_index)

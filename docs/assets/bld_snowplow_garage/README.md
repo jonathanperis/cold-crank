@@ -63,7 +63,7 @@
 | **Concrete & Dark Bore Checks** | `right_wall=[0.435, 0.424, 0.400]` vs `manR_side=[0.424, 0.416, 0.392]` · `left_wall=[0.537, 0.525, 0.494]` vs `manL_side=[0.529, 0.522, 0.486]` · `bore_R=[0.063, 0.063, 0.063]` · `bore_L=[0.067, 0.067, 0.067]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_snowplow_garage_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=422031`, `archetypes=42`, `pipes=125`, `avg_ms=0.272`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=422031`, `archetypes=42`, `pipes=125`, `avg_ms=0.272`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

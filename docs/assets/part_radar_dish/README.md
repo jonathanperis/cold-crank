@@ -2,7 +2,7 @@
 
 - **Asset #:** 43 / 49 (**first articulated part — 28/28 buildings, 9/9 vehicles, 5/5 citizens complete**)
 - **Status:** **Approved** (`$0.00` Option A 5-view studio pipeline + live `Y = 3.218 m` mount on `bld_radar` — green-lit 2026-12-25)
-- **Articulated Slot:** `ARTICULATED_GLB_MAP[1] = "part_radar_dish"` (`src/game/scripts/main.gd:212-220`)
+- **Articulated Slot:** `ARTICULATED_GLB_MAP[1] = "part_radar_dish"` (`src/game/scripts/main.gd (post-Wave 2B controllers)`)
 - **Orientation Convention:** **`+X` Forward** (concave dish & feed horn) · `+Y` Left / `-Y` Right (Blender) · `-Z` Left / `+Z` Right (Godot) · `Y = 0.000` grounded, pedestal centered at `(0, 0)`
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 
@@ -15,13 +15,13 @@ Frozen blizzards reduce colony sightlines to short corridors, exposing outer pip
 - Articulated roof-mounted mesh placed atop `bld_radar` (`VisualKind.BuildingRadar`) at **`Y = 3.218 m`** (`2 mm` gasket seat into `bld_radar`'s bolted iron `az_base` collar at `Y = 3.220 m`), `scale = 1.0`, offset `(tr.CurrX + 0.5, 3.218, tr.CurrY + 0.5)` (`SimBridgeNode.cs:3600-3612`, rebuilt into `src/game/bin/libcoldcrank.dylib`).
 - When the building is neither `StarvedOfFuel` nor `Understaffed`, spins continuously around its vertical pedestal axis at `(world.Clock.Tick + alpha) * 0.14 rad`; when offline, parks at `-tr.RotationStep45 * (PI / 4)`.
 - Verified live by `verify_m4_headless.gd` (`dish_rot=ok` confirms angle changes across active simulation ticks).
-- Static circular lattice dish stripped from `bld_radar.glb` (`11,320 → 8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`) and the `main.gd:435` hide workaround removed so `Part_1_part_radar_dish` renders and rotates live in gameplay.
+- Static circular lattice dish stripped from `bld_radar.glb` (`11,320 → 8,104` tris, `max Y = 3.2375 m`, gated behind `--static-dish` in `hero_bld_radar.py`) and the `main.gd (post-Wave 2B controllers)` hide workaround removed so `Part_1_part_radar_dish` renders and rotates live in gameplay.
 
 ## Simulation Specifications (from C# Source)
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 1` (`ARTICULATED_GLB_MAP[1]`) | `SimBridgeNode.cs:3594`, `main.gd:212-220` |
+| Articulated Kind ID | `partKind = 1` (`ARTICULATED_GLB_MAP[1]`) | `SimBridgeNode.cs:3594`, `main.gd (post-Wave 2B controllers)` |
 | Host Building & Mount | `bld_radar` `az_base` · **`Y = 3.218 m`** · `scale = 1.0` · center `+0.5, +0.5` | `SimBridgeNode.cs:3600-3612` |
 | Active Rotation | `(tick + alpha) * 0.14 rad` when fueled & staffed | `SimBridgeNode.cs:3603-3604` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
@@ -50,7 +50,7 @@ Frozen blizzards reduce colony sightlines to short corridors, exposing outer pip
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=12` on `05_connected_3d.png` (mounted live at `Y = 3.218 m` atop stripped `bld_radar`, flanked by boiler/pipe/valve/reserve tank/bunker/engineer/militia)
   - `GDEXT_DLOPEN_OK` (`src/game/bin/libcoldcrank.dylib`, `900,704` bytes)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.281 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.281 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

@@ -29,7 +29,7 @@
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| `VisualKind` | `VisualKind.CitizenEngineer = 11` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:64`, `main.gd:199` |
+| `VisualKind` | `VisualKind.CitizenEngineer = 11` | `src/ColdCrank.Simulation/Components/CoreComponents.cs:64`, `main.gd (post-Wave 2B controllers)` |
 | `CitizenClass` / Key | `CitizenClass.Engineer = 1` · `SIM_CLASS_ENGINEER` | `src/game/localization/strings.csv:74`, `LocalizationTable.cs:24` |
 | Accent Color | Cyan `(0.247, 0.820, 0.910)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2852` |
 | Training Building | `bld_tech_school` (`40 s`, `0.25×` self-taught, `maxCap = 14`) | `SimulationWorld.cs:633`, `HospitalAndTrainingSystem.cs:186-254` |
@@ -57,7 +57,7 @@
   - `top` (`+Z`): `0.9914`
 - **Projection, Parity, Gauge & ORM Calibration:** `coverage_pct = 55.7%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.4` · `v2_fallback_gain = [0.85, 0.85, 0.85]` · `lid_orm_median = [0.0, 0.8784, 0.0039]` · `project_emissive = false` · `pouch max |x| = 0.1339` (`< 0.138`) · `coat_skirt_front = 0.340` vs `coat_skirt_back = 0.340` (**`+0.2%` delta**) · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (`luma > 0.95: 108 → 20 px`, `luma > 0.90: 222 → 47 px`, `0 px > 0.90` on `coat_front`, `coat_back`, `tank_body`, and `pants`; `helmet_top: 2 px`, `boots: 6 px`; `gauge_dial px = 159`, `luma min/med/max = 0.134 / 0.457 / 0.840`).
 - **Legacy Texture Hygiene:** All `10` legacy `cit_engineer_texture_*` files (both `.png` and `.jpg` + `.import`s) already pruned; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
-- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=480535 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.344`, `avg_ms=0.284 tick=57`).
+- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=480535 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.344`, `avg_ms=0.284 tick=57`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

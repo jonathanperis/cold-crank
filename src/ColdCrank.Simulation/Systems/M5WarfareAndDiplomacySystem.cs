@@ -522,6 +522,11 @@ public static class M5WarfareAndDiplomacySystem
                                 if (world.CitizenRoutines.Has(ue))
                                 {
                                     ref CitizenRoutineComponent crt = ref world.CitizenRoutines.GetRef(ue);
+                                    if (crt.Phase == RoutinePhase.Training && crt.WorkplaceEntity.IsValid && world.TrainingCenters.Has(crt.WorkplaceEntity))
+                                    {
+                                        ref TrainingCenterComponent tc = ref world.TrainingCenters.GetRef(crt.WorkplaceEntity);
+                                        if (tc.TraineeEntity == ue) { tc.TraineeEntity = EntityId.None; tc.Progress = 0f; }
+                                    }
                                     crt.Phase = RoutinePhase.Hospitalized;
                                     crt.HospitalEntity = evacHosp;
                                     world.Hospitals.GetRef(evacHosp).OccupiedBeds++;
@@ -614,7 +619,30 @@ public static class M5WarfareAndDiplomacySystem
     public static bool IssueDiplomacyAction(SimulationWorld world, byte factionId, byte actionKind)
     {
         if (!world.IsM5Enabled || factionId is < 1 or > 3) return false;
-        if (world.FactionDiplomacy[factionId].CooldownSeconds > 0f) return false;
+        ref readonly FactionDiplomacyState fd = ref world.FactionDiplomacy[factionId];
+        if (fd.Status == DiplomacyStatus.Subjugated || fd.CooldownSeconds > 0f) return false;
+        if (factionId is 1 or 2)
+        {
+            EntityId op = fd.OutpostEntity.IsValid ? fd.OutpostEntity : (factionId == 1 ? world.NomadCampEntity : EntityId.None);
+            if (!op.IsValid || !world.Buildings.Has(op)) return false;
+            ref readonly BuildingComponent ob = ref world.Buildings.GetRef(op);
+            if (ob.DefId == (ushort)VisualKind.BuildingRuined || ob.FactionId != factionId) return false;
+        }
+        else if (factionId == 3)
+        {
+            bool hasRailInfra = false;
+            ReadOnlySpan<EntityId> bChk = world.Buildings.Entities;
+            for (int bi = 0; bi < bChk.Length; bi++)
+            {
+                ref readonly BuildingComponent bc = ref world.Buildings.GetRef(bChk[bi]);
+                if (bc.FactionId == 3 && bc.DefId is (ushort)VisualKind.BuildingTrainStation or (ushort)VisualKind.BuildingRailTrack)
+                {
+                    hasRailInfra = true;
+                    break;
+                }
+            }
+            if (!hasRailInfra) return false;
+        }
         switch (actionKind)
         {
             case 1: // Nomad Tribute: escalating real reservoir Diesel (25 -> 35 -> 45L) + 15 Steel -> physical convoy
@@ -894,8 +922,15 @@ public static class M5WarfareAndDiplomacySystem
         if (world.NomadCampEntity.IsValid && outpostId.Raw == world.NomadCampEntity.Raw)
         {
             world.Economy.Steel += 45f;
-            world.Economy.AdditiveReservePool += 25f;
+            world.DepositPhysicalAdditiveBounty(25f);
             world.NomadCampEntity = EntityId.None;
+        }
+        for (int f = 0; f < world.FactionDiplomacy.Length; f++)
+        {
+            if (world.FactionDiplomacy[f].OutpostEntity.Raw == outpostId.Raw)
+            {
+                world.FactionDiplomacy[f].OutpostEntity = EntityId.None;
+            }
         }
         ob.FactionId = 0;
         ob.DistrictId = 0;
@@ -930,8 +965,18 @@ public static class M5WarfareAndDiplomacySystem
             world.FactionDiplomacy[oldFaction].Standing = 100;
         }
 
-        // Absorb +4 survivor refugees with low initial morale (docs/06 §6.2!).
-        EntityId home = world.FindBuildingAtTile(8, 2, 2);
+        // Absorb +4 survivor refugees with low initial morale (docs/06 §6.2!) assigned to nearest operational player Housing/Core.
+        EntityId home = EntityId.None;
+        float bestHomeSq = float.MaxValue;
+        for (int hi = 0; hi < bEntities.Length; hi++)
+        {
+            ref readonly BuildingComponent hb = ref world.Buildings.GetRef(bEntities[hi]);
+            if (hb.FactionId != 0 || hb.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (hb.DefId is not ((ushort)VisualKind.BuildingHousing or (ushort)VisualKind.BuildingExpeditionCore)) continue;
+            ref readonly SimTransform2D ht = ref world.Transforms.GetRef(bEntities[hi]);
+            float dSq = ((ht.CurrX - ot.CurrX) * (ht.CurrX - ot.CurrX)) + ((ht.CurrY - ot.CurrY) * (ht.CurrY - ot.CurrY));
+            if (dSq < bestHomeSq) { bestHomeSq = dSq; home = bEntities[hi]; }
+        }
         for (int r = 0; r < 4; r++)
         {
             EntityId cid = world.SpawnCitizen(ot.CurrX - 1f + r, ot.CurrY + 2f, CitizenClass.Worker);

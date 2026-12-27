@@ -51,7 +51,7 @@ Built for seamless end-to-end welding with Asset `#20` (`bld_train_station`): ex
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=0°`) and scratch `verify_neg_x.png` (`yaw=180°` `-X` flank check)
   - `ASSET_CONNECTED_OK count=35` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=451163 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.343`, `avg_ms=0.276 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=451163 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.343`, `avg_ms=0.276 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=180°` vs. Concepts)
 

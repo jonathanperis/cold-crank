@@ -60,7 +60,7 @@
 | Pipeline | Spend | Mesh / Size | Verdict |
 | :--- | :--- | :--- | :--- |
 | **Cycles v2 Base** (Blender 5.3 + procedural + 2K Nano Banana maps) | `$0.00` | `17,982 tris` · `6.64 MB` | Clean octagonal bastion, `58.9%` UV utilization (`91.5%` valid baked UV texels), grounded at `Y = 0.000`, asymmetric burnt-tungsten `VisorUV` (`visor_lit` `0.92` / `visor_dim` `0.24`), 4 oval roof snow pads removed (`-992 tris`). |
-| **Option A — 5-View Final Polish + Matte Roof ORM** | **`$0.00`** | `17,982 tris` · **`5.92 MB`** · **`30.9%`** proj. | **Installed final candidate:** `0.9899–0.9961` 5-view IoU (`top` exact 0-px bbox match), wispy wind-blown roof snow drifts, rear-right turret louver echo removed, matte upward roof ORM (`lid_orm_median = [0.1255, 0.92, 0.0075]` + `0.90×` lid darkening), `v2` fallback gain `[1.300, 1.300, 1.300]`, 16 legacy textures/imports pruned, stale Godot UID cache cleared (**zero** reimport errors). Passes **`M4_GODOT_VERIFY_OK`** (`glbs=49`, `total_tris=218688`, `avg_ms=0.286`). |
+| **Option A — 5-View Final Polish + Matte Roof ORM** | **`$0.00`** | `17,982 tris` · **`5.92 MB`** · **`30.9%`** proj. | **Installed final candidate:** `0.9899–0.9961` 5-view IoU (`top` exact 0-px bbox match), wispy wind-blown roof snow drifts, rear-right turret louver echo removed, matte upward roof ORM (`lid_orm_median = [0.1255, 0.92, 0.0075]` + `0.90×` lid darkening), `v2` fallback gain `[1.300, 1.300, 1.300]`, 16 legacy textures/imports pruned, stale Godot UID cache cleared (**zero** reimport errors). Passes **`M4_GODOT_VERIFY_OK`** (`glbs=49`, `total_tris=218688`, `avg_ms=0.286`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 **Final verification status (`04_real_render_3d.png`):**
 - Asymmetric burnt-tungsten `VisorUV` command glazing reads cold dark reflective slate under the brow with muted warm pockets on `FRONT` and `FR` (`visor_dim` on `FL`), matching `01_concept_alone.jpg`.
@@ -85,4 +85,4 @@ Rendered live in Godot 4.7.2 Metal 4.0 via [`tools/assets/render_asset_connected
 
 **Socket Upgrade Verification (2026-12-24, `$0.00`):**
 - `19,290 tris`, `6.07 MB` (`6,364,668 bytes`), `coverage_pct=29.61%`, `lid_orm_median=[0.1255, 0.92, 0.0075]`, zero orphaned textures.
-- Passes `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=404283 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.345`, `avg_ms=0.291 tick=57`.
+- Passes `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=404283 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.345`, `avg_ms=0.291 tick=57`. *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*

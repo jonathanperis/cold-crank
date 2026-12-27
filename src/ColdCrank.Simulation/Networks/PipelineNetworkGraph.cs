@@ -55,6 +55,7 @@ public sealed class PipelineNetworkGraph
 
     private bool _topologyDirty = true;
     private bool _groupsDirty = true;
+    public bool LastTickAdditiveDepleted { get; private set; }
     private int _cachedNodeCount = -1;
     private int _cachedValveCount = -1;
     private int _cachedDirectBuildingMax = ConnectManhattanMax;
@@ -966,7 +967,7 @@ public sealed class PipelineNetworkGraph
                 (b.DefId == (ushort)VisualKind.BuildingReserveTank &&
                  world.DieselReservoirs.Has(e) &&
                  world.DieselReservoirs.GetRef(e).Fluid == FluidType.CommonDiesel &&
-                 world.DieselReservoirs.GetRef(e).CurrentVolume > 0.001f))
+                 world.DieselReservoirs.GetRef(e).CurrentVolume > 0.01f))
             {
                 _groupHadCommon[g] = 1;
             }
@@ -1005,7 +1006,7 @@ public sealed class PipelineNetworkGraph
             }
             else if (defId == (ushort)VisualKind.BuildingReserveTank)
             {
-                if (res.Fluid == FluidType.AdditiveDiesel && res.CurrentVolume > 0.001f)
+                if (res.Fluid == FluidType.AdditiveDiesel && res.CurrentVolume > 0.01f)
                 {
                     _groupHasAdditiveSource[g] = 1;
                     if (releaseAdditive)
@@ -1072,24 +1073,29 @@ public sealed class PipelineNetworkGraph
                     deficit = MathF.Min(deficit, MathF.Max(res.ConsumptionPerSecond * dt * 1.1f, deficit * 0.65f));
                 }
 
+                float prevVol = res.CurrentVolume;
                 float takeAdd = 0f;
-                if (_groupAdditive[g] != 0 && _groupAdditiveSupply[g] > 0f)
+                float transfer = 0f;
+                if (_groupAdditive[g] != 0 && _groupAdditiveSupply[g] > 0.01f)
                 {
                     takeAdd = MathF.Min(deficit, _groupAdditiveSupply[g]);
                     res.CurrentVolume += takeAdd;
                     _groupAdditiveSupply[g] -= takeAdd;
                     deficit -= takeAdd;
                 }
-                float transfer = 0f;
-                if (deficit > 0f && _groupSupply[g] > 0f)
+                if (deficit > 0f && _groupSupply[g] > 0.01f)
                 {
                     transfer = MathF.Min(deficit, _groupSupply[g]);
                     res.CurrentVolume += transfer;
                     _groupSupply[g] -= transfer;
                 }
-                if (takeAdd > 0f && transfer <= 0.0001f && res.CurrentVolume <= takeAdd * 1.5f)
+                if (takeAdd > 0.01f && transfer <= 0.01f && (prevVol <= 0.01f || takeAdd >= prevVol))
                 {
                     res.Fluid = FluidType.AdditiveDiesel;
+                }
+                else if (prevVol <= 0.01f && transfer > 0.01f && takeAdd <= 0.01f)
+                {
+                    res.Fluid = FluidType.CommonDiesel;
                 }
             }
         }
@@ -1157,16 +1163,16 @@ public sealed class PipelineNetworkGraph
             int g = _groupIdByNode[i];
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(e);
             float space = MathF.Max(0f, res.MaxVolume - res.CurrentVolume);
-            if (space > 0f && res.CurrentVolume <= 0.001f)
+            if (space > 0f && res.CurrentVolume <= 0.01f)
             {
-                if (_groupAdditiveSupply[g] >= _groupSupply[g] && _groupAdditiveSupply[g] > 0.001f)
+                if (_groupAdditiveSupply[g] >= _groupSupply[g] && _groupAdditiveSupply[g] > 0.01f)
                 {
                     float storeAdd = MathF.Min(space, _groupAdditiveSupply[g]);
                     res.CurrentVolume += storeAdd;
                     _groupAdditiveSupply[g] -= storeAdd;
                     res.Fluid = FluidType.AdditiveDiesel;
                 }
-                else if (_groupSupply[g] > 0.001f)
+                else if (_groupSupply[g] > 0.01f)
                 {
                     float storeCommon = MathF.Min(space, _groupSupply[g]);
                     res.CurrentVolume += storeCommon;
@@ -1210,8 +1216,8 @@ public sealed class PipelineNetworkGraph
             bool hasRes = world.DieselReservoirs.Has(e);
             bool hasAdditiveRes = hasRes
                 && world.DieselReservoirs.GetRef(e).Fluid == FluidType.AdditiveDiesel
-                && world.DieselReservoirs.GetRef(e).CurrentVolume > 0.1f;
-            if (fluid == FluidType.CommonDiesel && _groupHadCommon[g] == 0 && pipeNodes[i].CurrentFluid == FluidType.AdditiveDiesel && hasAdditiveRes)
+                && world.DieselReservoirs.GetRef(e).CurrentVolume > 0.01f;
+            if (fluid == FluidType.CommonDiesel && _groupHadCommon[g] == 0 && hasAdditiveRes)
             {
                 fluid = FluidType.AdditiveDiesel;
             }
@@ -1275,7 +1281,7 @@ public sealed class PipelineNetworkGraph
             {
                 res.Fluid = FluidType.AdditiveDiesel;
             }
-            else if (res.CurrentVolume <= 0.001f)
+            else if (res.CurrentVolume <= 0.01f)
             {
                 res.Fluid = fluid;
             }
@@ -1321,13 +1327,10 @@ public sealed class PipelineNetworkGraph
         if (anyBldVisChanged) world.MarkBuildingRenderDirty();
 
         world.Economy.GelifiedPipesCount = gelifiedCount;
+        LastTickAdditiveDepleted = additiveDepleted;
         if (gelifiedCount > 0)
         {
             world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.PipeGelified, firstGelifiedRaw, gelifiedCount);
-        }
-        if (additiveDepleted)
-        {
-            world.Economy.PushAlert(AlertSeverity.Critical, AlertKind.AdditiveDepleted, 0, world.Economy.AdditiveDieselStored);
         }
     }
 
@@ -1337,9 +1340,11 @@ public sealed class PipelineNetworkGraph
         int n = pipeEntities.Length;
         if (n == 0) return false;
         EnsureTopology(world, pipeEntities);
-        if (_groupsDirty)
+        ulong stateHash = ComputeDynamicStateFingerprint(world, pipeEntities, world.PipeNodes.Data);
+        if (_groupsDirty || stateHash != _cachedStateHash)
         {
             RebuildGroups(world, pipeEntities, world.PipeNodes.Data, respectGelified: world.IsM2Enabled);
+            _cachedStateHash = stateHash;
         }
         int srcIdx = -1;
         for (int i = 0; i < n; i++)

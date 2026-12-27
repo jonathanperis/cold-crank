@@ -10,11 +10,19 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "ERROR: docker is required for debian:11 sniper release build." >&2
   exit 1
 fi
+if ! command -v file >/dev/null 2>&1; then
+  echo "ERROR: file utility is required for debian:11 sniper release build." >&2
+  exit 1
+fi
 
 SNIPER_IMAGE="debian@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9"
 docker image inspect "$SNIPER_IMAGE" >/dev/null 2>&1 || docker pull "$SNIPER_IMAGE"
 
 SYSROOT="${COLDCRANK_SNIPER_SYSROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/coldcrank-debian11-sysroot}"
+if [[ "$SYSROOT" =~ [[:space:]] ]]; then
+  echo "ERROR: COLDCRANK_SNIPER_SYSROOT must not contain whitespace: [$SYSROOT]" >&2
+  exit 1
+fi
 READY_SENTINEL="$SYSROOT/.ready"
 if [[ ! -f "$READY_SENTINEL" || ! -f "$SYSROOT/usr/include/stdio.h" || ! -f "$SYSROOT/lib/x86_64-linux-gnu/libc.so.6" ]]; then
   echo "[sniper] Extracting Debian 11 (GLIBC 2.31) sysroot -> $SYSROOT ..."

@@ -154,6 +154,7 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
                     if (!ok || _storeStats(stats) == 0) return;
                 }
             }
+            if (_unlocked.Count >= 32) return;
             _unlocked.Add(achievementId);
         }
     }
@@ -182,10 +183,16 @@ public sealed unsafe class SteamPlatformServices : IPlatformServices
                 string baseAppId = Path.Combine(AppContext.BaseDirectory, "steam_appid.txt");
                 if (File.Exists(baseAppId))
                 {
-                    string txt = File.ReadAllText(baseAppId).Trim();
-                    if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                    using FileStream fs = File.OpenRead(baseAppId);
+                    if (fs.Length > 0 && fs.Length <= 64)
                     {
-                        return fileId;
+                        byte[] buf = new byte[(int)fs.Length];
+                        int read = fs.Read(buf, 0, buf.Length);
+                        string txt = System.Text.Encoding.UTF8.GetString(buf, 0, read).Trim();
+                        if (uint.TryParse(txt, out uint fileId) && fileId > 0 && fileId != 480U)
+                        {
+                            return fileId;
+                        }
                     }
                 }
             }

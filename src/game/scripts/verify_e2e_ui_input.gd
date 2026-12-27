@@ -11,7 +11,6 @@ var _failed: bool = false
 var _phase: int = 0
 var _wait_frames: int = 0
 var _saved_hash: String = ""
-var _orig_cam_pos: Vector3 = Vector3.ZERO
 var _paused_ffi_u0: int = 0
 var _layout_idx: int = 0
 const LAYOUTS := [
@@ -193,13 +192,21 @@ func _process(_delta: float) -> bool:
 			_wait_frames = 2
 			return false
 		2:
-			# Phase 2: Rotated camera drag box-select + RMB order + real Demolish on player building
+			# Phase 2: Rotated camera drag box-select over starting squad + RMB order + real Demolish on player building
+			_scene._camera_rig.position = Vector3(-4.5, 0.0, 0.0)
 			_scene._camera_rig.set_yaw_rad(1.15)
-			_push_mouse_btn(Vector2(200, 180), MOUSE_BUTTON_LEFT, true)
-			_push_mouse_move(Vector2(1080, 560), Vector2(880, 380))
-			_push_mouse_btn(Vector2(1080, 560), MOUSE_BUTTON_LEFT, false)
-			_push_mouse_btn(Vector2(660, 380), MOUSE_BUTTON_RIGHT, true)
-			_push_mouse_btn(Vector2(660, 380), MOUSE_BUTTON_RIGHT, false)
+			var xf := root.get_final_transform()
+			var p0 := xf * Vector2(100, 120)
+			var p1 := xf * Vector2(1180, 620)
+			var pr := xf * Vector2(660, 380)
+			_push_mouse_btn(p0, MOUSE_BUTTON_LEFT, true)
+			_push_mouse_move(p1, p1 - p0)
+			_push_mouse_btn(p1, MOUSE_BUTTON_LEFT, false)
+			if sim.get_selected_combat_count() <= 0:
+				_fail("Rotated box-select failed to select any combat unit.")
+				return true
+			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, true)
+			_push_mouse_btn(pr, MOUSE_BUTTON_RIGHT, false)
 			var well_ent: int = sim.get_entity_at_tile(-16, -8)
 			if well_ent == 0:
 				_fail("Placed Oil Well missing for Demolish test.")
@@ -259,7 +266,6 @@ func _process(_delta: float) -> bool:
 				return true
 			# Save state before mutating camera/ticks/overlay
 			_saved_hash = sim.get_state_hash_hex()
-			_orig_cam_pos = _scene._camera_rig.position
 			if not _scene.save_slot(1):
 				_fail("Atomic save_slot(1) failed.")
 				return true
@@ -372,6 +378,15 @@ func _process(_delta: float) -> bool:
 				_wait_frames = 2
 				return false
 			print("PASS e2e_5_layout_zero_overlap_and_clip")
+			hud.request_confirm("Fault Test", func(): pass, false)
+			_push_key(KEY_ESCAPE, true)
+			_push_key(KEY_ESCAPE, false)
+			if not hud.confirm_overlay.visible:
+				_fail("KEY_ESCAPE erroneously dismissed non-cancellable confirm_overlay.")
+				return true
+			hud.confirm_overlay.visible = false
+			hud.confirm_allow_cancel = true
+			print("PASS e2e_non_cancellable_confirm_blocks_esc")
 			_scene.queue_free()
 			print("E2E_UI_INPUT_VERIFY_OK")
 			quit(0)
@@ -379,6 +394,17 @@ func _process(_delta: float) -> bool:
 		6:
 			var cfg2: Array = LAYOUTS[_layout_idx]
 			var lbl := "%dx%d@%.2f" % [int(cfg2[0]), int(cfg2[1]), float(cfg2[2])]
+			if lbl == "1280x720@1.00" and not hud.onboarding_panel.visible:
+				_fail("onboarding_panel should be visible at 1280x720@1.00.")
+				return true
+			if lbl == "1280x720@1.50":
+				if hud.milestones_panel.visible and hud.diplo_panel.visible:
+					_fail("Compact 1280x720@1.50 should keep right drawers mutually exclusive.")
+					return true
+				var active_dr: Control = hud.diplo_panel if hud.diplo_panel.visible else hud.milestones_panel
+				if active_dr.visible and active_dr.size.y < 140.0:
+					_fail("Compact 1280x720@1.50 right drawer crushed: h=%.1f" % active_dr.size.y)
+					return true
 			if not _check_layout_no_overlap(lbl):
 				return true
 			_layout_idx += 1

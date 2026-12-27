@@ -2,7 +2,7 @@
 
 - **Asset #:** 44 / 49 (**second articulated part**)
 - **Status:** **Approved** (`$0.00` Option A 5-view studio pipeline + hull-matched gunmetal grading — green-lit 2026-12-25)
-- **Articulated Slot:** `ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"` (`src/game/scripts/main.gd:214`)
+- **Articulated Slot:** `ARTICULATED_GLB_MAP[2] = "part_halftrack_turret"` (`src/game/scripts/main.gd (post-Wave 2B controllers)`)
 - **Orientation Convention:** **`+X` Forward** (autocannon barrel) · `-Y` Right / `+Y` Left (Blender) · `+Z` Right / `-Z` Left (Godot) · `Y = 0.000` grounded, race ring centered at `(0, 0)`
 - **Dossier Files:** [`01_concept_alone.jpg`](./01_concept_alone.jpg) · [`02_concept_integrated.jpg`](./02_concept_integrated.jpg) · [`03_turnaround_angles.jpg`](./03_turnaround_angles.jpg) · [`04_real_render_3d.png`](./04_real_render_3d.png) · [`05_connected_3d.png`](./05_connected_3d.png)
 
@@ -20,7 +20,7 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 
 | Property | Value | Source |
 | :--- | :--- | :--- |
-| Articulated Kind ID | `partKind = 2` (`ARTICULATED_GLB_MAP[2]`) | `SimBridgeNode.cs:3615`, `main.gd:214` |
+| Articulated Kind ID | `partKind = 2` (`ARTICULATED_GLB_MAP[2]`) | `SimBridgeNode.cs:3615`, `main.gd (post-Wave 2B controllers)` |
 | Host Vehicle & Mount | `veh_halftrack` · `Y = 0.88 m` · aft `offset = -0.58 m` · `scale = 0.78` | `SimBridgeNode.cs:3631-3636` |
 | Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs:3630,3636` |
 | M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
@@ -50,7 +50,7 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 - **Verification:**
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png` (and refreshed `docs/assets/veh_halftrack/05_connected_3d.png`)
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.277 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=487149 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.277 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 

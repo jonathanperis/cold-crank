@@ -49,7 +49,7 @@ Scope:
 - src/game/localization/strings.csv
 - src/game/localization/*.translation
   (Note: English fallback defaults embedded in src/ColdCrank.Simulation/Data/LocalizationTable.cs
-   remain under Section 1 Core Engine Source Code.)
+   and key-identifier-only src/game/scripts/ui/sim_locale_keys.gd remain under Section 1 Core Engine Source Code.)
 - tools/assets/
 - docs/assets/
 - docs/concepts/

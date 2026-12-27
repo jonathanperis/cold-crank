@@ -62,7 +62,7 @@
 | **Color & Snow Checks** | `bunker_wall med=[0.435, 0.439, 0.439]` vs `man_side=[0.431, 0.424, 0.412]` (`<1%–3%` match) · `sill_snow p90=[0.761, 0.792, 0.831]` · `curb_snow p90=[0.884, 0.914, 0.937]` |
 | **Legacy Texture Hygiene** | All 6 legacy extracted files pruned (`bld_greenhouse_{diffuse.jpg,normal.png,orm.png}` + `.import`s); `uid_cache.bin` purged; clean Godot reimport with zero missing-UID errors |
 | **Paid API / `fal.ai` Spend** | `$0.00` (Blender 5.3.0 + built-in `image-generator`) |
-| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=413423`, `archetypes=42`, `pipes=125`, `avg_ms=0.295`, `tick=57`) |
+| **M4 Headless Gate** | `M4_GODOT_VERIFY_OK` (`glbs=49`, `total_tris=413423`, `archetypes=42`, `pipes=125`, `avg_ms=0.295`, `tick=57`) *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)* |
 
 ## 5. Honest 360° Visual Audit
 

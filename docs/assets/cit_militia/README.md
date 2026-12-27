@@ -23,13 +23,13 @@ When Nomad Raiders hit the district before regular Barracks infantry arrive, *Co
 
 - **Emergency mobilization:** `ToggleEmergencyMilitia()` / `SimCommandKind.ToggleMilitia` flips up to `4` Workers (`IsMilitia = 1`) into selectable emergency defenders and back cleanly to civilian labor (`verify_m3_headless.gd:96-105`).
 - **Combat profile:** `IsMilitarySelectable = 1`, `60` HP, `6` attack damage, `10`-tile range, `1.0 s` attack cooldown, `16 / 20` ammo magazine.
-- **Armory pairing & accent:** Paired with `bld_militia_armory` (`archetype 14` in `main.gd:199`), tagged with crimson HUD/unit accent `(0.78, 0.28, 0.22)`.
+- **Armory pairing & accent:** Paired with `bld_militia_armory` (`archetype 14` in `main.gd (post-Wave 2B controllers)`), tagged with crimson HUD/unit accent `(0.78, 0.28, 0.22)`.
 
 ## Verified Simulation Specs (C# Source)
 
 | Field | Value | Source |
 | :--- | :--- | :--- |
-| Archetype ID | `14` (`"cit_militia"`, `IsMilitia != 0`) | `src/game/scripts/main.gd:199`, `SimBridgeNode.cs:3434-3442` |
+| Archetype ID | `14` (`"cit_militia"`, `IsMilitia != 0`) | `src/game/scripts/main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3434-3442` |
 | Mobilization Command | `ToggleEmergencyMilitia()` / `SimCommandKind.ToggleMilitia` (up to `4` Workers) | `SimulationWorld.cs:800-835`, `verify_m3_headless.gd:96-105` |
 | Accent Color | Crimson `(0.78, 0.28, 0.22)` | `src/ColdCrank.GdExtension/SimBridgeNode.cs:2861` |
 | Combat Stats | `MaxHp=60`, `AttackDamage=6`, `AttackRange=10`, `AttackCooldown=1.0s`, `Ammo=16/20` | `SimulationWorld.cs:826-830` |
@@ -54,7 +54,7 @@ When Nomad Raiders hit the district before regular Barracks infantry arrive, *Co
   - `top` (`+Z`): `0.9860`
 - **Projection, Armband, White-Leak & ORM Calibration:** `coverage_pct = 63.47%` · `depth_tol = 0.014` · `min_ndot = 0.12`, `ndot_pow = 2.2` · `v2_fallback_gain = [0.85, 0.85, 0.85]` · `lid_orm_median = [0.0, 0.902, 0.0021]` · `project_emissive = false` · `armband_L`: `13,193 px`, `rgb_med = (0.545, 0.318, 0.306)` (`r - g = +0.227`) · `white_leak_luma = 0.85`, `white_leak_v2_max = 0.16` (**`luma > 0.95: 0 px`**, `luma > 0.90: 12 px`, `0 px > 0.90` on `coat_front`, `coat_back`, `rifle_front`, `pants`, `boots`; `hardhat_top: 2 px`) · `coat_skirt_front = 0.250` (rifle-occluded shadow) vs `coat_skirt_back = 0.298`.
 - **Legacy Texture Hygiene:** All `6` legacy `cit_militia_texture_*.png{,.import}` files already pruned; `ZERO_LEGACY_REFS` across `src/`, `tools/`, `docs/`.
-- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=490365 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.348`, `avg_ms=0.279 tick=57`).
+- **Godot Verification:** `M4_GODOT_VERIFY_OK` (`glbs=49 total_tris=490365 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.348`, `avg_ms=0.279 tick=57`). *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 - **Paid API / `fal.ai` Spend:** `$0.00` (Blender 5.3.0 + built-in `image-generator` Option A workflow).
 
 ## Honest 360° Visual Audit

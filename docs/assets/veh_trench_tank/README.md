@@ -16,7 +16,7 @@ Beyond the industrial belt, rival **Trench State** border outposts field heavy w
 - Spawned via `SpawnMediumTank(x, y, factionId: 2)` (`SimulationWorld.cs:913-934`), which assigns `VisualKind.VehicleTrenchTank` for `FactionId = 2` (`Trench State`) defending frontier outposts (`InfiniteFrontierSystem.cs:77, 99-100`).
 - Heavy rival armored hull (`IsMilitarySelectable = 0`) carrying `220 HP`, `26` damage per shot at `18`-tile range (`1.4 s` cooldown), `24 / 32` ammo, `80 / 80 L` `AdditiveDiesel` tank, and `4.0` tiles/s speed.
 - Uses the heavy armor collision radius (`1.35 m`; `SpatialCollisionSystem.cs:62-65`).
-- Dynamically mounts the separately articulated tank turret (`ARTICULATED_GLB_MAP[9] = "part_tank_turret"`, `main.gd:219`) flush on the widened bolted turret race collar at `(px, 0.84f, pz)`, scale `0.82`, tracking hostile units even when gelified (`SimBridgeNode.cs:3926-3946`). Rebuilt `libcoldcrank.dylib` (`GDEXT_DLOPEN_OK`, `900,704` bytes) to match the updated `0.84f` seating height.
+- Dynamically mounts the separately articulated tank turret (`ARTICULATED_GLB_MAP[9] = "part_tank_turret"`, `main.gd (post-Wave 2B controllers)`) flush on the widened bolted turret race collar at `(px, 0.84f, pz)`, scale `0.82`, tracking hostile units even when gelified (`SimBridgeNode.cs:3926-3946`). Rebuilt `libcoldcrank.dylib` (`GDEXT_DLOPEN_OK`, `900,704` bytes) to match the updated `0.84f` seating height.
 
 ## Simulation Specifications (from C# Source)
 
@@ -26,7 +26,7 @@ Beyond the industrial belt, rival **Trench State** border outposts field heavy w
 | Combat Profile | `220 HP` · `26` dmg · `18` tile range · `1.4 s` cooldown · `24 / 32` ammo | `SimulationWorld.cs:921-925` |
 | Fuel & Mobility | `80 / 80 L` `AdditiveDiesel` · `4.0` tiles/s | `SimulationWorld.cs:917-920` |
 | Collision Radius | `1.35 m` (heavy armor vehicle class) | `SpatialCollisionSystem.cs:62-65` |
-| Articulated Turret | `part_tank_turret` at `(px, 0.84f, pz)`, scale `0.82` (tracks while gelified) | `main.gd:219`, `SimBridgeNode.cs:3926-3946` |
+| Articulated Turret | `part_tank_turret` at `(px, 0.84f, pz)`, scale `0.82` (tracks while gelified) | `main.gd (post-Wave 2B controllers)`, `SimBridgeNode.cs:3926-3946` |
 
 ## 3D Build & Option A 5-View Projection Metrics
 
@@ -51,7 +51,7 @@ Beyond the industrial belt, rival **Trench State** border outposts field heavy w
   - `GDEXT_DLOPEN_OK` (`libcoldcrank.dylib`, `900,704` bytes, `SimBridgeNode.cs:3944` `0.84f` mount)
   - `ASSET_TURNTABLE_OK` on `04_real_render_3d.png` (`yaw=90°`) and scratch `verify_neg_x.png` (`yaw=270°` opposite-side check)
   - `ASSET_CONNECTED_OK count=15` on `05_connected_3d.png`
-  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=472521 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.356 tick=57`
+  - `M4_GODOT_VERIFY_OK`: `glbs=49 total_tris=472521 channels=COLOR+UV+UV2`, `archetypes=42 pipes=125 dish_rot=ok sim_time=0.350`, `avg_ms=0.356 tick=57` *(historical pre-Wave 2A snapshot; current runtime gate: `glbs=47`)*
 
 ## Visual Audit (`04_real_render_3d.png` & `yaw=270°` vs. Concepts)
 
