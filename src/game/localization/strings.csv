@@ -313,14 +313,14 @@ UI_DEFEAT_TITLE,CITY LOST — TOTAL COLLAPSE,CIDADE PERDIDA — COLAPSO TOTAL,CI
 UI_BTN_CONTINUE_ENDLESS,Continue Endless,Continuar Infinito,Continuar Sin Fin,Endlos fortsetzen
 UI_BTN_RESTART,New Expedition,Nova Expedição,Nueva Expedición,Neue Expedition
 UI_BTN_NEW_SEED,New Game / Seed,Novo Jogo / Semente,Nuevo Juego / Semilla,Neues Spiel / Seed
-UI_TITLE_SANDBOX,Sandbox Metropolis (47 Assets),Metrópole Sandbox (47 Assets),Metrópolis Sandbox (47 Assets),Sandbox-Metropole (47 Assets)
+UI_TITLE_SANDBOX,Sandbox Metropolis,Metrópole Sandbox,Metrópolis Sandbox,Sandbox-Metropole
 UI_BTN_SANDBOX,Sandbox Map,Mapa Sandbox,Mapa Sandbox,Sandbox-Karte
 UI_TOAST_SANDBOX,Sandbox Metropolis — Open Frontier,Metrópole Sandbox — Fronteira Aberta,Metrópolis Sandbox — Frontera Abierta,Sandbox-Metropole — Offene Grenze
 UI_ALERT_TAG_CRANK,COLD CRANK,COLD CRANK,COLD CRANK,KALTSTART
 UI_ALERT_TAG_RAID,RAID,ATAQUE,ASALTO,ANGRIFF
 UI_ALERT_TAG_FUEL,FUEL,COMB.,COMB.,DIESEL
 UI_TITLE_RNG,RNG,RNG,AZAR,ZUFALL
-UI_TITLE_FOOTER,47 HERO ASSETS · OPEN FRONTIER,47 ASSETS HERO · FRONTEIRA ABERTA,47 ASSETS HERO · FRONTERA ABIERTA,47 HERO-ASSETS · OFFENE GRENZE
+UI_TITLE_FOOTER,ARCTIC INDUSTRIAL SURVIVAL · OPEN FRONTIER,SOBREVIVÊNCIA INDUSTRIAL ÁRTICA · FRONTEIRA ABERTA,SUPERVIVENCIA INDUSTRIAL ÁRTICA · FRONTERA ABIERTA,ARKTISCHES INDUSTRIE-ÜBERLEBEN · OFFENE GRENZE
 SIM_ALERT_CASUALTY,Citizen casualty,Baixa civil,Baja civil,Bürgerverlust
 SIM_ALERT_ULTIMATUM,Radio ultimatum,Ultimato de rádio,Ultimátum de radio,Funk-Ultimatum
 SIM_ALERT_REFUGEES,Refugee convoy arrived,Comboio de refugiados,Convoy de refugiados,Flüchtlingskonvoi
@@ -369,7 +369,7 @@ UI_TIP_CANCEL_BUILD,Exit placement mode [Esc / RMB],Sair do modo construção [E
 UI_TIP_SPD_PLAY,Resume simulation speed [Space],Retomar velocidade [Espaço],Reanudar velocidad [Espacio],Fortsetzen [Leertaste]
 UI_TIP_SPD_PAUSE,Pause simulation [Space],Pausar simulação [Espaço],Pausar simulación [Espacio],Pause [Leertaste]
 UI_TIP_SPD_MULT,Run simulation at %dx speed,Executar simulação em %dx,Ejecutar simulación a %dx,Simulation mit %dx
-UI_TIP_FORECAST,4-slot shifting forecast (+12h / +24h / +36h / +48h from Radar & Climate Director),Previsão térmica de 4 janelas (+12h / +24h / +36h / +48h),Pronóstico térmico de 4 franjas (+12h / +24h / +36h / +48h),4-Slot-Wetterprognose (+12h / +24h / +36h / +48h)
+UI_TIP_FORECAST,4×12h shifting forecast (+12h..+48h with Radar; +12h without Radar),Previsão térmica 4×12h (+12h..+48h com Radar; +12h sem Radar),Pronóstico térmico 4×12h (+12h..+48h con Radar; +12h sin Radar),4×12h-Wetterprognose (+12h..+48h mit Radar; +12h ohne Radar)
 UI_TIP_CLOCK_DIAL,24-hour shift dial (Day amber / Night slate),Mostrador de turnos 24h (Dia âmbar / Noite cinza),Dial de turnos 24h (Día ámbar / Noche pizarra),24h-Schichtuhr (Tag bernstein / Nacht schiefer)
 UI_TIP_THERMOMETER,Ambient: %d°C · Climate Tier %d,Ambiente: %d°C · Nível Climático %d,Ambiente: %d°C · Nivel Climático %d,Umgebung: %d°C · Klimastufe %d
 UI_TIP_RES_COMMON,Common Diesel: %.0f L · Crude Oil: %.0f L,Diesel Comum: %.0f L · Petróleo Bruto: %.0f L,Diésel Común: %.0f L · Crudo: %.0f L,Normaldiesel: %.0f L · Rohöl: %.0f L
@@ -566,3 +566,6 @@ UI_TIP_DIP_2,Send 20 Chemicals + 20 Steel convoy to Trench State for timed winte
 UI_TIP_DIP_3,Send 30 Steel convoy to Rail Consortium to trade for rail supplies & standing.,Envia 30 Aço ao Consórcio Ferroviário em troca de suprimentos e prestígio.,Envía 30 Acero al Consorcio Ferroviario a cambio de suministros y reputación.,Sendet 30 Stahl ans Bahn-Konsortium gegen Vorräte und Ansehen.
 SIM_MS_SANDBOX_FREEPLAY,Sandbox Freeplay — No win/loss timers,Modo Livre — Sem metas de vitória/derrota,Modo Libre — Sin metas de victoria/derrota,Sandkasten-Freispiel — Kein Sieg/Niederlage-Timer
 SIM_FAC_PLAYER,Expedition,Expedição,Expedición,Expedition
+UI_ALERT_TAG_FIRE,FIRE,INCÊNDIO,FUEGO,FEUER
+UI_ALERT_TAG_RADAR,RADAR,RADAR,RADAR,RADAR
+UI_ALERT_TAG_ALERT,ALERT,ALERTA,ALERTA,ALARM

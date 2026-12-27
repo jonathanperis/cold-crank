@@ -269,6 +269,7 @@ internal static unsafe class SimBridgeNode
 
         GdApi.ClassdbRegisterExtensionClass3(GdApi.Library, &className, &parentName, &info);
         GdApi.DestroyStringName(&parentName);
+        lock (s_slotsLock) { s_registered = true; }
 
         RegisterMethod(&className, "init_demo_world\0"u8, MethodInitDemoWorld, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8,
@@ -340,8 +341,9 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_achievements_unlocked\0"u8, MethodGetAchievementsUnlocked, true, GdConstants.VariantString, GdConstants.ArgMetaNone);
         RegisterMethod(&className, "drain_combat_vfx\0"u8, MethodDrainCombatVfx, true, GdConstants.VariantPackedFloat32Array, GdConstants.ArgMetaNone);
 
-        RegisterMethod(&className, "init_m8_infinite_frontier\0"u8, MethodInitM8InfiniteFrontier, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
-            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8);
+        RegisterMethodWithDefaultLastInt(&className, "init_m8_infinite_frontier\0"u8, MethodInitM8InfiniteFrontier, false, GdConstants.VariantNil, GdConstants.ArgMetaNone,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "seed\0"u8,
+            GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "difficulty\0"u8, 0L);
         RegisterMethod(&className, "stream_frontier_around\0"u8, MethodStreamFrontierAround, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_x\0"u8,
             GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64, "tile_y\0"u8);
@@ -524,7 +526,6 @@ internal static unsafe class SimBridgeNode
         RegisterMethod(&className, "get_difficulty\0"u8, MethodGetDifficulty, true, GdConstants.VariantInt, GdConstants.ArgMetaIntIsInt64);
 
         GdApi.DestroyStringName(&className);
-        lock (s_slotsLock) { s_registered = true; }
     }
 
     public static void UnregisterClass()
@@ -748,6 +749,42 @@ internal static unsafe class SimBridgeNode
         GdApi.DestroyString(&emptyStr);
     }
 
+    private static void RegisterMethodWithDefaultLastInt(
+        GdStringName* className,
+        ReadOnlySpan<byte> methodNameUtf8,
+        int methodId,
+        bool hasReturn,
+        int returnType,
+        int returnMeta,
+        int a0Type, int a0Meta, ReadOnlySpan<byte> a0Name,
+        int a1Type, int a1Meta, ReadOnlySpan<byte> a1Name,
+        long defaultLastInt)
+    {
+        GdStringName n0 = default, n1 = default, emptySn = default;
+        GdString emptyStr = default;
+        GdApi.NewStringName(&emptySn, "\0"u8);
+        GdApi.NewString(&emptyStr, "\0"u8);
+        GdApi.NewStringName(&n0, a0Name);
+        GdApi.NewStringName(&n1, a1Name);
+        GdPropertyInfo* infos = stackalloc GdPropertyInfo[2];
+        int* metas = stackalloc int[2];
+        infos[0] = MakeProp(a0Type, &n0, &emptySn, &emptyStr);
+        infos[1] = MakeProp(a1Type, &n1, &emptySn, &emptyStr);
+        metas[0] = a0Meta;
+        metas[1] = a1Meta;
+        GdVariant defVar = default;
+        long dv = defaultLastInt;
+        GdApi.VariantFromInt(&defVar, &dv);
+        void** defArgs = stackalloc void*[1];
+        defArgs[0] = &defVar;
+        RegisterMethodCore(className, methodNameUtf8, methodId, hasReturn, returnType, returnMeta, 2, infos, metas, 1, defArgs);
+        GdApi.VariantDestroy(&defVar);
+        GdApi.DestroyStringName(&n0);
+        GdApi.DestroyStringName(&n1);
+        GdApi.DestroyStringName(&emptySn);
+        GdApi.DestroyString(&emptyStr);
+    }
+
     private static GdPropertyInfo MakeProp(int type, GdStringName* name, GdStringName* emptySn, GdString* emptyStr)
     {
         return new GdPropertyInfo
@@ -770,7 +807,9 @@ internal static unsafe class SimBridgeNode
         int returnMeta,
         uint argCount,
         GdPropertyInfo* argInfos,
-        int* argMetas)
+        int* argMetas,
+        uint defaultArgCount = 0,
+        void** defaultArgs = null)
     {
         GdStringName methodName = default;
         GdStringName emptySn = default;
@@ -793,6 +832,8 @@ internal static unsafe class SimBridgeNode
         info.ArgumentCount = argCount;
         info.ArgumentsInfo = argInfos;
         info.ArgumentsMetadata = argMetas;
+        info.DefaultArgumentCount = defaultArgCount;
+        info.DefaultArguments = defaultArgs;
 
         GdApi.ClassdbRegisterExtensionClassMethod(GdApi.Library, className, &info);
 
@@ -862,7 +903,6 @@ internal static unsafe class SimBridgeNode
         uint gen = 0;
         try
         {
-            SimBridgeState created = new();
             lock (s_slotsLock)
             {
                 for (int i = 0; i < MaxInstances; i++)
@@ -872,8 +912,6 @@ internal static unsafe class SimBridgeNode
                         slot = i;
                         if (s_slotGen[i] == 0) s_slotGen[i] = 1u;
                         gen = s_slotGen[i];
-                        s_slots[i] = created;
-                        if (created.Platform.IsSteamActive) s_platformInstance ??= created.Platform;
                         break;
                     }
                 }
@@ -883,6 +921,37 @@ internal static unsafe class SimBridgeNode
             {
                 GdApi.LogErrorLiteral("ColdCrankSimBridge: instance slot pool exhausted (MaxInstances=64).\0"u8);
                 return null;
+            }
+
+            if (GdApi.ObjectSetInstanceBinding != null)
+            {
+                EnsureBindingCallbacks();
+            }
+
+            SimBridgeState created = new();
+            lock (s_slotsLock)
+            {
+                if (s_slots[slot] != null || s_slotGen[slot] != gen)
+                {
+                    slot = -1;
+                    for (int i = 0; i < MaxInstances; i++)
+                    {
+                        if (s_slots[i] == null)
+                        {
+                            slot = i;
+                            if (s_slotGen[i] == 0) s_slotGen[i] = 1u;
+                            gen = s_slotGen[i];
+                            break;
+                        }
+                    }
+                }
+                if (slot < 0)
+                {
+                    GdApi.LogErrorLiteral("ColdCrankSimBridge: instance slot pool exhausted (MaxInstances=64).\0"u8);
+                    return null;
+                }
+                s_slots[slot] = created;
+                if (created.Platform.IsSteamActive) s_platformInstance ??= created.Platform;
             }
 
             GdStringName parentName = default;
@@ -904,7 +973,6 @@ internal static unsafe class SimBridgeNode
 
             if (GdApi.ObjectSetInstanceBinding != null)
             {
-                EnsureBindingCallbacks();
                 GdInstanceBindingCallbacks* cbCopy;
                 lock (s_slotsLock) { cbCopy = s_bindingCallbacks; }
                 if (cbCopy != null)
@@ -996,7 +1064,7 @@ internal static unsafe class SimBridgeNode
         return true;
     }
 
-    private static bool RequireBytes(void** args, long argCount, int idx, GdCallError* rError, out byte[] value)
+    private static bool RequireBytes(void** args, long argCount, int idx, GdCallError* rError, out byte[] value, long maxBytes = 16L * 1024L * 1024L)
     {
         if (idx >= argCount || args == null)
         {
@@ -1004,7 +1072,7 @@ internal static unsafe class SimBridgeNode
             value = [];
             return false;
         }
-        if (!GdApi.TryReadVariantPackedByteArray(args[idx], out value))
+        if (!GdApi.TryReadVariantPackedByteArray(args[idx], out value, maxBytes))
         {
             if (rError != null) { rError->Error = GdConstants.CallErrorInvalidArgument; rError->Argument = idx; rError->Expected = GdConstants.VariantPackedByteArray; }
             return false;
@@ -1048,7 +1116,7 @@ internal static unsafe class SimBridgeNode
         {
             case MethodInitDemoWorld:
                 if (!RequireInt(args, argCount, 0, rError, out long dSeed) || !RequireInt(args, argCount, 1, rError, out long dCit)) return;
-                InitDemoWorld(state, (ulong)dSeed, (int)dCit);
+                InitDemoWorld(state, (ulong)dSeed, (int)Math.Clamp(dCit, 0L, 20_000L));
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1081,45 +1149,65 @@ internal static unsafe class SimBridgeNode
                     || !RequireFloat(args, argCount, 2, rError, out double bx1)
                     || !RequireFloat(args, argCount, 3, rError, out double bz1)
                     || !RequireBool(args, argCount, 4, rError, out bool civilMode)) return;
+                if (state.Faulted || !double.IsFinite(bx0) || !double.IsFinite(bz0) || !double.IsFinite(bx1) || !double.IsFinite(bz1))
+                {
+                    GdApi.SetReturnInt(rReturn, 0);
+                    break;
+                }
                 GdApi.SetReturnInt(rReturn, state.World.BoxSelectUnits((float)bx0, (float)bz0, (float)bx1, (float)bz1, civilMode));
                 break;
 
             case MethodIssueRtsOrder:
                 if (!RequireFloat(args, argCount, 0, rError, out double rx) || !RequireFloat(args, argCount, 1, rError, out double rz)) return;
-                state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack((float)rx, (float)rz));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && double.IsFinite(rx) && double.IsFinite(rz))
+                {
+                    state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack((float)rx, (float)rz));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodSetRuinDestiny:
                 if (!RequireInt(args, argCount, 0, rError, out long rdEnt) || !RequireInt(args, argCount, 1, rError, out long rdDst)) return;
-                state.World.EnqueueCommand(SimCommand.SetRuinDestiny((int)rdEnt, (byte)rdDst));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && rdEnt > 0 && rdEnt <= uint.MaxValue && rdDst >= 0 && rdDst <= byte.MaxValue)
+                {
+                    state.World.EnqueueCommand(SimCommand.SetRuinDestiny((int)rdEnt, (byte)rdDst));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodToggleMilitiaMobilization:
-                state.World.EnqueueCommand(SimCommand.ToggleMilitia());
-                StepZeroIfHealthy(state);
+                if (!state.Faulted)
+                {
+                    state.World.EnqueueCommand(SimCommand.ToggleMilitia());
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodToggleDualFactoryRetool:
                 if (!RequireInt(args, argCount, 0, rError, out long dfEnt)) return;
-                state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)dfEnt));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && dfEnt > 0 && dfEnt <= uint.MaxValue)
+                {
+                    state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)dfEnt));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodSpawnNomadRaid:
-                state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
-                StepZeroIfHealthy(state);
+                if (!state.Faulted)
+                {
+                    state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodCycleDistrictRuinPolicy:
                 if (!RequireInt(args, argCount, 0, rError, out long drpId)) return;
-                CycleDistrictRuinPolicy(state, (int)drpId);
+                if (!state.Faulted && drpId >= 0 && drpId < 8) CycleDistrictRuinPolicy(state, (int)drpId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1152,13 +1240,13 @@ internal static unsafe class SimBridgeNode
 
             case MethodSaveControlGroup:
                 if (!RequireInt(args, argCount, 0, rError, out long cgSave)) return;
-                state.World.SaveControlGroup((int)cgSave);
+                if (!state.Faulted) state.World.SaveControlGroup((int)Math.Clamp(cgSave, int.MinValue, int.MaxValue));
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodRecallControlGroup:
                 if (!RequireInt(args, argCount, 0, rError, out long cgRec)) return;
-                GdApi.SetReturnInt(rReturn, state.World.RecallControlGroup((int)cgRec));
+                GdApi.SetReturnInt(rReturn, state.Faulted ? 0 : state.World.RecallControlGroup((int)Math.Clamp(cgRec, int.MinValue, int.MaxValue)));
                 break;
 
             case MethodGetSelectedCombatCount:
@@ -1175,8 +1263,7 @@ internal static unsafe class SimBridgeNode
             }
 
             case MethodApplyLocalizationUtf8:
-                if (!RequireBytes(args, argCount, 0, rError, out byte[] locBytes)) return;
-                if (locBytes.Length > 131_072) { GdApi.SetReturnInt(rReturn, 0); break; }
+                if (!RequireBytes(args, argCount, 0, rError, out byte[] locBytes, maxBytes: 131_072)) return;
                 GdApi.SetReturnInt(rReturn, LocalizationTable.ApplyUtf8TabSeparated(locBytes));
                 break;
 
@@ -1258,13 +1345,19 @@ internal static unsafe class SimBridgeNode
             case MethodInitM8InfiniteFrontier:
             {
                 ulong seed = 0x1337C01DC2A4UL;
+                int diff = 0;
                 if (argCount >= 1)
                 {
                     if (!RequireInt(args, argCount, 0, rError, out long s)) return;
                     seed = (ulong)s;
                 }
+                if (argCount >= 2)
+                {
+                    if (!RequireInt(args, argCount, 1, rError, out long dv)) return;
+                    diff = (int)Math.Clamp(dv, 0L, 2L);
+                }
                 SimulationWorld nextW = new(seed, enableM8: true);
-                nextW.PopulateM8InfiniteFrontierScenario();
+                nextW.PopulateM8InfiniteFrontierScenario((DifficultyMode)diff);
                 state.World = nextW;
                 state.ClearClientVisualCaches();
                 state.Faulted = false;
@@ -1274,6 +1367,11 @@ internal static unsafe class SimBridgeNode
 
             case MethodStreamFrontierAround:
                 if (!RequireInt(args, argCount, 0, rError, out long sfX) || !RequireInt(args, argCount, 1, rError, out long sfY)) return;
+                if (state.Faulted || sfX < int.MinValue || sfX > int.MaxValue || sfY < int.MinValue || sfY > int.MaxValue)
+                {
+                    GdApi.SetReturnInt(rReturn, 0);
+                    break;
+                }
                 GdApi.SetReturnInt(rReturn, InfiniteFrontierSystem.StreamFrontierAround(state.World, (int)sfX, (int)sfY));
                 break;
 
@@ -1288,12 +1386,20 @@ internal static unsafe class SimBridgeNode
 
             case MethodGetActiveDepositsSummary:
                 if (!RequireInt(args, argCount, 0, rError, out long depX) || !RequireInt(args, argCount, 1, rError, out long depY)) return;
+                if (depX < int.MinValue || depX > int.MaxValue || depY < int.MinValue || depY > int.MaxValue)
+                {
+                    GdApi.SetReturnManagedString(rReturn, string.Empty);
+                    break;
+                }
                 GdApi.SetReturnManagedString(rReturn, state.World.BuildChunkDepositsSummary((int)depX, (int)depY));
                 break;
 
             case MethodAcceptEndlessContinue:
-                state.World.EndlessContinueAccepted = 1;
-                state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+                if (!state.Faulted)
+                {
+                    state.World.EndlessContinueAccepted = 1;
+                    state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1328,25 +1434,28 @@ internal static unsafe class SimBridgeNode
 
             case MethodToggleDistrictBlizzardPolicy:
                 if (!RequireInt(args, argCount, 0, rError, out long dbpId)) return;
-                ToggleDistrictBlizzardPolicy(state, (int)dbpId);
+                if (!state.Faulted && dbpId >= 0 && dbpId < 8) ToggleDistrictBlizzardPolicy(state, (int)dbpId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodGetDistrictBlizzardPolicy:
                 if (!RequireInt(args, argCount, 0, rError, out long gdbpId)) return;
-                GdApi.SetReturnInt(rReturn, GetDistrictBlizzardPolicy(state, (int)gdbpId));
+                GdApi.SetReturnInt(rReturn, (gdbpId >= 0 && gdbpId < 8) ? GetDistrictBlizzardPolicy(state, (int)gdbpId) : 0);
                 break;
 
             case MethodTriggerEngineerPurge:
                 if (!RequireInt(args, argCount, 0, rError, out long epId)) return;
-                state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)epId));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && epId > 0 && epId <= uint.MaxValue)
+                {
+                    state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)epId));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodGetSelectableEntityAtWorld:
                 if (!RequireFloat(args, argCount, 0, rError, out double swx) || !RequireFloat(args, argCount, 1, rError, out double swz)) return;
-                GdApi.SetReturnInt(rReturn, state.World.FindSelectableEntityAtWorld((float)swx, (float)swz).Raw);
+                GdApi.SetReturnInt(rReturn, (!double.IsFinite(swx) || !double.IsFinite(swz)) ? 0L : state.World.FindSelectableEntityAtWorld((float)swx, (float)swz).Raw);
                 break;
 
             case MethodGetEntityWorldPos:
@@ -1376,14 +1485,17 @@ internal static unsafe class SimBridgeNode
 
             case MethodSetSpeed:
                 if (!RequireInt(args, argCount, 0, rError, out long spdCode)) return;
-                SetSpeed(state, (int)spdCode);
+                if (!state.Faulted) SetSpeed(state, (int)Math.Clamp(spdCode, 0L, 4L));
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodSetAmbientTemp:
                 if (!RequireFloat(args, argCount, 0, rError, out double ambTemp)) return;
-                state.World.EnqueueCommand(SimCommand.SetAmbientTemp((float)ambTemp));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && double.IsFinite(ambTemp))
+                {
+                    state.World.EnqueueCommand(SimCommand.SetAmbientTemp((float)ambTemp));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1392,13 +1504,16 @@ internal static unsafe class SimBridgeNode
                     || !RequireInt(args, argCount, 1, rError, out long pbY)
                     || !RequireInt(args, argCount, 2, rError, out long pbDef)
                     || !RequireInt(args, argCount, 3, rError, out long pbRot)) return;
-                state.World.EnqueueCommand(SimCommand.PlaceBuilding(
-                    (int)pbX,
-                    (int)pbY,
-                    pbDef >= 0 && pbDef <= ushort.MaxValue ? (ushort)pbDef : (ushort)0,
-                    districtId: 0,
-                    rotationStep45: (byte)(pbRot & 7)));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && pbX >= int.MinValue && pbX <= int.MaxValue && pbY >= int.MinValue && pbY <= int.MaxValue)
+                {
+                    state.World.EnqueueCommand(SimCommand.PlaceBuilding(
+                        (int)pbX,
+                        (int)pbY,
+                        pbDef >= 0 && pbDef <= ushort.MaxValue ? (ushort)pbDef : (ushort)0,
+                        districtId: 0,
+                        rotationStep45: (byte)(pbRot & 7)));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1406,45 +1521,51 @@ internal static unsafe class SimBridgeNode
                 if (!RequireInt(args, argCount, 0, rError, out long prX)
                     || !RequireInt(args, argCount, 1, rError, out long prY)
                     || !RequireInt(args, argCount, 2, rError, out long prTier)) return;
-                state.World.EnqueueCommand(SimCommand.PlaceRoad((int)prX, (int)prY, (byte)prTier));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && prX >= int.MinValue && prX <= int.MaxValue && prY >= int.MinValue && prY <= int.MaxValue && prTier >= 0 && prTier <= byte.MaxValue)
+                {
+                    state.World.EnqueueCommand(SimCommand.PlaceRoad((int)prX, (int)prY, (byte)prTier));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodToggleDistrictAlarm:
                 if (!RequireInt(args, argCount, 0, rError, out long daId) || !RequireBool(args, argCount, 1, rError, out bool daOn)) return;
-                state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)daId, daOn));
-                StepZeroIfHealthy(state);
+                if (!state.Faulted && daId >= 0 && daId < 8)
+                {
+                    state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)daId, daOn));
+                    StepZeroIfHealthy(state);
+                }
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodToggleAdditiveDiesel:
                 if (!RequireBool(args, argCount, 0, rError, out bool addOn)) return;
-                state.World.SetDistrictAdditiveDiesel(-1, addOn);
+                if (!state.Faulted) state.World.SetDistrictAdditiveDiesel(-1, addOn);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodToggleValveOpen:
                 if (!RequireInt(args, argCount, 0, rError, out long voId)) return;
-                ToggleValveOpen(state, (uint)voId);
+                if (!state.Faulted && voId > 0 && voId <= uint.MaxValue) ToggleValveOpen(state, (uint)voId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodCycleValvePriority:
                 if (!RequireInt(args, argCount, 0, rError, out long vpId)) return;
-                CycleValvePriority(state, (uint)vpId);
+                if (!state.Faulted && vpId > 0 && vpId <= uint.MaxValue) CycleValvePriority(state, (uint)vpId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodCycleValveFluid:
                 if (!RequireInt(args, argCount, 0, rError, out long vfId)) return;
-                CycleValveFluid(state, (uint)vfId);
+                if (!state.Faulted && vfId > 0 && vfId <= uint.MaxValue) CycleValveFluid(state, (uint)vfId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
             case MethodCycleBuildingShiftMode:
                 if (!RequireInt(args, argCount, 0, rError, out long bsId)) return;
-                CycleBuildingShiftMode(state, (uint)bsId);
+                if (!state.Faulted && bsId > 0 && bsId <= uint.MaxValue) CycleBuildingShiftMode(state, (uint)bsId);
                 GdApi.SetReturnNil(rReturn);
                 break;
 
@@ -1591,7 +1712,7 @@ internal static unsafe class SimBridgeNode
                 break;
             }
             case MethodClearCombatSelection:
-                ClearCombatSelection(state.World);
+                if (!state.Faulted) ClearCombatSelection(state.World);
                 GdApi.SetReturnNil(rReturn);
                 break;
             case MethodGetSelectableUnitsPacked:
@@ -1604,9 +1725,8 @@ internal static unsafe class SimBridgeNode
                 break;
             }
             case MethodSelectUnitsPacked:
-                if (!RequireBytes(args, argCount, 0, rError, out byte[] selBytes)) return;
-                if (state.Faulted || selBytes.Length > 65_536) { GdApi.SetReturnInt(rReturn, 0); break; }
-                GdApi.SetReturnInt(rReturn, SelectUnitsPacked(state.World, selBytes));
+                if (!RequireBytes(args, argCount, 0, rError, out byte[] selBytes, maxBytes: 65_536)) return;
+                GdApi.SetReturnInt(rReturn, state.Faulted ? 0 : SelectUnitsPacked(state.World, selBytes));
                 break;
             case MethodInitExpeditionFirstWhiteout:
                 if (!RequireInt(args, argCount, 0, rError, out long fwSeed) || !RequireInt(args, argCount, 1, rError, out long fwDiff)) return;
@@ -1632,7 +1752,7 @@ internal static unsafe class SimBridgeNode
             }
             case MethodQueueVehicleProduction:
                 if (!RequireInt(args, argCount, 0, rError, out long qB) || !RequireInt(args, argCount, 1, rError, out long qU)) return;
-                bool qOk = qB > 0 && qB <= uint.MaxValue && qU >= 0 && qU <= byte.MaxValue
+                bool qOk = !state.Faulted && qB > 0 && qB <= uint.MaxValue && qU >= 0 && qU <= byte.MaxValue
                     && state.World.QueueVehicleProductionImmediate(new EntityId((uint)qB), (byte)qU);
                 GdApi.SetReturnBool(rReturn, qOk);
                 break;
@@ -1757,14 +1877,14 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnNil(rReturn);
                 break;
             case MethodSyncAchievementUnlocked:
-                if (!RequireBytes(args, argCount, 0, rError, out byte[] achBytes)) return;
-                if (achBytes.Length == 0 || achBytes.Length > 64) { if (rError != null) rError->Error = GdConstants.CallErrorInvalidArgument; return; }
-                state.Platform.UnlockAchievement(Encoding.UTF8.GetString(achBytes));
+                if (!RequireBytes(args, argCount, 0, rError, out byte[] achBytes, maxBytes: 64)) return;
+                if (!state.Faulted && achBytes.Length > 0)
+                    state.Platform.UnlockAchievement(Encoding.UTF8.GetString(achBytes));
                 GdApi.SetReturnNil(rReturn);
                 break;
             case MethodSetColorblindMode:
                 if (!RequireBool(args, argCount, 0, rError, out bool cbEn)) return;
-                state.ColorblindMode = cbEn;
+                if (!state.Faulted) state.ColorblindMode = cbEn;
                 GdApi.SetReturnNil(rReturn);
                 break;
             case MethodGetSelectedBuildingDefId:
@@ -1811,7 +1931,7 @@ internal static unsafe class SimBridgeNode
         {
             case MethodInitDemoWorld:
                 if (!HasPtrArgs(args, 2)) return;
-                InitDemoWorld(state, (ulong)(*(long*)args[0]), (int)(*(long*)args[1]));
+                InitDemoWorld(state, (ulong)(*(long*)args[0]), (int)Math.Clamp(*(long*)args[1], 0L, 20_000L));
                 break;
             case MethodInitM0aParityScenario:
                 InitM0aParityScenario(state);
@@ -1829,40 +1949,67 @@ internal static unsafe class SimBridgeNode
                 InitM3SliceCity(state, (ulong)(*(long*)args[0]));
                 break;
             case MethodBoxSelectUnits:
-                if (!HasPtrArgs(args, 5) || rRet == null) return;
-                *(long*)rRet = state.World.BoxSelectUnits(
-                    (float)(*(double*)args[0]),
-                    (float)(*(double*)args[1]),
-                    (float)(*(double*)args[2]),
-                    (float)(*(double*)args[3]),
-                    (*(byte*)args[4]) != 0);
+                if (!HasPtrArgs(args, 5) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                {
+                    double bx0 = *(double*)args[0], bz0 = *(double*)args[1], bx1 = *(double*)args[2], bz1 = *(double*)args[3];
+                    *(long*)rRet = (state.Faulted || !double.IsFinite(bx0) || !double.IsFinite(bz0) || !double.IsFinite(bx1) || !double.IsFinite(bz1))
+                        ? 0L
+                        : state.World.BoxSelectUnits((float)bx0, (float)bz0, (float)bx1, (float)bz1, (*(byte*)args[4]) != 0);
+                }
                 break;
             case MethodIssueRtsOrder:
                 if (!HasPtrArgs(args, 2)) return;
-                state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack((float)(*(double*)args[0]), (float)(*(double*)args[1])));
-                StepZeroIfHealthy(state);
+                {
+                    double rx = *(double*)args[0], rz = *(double*)args[1];
+                    if (!state.Faulted && double.IsFinite(rx) && double.IsFinite(rz))
+                    {
+                        state.World.EnqueueCommand(SimCommand.OrderUnitMoveAttack((float)rx, (float)rz));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodSetRuinDestiny:
                 if (!HasPtrArgs(args, 2)) return;
-                state.World.EnqueueCommand(SimCommand.SetRuinDestiny((int)(*(long*)args[0]), (byte)(*(long*)args[1])));
-                StepZeroIfHealthy(state);
+                {
+                    long rde = *(long*)args[0], rdd = *(long*)args[1];
+                    if (!state.Faulted && rde > 0 && rde <= uint.MaxValue && rdd >= 0 && rdd <= byte.MaxValue)
+                    {
+                        state.World.EnqueueCommand(SimCommand.SetRuinDestiny((int)rde, (byte)rdd));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodToggleMilitiaMobilization:
-                state.World.EnqueueCommand(SimCommand.ToggleMilitia());
-                StepZeroIfHealthy(state);
+                if (!state.Faulted)
+                {
+                    state.World.EnqueueCommand(SimCommand.ToggleMilitia());
+                    StepZeroIfHealthy(state);
+                }
                 break;
             case MethodToggleDualFactoryRetool:
                 if (!HasPtrArgs(args, 1)) return;
-                state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)(*(long*)args[0])));
-                StepZeroIfHealthy(state);
+                {
+                    long dfe = *(long*)args[0];
+                    if (!state.Faulted && dfe > 0 && dfe <= uint.MaxValue)
+                    {
+                        state.World.EnqueueCommand(SimCommand.ToggleDualFactoryRetool((int)dfe));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodSpawnNomadRaid:
-                state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
-                StepZeroIfHealthy(state);
+                if (!state.Faulted)
+                {
+                    state.World.EnqueueCommand(SimCommand.SpawnNomadRaid());
+                    StepZeroIfHealthy(state);
+                }
                 break;
             case MethodCycleDistrictRuinPolicy:
                 if (!HasPtrArgs(args, 1)) return;
-                CycleDistrictRuinPolicy(state, (int)(*(long*)args[0]));
+                {
+                    long drp = *(long*)args[0];
+                    if (!state.Faulted && drp >= 0 && drp < 8) CycleDistrictRuinPolicy(state, (int)drp);
+                }
                 break;
             case MethodGetMilestonesSummary:
                 if (rRet == null) return;
@@ -1878,18 +2025,18 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodLoadPortableBytes:
             {
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 byte[] bytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0]);
                 *(byte*)rRet = TryLoadPortableBytes(state, bytes) ? (byte)1 : (byte)0;
                 break;
             }
             case MethodSaveControlGroup:
                 if (!HasPtrArgs(args, 1)) return;
-                state.World.SaveControlGroup((int)(*(long*)args[0]));
+                if (!state.Faulted) state.World.SaveControlGroup((int)Math.Clamp(*(long*)args[0], int.MinValue, int.MaxValue));
                 break;
             case MethodRecallControlGroup:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
-                *(long*)rRet = state.World.RecallControlGroup((int)(*(long*)args[0]));
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                *(long*)rRet = state.Faulted ? 0L : state.World.RecallControlGroup((int)Math.Clamp(*(long*)args[0], int.MinValue, int.MaxValue));
                 break;
             case MethodGetSelectedCombatCount:
                 if (rRet == null) return;
@@ -1901,24 +2048,24 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodApplyLocalizationUtf8:
             {
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 byte[] bytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0], maxBytes: 131_072);
                 *(long*)rRet = bytes.Length == 0 ? 0 : LocalizationTable.ApplyUtf8TabSeparated(bytes);
                 break;
             }
             case MethodGetEntityKind:
             {
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 long ekRaw = *(long*)args[0];
                 *(long*)rRet = (ekRaw >= 0 && ekRaw <= uint.MaxValue) ? GetEntityKind(state.World, (uint)ekRaw) : 0;
                 break;
             }
             case MethodGetArchetypeMultiMeshBuffer:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillArchetypeMultiMesh(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetArticulatedMultiMeshBuffer:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillArticulatedMultiMesh(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodInitM5FrontierCity:
@@ -1933,7 +2080,7 @@ internal static unsafe class SimBridgeNode
             }
             case MethodIssueDiplomacyAction:
             {
-                if (!HasPtrArgs(args, 2) || rRet == null) return;
+                if (!HasPtrArgs(args, 2) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 long dipFac = *(long*)args[0];
                 long dipAct = *(long*)args[1];
                 if (state.Faulted || dipFac < 1 || dipFac > 3 || dipAct < 1 || dipAct > 3)
@@ -1965,30 +2112,41 @@ internal static unsafe class SimBridgeNode
             case MethodInitM8InfiniteFrontier:
             {
                 ulong seed = HasPtrArgs(args, 1) ? (ulong)(*(long*)args[0]) : 0x1337C01DC2A4UL;
+                int diff = HasPtrArgs(args, 2) ? (int)Math.Clamp(*(long*)args[1], 0L, 2L) : 0;
                 SimulationWorld nextW = new(seed, enableM8: true);
-                nextW.PopulateM8InfiniteFrontierScenario();
+                nextW.PopulateM8InfiniteFrontierScenario((DifficultyMode)diff);
                 state.World = nextW;
                 state.ClearClientVisualCaches();
                 state.Faulted = false;
                 break;
             }
             case MethodStreamFrontierAround:
-                if (!HasPtrArgs(args, 2) || rRet == null) return;
-                *(long*)rRet = InfiniteFrontierSystem.StreamFrontierAround(
-                    state.World, (int)(*(long*)args[0]), (int)(*(long*)args[1]));
+                if (!HasPtrArgs(args, 2) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                {
+                    long sfx = *(long*)args[0], sfy = *(long*)args[1];
+                    *(long*)rRet = (state.Faulted || sfx < int.MinValue || sfx > int.MaxValue || sfy < int.MinValue || sfy > int.MaxValue)
+                        ? 0L
+                        : InfiniteFrontierSystem.StreamFrontierAround(state.World, (int)sfx, (int)sfy);
+                }
                 break;
             case MethodGetMatchStatus:
                 if (rRet == null) return;
                 FillMatchStatus(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetActiveDepositsSummary:
-                if (!HasPtrArgs(args, 2) || rRet == null) return;
-                GdApi.SetReturnManagedStringPtr((GdString*)rRet, state.World.BuildChunkDepositsSummary(
-                    (int)(*(long*)args[0]), (int)(*(long*)args[1])));
+                if (!HasPtrArgs(args, 2) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                {
+                    long dx = *(long*)args[0], dy = *(long*)args[1];
+                    GdApi.SetReturnManagedStringPtr((GdString*)rRet, (dx < int.MinValue || dx > int.MaxValue || dy < int.MinValue || dy > int.MaxValue)
+                        ? string.Empty : state.World.BuildChunkDepositsSummary((int)dx, (int)dy));
+                }
                 break;
             case MethodAcceptEndlessContinue:
-                state.World.EndlessContinueAccepted = 1;
-                state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+                if (!state.Faulted)
+                {
+                    state.World.EndlessContinueAccepted = 1;
+                    state.World.MatchOutcome = InfiniteFrontierSystem.OutcomeOngoing;
+                }
                 break;
             case MethodInitSandboxMetropolis:
             {
@@ -2014,23 +2172,32 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodToggleDistrictBlizzardPolicy:
                 if (!HasPtrArgs(args, 1)) return;
-                ToggleDistrictBlizzardPolicy(state, (int)(*(long*)args[0]));
+                { long dbp = *(long*)args[0]; if (!state.Faulted && dbp >= 0 && dbp < 8) ToggleDistrictBlizzardPolicy(state, (int)dbp); }
                 break;
             case MethodGetDistrictBlizzardPolicy:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
-                *(long*)rRet = GetDistrictBlizzardPolicy(state, (int)(*(long*)args[0]));
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                { long gdbp = *(long*)args[0]; *(long*)rRet = (gdbp >= 0 && gdbp < 8) ? GetDistrictBlizzardPolicy(state, (int)gdbp) : 0L; }
                 break;
             case MethodTriggerEngineerPurge:
                 if (!HasPtrArgs(args, 1)) return;
-                state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)(*(long*)args[0])));
-                StepZeroIfHealthy(state);
+                {
+                    long ep = *(long*)args[0];
+                    if (!state.Faulted && ep > 0 && ep <= uint.MaxValue)
+                    {
+                        state.World.EnqueueCommand(SimCommand.TriggerEngineerPurge((int)ep));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodGetSelectableEntityAtWorld:
-                if (!HasPtrArgs(args, 2) || rRet == null) return;
-                *(long*)rRet = state.World.FindSelectableEntityAtWorld((float)(*(double*)args[0]), (float)(*(double*)args[1])).Raw;
+                if (!HasPtrArgs(args, 2) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
+                {
+                    double swx = *(double*)args[0], swz = *(double*)args[1];
+                    *(long*)rRet = (!double.IsFinite(swx) || !double.IsFinite(swz)) ? 0L : state.World.FindSelectableEntityAtWorld((float)swx, (float)swz).Raw;
+                }
                 break;
             case MethodGetEntityWorldPos:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillEntityWorldPos(state, (uint)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetCityVoicesSummary:
@@ -2038,7 +2205,7 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildCityVoicesSummary(state.World));
                 break;
             case MethodFindCitizenWithTopThought:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 *(long*)rRet = FindCitizenWithTopThought(state.World, (int)(*(long*)args[0])).Raw;
                 break;
             case MethodStepRealTime:
@@ -2047,58 +2214,76 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodSetSpeed:
                 if (!HasPtrArgs(args, 1)) return;
-                SetSpeed(state, (int)(*(long*)args[0]));
+                if (!state.Faulted) SetSpeed(state, (int)Math.Clamp(*(long*)args[0], 0L, 4L));
                 break;
             case MethodSetAmbientTemp:
                 if (!HasPtrArgs(args, 1)) return;
-                state.World.EnqueueCommand(SimCommand.SetAmbientTemp((float)(*(double*)args[0])));
-                StepZeroIfHealthy(state);
+                {
+                    double at = *(double*)args[0];
+                    if (!state.Faulted && double.IsFinite(at))
+                    {
+                        state.World.EnqueueCommand(SimCommand.SetAmbientTemp((float)at));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodPlaceBuilding:
                 if (!HasPtrArgs(args, 4)) return;
-                state.World.EnqueueCommand(SimCommand.PlaceBuilding(
-                    (int)(*(long*)args[0]),
-                    (int)(*(long*)args[1]),
-                    *(long*)args[2] >= 0 && *(long*)args[2] <= ushort.MaxValue ? (ushort)(*(long*)args[2]) : (ushort)0,
-                    districtId: 0,
-                    rotationStep45: (byte)((*(long*)args[3]) & 7)));
-                StepZeroIfHealthy(state);
+                {
+                    long bx = *(long*)args[0], by = *(long*)args[1], bd = *(long*)args[2], br = *(long*)args[3];
+                    if (!state.Faulted && bx >= int.MinValue && bx <= int.MaxValue && by >= int.MinValue && by <= int.MaxValue)
+                    {
+                        state.World.EnqueueCommand(SimCommand.PlaceBuilding(
+                            (int)bx, (int)by, bd >= 0 && bd <= ushort.MaxValue ? (ushort)bd : (ushort)0,
+                            districtId: 0, rotationStep45: (byte)(br & 7)));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodPlaceRoad:
                 if (!HasPtrArgs(args, 3)) return;
-                state.World.EnqueueCommand(SimCommand.PlaceRoad(
-                    (int)(*(long*)args[0]),
-                    (int)(*(long*)args[1]),
-                    (byte)(*(long*)args[2])));
-                StepZeroIfHealthy(state);
+                {
+                    long rx = *(long*)args[0], ry = *(long*)args[1], rt = *(long*)args[2];
+                    if (!state.Faulted && rx >= int.MinValue && rx <= int.MaxValue && ry >= int.MinValue && ry <= int.MaxValue && rt >= 0 && rt <= byte.MaxValue)
+                    {
+                        state.World.EnqueueCommand(SimCommand.PlaceRoad((int)rx, (int)ry, (byte)rt));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodToggleDistrictAlarm:
                 if (!HasPtrArgs(args, 2)) return;
-                state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)(*(long*)args[0]), (*(byte*)args[1]) != 0));
-                StepZeroIfHealthy(state);
+                {
+                    long da = *(long*)args[0];
+                    if (!state.Faulted && da >= 0 && da < 8)
+                    {
+                        state.World.EnqueueCommand(SimCommand.SetDistrictAlarm((int)da, (*(byte*)args[1]) != 0));
+                        StepZeroIfHealthy(state);
+                    }
+                }
                 break;
             case MethodToggleAdditiveDiesel:
                 if (!HasPtrArgs(args, 1)) return;
-                state.World.SetDistrictAdditiveDiesel(-1, (*(byte*)args[0]) != 0);
+                if (!state.Faulted) state.World.SetDistrictAdditiveDiesel(-1, (*(byte*)args[0]) != 0);
                 break;
             case MethodToggleValveOpen:
                 if (!HasPtrArgs(args, 1)) return;
-                ToggleValveOpen(state, (uint)(*(long*)args[0]));
+                { long vo = *(long*)args[0]; if (!state.Faulted && vo > 0 && vo <= uint.MaxValue) ToggleValveOpen(state, (uint)vo); }
                 break;
             case MethodCycleValvePriority:
                 if (!HasPtrArgs(args, 1)) return;
-                CycleValvePriority(state, (uint)(*(long*)args[0]));
+                { long vp = *(long*)args[0]; if (!state.Faulted && vp > 0 && vp <= uint.MaxValue) CycleValvePriority(state, (uint)vp); }
                 break;
             case MethodCycleValveFluid:
                 if (!HasPtrArgs(args, 1)) return;
-                CycleValveFluid(state, (uint)(*(long*)args[0]));
+                { long vf = *(long*)args[0]; if (!state.Faulted && vf > 0 && vf <= uint.MaxValue) CycleValveFluid(state, (uint)vf); }
                 break;
             case MethodCycleBuildingShiftMode:
                 if (!HasPtrArgs(args, 1)) return;
-                CycleBuildingShiftMode(state, (uint)(*(long*)args[0]));
+                { long bs = *(long*)args[0]; if (!state.Faulted && bs > 0 && bs <= uint.MaxValue) CycleBuildingShiftMode(state, (uint)bs); }
                 break;
             case MethodGetEntityAtTile:
-                if (!HasPtrArgs(args, 2) || rRet == null) return;
+                if (!HasPtrArgs(args, 2) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 *(long*)rRet = state.World.FindBuildingAtTile((int)(*(long*)args[0]), (int)(*(long*)args[1]), 2).Raw;
                 break;
 
@@ -2135,12 +2320,12 @@ internal static unsafe class SimBridgeNode
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildAlertSummary(state.World));
                 break;
             case MethodGetSelectedInspectorText:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildInspectorText(state.World, (uint)(*(long*)args[0])));
                 break;
             case MethodCanPlaceBuilding:
             {
-                if (!HasPtrArgs(args, 3) || rRet == null) return;
+                if (!HasPtrArgs(args, 3) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 long defRaw = *(long*)args[2];
                 *(byte*)rRet = (defRaw >= 0 && defRaw <= ushort.MaxValue && state.World.CanPlaceBuildingAt(
                     (int)(*(long*)args[0]),
@@ -2153,7 +2338,7 @@ internal static unsafe class SimBridgeNode
                 FillDetailMultiMesh(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetAlertTargetTile:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillAlertTargetTile(state, (int)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetEconomySnapshot:
@@ -2173,7 +2358,7 @@ internal static unsafe class SimBridgeNode
                 FillVehicleMultiMesh(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetOverlayRgba8:
-                if (!HasPtrArgs(args, 5) || rRet == null) return;
+                if (!HasPtrArgs(args, 5) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillOverlayRgba8(
                     state,
                     (int)(*(long*)args[0]),
@@ -2184,7 +2369,7 @@ internal static unsafe class SimBridgeNode
                     (GdPackedByteArray*)rRet);
                 break;
             case MethodGetSurfaceRgba8:
-                if (!HasPtrArgs(args, 4) || rRet == null) return;
+                if (!HasPtrArgs(args, 4) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillSurfaceRgba8(
                     state,
                     (int)(*(long*)args[0]),
@@ -2198,14 +2383,14 @@ internal static unsafe class SimBridgeNode
                 FillRenderRevisions(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetCitizenVitals:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillCitizenVitals(state, (uint)(*(long*)args[0]), (GdPackedFloat32Array*)rRet);
                 break;
             case MethodClearCombatSelection:
-                ClearCombatSelection(state.World);
+                if (!state.Faulted) ClearCombatSelection(state.World);
                 break;
             case MethodGetSelectableUnitsPacked:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 FillSelectableUnitsPacked(state, (*(byte*)args[0]) != 0, (GdPackedByteArray*)rRet);
                 break;
             case MethodSelectUnitsPacked:
@@ -2238,11 +2423,11 @@ internal static unsafe class SimBridgeNode
                 FillOnboardingStatus(state.World, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodQueueVehicleProduction:
-                if (!HasPtrArgs(args, 2)) { if (rRet != null) *(byte*)rRet = 0; return; }
+                if (!HasPtrArgs(args, 2)) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 {
                     long pqB = *(long*)args[0];
                     long pqU = *(long*)args[1];
-                    bool pqOk = pqB > 0 && pqB <= uint.MaxValue && pqU >= 0 && pqU <= byte.MaxValue
+                    bool pqOk = !state.Faulted && pqB > 0 && pqB <= uint.MaxValue && pqU >= 0 && pqU <= byte.MaxValue
                         && state.World.QueueVehicleProductionImmediate(new EntityId((uint)pqB), (byte)pqU);
                     if (rRet != null) *(byte*)rRet = pqOk ? (byte)1 : (byte)0;
                 }
@@ -2301,7 +2486,7 @@ internal static unsafe class SimBridgeNode
                 if (!state.Faulted) ToggleDistrictEvacuate(state, (int)(*(long*)args[0]));
                 break;
             case MethodGetDistrictSummary:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 GdApi.SetReturnManagedStringPtr((GdString*)rRet, BuildDistrictSummary(state.World, (int)(*(long*)args[0])));
                 break;
             case MethodGetRadarContactsPacked:
@@ -2321,7 +2506,7 @@ internal static unsafe class SimBridgeNode
                 FillAlertEntriesPacked(state.World, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetBuildingCatalogCost:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 {
                     long ck = *(long*)args[0];
                     *(double*)rRet = (ck >= 0 && ck <= ushort.MaxValue && BuildingCatalog.IsValidBuildingKind((ushort)ck))
@@ -2357,7 +2542,7 @@ internal static unsafe class SimBridgeNode
                 state.Platform.RunCallbacks();
                 break;
             case MethodSyncAchievementUnlocked:
-                if (HasPtrArgs(args, 1))
+                if (!state.Faulted && HasPtrArgs(args, 1))
                 {
                     byte[] achBytes = GdApi.ReadManagedBytesFromPacked((GdPackedByteArray*)args[0], maxBytes: 64);
                     if (achBytes.Length > 0)
@@ -2366,10 +2551,10 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodSetColorblindMode:
                 if (!HasPtrArgs(args, 1)) return;
-                state.ColorblindMode = (*(byte*)args[0]) != 0;
+                if (!state.Faulted) state.ColorblindMode = (*(byte*)args[0]) != 0;
                 break;
             case MethodGetSelectedBuildingDefId:
-                if (!HasPtrArgs(args, 1) || rRet == null) return;
+                if (!HasPtrArgs(args, 1) || rRet == null) { WriteSafeDefaultPtrReturn(methodId, rRet); return; }
                 {
                     long rawSel = *(long*)args[0];
                     if (rawSel < 0 || rawSel > uint.MaxValue) { *(long*)rRet = 0L; break; }
@@ -4998,20 +5183,36 @@ internal static unsafe class SimBridgeNode
                             bool xFirst = true;
                             if (x0 != x1 && z0 != z1)
                             {
+                                int hitsA = 0, hitsB = 0;
                                 float minA = float.MaxValue, minB = float.MaxValue;
                                 for (int bi = 0; bi < bEntities.Length; bi++)
                                 {
                                     EntityId bid = bEntities[bi];
                                     if (bid == pEntities[pIdx] || bid == pEntities[u]) continue;
                                     if (world.PipeNodes.Has(bid)) continue;
+                                    ushort bDef = world.Buildings.GetRef(bid).DefId;
+                                    if (bDef == (ushort)VisualKind.BuildingRailTrack || bDef == (ushort)VisualKind.BuildingRuined) continue;
+                                    SpatialCollisionSystem.GetBuildingHalfExtents(bDef, out float hw, out float hd);
+                                    if (hw <= 0f || hd <= 0f) continue;
                                     ref readonly SimTransform2D tb = ref world.Transforms.GetRef(bid);
+                                    float bminX = tb.CurrX + 0.5f - hw - 0.35f, bmaxX = tb.CurrX + 0.5f + hw + 0.35f;
+                                    float bminZ = tb.CurrY + 0.5f - hd - 0.35f, bmaxZ = tb.CurrY + 0.5f + hd + 0.35f;
+                                    float px0 = x0 + 0.5f, pz0 = z0 + 0.5f, px1 = x1 + 0.5f, pz1 = z1 + 0.5f;
+                                    // Option A: (x0,z0)->(x1,z0)->(x1,z1)
+                                    bool hitA1 = pz0 >= bminZ && pz0 <= bmaxZ && MathF.Max(px0, px1) >= bminX && MathF.Min(px0, px1) <= bmaxX;
+                                    bool hitA2 = px1 >= bminX && px1 <= bmaxX && MathF.Max(pz0, pz1) >= bminZ && MathF.Min(pz0, pz1) <= bmaxZ;
+                                    if (hitA1 || hitA2) hitsA++;
+                                    // Option B: (x0,z0)->(x0,z1)->(x1,z1)
+                                    bool hitB1 = px0 >= bminX && px0 <= bmaxX && MathF.Max(pz0, pz1) >= bminZ && MathF.Min(pz0, pz1) <= bmaxZ;
+                                    bool hitB2 = pz1 >= bminZ && pz1 <= bmaxZ && MathF.Max(px0, px1) >= bminX && MathF.Min(px0, px1) <= bmaxX;
+                                    if (hitB1 || hitB2) hitsB++;
                                     float bx = tb.CurrX, bz = tb.CurrY;
                                     float da = ((x1 - bx) * (x1 - bx)) + ((z0 - bz) * (z0 - bz));
                                     float db = ((x0 - bx) * (x0 - bx)) + ((z1 - bz) * (z1 - bz));
                                     if (da < minA) minA = da;
                                     if (db < minB) minB = db;
                                 }
-                                xFirst = minA >= minB;
+                                xFirst = (hitsA != hitsB) ? (hitsA < hitsB) : (minA >= minB);
                             }
 
                             int ex = xFirst ? x1 : x0;

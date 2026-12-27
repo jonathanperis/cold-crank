@@ -392,7 +392,7 @@ internal static unsafe class GdApi
         if (PrintError == null) return;
         try
         {
-            string safe = message ?? "unknown error";
+            string safe = (message ?? "unknown error").Replace('\0', ' ');
             int n = System.Text.Encoding.UTF8.GetByteCount(safe);
             byte[] buf = new byte[n + 1];
             System.Text.Encoding.UTF8.GetBytes(safe, buf);

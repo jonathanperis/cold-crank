@@ -18,6 +18,8 @@ on:
       - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
       - "tools/assets/build_locales.py"
+      - "docs/concepts/**"
+      - "docs/licenses/**"
       - "LICENSE*"
       - "src/game/assets/fonts/**"
       - ".github/workflows/ci.yml"
@@ -34,6 +36,8 @@ on:
       - "tools/build-gdextension*.sh"
       - "tools/package-steam-depot.sh"
       - "tools/assets/build_locales.py"
+      - "docs/concepts/**"
+      - "docs/licenses/**"
       - "LICENSE*"
       - "src/game/assets/fonts/**"
       - ".github/workflows/ci.yml"
@@ -151,7 +155,7 @@ jobs:
           "$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "DOTNET_ROOT=$env:USERPROFILE\.dotnet11" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      - name: Install pinned Godot 4.7.2-stable (Linux)
+      - name: Verify pinned Godot 4.7.2-stable & export template (Linux)
         if: matrix.os == 'linux'
         run: |
           set -euo pipefail
@@ -161,12 +165,30 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
           sudo install -m 0755 "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" /usr/local/bin/godot
           godot --version
+          TPZ="$RUNNER_TEMP/godot_templates.tpz"
+          curl -sSLf --retry 3 -o "$TPZ" \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+          echo "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  $TPZ" | sha512sum -c -
+          TDIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$TDIR"
+          unzip -j -q "$TPZ" "templates/linux_release.x86_64" -d "$TDIR"
+          chmod +x "$TDIR/linux_release.x86_64"
+          echo "d9f79ab89b5ae369aeed11c6052d402e8218cd503bf85b4a235f9c30c46a7c63  $TDIR/linux_release.x86_64" | sha256sum -c -
+          rm -f "$TPZ"
+
+      - name: Verify 49 concept turnaround sheets & clean-tree guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          CNT="$(find docs/concepts/assets -maxdepth 1 -name '*_turnaround.jpg' | wc -l | tr -d ' ')"
+          test "$CNT" -eq 49 || { echo "ERROR: expected 49 turnaround sheets, found $CNT" >&2; exit 1; }
+          echo "TURNAROUND_COUNT_OK count=$CNT"
 
       - name: Verify localization CSV & SimLocaleKeys drift
         shell: bash
         run: python3 tools/assets/build_locales.py --check
 
-      - name: Verify M0a dotnet == csharpc 0.2.1-alpha parity (52/52)
+      - name: Verify M0a dotnet == csharpc 0.2.1-alpha parity (53/53)
         shell: bash
         run: bash tools/verify-m0a.sh
 
@@ -228,10 +250,10 @@ jobs:
           IMP_UD="$RUNNER_TEMP/gd_import"
           mkdir -p "$IMP_UD/data" "$IMP_UD/cfg" "$IMP_UD/cache"
           IMP_OUT="$(XDG_DATA_HOME="$IMP_UD/data" XDG_CONFIG_HOME="$IMP_UD/cfg" XDG_CACHE_HOME="$IMP_UD/cache" \
-            godot --headless --path src/game --import 2>&1)" || { echo "$IMP_OUT" >&2; exit 1; }
+            timeout 180 godot --headless --path src/game --import 2>&1)" || { echo "$IMP_OUT" >&2; exit 1; }
           echo "$IMP_OUT"
-          if echo "$IMP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
-            echo "ERROR: Godot --import logged script/resource errors!" >&2
+          if echo "$IMP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+            echo "ERROR: Godot --import logged script/shader/resource errors!" >&2
             exit 1
           fi
           for pair in \
@@ -251,14 +273,14 @@ jobs:
             UD="$RUNNER_TEMP/gd_$g"
             mkdir -p "$UD/data" "$UD/cfg" "$UD/cache"
             OUT="$(XDG_DATA_HOME="$UD/data" XDG_CONFIG_HOME="$UD/cfg" XDG_CACHE_HOME="$UD/cache" \
-              godot --headless --path src/game --script "res://scripts/$g" 2>&1)" || { echo "$OUT" >&2; exit 1; }
+              timeout 180 godot --headless --path src/game --script "res://scripts/$g" 2>&1)" || { echo "$OUT" >&2; exit 1; }
             echo "$OUT"
             if ! echo "$OUT" | grep -q "$sentinel"; then
               echo "ERROR: Godot gate $g missing sentinel $sentinel!" >&2
               exit 1
             fi
-            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
-              echo "ERROR: Godot gate $g logged script/resource errors!" >&2
+            if echo "$OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+              echo "ERROR: Godot gate $g logged script/shader/resource errors!" >&2
               exit 1
             fi
           done
@@ -270,10 +292,10 @@ jobs:
           VK_UD="$RUNNER_TEMP/gd_vk"
           mkdir -p "$VK_UD/data" "$VK_UD/cfg" "$VK_UD/cache"
           VK_OUT="$(XDG_DATA_HOME="$VK_UD/data" XDG_CONFIG_HOME="$VK_UD/cfg" XDG_CACHE_HOME="$VK_UD/cache" \
-            xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3 2>&1)" || { echo "$VK_OUT" >&2; exit 1; }
+            timeout 180 xvfb-run -a godot --rendering-driver vulkan --path src/game --quit-after 3 2>&1)" || { echo "$VK_OUT" >&2; exit 1; }
           echo "$VK_OUT"
-          if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
-            echo "ERROR: Vulkan Lavapipe smoke logged script/resource errors!" >&2
+          if echo "$VK_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+            echo "ERROR: Vulkan Lavapipe smoke logged script/shader/resource errors!" >&2
             exit 1
           fi
           VK_LOG="$(find "$VK_UD" -name 'coldcrank.log' | head -n 1 || true)"
@@ -281,11 +303,14 @@ jobs:
             echo "ERROR: Vulkan Lavapipe smoke did not confirm ColdCrankSimBridge initialization!" >&2
             exit 1
           fi
-          if grep -E 'ERROR:|FATAL:' "$VK_LOG"; then
-            echo "ERROR: Vulkan Lavapipe coldcrank.log contained ERROR/FATAL lines!" >&2
+          if grep -E 'ERROR:|SHADER ERROR:|Parse Error:|FATAL:' "$VK_LOG"; then
+            echo "ERROR: Vulkan Lavapipe coldcrank.log contained ERROR/SHADER ERROR/Parse Error/FATAL lines!" >&2
             exit 1
           fi
 
-      - name: Stage & validate M9 Steam depot manifest
+      - name: Verify clean working tree & stage/export M9 Steam depot
         shell: bash
-        run: bash tools/package-steam-depot.sh --skip-build
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)" || { echo "ERROR: dirty working tree after verification!" >&2; git status --short >&2; exit 1; }
+          bash tools/package-steam-depot.sh --skip-build

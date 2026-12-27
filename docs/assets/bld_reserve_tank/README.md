@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_reserve_tank` (`VisualKind.BuildingReserveTank = 24`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel Infrastructure |
 | **Review Status** | **Approved** (Option A 5-View + Integrated `Y = 0.880 m` 12-bolt `-X`/`+X` sockets & inline valve — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_reserve_tank.glb`](../../../src/game/assets/meshes/bld_reserve_tank.glb) (`4,738,664 bytes` / `4,627.6 KB` / `4.52 MB`, `16,944 tris`, `StudioHero_bld_reserve_tank_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_reserve_tank.glb`](../../../src/game/assets/meshes/bld_reserve_tank.glb) (`3,829,924 bytes` / `3,740.2 KB` / `3.65 MiB`, `16,944 tris`, `StudioHero_bld_reserve_tank_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9082` · `right=0.9696` · `back=0.9103` · `left=0.9663` · `top=0.9702` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -1.467]` · `max=[2.072, 2.368, 1.467]` · `size=[4.144, 2.368, 2.934] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.060 m` flange mating faces + `12 mm` proud hex bolts)* |

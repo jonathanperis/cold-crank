@@ -23,7 +23,7 @@ An armored escort halftrack needs an independent traversing weapon mount so it c
 | Articulated Kind ID | `partKind = 2` (`ARTICULATED_GLB_MAP[2]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
 | Host Vehicle & Mount | `veh_halftrack` · `Y = 0.88 m` · aft `offset = -0.58 m` · `scale = 0.78` | `SimBridgeNode.cs (render/mount helpers)` |
 | Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | Pale icy-cyan commander cupola vision slits (`emit_max_rgb=[0.457, 0.734, 0.755]`) | `hero_part_halftrack_turret.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

@@ -40,10 +40,14 @@ public static class SnowplowVehicleSystem
                 if (distHome <= 4.4f && world.DieselReservoirs.Has(v.HomeGarage) && v.Fuel < v.MaxFuel)
                 {
                     ref DieselReservoir gRes = ref world.DieselReservoirs.GetRef(v.HomeGarage);
+                    float prevFuel = v.Fuel;
                     float take = MathF.Min(v.MaxFuel - v.Fuel, gRes.CurrentVolume);
                     v.Fuel += take;
                     gRes.CurrentVolume -= take;
-                    v.FuelType = gRes.Fluid;
+                    if (prevFuel <= 0.05f || take >= prevFuel)
+                    {
+                        v.FuelType = gRes.Fluid;
+                    }
                 }
             }
 

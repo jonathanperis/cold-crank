@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: DejaVu fonts
 Upstream-Author: Stepan Roh <src@users.sourceforge.net> (original author),
-                  see /usr/share/doc/fonts-dejavu-core/AUTHORS for full list
+                  see https://dejavu-fonts.github.io/ for full contributor list
 Source: https://dejavu-fonts.github.io/
 
 Files: *

@@ -29,7 +29,7 @@ Cold Crank's diesel-powered colony lives on heavy soot exhaust: active boilers, 
 | Steam Wisps | `3` wisps (boiler, canteen, greenhouse, refinery) | `SimBridgeNode.cs (render/mount helpers)` |
 | Train Exhaust | `6` puffs/active train (`baseY = 2.58` Consortium / `2.16` Armored) | `SimBridgeNode.cs (render/mount helpers)` |
 | Runtime Replacement | M7 volumetric billboard quads | `WorldRenderer` (archived `.glb`) |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_smoke_puff.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

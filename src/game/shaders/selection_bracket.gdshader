@@ -6,6 +6,7 @@ uniform float arm_length : hint_range(0.10, 0.45) = 0.26;
 uniform float line_width : hint_range(0.02, 0.12) = 0.055;
 uniform float hairline_width : hint_range(0.005, 0.04) = 0.012;
 uniform float pulse_speed : hint_range(0.0, 6.0) = 2.4;
+uniform float sim_time = 0.0;
 
 void fragment() {
 	vec2 p = abs(UV - vec2(0.5)) * 2.0; // 0 at center, 1 at outer border
@@ -24,7 +25,7 @@ void fragment() {
 	float hair_y = 1.0 - smoothstep(hairline_width - fw.y, hairline_width + fw.y, edge_y);
 	float hair_mask = max(hair_x, hair_y);
 
-	float pulse = 0.5 + 0.5 * sin(TIME * pulse_speed);
+	float pulse = 0.5 + 0.5 * sin(sim_time * pulse_speed);
 	float alpha = max(
 		max(corner_mask * bracket_color.a * (0.85 + 0.15 * pulse), hair_mask * bracket_color.a * 0.30),
 		0.05 + 0.04 * pulse

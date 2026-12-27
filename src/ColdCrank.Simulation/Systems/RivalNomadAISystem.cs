@@ -284,8 +284,10 @@ public static class RivalNomadAISystem
         Span<CombatUnitComponent> units = world.CombatUnits.Data;
         for (int i = 0; i < uEntities.Length; i++)
         {
+            EntityId ue = uEntities[i];
             if (units[i].FactionId != 0 || units[i].CurrentHp <= 0f) continue;
-            ref readonly SimTransform2D ut = ref world.Transforms.GetRef(uEntities[i]);
+            if (world.CitizenRoutines.Has(ue) && world.CitizenRoutines.GetRef(ue).Phase == RoutinePhase.Garrisoned) continue;
+            ref readonly SimTransform2D ut = ref world.Transforms.GetRef(ue);
             float dx = ut.CurrX - x;
             float dy = ut.CurrY - y;
             if ((dx * dx) + (dy * dy) <= rSq) return true;

@@ -23,7 +23,7 @@ Nomad Raider buggies are cobbled together from salvaged convoy armor and scrap s
 | Articulated Kind ID | `partKind = 3` (`ARTICULATED_GLB_MAP[3]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
 | Host Vehicle & Mount | `veh_nomad_raider` · `Y = 0.90 m` · `aft offset = -0.64 m` · `scale = 0.78` | `SimBridgeNode.cs (render/mount helpers)` |
 | Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_raider_turret.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

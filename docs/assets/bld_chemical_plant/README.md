@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_chemical_plant` (`VisualKind.BuildingChemicalPlant = 28`) |
 | **Category / Tier** | Building · Tier 2 — Industrial / Chemical Synthesis |
 | **Review Status** | **Approved** — Option A 5-View + Standardized Y=0.880 m Pipe Sockets *(verified 2026-12-24)* |
-| **Source Mesh** | [`src/game/assets/meshes/bld_chemical_plant.glb`](../../../src/game/assets/meshes/bld_chemical_plant.glb) (`4,478,172 bytes` / `4,373.2 KB` / `4.27 MB`, `13,296 tris`, `StudioHero_bld_chemical_plant_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_chemical_plant.glb`](../../../src/game/assets/meshes/bld_chemical_plant.glb) (`3,632,680 bytes` / `3,547.5 KB` / `3.46 MiB`, `13,296 tris`, `StudioHero_bld_chemical_plant_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9376` · `right=0.9876` · `back=0.9384` · `left=0.9493` · `top=0.9849` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.145, 0.000, -1.495]` · `max=[2.134, 3.572, 1.482]` · `size=[4.279, 3.572, 2.977] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.100 m` flange mating faces + `12 mm` proud hex bolts)* |

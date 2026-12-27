@@ -46,7 +46,7 @@
   - **Flared arctic steel helmet & tall gauntlets:** Flared steel helmet skirt dropping `8–16 mm` at sides/rear (`Z = 0.688..0.776`, twin brass brow goggles pitched `-3.5°`), paired with tall flared brown leather gauntlets (`sleeve_L/R` ending `Z = 0.412`).
   - **Snugger raised tank & crisp belt gauge:** Pressurized backpack tank raised tighter to the spine (`cy = 0.124`, `Z = 0.406..0.668`, brass 4-spoke wheel `Z = 0.726`) with pale-cyan frosted sight glass and copper tubing; belt-mounted analog pressure gauge raised cleanly (`gx = 0.064, gz = 0.402`, bezel `r = 0.026`, `159 px`, crisp needle & ticks on aged-cream face).
 - **Material:** `StudioHero_cit_engineer_optA` (`has_emit=False`, `mat_cls=0.0`, matte cloth/leather/skin/steel ORM; paired with pivot-based `citizens_animated.gdshader`)
-- **GLB Size / Geometry:** `1,737,272 bytes` (`1,696.6 KB` / `1.66 MB`, **17.6% smaller** than legacy `2.01 MB`) · `8,716 tris` (`284` headroom under `<= 9,000` `cit_*` cap) · `uv_utilization = 70.0%` · `valid_pct = 78.3%`
+- **GLB Size / Geometry:** `748,608 bytes` (`731.1 KB` / `0.71 MiB` — optimized runtime GLB) · `8,716 tris` (`284` headroom under `<= 9,000` `cit_*` cap) · `uv_utilization = 70.0%` · `valid_pct = 78.3%`
 - **Vertex Attributes:** `POSITION`, `NORMAL`, `TEXCOORD_0`, `TEXCOORD_1`, `TANGENT`, `COLOR_0`
 - **Godot Bounds (Y-up, `+Z` Front):** `min=(-0.201, 0.000, -0.186)` · `max=(0.201, 0.783, 0.107)` · `size=(0.402, 0.783, 0.293)` · boots strictly grounded at `Y = 0.000`
 - **5-View Rectified Silhouette IoUs (`cit_engineer_proj_config.json`, fresh v4 repaint at `$0.00`):**

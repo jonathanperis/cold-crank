@@ -122,9 +122,10 @@ public sealed class EntityRegistry
         }
     }
 
-    internal void LoadFrom(BinaryReader r, bool v2Generations = true)
+    internal void LoadFrom(BinaryReader r, bool v2Generations = true, long bodyEndPos = -1)
     {
-        long remaining = r.BaseStream.Length - r.BaseStream.Position;
+        long endPos = bodyEndPos >= 0 ? bodyEndPos : r.BaseStream.Length;
+        long remaining = endPos - r.BaseStream.Position;
         if (remaining < 16)
         {
             throw new InvalidDataException("Truncated EntityRegistry header.");
@@ -149,7 +150,7 @@ public sealed class EntityRegistry
 
         long genBytes = cap * (v2Generations ? 2L : 1L);
         long aliveBytes = cap * 1L;
-        if (r.BaseStream.Length - r.BaseStream.Position < genBytes + aliveBytes + 4L)
+        if (endPos - r.BaseStream.Position < genBytes + aliveBytes + 4L)
         {
             throw new InvalidDataException($"Truncated EntityRegistry arrays for cap={cap}.");
         }

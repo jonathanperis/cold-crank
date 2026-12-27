@@ -15,7 +15,7 @@ Frozen frontier skirmishes quickly drain standing militia. The Barracks provides
 - Trains Workers into `CitizenClass.Soldier` over `32 s` via `TrainingCenterComponent` (`SimulationWorld.cs:648-654`).
 - Staffed by `1` Worker on `ShiftMode.OneShift12h`, drawing `0.10 L/s` diesel from its `20 L` pipeline-linked tank (`isPipelineNode: true`, `LogisticsPriority.Normal`).
 - Acts as a physical ammunition resupply anchor (`IsNearSupply`, `CombatAndDestructionSystem.cs:496, 663`) and provides `+22 °C` sheltered workplace warmth (floored at `-1 °C`, `CitizenRoutineSystem.cs:376-382`).
-- Costs `35 Steel` in `BuildingCatalog.cs:167` *(note: legacy UI label `strings.csv:37` currently reads `"Barracks (40)"` — source catalog is authoritative)* and yields `15.75 Steel` wreck salvage (`35 × 0.45`).
+- Costs `35 Steel` in `BuildingCatalog.cs:167` (matches `UI_BLD_BARRACKS` `"Barracks (35)"`) and yields `15.75 Steel` wreck salvage (`35 × 0.45`).
 
 ## Simulation Specifications (from C# Source)
 

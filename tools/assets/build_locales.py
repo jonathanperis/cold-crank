@@ -60,7 +60,7 @@ EXTRA_EN = {
     "UI_TIP_SPD_PLAY": "Resume simulation speed [Space]",
     "UI_TIP_SPD_PAUSE": "Pause simulation [Space]",
     "UI_TIP_SPD_MULT": "Run simulation at %dx speed",
-    "UI_TIP_FORECAST": "4-slot shifting forecast (+12h / +24h / +36h / +48h from Radar & Climate Director)",
+    "UI_TIP_FORECAST": "4×12h shifting forecast (+12h..+48h with Radar; +12h without Radar)",
     "UI_TIP_CLOCK_DIAL": "24-hour shift dial (Day amber / Night slate)",
     "UI_TIP_THERMOMETER": "Ambient: %d°C · Climate Tier %d",
     "UI_TIP_RES_COMMON": "Common Diesel: %.0f L · Crude Oil: %.0f L",
@@ -192,11 +192,14 @@ EXTRA_EN = {
     "UI_DIP_RAIL_TRADE": "Rail Trade (30 Steel → Chem/Oil)",
     "SIM_MS_SANDBOX_FREEPLAY": "Sandbox Freeplay — No win/loss timers",
     "SIM_FAC_PLAYER": "Expedition",
-    "UI_TITLE_SANDBOX": "Sandbox Metropolis (47 Assets)",
+    "UI_TITLE_SANDBOX": "Sandbox Metropolis",
     "UI_TOAST_SANDBOX": "Sandbox Metropolis — Open Frontier",
-    "UI_TITLE_FOOTER": "47 HERO ASSETS · OPEN FRONTIER",
+    "UI_TITLE_FOOTER": "ARCTIC INDUSTRIAL SURVIVAL · OPEN FRONTIER",
     "UI_ALERT_TAG_FUEL": "FUEL",
     "UI_ALERT_TAG_LOGI": "LOGISTICS",
+    "UI_ALERT_TAG_FIRE": "FIRE",
+    "UI_ALERT_TAG_RADAR": "RADAR",
+    "UI_ALERT_TAG_ALERT": "ALERT",
     "UI_BLD_BARRACKS": "Barracks (35)",
     "UI_BLD_ARMORY": "Armory (20)",
     "UI_BLD_DUAL": "Dual Fac (50)",
@@ -395,15 +398,18 @@ TR = {
     "UI_BTN_CONTINUE_ENDLESS": ("Continuar Infinito", "Continuar Sin Fin", "Endlos fortsetzen"),
     "UI_BTN_RESTART": ("Nova Expedição", "Nueva Expedición", "Neue Expedition"),
     "UI_BTN_NEW_SEED": ("Novo Jogo / Semente", "Nuevo Juego / Semilla", "Neues Spiel / Seed"),
-    "UI_TITLE_SANDBOX": ("Metrópole Sandbox (47 Assets)", "Metrópolis Sandbox (47 Assets)", "Sandbox-Metropole (47 Assets)"),
+    "UI_TITLE_SANDBOX": ("Metrópole Sandbox", "Metrópolis Sandbox", "Sandbox-Metropole"),
     "UI_BTN_SANDBOX": ("Mapa Sandbox", "Mapa Sandbox", "Sandbox-Karte"),
     "UI_TOAST_SANDBOX": ("Metrópole Sandbox — Fronteira Aberta", "Metrópolis Sandbox — Frontera Abierta", "Sandbox-Metropole — Offene Grenze"),
     "UI_ALERT_TAG_CRANK": ("COLD CRANK", "COLD CRANK", "KALTSTART"),
     "UI_ALERT_TAG_RAID": ("ATAQUE", "ASALTO", "ANGRIFF"),
+    "UI_ALERT_TAG_FIRE": ("INCÊNDIO", "FUEGO", "FEUER"),
+    "UI_ALERT_TAG_RADAR": ("RADAR", "RADAR", "RADAR"),
+    "UI_ALERT_TAG_ALERT": ("ALERTA", "ALERTA", "ALARM"),
     "UI_ALERT_TAG_FUEL": ("COMB.", "COMB.", "DIESEL"),
     "UI_ALERT_TAG_LOGI": ("LOGÍSTICA", "LOGÍSTICA", "LOGISTIK"),
     "UI_TITLE_RNG": ("RNG", "AZAR", "ZUFALL"),
-    "UI_TITLE_FOOTER": ("47 ASSETS HERO · FRONTEIRA ABERTA", "47 ASSETS HERO · FRONTERA ABIERTA", "47 HERO-ASSETS · OFFENE GRENZE"),
+    "UI_TITLE_FOOTER": ("SOBREVIVÊNCIA INDUSTRIAL ÁRTICA · FRONTEIRA ABERTA", "SUPERVIVENCIA INDUSTRIAL ÁRTICA · FRONTERA ABIERTA", "ARKTISCHES INDUSTRIE-ÜBERLEBEN · OFFENE GRENZE"),
     "UI_CHECKLIST_TITLE": ("LISTA DA EXPEDIÇÃO", "LISTA DE EXPEDICIÓN", "EXPEDITIONS-CHECKLISTE"),
     "UI_DISTRICT_TITLE": ("ZONEAMENTO (F5)", "ZONIFICACIÓN (F5)", "BEZIRKE (F5)"),
     "UI_CONFIRM_TITLE": ("CONFIRMAR AÇÃO", "CONFIRMAR ACCIÓN", "AKTION BESTÄTIGEN"),
@@ -431,7 +437,7 @@ TR = {
     "UI_TIP_SPD_PLAY": ("Retomar velocidade [Espaço]", "Reanudar velocidad [Espacio]", "Fortsetzen [Leertaste]"),
     "UI_TIP_SPD_PAUSE": ("Pausar simulação [Espaço]", "Pausar simulación [Espacio]", "Pause [Leertaste]"),
     "UI_TIP_SPD_MULT": ("Executar simulação em %dx", "Ejecutar simulación a %dx", "Simulation mit %dx"),
-    "UI_TIP_FORECAST": ("Previsão térmica de 4 janelas (+12h / +24h / +36h / +48h)", "Pronóstico térmico de 4 franjas (+12h / +24h / +36h / +48h)", "4-Slot-Wetterprognose (+12h / +24h / +36h / +48h)"),
+    "UI_TIP_FORECAST": ("Previsão térmica 4×12h (+12h..+48h com Radar; +12h sem Radar)", "Pronóstico térmico 4×12h (+12h..+48h con Radar; +12h sin Radar)", "4×12h-Wetterprognose (+12h..+48h mit Radar; +12h ohne Radar)"),
     "UI_TIP_CLOCK_DIAL": ("Mostrador de turnos 24h (Dia âmbar / Noite cinza)", "Dial de turnos 24h (Día ámbar / Noche pizarra)", "24h-Schichtuhr (Tag bernstein / Nacht schiefer)"),
     "UI_TIP_THERMOMETER": ("Ambiente: %d°C · Nível Climático %d", "Ambiente: %d°C · Nivel Climático %d", "Umgebung: %d°C · Klimastufe %d"),
     "UI_TIP_RES_COMMON": ("Diesel Comum: %.0f L · Petróleo Bruto: %.0f L", "Diésel Común: %.0f L · Crudo: %.0f L", "Normaldiesel: %.0f L · Rohöl: %.0f L"),
@@ -858,7 +864,7 @@ def main() -> None:
             if not row:
                 continue
             k = row[0]
-            en = "SAVE SLOTS" if k == "UI_SYS_SAVES" else (row[1] if len(row) > 1 else "")
+            en = row[1] if len(row) > 1 else ""
             if k in EXTRA_EN and k not in seen:
                 en = EXTRA_EN[k]
             rows.append((k, en))
@@ -870,7 +876,7 @@ def main() -> None:
     missing = [k for k, _ in rows if k not in TR]
     import io
     csv_buf = io.StringIO(newline="")
-    w = csv.writer(csv_buf)
+    w = csv.writer(csv_buf, lineterminator="\n")
     w.writerow(["keys", "en", "pt_BR", "es", "de"])
     for k, en in rows:
         pt, es, de = TR.get(k, (en, en, en))

@@ -24,7 +24,7 @@ Frozen blizzards reduce colony sightlines to short corridors, exposing outer pip
 | Articulated Kind ID | `partKind = 1` (`ARTICULATED_GLB_MAP[1]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd (post-Wave 2B controllers)` |
 | Host Building & Mount | `bld_radar` `az_base` · **`Y = 3.218 m`** · `scale = 1.0` · center `+0.5, +0.5` | `SimBridgeNode.cs (render/mount helpers)` |
 | Active Rotation | `(tick + alpha) * 0.14 rad` when fueled & staffed | `SimBridgeNode.cs (render/mount helpers)` |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | Feed-horn emitter rod (`emit_max_rgb=[0.214, 0.855, 0.95]`) | `hero_part_radar_dish.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

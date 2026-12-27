@@ -27,8 +27,7 @@ public sealed class NullPlatformServices : IPlatformServices
             if (c == '\0' || c < 0x20) return false;
         }
         return id is "ACH_FIRST_BLIZZARD" or "ACH_RAID_REPELLED" or "ACH_BLUEPRINT_REBUILT"
-            or "ACH_RAIL_SABOTAGE" or "ACH_OUTPOST_INTERDICTED" or "ACH_DIPLOMACY_CONVOY"
-            or "ACH_FRONTIER_VICTORY";
+            or "ACH_RAIL_SABOTAGE" or "ACH_OUTPOST_INTERDICTED" or "ACH_DIPLOMACY_CONVOY";
     }
 
     public string PlatformName => "NullPlatformServices";

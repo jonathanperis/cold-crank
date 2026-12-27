@@ -17,7 +17,8 @@ dotnet tool restore
 EXTRA_CSHARPC_ARGS=""
 CC_WRAPPER_DIR=""
 TMP_DIR=""
-trap '[[ -n "$TMP_DIR" ]] && rm -rf "$TMP_DIR"; [[ -n "$CC_WRAPPER_DIR" ]] && rm -rf "$CC_WRAPPER_DIR"' EXIT
+STAGE_OUT=""
+trap '[[ -n "$TMP_DIR" ]] && rm -rf "$TMP_DIR"; [[ -n "$STAGE_OUT" ]] && rm -rf "$STAGE_OUT"; [[ -n "$CC_WRAPPER_DIR" ]] && rm -rf "$CC_WRAPPER_DIR"' EXIT
 if [[ "$(uname -s)" == "Linux" ]]; then
   CC_WRAPPER_DIR="$(mktemp -d)"
   REAL_CLANG="$(command -v clang-18 || command -v clang || true)"
@@ -113,7 +114,7 @@ if [[ -n "$EXTRA_CSHARPC_ARGS" ]]; then
 fi
 
 echo "[2/3] Publishing ColdCrank.GdExtension (NativeLib=Shared via Csharpc.Sdk)..."
-STAGE_OUT="$(mktemp -d)"
+STAGE_OUT="$(mktemp -d "$OUT_DIR/.stage.XXXXXX")"
 STAGE_OUT_ARG="$STAGE_OUT"
 if [[ "$IS_WIN" -eq 1 ]] && command -v cygpath >/dev/null 2>&1; then
   STAGE_OUT_ARG="$(cygpath -w "$STAGE_OUT")"
@@ -231,6 +232,17 @@ if [[ "$(uname -s)" == "Linux" ]] && command -v objdump >/dev/null 2>&1 && comma
       echo "$HIGH_GLIBC" >&2
       exit 1
     fi
+    NEEDED_LIBS="$(printf '%s\n' "$DYN_DUMP" | awk '/\(NEEDED\)/ { gsub(/^.*\[|\].*$/, ""); print }')"
+    while IFS= read -r nlib; do
+      [[ -z "$nlib" ]] && continue
+      case "$nlib" in
+        libm.so.6|libpthread.so.0|libdl.so.2|librt.so.1|libc.so.6|ld-linux-x86-64.so.2|libgcc_s.so.1) ;;
+        *)
+          echo "ERROR: non-allowlisted DT_NEEDED library in $LIB_PATH: $nlib" >&2
+          exit 1
+          ;;
+      esac
+    done <<< "$NEEDED_LIBS"
   elif [[ "$RELR_COUNT" -ne 0 ]]; then
     echo "WARN: host linker emitted DT_RELR / $MAX_GLIBC (set COLDCRANK_STRICT_GLIBC231=1 in debian:11 sniper release builds; csharpc zmm/ymm stubs are XCR0-guarded)."
   fi

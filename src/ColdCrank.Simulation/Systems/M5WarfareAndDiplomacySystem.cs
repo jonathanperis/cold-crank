@@ -94,10 +94,14 @@ public static class M5WarfareAndDiplomacySystem
 
             ref DieselReservoir res = ref world.DieselReservoirs.GetRef(bid);
             if (res.CurrentVolume <= 0.1f) continue;
+            float prevFuel = v.Fuel;
             float take = MathF.Min(v.MaxFuel - v.Fuel, MathF.Min(res.CurrentVolume, 12f * dt));
             v.Fuel += take;
             res.CurrentVolume -= take;
-            v.FuelType = res.Fluid;
+            if (prevFuel <= 0.05f || take >= prevFuel)
+            {
+                v.FuelType = res.Fluid;
+            }
         }
     }
 
@@ -493,6 +497,8 @@ public static class M5WarfareAndDiplomacySystem
             for (int u = uEntities.Length - 1; u >= 0; u--)
             {
                 EntityId ue = uEntities[u];
+                if (world.Buildings.Has(ue)) continue; // Handled uniformly by Buildings blast loop below (zero double-damage).
+                if (world.CitizenRoutines.Has(ue) && world.CitizenRoutines.GetRef(ue).Phase == RoutinePhase.Garrisoned) continue;
                 ref CombatUnitComponent tu = ref world.CombatUnits.GetRef(ue);
                 if (tu.CurrentHp <= 0f || !AreFactionsHostile(world, art.FactionId, tu.FactionId)) continue;
                 ref readonly SimTransform2D ut = ref world.Transforms.GetRef(ue);
@@ -555,7 +561,7 @@ public static class M5WarfareAndDiplomacySystem
                 float dSq = ((bt.CurrX - hitX) * (bt.CurrX - hitX)) + ((bt.CurrY - hitY) * (bt.CurrY - hitY));
                 if (dSq <= blastSq)
                 {
-                    CombatAndDestructionSystem.ApplyBuildingDamage(world, be, 28f);
+                    CombatAndDestructionSystem.ApplyBuildingDamage(world, be, 28f, deferCollapse: true);
                 }
             }
         }
@@ -579,6 +585,7 @@ public static class M5WarfareAndDiplomacySystem
         {
             EntityId cand = uEntities[i];
             if (cand.Raw == self.Raw || units[i].CurrentHp <= 0f) continue;
+            if (world.CitizenRoutines.Has(cand) && world.CitizenRoutines.GetRef(cand).Phase == RoutinePhase.Garrisoned) continue;
             if (!AreFactionsHostile(world, myFaction, units[i].FactionId)) continue;
             ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cand);
             float dSq = ((ct.CurrX - x) * (ct.CurrX - x)) + ((ct.CurrY - y) * (ct.CurrY - y));
@@ -623,6 +630,7 @@ public static class M5WarfareAndDiplomacySystem
         if (!world.IsM5Enabled || factionId is < 1 or > 3) return false;
         ref readonly FactionDiplomacyState fd = ref world.FactionDiplomacy[factionId];
         if (fd.Status == DiplomacyStatus.Subjugated || fd.CooldownSeconds > 0f) return false;
+        if (actionKind is 1 or 2 && fd.Status == DiplomacyStatus.Truce && fd.TruceRemainingSeconds > 180f) return false;
         if (factionId is 1 or 2)
         {
             EntityId op = fd.OutpostEntity.IsValid ? fd.OutpostEntity : (factionId == 1 ? world.NomadCampEntity : EntityId.None);
@@ -798,14 +806,18 @@ public static class M5WarfareAndDiplomacySystem
                 continue;
             }
 
-            // Physical delivery complete!
+            // Physical delivery complete! Never overwrite Subjugated status or shrink an active longer truce.
             conv.Delivered = 1;
             int fi = (int)conv.TargetFaction;
             ref FactionDiplomacyState d = ref world.FactionDiplomacy[fi];
-            d.DealsCompleted++;
-            d.Standing += 25;
-            d.TruceRemainingSeconds = conv.ActionKind == 2 ? MathF.Max(90f, 180f - ((d.DealsCompleted - 1) * 45f)) : 180f;
-            d.Status = conv.ActionKind == 3 ? DiplomacyStatus.Trade : DiplomacyStatus.Truce;
+            if (d.Status != DiplomacyStatus.Subjugated)
+            {
+                d.DealsCompleted++;
+                d.Standing += 25;
+                float newTruce = conv.ActionKind == 2 ? MathF.Max(90f, 180f - ((d.DealsCompleted - 1) * 45f)) : 180f;
+                d.TruceRemainingSeconds = MathF.Max(d.TruceRemainingSeconds, newTruce);
+                d.Status = conv.ActionKind == 3 ? DiplomacyStatus.Trade : DiplomacyStatus.Truce;
+            }
             if (conv.ActionKind == 3)
             {
                 // Diminishing Consortium trade yields (25 -> 18 -> 12).
@@ -996,7 +1008,14 @@ public static class M5WarfareAndDiplomacySystem
         }
         for (int r = 0; r < 4; r++)
         {
-            EntityId cid = world.SpawnCitizen(ot.CurrX - 1f + r, ot.CurrY + 2f, CitizenClass.Worker);
+            float rx = ot.CurrX - 1f + r;
+            float ry = ot.CurrY + 2f;
+            if (world.Chunks.GetSurfaceAt((int)MathF.Floor(rx), (int)MathF.Floor(ry)).TerrainKind == 1)
+            {
+                rx = ot.CurrX;
+                ry = ot.CurrY;
+            }
+            EntityId cid = world.SpawnCitizen(rx, ry, CitizenClass.Worker);
             world.Citizens.GetRef(cid).Morale = 42f;
             world.CitizenRoutines.Add(cid, new CitizenRoutineComponent
             {
@@ -1009,6 +1028,8 @@ public static class M5WarfareAndDiplomacySystem
 
         world.M5Milestones.RivalOutpostCapturedIntact = 1;
         world.M5Milestones.TotalRefugeesAbsorbed += 4;
+        world.MarkBuildingRenderDirty();
+        world.MarkAllCachesDirty();
         world.Economy.PushAlert(AlertSeverity.Warning, AlertKind.OutpostInterdicted, outpostId.Raw, 4f);
         return true;
     }

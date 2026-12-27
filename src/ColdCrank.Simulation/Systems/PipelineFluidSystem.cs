@@ -323,8 +323,7 @@ public static class PipelineFluidSystem
             }
         }
 
-        // Natural slow thaw post-blizzard (when AmbientTempC >= -20C, no eternal micro!).
-        if (world.AmbientTempC >= -20f)
+        // Natural slow thaw based on local tile temperature (Boiler-heated pipes thaw even during -21..-39.9C cold snaps).
         {
             ReadOnlySpan<EntityId> pEntities = world.PipeNodes.Entities;
             Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
@@ -333,6 +332,7 @@ public static class PipelineFluidSystem
                 if (pNodes[i].IsGelified == 0) continue;
                 ref readonly SimTransform2D tr = ref world.Transforms.GetRef(pEntities[i]);
                 float localTemp = world.Chunks.GetTemperatureAt((int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY), world.AmbientTempC);
+                if (localTemp < -20f) continue;
                 float rate = localTemp >= 0f ? 20f : 10f;
                 pNodes[i].ThawProgress += rate * dt;
                 if (pNodes[i].ThawProgress >= 100f)

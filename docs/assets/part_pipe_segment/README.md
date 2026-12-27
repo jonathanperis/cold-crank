@@ -23,7 +23,7 @@ Cold Crank's fuel network links wells, refineries, tanks, boilers, and valves ac
 | Articulated Kind ID | `partKind = 4` (`ARTICULATED_GLB_MAP[4]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd` |
 | Span & Elevation | `1.000 m` orthogonal tiles · saddle **`Y = 2.048 m`** (centerline `Y = 2.280 m`) | `SimBridgeNode.cs (render/mount helpers)` |
 | Routing Algorithm | Prim MST over `PipeNodes` (`<= 8` Manhattan tile links) | `SimBridgeNode.cs (render/mount helpers)` |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_pipe_segment.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

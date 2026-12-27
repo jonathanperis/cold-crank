@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_pipe` (`VisualKind.BuildingPipe = 22`) |
 | **Category / Tier** | Building · Tier 1 — Thermal / Fuel Infrastructure |
 | **Review Status** | **Approved** (Option A 5-View + Universal `Y = 0.880 m` 12-bolt connections — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_pipe.glb`](../../../src/game/assets/meshes/bld_pipe.glb) (`7,906 tris`, `3,902.9 KB` / `3.81 MB` / `3,996,620 bytes`, `StudioHero_bld_pipe_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_pipe.glb`](../../../src/game/assets/meshes/bld_pipe.glb) (`7,906 tris`, `1,213.2 KB` / `1.18 MiB` / `1,242,352 bytes`, `StudioHero_bld_pipe_optA`, 2K projected Albedo JPEG + 1K Tangent Normal + 1K matte-calibrated ORM) |
 | **Projection Alignment** | `front` IoU **`0.9845`** (gain `[1.000, 1.000, 1.000]`) · `right` IoU **`0.9668`** (`[1.170, 1.193, 1.098]`) · `back` IoU **`0.9820`** (`[1.102, 1.101, 1.057]`) · `left` IoU **`0.9683`** (`[1.219, 1.217, 1.164]`) · `top` IoU **`0.9749`** (`[1.220, 1.220, 1.220]`) (`54.5%` valid atlas surface, `cos³` / `ndot > 0.10`, `depth_tol = 0.048 m`; fallback tone-matched `[1.300, 1.300, 1.300]`; protected gauge sphere `(0.00, -0.355, 0.88)` `r=0.115`; radial inner-bore protection `protected_cylinders_x` `r_max=0.175`) |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `pos=(-0.956, 0.000, -0.430)` · `size=(1.912 × 1.149 × 0.809 m)` (strictly grounded at `Y = 0.000`, inside `±0.45 m` collision) |

@@ -19,10 +19,6 @@ for arg in "$@"; do
   esac
 done
 
-if [[ "$SKIP_BUILD" -eq 0 ]]; then
-  bash "$ROOT/tools/build-gdextension.sh"
-fi
-
 GIT_DIRTY_OUT="$(git status --porcelain 2>/dev/null || echo dirty)"
 GIT_DIRTY=0
 [[ -n "$GIT_DIRTY_OUT" ]] && GIT_DIRTY=1
@@ -32,13 +28,24 @@ if [[ "$RELEASE_MODE" -eq 1 && "$GIT_DIRTY" -ne 0 && "$ALLOW_DIRTY" -eq 0 ]]; th
 fi
 
 if [[ "$RELEASE_MODE" -eq 1 ]]; then
-  if [[ ! "${STEAM_APP_ID:-}" =~ ^[1-9][0-9]*$ || "${STEAM_APP_ID}" == "480" ]]; then
-    echo "ERROR: --release requires a real numeric STEAM_APP_ID (Spacewar 480, empty, or non-numeric is forbidden)." >&2
-    exit 1
-  fi
-  if (( STEAM_APP_ID > 4294967295 )); then
-    echo "ERROR: --release STEAM_APP_ID exceeds uint32 max (4294967295): ${STEAM_APP_ID}" >&2
-    exit 1
+  python3 - "${STEAM_APP_ID:-}" <<'PY'
+import sys
+val = sys.argv[1]
+if not val.isdigit() or val.startswith("0"):
+    print("ERROR: --release requires a real positive numeric STEAM_APP_ID.", file=sys.stderr)
+    sys.exit(1)
+n = int(val)
+if n == 480 or n < 1 or n > 0xFFFFFFFF:
+    print(f"ERROR: --release rejected invalid/Spacewar STEAM_APP_ID={val}.", file=sys.stderr)
+    sys.exit(1)
+PY
+fi
+
+if [[ "$SKIP_BUILD" -eq 0 ]]; then
+  if [[ "$RELEASE_MODE" -eq 1 && "$(uname -s)" == "Linux" ]]; then
+    bash "$ROOT/tools/build-gdextension-sniper.sh"
+  else
+    bash "$ROOT/tools/build-gdextension.sh"
   fi
 fi
 
@@ -112,6 +119,13 @@ for ff in OFL.txt DejaVu-LICENSE.txt; do
   fi
   cp -f "$ROOT/src/game/assets/fonts/$ff" "$STAGE_DIR/licenses/$ff"
 done
+for tf in GODOT-LICENSE.txt csharpc-THIRD-PARTY-NOTICES.md dotnet-runtime-LICENSE.TXT dotnet-runtime-THIRD-PARTY-NOTICES.TXT roslyn-LICENSE.TXT; do
+  if [[ ! -s "$ROOT/docs/licenses/$tf" ]]; then
+    echo "ERROR: required third-party license file missing or empty: $ROOT/docs/licenses/$tf" >&2
+    exit 1
+  fi
+  cp -f "$ROOT/docs/licenses/$tf" "$STAGE_DIR/licenses/$tf"
+done
 
 # Never ship Spacewar 480 or any invalid/dev steam_appid.txt in --release depots!
 rm -f "$STAGE_DIR/steam_appid.txt"
@@ -176,18 +190,27 @@ if [[ "$RID" == "linux-x64" ]] && [[ "$RELEASE_MODE" -eq 1 ]]; then
 fi
 
 EXPORTED=0
+GODOT_BIN="${GODOT_BIN:-$(command -v godot || command -v godot4 || true)}"
 TEMPLATE_LINUX="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.7.2.stable/linux_release.x86_64"
-if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TEMPLATE_LINUX" ]]; then
-  echo "Exporting real Linux/SteamOS release binary..."
-  EXP_OUT="$(godot --headless --path "$ROOT/src/game" --export-release "Linux/SteamOS (linux-x64)" "$STAGE_DIR/coldcrank.x86_64" 2>&1)" || {
+if [[ "$RID" == "linux-x64" ]] && [[ -n "$GODOT_BIN" ]] && [[ -x "$TEMPLATE_LINUX" ]]; then
+  echo "Exporting real Linux/SteamOS release binary via $GODOT_BIN..."
+  EXP_OUT="$("$GODOT_BIN" --headless --path "$ROOT/src/game" --export-release "Linux/SteamOS (linux-x64)" "$STAGE_DIR/coldcrank.x86_64" 2>&1)" || {
     echo "$EXP_OUT" >&2
     echo "ERROR: godot --export-release failed!" >&2
     exit 1
   }
   echo "$EXP_OUT"
-  if echo "$EXP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
-    echo "ERROR: godot --export-release logged ERROR/SCRIPT ERROR/USER ERROR/FATAL/UID errors!" >&2
+  if echo "$EXP_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+    echo "ERROR: godot --export-release logged ERROR/SCRIPT ERROR/SHADER ERROR/Parse Error/USER ERROR/FATAL/UID errors!" >&2
     exit 1
+  fi
+  if [[ -e "$STAGE_DIR/libcoldcrank.so" ]]; then
+    if cmp -s "$STAGE_DIR/libcoldcrank.so" "$STAGE_DIR/bin/libcoldcrank.so"; then
+      rm -f "$STAGE_DIR/libcoldcrank.so"
+    else
+      echo "ERROR: mismatched duplicate native library found at depot root ($STAGE_DIR/libcoldcrank.so); expected only bin/libcoldcrank.so!" >&2
+      exit 1
+    fi
   fi
   if [[ ! -f "$STAGE_DIR/coldcrank.pck" ]]; then
     echo "ERROR: expected exported PCK missing: $STAGE_DIR/coldcrank.pck" >&2
@@ -202,16 +225,16 @@ if [[ "$RID" == "linux-x64" ]] && command -v godot >/dev/null 2>&1 && [[ -x "$TE
       echo "ERROR: exported Linux binary smoke test failed!" >&2
       exit 1
     }
-    if echo "$SMOKE_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
+    if echo "$SMOKE_OUT" | grep -E '^ERROR:|^SCRIPT ERROR:|^SHADER ERROR:|Parse Error:|^USER ERROR:|FATAL|Unrecognized UID|Can'\''t find file'; then
       echo "$SMOKE_OUT" >&2
-      echo "ERROR: exported Linux binary logged script/resource/FATAL errors!" >&2
+      echo "ERROR: exported Linux binary logged script/shader/resource/FATAL errors!" >&2
       exit 1
     fi
     python3 - "$STAGE_DIR/coldcrank.pck" <<'PY'
 import os, re, struct, sys
 pck_path = sys.argv[1]
 pck_size = os.path.getsize(pck_path)
-pat = re.compile(r"(?:^|/)verify_[^/]*\.(?:gd|gdc|remap)$")
+pat = re.compile(r"(?:^|/)verify_[^/]*\.(?:gd|gdc|remap|uid)$")
 hits = []
 def read_exact(f, n):
     if n < 0 or f.tell() + n > pck_size:
@@ -231,12 +254,13 @@ with open(pck_path, "rb") as f:
     if fmt_ver > 4:
         print(f"ERROR: unsupported PCK fmt_ver={fmt_ver} (>4)", file=sys.stderr)
         sys.exit(1)
+    file_base = 0
     if fmt_ver >= 3:
         flags = struct.unpack("<I", read_exact(f, 4))[0]
         if flags & 0x1:
             print("ERROR: encrypted PCK directory unsupported", file=sys.stderr)
             sys.exit(1)
-        _file_base = struct.unpack("<Q", read_exact(f, 8))[0]
+        file_base = struct.unpack("<Q", read_exact(f, 8))[0]
         dir_offset = struct.unpack("<Q", read_exact(f, 8))[0]
         if dir_offset < 40 or dir_offset >= pck_size:
             print(f"ERROR: invalid PCK dir_offset {dir_offset} (size={pck_size})", file=sys.stderr)
@@ -247,11 +271,14 @@ with open(pck_path, "rb") as f:
         if flags & 0x1:
             print("ERROR: encrypted PCK directory unsupported", file=sys.stderr)
             sys.exit(1)
-        _file_base = struct.unpack("<Q", read_exact(f, 8))[0]
+        file_base = struct.unpack("<Q", read_exact(f, 8))[0]
         read_exact(f, 16 * 4)
     else:
         read_exact(f, 16 * 4)
     file_count = struct.unpack("<I", read_exact(f, 4))[0]
+    if file_count == 0 or file_count > 20000:
+        print(f"ERROR: unreasonable PCK file_count={file_count}", file=sys.stderr)
+        sys.exit(1)
     seen_paths = set()
     for _ in range(file_count):
         plen = struct.unpack("<I", read_exact(f, 4))[0]
@@ -259,8 +286,16 @@ with open(pck_path, "rb") as f:
             print(f"ERROR: unreasonable PCK path len {plen}", file=sys.stderr)
             sys.exit(1)
         raw_p = read_exact(f, plen).rstrip(b"\x00").decode("utf-8", "replace")
-        # Offset (8) + size (8) + md5 (16) + flags (4 for fmt_ver >= 2)
-        read_exact(f, 36 if fmt_ver >= 2 else 32)
+        e_off, e_sz = struct.unpack("<QQ", read_exact(f, 16))
+        read_exact(f, 16) # md5
+        eflags = struct.unpack("<I", read_exact(f, 4))[0] if fmt_ver >= 2 else 0
+        if eflags & 0x1:
+            print(f"ERROR: encrypted PCK entry forbidden: {raw_p}", file=sys.stderr)
+            sys.exit(1)
+        abs_end = file_base + e_off + e_sz
+        if e_off < 0 or e_sz < 0 or abs_end > pck_size:
+            print(f"ERROR: PCK entry out of bounds: {raw_p} end={abs_end}/{pck_size}", file=sys.stderr)
+            sys.exit(1)
         norm_p = raw_p.removeprefix("res://").lstrip("/")
         seen_paths.add(norm_p)
         if pat.search(norm_p):
@@ -271,6 +306,12 @@ if hits:
 required_any = [
     ("project.binary",),
     ("localization/strings.en.translation",),
+    ("localization/strings.pt_BR.translation",),
+    ("localization/strings.es.translation",),
+    ("localization/strings.de.translation",),
+    ("assets/fonts/OFL.txt",),
+    ("assets/fonts/DejaVu-LICENSE.txt",),
+    ("bin/coldcrank.gdextension",),
     ("scripts/main.gdc", "scripts/main.gd"),
 ]
 for group in required_any:
@@ -285,9 +326,9 @@ PY
       echo "ERROR: exported Linux binary did not confirm ColdCrankSimBridge initialization!" >&2
       exit 1
     fi
-    if grep -E 'ERROR:|FATAL:' "$SMOKE_LOG"; then
+    if grep -E 'ERROR:|SHADER ERROR:|Parse Error:|FATAL:' "$SMOKE_LOG"; then
       echo "$SMOKE_OUT" >&2
-      echo "ERROR: exported Linux binary coldcrank.log contained ERROR/FATAL lines!" >&2
+      echo "ERROR: exported Linux binary coldcrank.log contained ERROR/SHADER ERROR/Parse Error/FATAL lines!" >&2
       exit 1
     fi
     rm -rf "$SMOKE_UD"

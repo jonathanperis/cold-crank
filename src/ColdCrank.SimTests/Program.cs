@@ -66,6 +66,7 @@ internal static class Program
             RunTest("Wave6FHardeningRegressions", TestWave6FHardeningRegressions);
             RunTest("Wave6HHardeningRegressions", TestWave6HHardeningRegressions);
             RunTest("Wave6JHardeningRegressions", TestWave6JHardeningRegressions);
+            RunTest("Wave6LHardeningRegressions", TestWave6LHardeningRegressions);
 
         if (s_failedCount > 0)
         {
@@ -2669,5 +2670,120 @@ internal static class Program
             catch (InvalidDataException) { threw = true; }
             Assert(threw, $"SimSaveSerializer must reject valid-CRC corrupt save case '{rejectReasons[ri]}'.");
         }
+    }
+
+    private static void TestWave6LHardeningRegressions()
+    {
+        // 1. Zero free-resource place/demolish exploit across M8 & Sandbox
+        SimulationWorld sb = new(20260640UL, enableM8: true);
+        sb.PopulateSandboxMetropolisScenario();
+        float sbSteel0 = sb.Economy.Steel;
+        EntityId core = sb.FindBuildingAtTile(0, 0, 1);
+        Assert(!sb.FindBuildingAtTile(48, 48, 1).IsValid, "Sandbox tile (48,48) must be empty before placement test.");
+        sb.EnqueueCommand(SimCommand.PlaceBuilding(48, 48, (ushort)VisualKind.BuildingHousing, districtId: 0));
+        sb.StepFixedTicks(1);
+        EntityId placed = sb.FindBuildingAtTile(48, 48, 1);
+        Assert(placed.IsValid && placed != core, "Sandbox player placement must create housing.");
+        Assert(sb.Economy.Steel <= sbSteel0 - 24.9f, $"Sandbox player placement must deduct real Steel (before={sbSteel0:F1}, after={sb.Economy.Steel:F1}).");
+        Assert(sb.DemolishBuildingImmediate(placed), "Demolish must remove placed housing.");
+        Assert(sb.Economy.Steel <= sbSteel0 - 12.0f, "Place + demolish must never yield net free Steel.");
+
+        // 2. Garrisoned citizen immunity + Bunker GarrisonCount decrement on death
+        SimulationWorld gw = new(20260641UL, enableM1: true, enableM2: true, enableM5: true);
+        EntityId bnk = gw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        EntityId sol = gw.SpawnCitizen(0f, 0f, CitizenClass.Soldier);
+        gw.CitizenRoutines.Add(sol, new CitizenRoutineComponent { Phase = RoutinePhase.Garrisoned, WorkplaceEntity = bnk, HomeEntity = bnk });
+        gw.CombatUnits.Add(sol, new CombatUnitComponent { FactionId = 0, IsMilitarySelectable = 1, MaxHp = 85f, CurrentHp = 85f, AttackDamage = 11f, AttackRange = 12f, AttackCooldown = 0.8f, Ammo = 20f, MaxAmmo = 20f, Armor = ArmorClass.Light });
+        gw.CombatUnits.GetRef(bnk).GarrisonCount = 1;
+        EntityId fire = gw.Entities.Create();
+        gw.Transforms.Add(fire, new SimTransform2D { PrevX = 0f, PrevY = 0f, CurrX = 0f, CurrY = 0f });
+        gw.ChemicalFires.Add(fire, new ChemicalFireComponent { RemainingSeconds = 10f, InitialSeconds = 10f, RadiusTiles = 6, SmokeRadiusTiles = 6, HeatOutput = 40f, SourceDieselVolume = 20f });
+        float hpBefore = gw.CombatUnits.GetRef(sol).CurrentHp;
+        gw.StepFixedTicks(10);
+        Assert(gw.CombatUnits.Has(sol) && MathF.Abs(gw.CombatUnits.GetRef(sol).CurrentHp - hpBefore) < 0.01f, "Garrisoned citizen must be immune to chemical fires.");
+        gw.DestroyEntityAndComponents(sol);
+        Assert(gw.CombatUnits.GetRef(bnk).GarrisonCount == 0, "Destroying garrisoned citizen must decrement Bunker GarrisonCount.");
+
+        // 3. Artillery does not double-hit Bunkers (34f once, not 34f+28f)
+        SimulationWorld aw = new(20260642UL, enableM1: true, enableM2: true, enableM5: true);
+        EntityId bnkT = aw.SpawnBuilding(20, 0, (ushort)VisualKind.BuildingBunker, 0, factionId: 0);
+        float bHp0 = aw.Buildings.GetRef(bnkT).CurrentHp;
+        EntityId art = aw.Entities.Create();
+        aw.Transforms.Add(art, new SimTransform2D { PrevX = 0f, PrevY = 0f, CurrX = 0f, CurrY = 0f });
+        aw.Vehicles.Add(art, new VehicleComponent { MaxFuel = 120f, Fuel = 120f, FuelType = FluidType.AdditiveDiesel, Active = 1 });
+        aw.M5UnitKinds.Add(art, new M5UnitKindComponent { Kind = VisualKind.VehicleArtillery });
+        aw.CombatUnits.Add(art, new CombatUnitComponent { FactionId = 2, MaxHp = 200f, CurrentHp = 200f, AttackDamage = 28f, AttackRange = 30f, AttackCooldown = 1f, Ammo = 10f, MaxAmmo = 10f });
+        aw.Artilleries.Add(art, new ArtilleryComponent { FactionId = 2, DispersionRadius = 0f, AmmoPerSalvo = 1f, SalvoCooldown = 2f, SalvoTimer = 0.01f, HasFireMission = 1, FireMissionX = 20f, FireMissionY = 0f });
+        aw.StepFixedTicks(2);
+        float dealt = bHp0 - aw.Buildings.GetRef(bnkT).CurrentHp;
+        Assert(MathF.Abs(dealt - 28f) < 0.5f, $"Artillery must hit Bunker once (28.0 dmg, not 62.0 double-hit), got {dealt:F1}.");
+
+        // 4. TrainingCenter Progress resets to 0 on release & Militia excluded from training
+        SimulationWorld tw = new(20260643UL, enableM1: true, enableM2: true, enableM3: true);
+        EntityId tcEnt = tw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingTechSchool, 0, factionId: 0);
+        EntityId tr = tw.SpawnCitizen(0f, 0f, CitizenClass.Worker);
+        tw.CitizenRoutines.Add(tr, new CitizenRoutineComponent { Phase = RoutinePhase.Training, WorkplaceEntity = tcEnt });
+        tw.TrainingCenters.GetRef(tcEnt).TraineeEntity = tr;
+        tw.TrainingCenters.GetRef(tcEnt).Progress = 42f;
+        tw.DestroyEntityAndComponents(tr);
+        Assert(tw.TrainingCenters.GetRef(tcEnt).Progress == 0f && !tw.TrainingCenters.GetRef(tcEnt).TraineeEntity.IsValid,
+            "Destroying trainee must clear TrainingCenter TraineeEntity and reset Progress to 0.");
+
+        // 5. Per-pipe heated thaw works below -20C ambient when local temp >= -18C
+        SimulationWorld pw = new(20260644UL, enableM1: true, enableM2: true);
+        pw.EnqueueCommand(SimCommand.SetAmbientTemp(-32f));
+        pw.StepFixedTicks(1);
+        EntityId pipe = pw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHeatedPipe, 0, factionId: 0);
+        pw.PipeNodes.GetRef(pipe).IsGelified = 1;
+        pw.PipeNodes.GetRef(pipe).ThawProgress = 0f;
+        pw.HeatEmitters.Add(pw.SpawnBuilding(2, 0, (ushort)VisualKind.BuildingBoiler, 0, factionId: 0), new HeatEmitterComponent { HeatOutput = 60f, RadiusTiles = 16, Active = 1 });
+        pw.Chunks.GetOrCreateChunk(new ChunkCoord(0, 0)).DirtyThermal = true;
+        pw.StepFixedTicks(8);
+        Assert(pw.PipeNodes.GetRef(pipe).ThawProgress > 0f || pw.PipeNodes.GetRef(pipe).IsGelified == 0,
+            "Heated pipe near Boiler must thaw even when ambient < -20C.");
+
+        // 6. Diplomacy truce spam blocked >180s
+        SimulationWorld dw = new(20260645UL, enableM5: true);
+        dw.PopulateM5FrontierWarScenario();
+        dw.Economy.Chemicals = 500f; dw.Economy.Steel = 500f;
+        dw.FactionDiplomacy[2].Status = DiplomacyStatus.Truce;
+        dw.FactionDiplomacy[2].TruceRemainingSeconds = 220f;
+        Assert(!M5WarfareAndDiplomacySystem.IssueDiplomacyAction(dw, 2, 2), "Truce spam must be rejected when TruceRemainingSeconds > 180s.");
+
+        // 7. M8 DifficultyMode.Ironman applies cold offset / multipliers
+        SimulationWorld m8s = new(20260646UL, enableM8: true);
+        m8s.PopulateM8InfiniteFrontierScenario(DifficultyMode.Standard);
+        SimulationWorld m8i = new(20260646UL, enableM8: true);
+        m8i.PopulateM8InfiniteFrontierScenario(DifficultyMode.Ironman);
+        Assert(m8i.Difficulty == DifficultyMode.Ironman && m8i.Economy.Steel < m8s.Economy.Steel && m8i.AmbientTempC < m8s.AmbientTempC,
+            $"Ironman M8 must apply lower Steel & colder ambient (std={m8s.Economy.Steel:F0}/{m8s.AmbientTempC:F1}, iron={m8i.Economy.Steel:F0}/{m8i.AmbientTempC:F1}).");
+
+        // 8. v4 rejects invalid DualFactory queue kind, Building.DefId, HP > MaxHp, AlertKind
+        string[] cases = new[] { "bad_queue", "bad_defid", "bad_hp", "bad_alert" };
+        for (int ci = 0; ci < cases.Length; ci++)
+        {
+            SimulationWorld bad = new(20260650UL + (ulong)ci, enableM1: true, enableM2: true, enableM3: true, enableM5: true);
+            EntityId h = bad.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingHousing, 0, factionId: 0);
+            EntityId d = bad.SpawnBuilding(8, 0, (ushort)VisualKind.BuildingDualFactory, 0, factionId: 0);
+            switch (ci)
+            {
+                case 0: bad.DualFactories.GetRef(d).QueuedUnitKind = 99; break;
+                case 1: bad.Buildings.GetRef(h).DefId = 255; break;
+                case 2: bad.Buildings.GetRef(h).CurrentHp = bad.Buildings.GetRef(h).MaxHp + 50f; break;
+                case 3: bad.Economy.AlertCount = 1; bad.Economy.Alerts[0] = new AlertEntry { Severity = AlertSeverity.Warning, Kind = (AlertKind)99 }; break;
+            }
+            bool threw = false;
+            try { _ = SimSaveSerializer.LoadFromBytes(SimSaveSerializer.SaveToBytes(bad)); }
+            catch (InvalidDataException) { threw = true; }
+            Assert(threw, $"v4 save must reject corrupt case '{cases[ci]}'.");
+        }
+
+        // 9. ComputeStateHash sensitivity on newly hashed mutable field
+        SimulationWorld hw = new(20260660UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true);
+        EntityId hb = hw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBoiler, 0, factionId: 0);
+        ulong hashA = hw.ComputeStateHash();
+        hw.DieselReservoirs.GetRef(hb).MaxVolume += 5f;
+        ulong hashB = hw.ComputeStateHash();
+        Assert(hashA != hashB, "ComputeStateHash must reflect DieselReservoir MaxVolume changes.");
     }
 }

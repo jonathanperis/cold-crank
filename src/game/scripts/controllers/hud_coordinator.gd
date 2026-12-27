@@ -22,7 +22,10 @@ var confirm_allow_cancel: bool = true
 var _confirm_yes_btn: Button = null
 var _confirm_no_btn: Button = null
 var _confirm_callback: Callable = Callable()
+var _pre_confirm_focus: Control = null
+var _pre_sys_focus: Control = null
 var _sys_resume_btn: Button = null
+var _alert_bucket1_key: String = "UI_ALERT_TAG_RAID"
 var _title_fw_btn: Button = null
 var _outcome_restart_btn: Button = null
 var _prev_outcome_visible: bool = false
@@ -249,6 +252,7 @@ func _set_btn_active(key: String, btn: Button, active: bool, accent: Color, bg_m
 func _build_hud_theme(font_semi: Font, font_bold: Font) -> Theme:
 	var t := Theme.new()
 	if font_semi != null: t.default_font = font_semi
+	t.set_font_size("font_size", "Button", 12)
 	var le_n := StyleBoxFlat.new()
 	le_n.bg_color = Color(0.04, 0.05, 0.068, 0.98); le_n.border_color = Color(0.34, 0.40, 0.48, 1.0)
 	le_n.set_border_width_all(1); le_n.border_width_top = 2; le_n.set_corner_radius_all(2)
@@ -368,8 +372,8 @@ func _build_hud() -> void:
 	box_rect_ui.add_theme_stylebox_override("panel", box_style); box_rect_ui.visible = false
 	gameplay_root.add_child(box_rect_ui)
 
-	var metal_panel_sb := _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 26, 22, 16)
-	var metal_amber_sb := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 22, 16)
+	var metal_panel_sb := _make_metal_stylebox("res://assets/ui/panel_metal_9slice.png", 26, 26, 20)
+	var metal_amber_sb := _make_metal_stylebox("res://assets/ui/panel_metal_amber.png", 26, 26, 20)
 
 	var res_script := load("res://scripts/ui/hud_resource_console.gd") as Script
 	if res_script != null:
@@ -377,7 +381,7 @@ func _build_hud() -> void:
 		gameplay_root.add_child(res_console)
 
 	voices_btn = Button.new()
-	voices_btn.position = Vector2(10, 108); voices_btn.size = Vector2(320, 26)
+	voices_btn.position = Vector2(10, 108); voices_btn.size = Vector2(320, 32)
 	voices_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT; voices_btn.clip_text = true
 	voices_btn.focus_mode = Control.FOCUS_ALL
 	voices_btn.add_theme_font_size_override("font_size", 12)
@@ -392,7 +396,7 @@ func _build_hud() -> void:
 	voices_btn.add_theme_color_override("font_color", Color(0.98, 0.88, 0.68))
 	voices_btn.visible = false
 	voices_led = ColorRect.new(); voices_led.color = main.AMBER
-	voices_led.position = Vector2(8, 10); voices_led.size = Vector2(6, 6); voices_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	voices_led.position = Vector2(8, 13); voices_led.size = Vector2(6, 6); voices_led.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	voices_btn.add_child(voices_led)
 	voices_btn.pressed.connect(func():
 		_sfx_click()
@@ -514,14 +518,14 @@ func _build_hud() -> void:
 	milestones_panel.visible = false; gameplay_root.add_child(milestones_panel)
 	var ms_vbox := VBoxContainer.new(); ms_vbox.add_theme_constant_override("separation", 6); milestones_panel.add_child(ms_vbox)
 	ms_vbox.add_child(_make_modal_header("SIM_MS_TITLE", main.AMBER, func(): milestones_open = false, font_bold))
-	var ms_scroll := ScrollContainer.new(); ms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ms_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS; ms_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ms_vbox.add_child(ms_scroll)
+	var ms_scroll := ScrollContainer.new(); ms_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ms_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO; ms_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ms_vbox.add_child(ms_scroll)
 	milestones_text = Label.new(); milestones_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; milestones_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; milestones_text.add_theme_font_size_override("font_size", 12); milestones_text.add_theme_color_override("font_color", main.SNOW_TEXT); ms_scroll.add_child(milestones_text)
 
 	diplo_panel = PanelContainer.new(); diplo_panel.add_theme_stylebox_override("panel", metal_panel_sb)
 	diplo_panel.visible = false; gameplay_root.add_child(diplo_panel)
 	var dip_vbox := VBoxContainer.new(); dip_vbox.add_theme_constant_override("separation", 6); diplo_panel.add_child(dip_vbox)
 	dip_vbox.add_child(_make_modal_header("UI_DIPLO_TITLE", main.CYAN, func(): diplo_open = false, font_bold))
-	var dip_scroll := ScrollContainer.new(); dip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS; dip_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dip_vbox.add_child(dip_scroll)
+	var dip_scroll := ScrollContainer.new(); dip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; dip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO; dip_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dip_vbox.add_child(dip_scroll)
 	var dip_inner := VBoxContainer.new(); dip_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL; dip_inner.add_theme_constant_override("separation", 5); dip_scroll.add_child(dip_inner)
 	diplo_text = Label.new(); diplo_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; diplo_text.add_theme_font_size_override("font_size", 12); diplo_text.add_theme_color_override("font_color", main.SNOW_TEXT); dip_inner.add_child(diplo_text)
 	_diplo_btns.clear()
@@ -559,7 +563,7 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	onboarding_panel.visible = false; gameplay_root.add_child(onboarding_panel)
 	var ob_vbox := VBoxContainer.new(); ob_vbox.add_theme_constant_override("separation", 4); onboarding_panel.add_child(ob_vbox)
 	ob_vbox.add_child(_make_modal_header("UI_CHECKLIST_TITLE", main.CYAN, func(): onboarding_dismissed = true, font_bold))
-	var ob_scroll := ScrollContainer.new(); ob_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ob_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ob_vbox.add_child(ob_scroll)
+	var ob_scroll := ScrollContainer.new(); ob_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; ob_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO; ob_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; ob_vbox.add_child(ob_scroll)
 	onboarding_steps_lbl = Label.new(); onboarding_steps_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; onboarding_steps_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	onboarding_steps_lbl.add_theme_font_size_override("font_size", 12); onboarding_steps_lbl.add_theme_color_override("font_color", main.SNOW_TEXT)
 	ob_scroll.add_child(onboarding_steps_lbl)
@@ -595,12 +599,12 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	var dv := VBoxContainer.new(); dv.add_theme_constant_override("separation", 5); district_panel.add_child(dv)
 	dv.add_child(_make_modal_header("UI_DISTRICT_TITLE", main.CYAN, func(): district_open = false, font_bold))
 	var dnav := HBoxContainer.new(); dnav.add_theme_constant_override("separation", 6); dv.add_child(dnav)
-	var dprev := Button.new(); dprev.text = "<"; dprev.custom_minimum_size = Vector2(32, 28); _apply_metal_btn(dprev)
+	var dprev := Button.new(); dprev.text = "<"; dprev.custom_minimum_size = Vector2(32, 32); _apply_metal_btn(dprev)
 	dprev.pressed.connect(func(): _sfx_click(); active_district = (active_district + 7) % 8; refresh_hud()); dnav.add_child(dprev)
 	var d_scroll := ScrollContainer.new(); d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; d_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL; d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL; dnav.add_child(d_scroll)
 	district_text = Label.new(); district_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; district_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	district_text.add_theme_font_size_override("font_size", 12); district_text.add_theme_color_override("font_color", main.SNOW_TEXT); d_scroll.add_child(district_text)
-	var dnext := Button.new(); dnext.text = ">"; dnext.custom_minimum_size = Vector2(32, 28); _apply_metal_btn(dnext)
+	var dnext := Button.new(); dnext.text = ">"; dnext.custom_minimum_size = Vector2(32, 32); _apply_metal_btn(dnext)
 	dnext.pressed.connect(func(): _sfx_click(); active_district = (active_district + 1) % 8; refresh_hud()); dnav.add_child(dnext)
 	var dbtns := HBoxContainer.new(); dbtns.add_theme_constant_override("separation", 4); dbtns.alignment = BoxContainer.ALIGNMENT_CENTER; dv.add_child(dbtns)
 	var dprio := Button.new(); dprio.text = tr("UI_BTN_PRIORITY"); dprio.add_theme_font_size_override("font_size", 11); _apply_metal_btn(dprio)
@@ -629,10 +633,41 @@ func _build_wave3_panels(metal_panel_sb: StyleBox, metal_amber_sb: StyleBox, fon
 	overlay_legend_panel.add_child(overlay_legend_label)
 
 
+func _restore_focus(ctrl: Control) -> void:
+	if ctrl != null and is_instance_valid(ctrl) and ctrl.is_visible_in_tree():
+		ctrl.grab_focus()
+
+
+func restore_pre_system_focus() -> void:
+	var prev := _pre_sys_focus
+	_pre_sys_focus = null
+	_restore_focus(prev)
+
+
+func capture_pre_system_focus() -> void:
+	var vp := main.get_viewport() if main != null else null
+	_pre_sys_focus = vp.gui_get_focus_owner() if vp != null else null
+
+
+func close_confirm_modal(run_callback: bool) -> void:
+	var cb := _confirm_callback
+	_confirm_callback = Callable()
+	if confirm_overlay != null:
+		confirm_overlay.visible = false
+	var prev := _pre_confirm_focus
+	_pre_confirm_focus = null
+	if run_callback and cb.is_valid():
+		cb.call()
+	if confirm_overlay == null or not confirm_overlay.visible:
+		_restore_focus(prev)
+
+
 func request_confirm(message: String, on_yes: Callable, allow_cancel: bool = true) -> void:
 	if confirm_overlay == null:
 		on_yes.call()
 		return
+	var vp := main.get_viewport() if main != null else null
+	_pre_confirm_focus = vp.gui_get_focus_owner() if vp != null else null
 	confirm_allow_cancel = allow_cancel
 	confirm_label.text = message
 	_confirm_callback = on_yes
@@ -682,7 +717,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	var saves_hdr := HBoxContainer.new(); saves_hdr.add_theme_constant_override("separation", 8); sys_vbox.add_child(saves_hdr)
 	var saves_lbl := Label.new(); saves_lbl.text = tr("UI_SYS_SAVES"); saves_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; saves_lbl.add_theme_font_size_override("font_size", 12); saves_lbl.add_theme_color_override("font_color", main.CYAN); saves_hdr.add_child(saves_lbl)
 	_locale_labels["UI_SYS_SAVES"] = saves_lbl
-	_autosave_load_btn = Button.new(); _autosave_load_btn.text = tr("UI_SYS_LOAD_AUTOSAVE"); _autosave_load_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(_autosave_load_btn, main.CYAN, 0.16, 8, 3)
+	_autosave_load_btn = Button.new(); _autosave_load_btn.text = tr("UI_SYS_LOAD_AUTOSAVE"); _autosave_load_btn.custom_minimum_size = Vector2(0, 32); _autosave_load_btn.add_theme_font_size_override("font_size", 12); _apply_accent_btn(_autosave_load_btn, main.CYAN, 0.16, 8, 4)
 	_locale_btns["UI_SYS_LOAD_AUTOSAVE"] = _autosave_load_btn
 	_autosave_load_btn.pressed.connect(func(): _sfx_click(); request_confirm(tr("UI_CONFIRM_LOAD_AUTO"), func(): main.session_ctrl.load_latest_autosave()))
 	saves_hdr.add_child(_autosave_load_btn)
@@ -792,7 +827,7 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	var lang_lbl := Label.new(); lang_lbl.text = tr("UI_SYS_LANGUAGE"); lang_lbl.add_theme_font_size_override("font_size", 12); lang_lbl.add_theme_color_override("font_color", main.CYAN); lang_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lang_row.add_child(lang_lbl)
 	_locale_labels["UI_SYS_LANGUAGE"] = lang_lbl
 	locale_btn = OptionButton.new()
-	locale_btn.custom_minimum_size = Vector2(180, 30)
+	locale_btn.custom_minimum_size = Vector2(180, 32)
 	var locales := TranslationServer.get_loaded_locales()
 	if locales.is_empty(): locales = PackedStringArray(["en"])
 	var loc_names := {"en": "English (EN)", "pt_BR": "Português (BR)", "es": "Español (ES)", "de": "Deutsch (DE)"}
@@ -833,15 +868,13 @@ func _build_system_modal(hud_theme: Theme, sys_style: StyleBox, font_bold: Font)
 	_locale_btns["UI_CONFIRM_YES"] = cyes
 	cyes.pressed.connect(func():
 		_sfx_confirm()
-		confirm_overlay.visible = false
-		if _confirm_callback.is_valid():
-			_confirm_callback.call()
+		close_confirm_modal(true)
 	)
 	crow.add_child(cyes)
 	var cno := Button.new(); cno.text = tr("UI_CONFIRM_NO"); _apply_metal_btn(cno)
 	_confirm_no_btn = cno
 	_locale_btns["UI_CONFIRM_NO"] = cno
-	cno.pressed.connect(func(): _sfx_click(); confirm_overlay.visible = false; _confirm_callback = Callable())
+	cno.pressed.connect(func(): _sfx_click(); close_confirm_modal(false))
 	crow.add_child(cno)
 
 	toast_label = Label.new()
@@ -990,29 +1023,29 @@ func _build_dock(_font_bold: Font) -> void:
 		inspect_row.add_child(inspector_label)
 
 	valve_btns.clear()
-	var valve_btn := Button.new(); valve_btn.text = tr("UI_BTN_OPEN_CLOSE"); _apply_accent_btn(valve_btn, main.CYAN, 0.20, 8, 5)
+	var valve_btn := Button.new(); valve_btn.text = tr("UI_BTN_OPEN_CLOSE"); valve_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(valve_btn, main.CYAN, 0.20, 6, 4)
 	_locale_btns["UI_BTN_OPEN_CLOSE"] = valve_btn
 	valve_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0:
 			_sfx_click(); main.sim.toggle_valve_open(main.input_ctrl.selected_entity_raw); main.world_renderer.overlay_dirty = true
 	); inspect_row.add_child(valve_btn); valve_btns.append(valve_btn)
-	var prio_btn := Button.new(); prio_btn.text = tr("UI_BTN_PRIORITY"); _apply_metal_btn(prio_btn)
+	var prio_btn := Button.new(); prio_btn.text = tr("UI_BTN_PRIORITY"); prio_btn.add_theme_font_size_override("font_size", 11); _apply_metal_btn(prio_btn)
 	_locale_btns["UI_BTN_PRIORITY"] = prio_btn
 	prio_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0: _sfx_click(); main.sim.cycle_valve_priority(main.input_ctrl.selected_entity_raw)
 	); inspect_row.add_child(prio_btn); valve_btns.append(prio_btn)
-	var fluid_btn := Button.new(); fluid_btn.text = tr("UI_BTN_FLUID"); _apply_accent_btn(fluid_btn, main.CYAN, 0.20, 8, 5)
+	var fluid_btn := Button.new(); fluid_btn.text = tr("UI_BTN_FLUID"); fluid_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(fluid_btn, main.CYAN, 0.20, 6, 4)
 	_locale_btns["UI_BTN_FLUID"] = fluid_btn
 	fluid_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0:
 			_sfx_click(); main.sim.cycle_valve_fluid(main.input_ctrl.selected_entity_raw); main.world_renderer.overlay_dirty = true
 	); inspect_row.add_child(fluid_btn); valve_btns.append(fluid_btn)
-	var shift_btn := Button.new(); shift_btn.text = tr("UI_BTN_SHIFT"); _apply_accent_btn(shift_btn, main.AMBER, 0.20, 8, 5)
+	var shift_btn := Button.new(); shift_btn.text = tr("UI_BTN_SHIFT"); shift_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(shift_btn, main.AMBER, 0.20, 6, 4)
 	_locale_btns["UI_BTN_SHIFT"] = shift_btn
 	shift_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0: _sfx_click(); main.sim.cycle_building_shift_mode(main.input_ctrl.selected_entity_raw)
 	); inspect_row.add_child(shift_btn); valve_btns.append(shift_btn)
-	var purge_btn := Button.new(); purge_btn.text = tr("UI_BTN_PURGE"); _apply_accent_btn(purge_btn, main.CYAN, 0.22, 8, 5)
+	var purge_btn := Button.new(); purge_btn.text = tr("UI_BTN_PURGE"); purge_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(purge_btn, main.CYAN, 0.22, 6, 4)
 	_locale_btns["UI_BTN_PURGE"] = purge_btn
 	purge_btn.pressed.connect(func():
 		_sfx_click(); main.sim.trigger_engineer_purge(main.input_ctrl.selected_entity_raw); main.world_renderer.overlay_dirty = true
@@ -1020,7 +1053,7 @@ func _build_dock(_font_bold: Font) -> void:
 
 	ruin_btns.clear()
 	for rs in [["UI_BTN_RECONSTRUCT", 0, main.CYAN], ["UI_BTN_CANNIBALIZE", 1, main.RED], ["UI_BTN_FORTIFY", 2, Color(0.36, 0.88, 0.56)]]:
-		var rb := Button.new(); rb.text = tr(rs[0]); _apply_accent_btn(rb, rs[2], 0.20, 8, 5); var rd_code: int = rs[1]
+		var rb := Button.new(); rb.text = tr(rs[0]); rb.add_theme_font_size_override("font_size", 11); _apply_accent_btn(rb, rs[2], 0.20, 6, 4); var rd_code: int = rs[1]
 		_locale_btns[rs[0]] = rb
 		rb.pressed.connect(func():
 			if main.input_ctrl.selected_entity_raw != 0:
@@ -1047,7 +1080,7 @@ func _build_dock(_font_bold: Font) -> void:
 				_sfx_error(); show_toast(tr("UI_TOAST_UNGARRISON_FAIL"))
 	); inspect_row.add_child(ungarr_btn); bunker_btns.append(ungarr_btn)
 
-	retool_btn = Button.new(); retool_btn.text = tr("UI_BTN_RETOOL"); _apply_accent_btn(retool_btn, main.AMBER, 0.22, 6, 4); retool_btn.visible = false
+	retool_btn = Button.new(); retool_btn.text = tr("UI_BTN_RETOOL"); retool_btn.add_theme_font_size_override("font_size", 11); _apply_accent_btn(retool_btn, main.AMBER, 0.22, 6, 4); retool_btn.visible = false
 	_locale_btns["UI_BTN_RETOOL"] = retool_btn
 	retool_btn.pressed.connect(func():
 		if main.input_ctrl.selected_entity_raw != 0: _sfx_click(); main.sim.toggle_dual_factory_retool(main.input_ctrl.selected_entity_raw)
@@ -1114,7 +1147,7 @@ func _build_dock(_font_bold: Font) -> void:
 			show_toast(tr("UI_TOAST_DIST_ASSIGN") % next_d)
 	); inspect_row.add_child(dist_assign_btn)
 
-	var insp_close_btn := Button.new(); insp_close_btn.text = "×"; insp_close_btn.custom_minimum_size = Vector2(32, 26); insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var insp_close_btn := Button.new(); insp_close_btn.text = "×"; insp_close_btn.custom_minimum_size = Vector2(32, 32); insp_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_apply_metal_btn(insp_close_btn); insp_close_btn.pressed.connect(func(): _sfx_click(); main.input_ctrl.clear_selection())
 	if build_dock != null and build_dock.inspect_header_row != null:
 		build_dock.inspect_header_row.add_child(insp_close_btn)
@@ -1243,7 +1276,7 @@ func relayout_hud() -> void:
 	var voices_top := 4.0 + res_h + 4.0
 	if voices_btn != null:
 		voices_btn.position = Vector2(8.0, voices_top)
-		voices_btn.size = Vector2(minf(330.0, vp.x * 0.40), 26.0)
+		voices_btn.size = Vector2(minf(330.0, vp.x * 0.40), 32.0)
 
 	# Alert badges right-aligned below tr_panel
 	var alert_s := clampf(top_s, 0.72, 1.0)
@@ -1261,7 +1294,7 @@ func relayout_hud() -> void:
 		overlay_legend_panel.size = Vector2(leg_w, 32.0)
 
 	# Left drawer column (strictly below voices ribbon and above radar)
-	var left_top := voices_top + 32.0
+	var left_top := voices_top + 36.0
 	var left_bot := maxf(left_top + 80.0, vp.y - rad_h - 14.0)
 	var left_avail := left_bot - left_top
 	var left_w := minf(364.0, maxf(230.0, vp.x * 0.34))
@@ -1269,7 +1302,9 @@ func relayout_hud() -> void:
 		citizen_panel.position = Vector2(8.0, left_top)
 		citizen_panel.size = Vector2(left_w, clampf(left_avail, 120.0, 264.0))
 	if onboarding_panel != null:
-		var ob_h := clampf(left_avail, 110.0, 140.0)
+		if district_panel != null and district_panel.visible and left_avail < 260.0:
+			onboarding_panel.visible = false
+		var ob_h := clampf(left_avail, 110.0, 168.0)
 		onboarding_panel.position = Vector2(8.0, left_top)
 		onboarding_panel.size = Vector2(minf(342.0, left_w), ob_h)
 	if district_panel != null:
@@ -1333,7 +1368,7 @@ func relayout_hud() -> void:
 	# Modals clamped inside viewport (with ScrollContainer handling overflow cleanly)
 	if system_panel != null:
 		var sw := minf(570.0, vp.x - 32.0)
-		var sh := minf(592.0, vp.y - 32.0)
+		var sh := minf(604.0, vp.y - 24.0)
 		system_panel.position = Vector2((vp.x - sw) * 0.5, (vp.y - sh) * 0.5)
 		system_panel.size = Vector2(sw, sh)
 	if title_panel != null:
@@ -1396,7 +1431,8 @@ func tick_hud(delta: float) -> void:
 			_modal_status_timer -= delta
 			if _modal_status_timer <= 0.0:
 				modal_status_lbl.visible = false
-	alert_pulse_t += delta
+	if main.sim == null or main.sim.get_speed() > 0:
+		alert_pulse_t += delta
 	for ai in range(alert_wrappers.size()):
 		var aw: Control = alert_wrappers[ai]
 		if aw.visible:
@@ -1533,6 +1569,9 @@ func refresh_hud() -> void:
 		var show_raid := false
 		var show_fuel := false
 		var has_fuel_alert := false
+		var has_raid_ak := false
+		var has_fire_ak := false
+		var has_radar_ak := false
 		var tips: Array[PackedStringArray] = [PackedStringArray(), PackedStringArray(), PackedStringArray()]
 		_alert_targets = [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
 		_alert_has_target = [false, false, false]
@@ -1552,6 +1591,9 @@ func refresh_hud() -> void:
 					_alert_targets[1] = tpos
 					_alert_has_target[1] = true
 				show_raid = true
+				if ak in [15, 19, 21]: has_raid_ak = true
+				elif ak == 17: has_fire_ak = true
+				elif ak in [14, 26]: has_radar_ak = true
 				tips[1].append(txt)
 			elif ak in [4, 5, 6, 7, 8, 11, 12, 18, 20, 22, 23, 24, 27]:
 				if not show_fuel:
@@ -1561,11 +1603,13 @@ func refresh_hud() -> void:
 				if ak in [6, 7, 12]:
 					has_fuel_alert = true
 				tips[2].append(txt)
+		_alert_bucket1_key = "UI_ALERT_TAG_RAID" if has_raid_ak else ("UI_ALERT_TAG_FIRE" if has_fire_ak else ("UI_ALERT_TAG_RADAR" if has_radar_ak else "UI_ALERT_TAG_ALERT"))
 		var tag2_key := "UI_ALERT_TAG_FUEL" if has_fuel_alert else "UI_ALERT_TAG_LOGI"
 		if _alert_tag_labels.size() >= 3:
+			_alert_tag_labels[1].text = tr(_alert_bucket1_key)
 			_alert_tag_labels[2].text = tr(tag2_key)
 		alert_wrappers[0].visible = show_crank; alert_badges[0].tooltip_text = "\n".join(tips[0]) if not tips[0].is_empty() else tr("UI_ALERT_TAG_CRANK")
-		alert_wrappers[1].visible = show_raid; alert_badges[1].tooltip_text = "\n".join(tips[1]) if not tips[1].is_empty() else tr("UI_ALERT_TAG_RAID")
+		alert_wrappers[1].visible = show_raid; alert_badges[1].tooltip_text = "\n".join(tips[1]) if not tips[1].is_empty() else tr(_alert_bucket1_key)
 		alert_wrappers[2].visible = show_fuel; alert_badges[2].tooltip_text = "\n".join(tips[2]) if not tips[2].is_empty() else tr(tag2_key)
 
 	var sel_raw: int = main.input_ctrl.selected_entity_raw
@@ -1579,8 +1623,10 @@ func refresh_hud() -> void:
 	var is_ruin: bool = inspecting and ekind == 3
 	var is_dual: bool = inspecting and ekind == 4
 	var is_valve: bool = inspecting and ekind == 5
+	var is_garage: bool = inspecting and sel_def_id == 27
 	var is_station: bool = inspecting and sel_def_id == 43
 	var is_bunker: bool = inspecting and sel_def_id == 7
+	var t3_unlocked: bool = main.sim.is_building_unlocked(43)
 	var unit_mode: bool = has_squad or is_vehicle
 	var dock_inspect: bool = has_squad or (inspecting and not is_citizen)
 	var active_b_kind := int(main.input_ctrl.get_active_build_item()["kind"]) if main.input_ctrl.build_mode else -1
@@ -1605,12 +1651,18 @@ func refresh_hud() -> void:
 		else:
 			inspector_label.text = insp_txt
 		for vi in range(valve_btns.size()):
-			valve_btns[vi].visible = false if unit_mode else (is_valve if vi < 3 else (not is_ruin and not is_dual and not is_station and not is_bunker))
+			valve_btns[vi].visible = false if unit_mode else (is_valve if vi < 3 else (not is_ruin and not is_dual and not is_garage and not is_station and not is_bunker))
 		for rb in ruin_btns: rb.visible = is_ruin and not unit_mode
 		for bb in bunker_btns: bb.visible = is_bunker and not unit_mode
 		if retool_btn != null: retool_btn.visible = is_dual and not unit_mode
-		for qb in dual_queue_btns: qb.visible = is_dual and not unit_mode
-		if train_queue_btn != null: train_queue_btn.visible = is_station and not unit_mode
+		for qi in range(dual_queue_btns.size()):
+			var qb: Button = dual_queue_btns[qi]
+			qb.visible = ((is_dual or is_garage) if qi == 0 else is_dual) and not unit_mode
+			if qi >= 3:
+				qb.disabled = not t3_unlocked
+		if train_queue_btn != null:
+			train_queue_btn.visible = is_station and not unit_mode
+			train_queue_btn.disabled = not t3_unlocked
 		for uci in range(unit_cmd_btns.size()):
 			var ub: Button = unit_cmd_btns[uci]
 			ub.visible = (has_squad if uci != 3 else (is_vehicle or has_squad))
@@ -1618,7 +1670,9 @@ func refresh_hud() -> void:
 
 	var ob: PackedFloat32Array = main.sim.get_onboarding_status()
 	if onboarding_panel != null:
-		var show_ob: bool = ob.size() >= 7 and int(ob[1]) == 1 and int(ob[0]) < 4 and not onboarding_dismissed and not is_citizen and not title_open and not system_open
+		var dist_vis: bool = (district_open or int(main.input_ctrl.overlay_mode) == 5) and not is_citizen and not title_open and not system_open
+		var left_h := (gameplay_root.get_viewport_rect().size.y - 260.0) if gameplay_root != null else 400.0
+		var show_ob: bool = ob.size() >= 7 and int(ob[1]) == 1 and int(ob[0]) < 4 and not onboarding_dismissed and not is_citizen and not title_open and not system_open and not (dist_vis and left_h < 420.0)
 		onboarding_panel.visible = show_ob
 		if show_ob and onboarding_steps_lbl != null:
 			var st := int(ob[0])
@@ -1754,7 +1808,7 @@ func apply_locale(locale_code: String) -> void:
 	if menu_btn != null: menu_btn.text = tr("UI_MENU_BTN")
 	if _alert_tag_labels.size() >= 3:
 		_alert_tag_labels[0].text = tr("UI_ALERT_TAG_CRANK")
-		_alert_tag_labels[1].text = tr("UI_ALERT_TAG_RAID")
+		_alert_tag_labels[1].text = tr(_alert_bucket1_key)
 		_alert_tag_labels[2].text = tr("UI_ALERT_TAG_FUEL")
 	for lk in _locale_labels.keys():
 		var lbl: Label = _locale_labels[lk]

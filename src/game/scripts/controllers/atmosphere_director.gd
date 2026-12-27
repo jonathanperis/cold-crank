@@ -237,14 +237,14 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 	var blizzard_factor := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 	if main._sun_light != null:
 		var base_energy := lerpf(0.32, 0.96, day_blend)
-		main._sun_light.light_energy = lerpf(base_energy, base_energy * 0.58, blizzard_factor)
+		main._sun_light.light_energy = lerpf(base_energy, base_energy * 0.36, blizzard_factor)
 		var base_col := Color(0.34, 0.46, 0.64).lerp(Color(0.88, 0.93, 0.98), day_blend)
-		main._sun_light.light_color = base_col.lerp(Color(0.54, 0.66, 0.78), blizzard_factor * 0.62)
+		main._sun_light.light_color = base_col.lerp(Color(0.38, 0.52, 0.72), blizzard_factor * 0.78)
 	if rim_light != null:
 		rim_light.light_energy = lerpf(0.22, 0.30, day_blend) + blizzard_factor * 0.08
 	if main._world_env != null and main._world_env.environment != null:
 		var env: Environment = main._world_env.environment
-		env.ambient_light_energy = lerpf(lerpf(0.20, 0.42, day_blend), 0.24, blizzard_factor)
+		env.ambient_light_energy = lerpf(lerpf(0.20, 0.42, day_blend), 0.16, blizzard_factor)
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial and (absf(day_blend - _last_sky_day) > 0.015 or absf(blizzard_factor - _last_sky_blizz) > 0.015):
 			_last_sky_day = day_blend
 			_last_sky_blizz = blizzard_factor
@@ -253,15 +253,15 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 			var hor_base := Color(0.16, 0.24, 0.34).lerp(Color(0.62, 0.72, 0.80), day_blend)
 			var gbot_base := Color(0.05, 0.08, 0.13).lerp(Color(0.22, 0.29, 0.36), day_blend)
 			var ghor_base := Color(0.14, 0.20, 0.28).lerp(Color(0.50, 0.60, 0.68), day_blend)
-			var storm_haze := Color(0.30, 0.38, 0.46)
-			sm.sky_top_color = top_base.lerp(storm_haze * 0.68, blizzard_factor * 0.70)
-			sm.sky_horizon_color = hor_base.lerp(storm_haze * 1.12, blizzard_factor * 0.75)
-			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.55, blizzard_factor * 0.60)
-			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.92, blizzard_factor * 0.70)
+			var storm_haze := Color(0.20, 0.28, 0.38)
+			sm.sky_top_color = top_base.lerp(storm_haze * 0.58, blizzard_factor * 0.76)
+			sm.sky_horizon_color = hor_base.lerp(storm_haze * 1.05, blizzard_factor * 0.80)
+			sm.ground_bottom_color = gbot_base.lerp(storm_haze * 0.48, blizzard_factor * 0.65)
+			sm.ground_horizon_color = ghor_base.lerp(storm_haze * 0.84, blizzard_factor * 0.75)
 		var fog_base := Color(0.16, 0.24, 0.36).lerp(Color(0.56, 0.66, 0.74), day_blend)
-		env.fog_light_color = fog_base.lerp(Color(0.28, 0.37, 0.48), blizzard_factor * 0.78)
-		env.fog_depth_begin = lerpf(24.0, 8.5, blizzard_factor)
-		env.fog_depth_end = lerpf(118.0, 62.0, blizzard_factor)
+		env.fog_light_color = fog_base.lerp(Color(0.20, 0.29, 0.42), blizzard_factor * 0.82)
+		env.fog_depth_begin = lerpf(24.0, 6.5, blizzard_factor)
+		env.fog_depth_end = lerpf(118.0, 44.0, blizzard_factor)
 
 	var wr = main.world_renderer
 	if wr.headlight_mat != null:
@@ -292,8 +292,10 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		blizzard_streaks.visible = show_streaks
 		blizzard_streaks.speed_scale = lerpf(1.0, 1.65, blizzard_factor) if (show_streaks and sim_running) else 0.0
 		if blizzard_streak_mat != null:
-			var streak_a := clampf((blizzard_factor - 0.25) / 0.55, 0.0, 0.32) * (1.0 if sim_running else 0.45)
+			var streak_a := clampf((blizzard_factor - 0.22) / 0.52, 0.0, 0.40)
 			blizzard_streak_mat.albedo_color = Color(0.90, 0.95, 1.0, streak_a)
+	if main.urban_dressing != null:
+		main.urban_dressing.update_streetlamp_glow(day_blend, blizzard_factor)
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
 	if absf(day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
@@ -320,6 +322,18 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 			wr.brutalist_mat.set_shader_parameter("sim_time", citizen_sim_time)
 		for m in wr.baked_brutalist_mats:
 			m.set_shader_parameter("sim_time", citizen_sim_time)
+		if wr.smoke_vfx_mat != null:
+			wr.smoke_vfx_mat.set_shader_parameter("sim_time", citizen_sim_time)
+		if wr.fire_vfx_mat != null:
+			wr.fire_vfx_mat.set_shader_parameter("sim_time", citizen_sim_time)
+		if spindrift_mat != null:
+			spindrift_mat.set_shader_parameter("sim_time", citizen_sim_time)
+		if main._selection_ring != null and main._selection_ring.material_override is ShaderMaterial:
+			(main._selection_ring.material_override as ShaderMaterial).set_shader_parameter("sim_time", citizen_sim_time)
+		if wr.unit_status_bars_mmi != null and wr.unit_status_bars_mmi.multimesh != null and wr.unit_status_bars_mmi.multimesh.mesh != null:
+			var usb_mat := wr.unit_status_bars_mmi.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+			if usb_mat != null:
+				usb_mat.set_shader_parameter("sim_time", citizen_sim_time)
 
 
 func force_material_refresh() -> void:
@@ -329,7 +343,9 @@ func force_material_refresh() -> void:
 
 
 func update_audio_and_fire_lights(delta: float) -> void:
-	_flicker_time += delta
+	var spd_now: int = main.sim.get_speed()
+	if spd_now > 0:
+		_flicker_time += delta * float(spd_now)
 	if audio != null:
 		var eco_a: PackedFloat32Array = main.sim.get_economy_snapshot()
 		var raiders_live: bool = eco_a.size() >= 30 and eco_a[29] > 0.5
@@ -378,12 +394,14 @@ func update_audio_and_fire_lights(delta: float) -> void:
 		if hi < hearth_cap and hi < h_cands.size():
 			hl.position = h_cands[hi][1]
 			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if int(h_cands[hi][2]) == 4 else Color(1.0, 0.56, 0.18, 1.0)
-			hl.light_energy = lerpf(1.55, 0.72, day_blend) * (0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7))
+			hl.light_energy = lerpf(2.35, 0.72, day_blend) * (0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7))
 			hl.visible = true
 		else:
 			hl.visible = false
 
 	if main._camera_rig != null and streetlamp_lights.size() > 0:
+		var tier_l: int = main.sim.get_climate_tier()
+		var blizz_l := clampf(float(tier_l - 1) / 3.0, 0.0, 1.0)
 		var candidates: Array = []
 		for bp in main.urban_dressing.streetlamp_bulb_positions:
 			candidates.append([cpos.distance_squared_to(bp), bp])
@@ -393,7 +411,7 @@ func update_audio_and_fire_lights(delta: float) -> void:
 			var sl := streetlamp_lights[si]
 			if si < lamp_cap and si < candidates.size():
 				sl.position = (candidates[si][1] as Vector3) + Vector3(0.0, -0.15, 0.0)
-				sl.light_energy = lerpf(1.65, 0.70, day_blend)
+				sl.light_energy = lerpf(2.48, 0.18, day_blend) + blizz_l * 0.95
 				sl.visible = true
 			else:
 				sl.visible = false
@@ -401,7 +419,7 @@ func update_audio_and_fire_lights(delta: float) -> void:
 	if headlight_spots.size() > 0:
 		var tier: int = main.sim.get_climate_tier()
 		var blizz := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
-		var spot_energy := lerpf(4.2, 0.38, day_blend) + blizz * 1.2
+		var spot_energy := lerpf(6.3, 0.38, day_blend) + blizz * 1.8
 		var v_cands: Array = []
 		for vk_spec in [[30, 0.0], [48, 0.0], [50, 0.0], [46, 1.0], [39, 1.0], [49, 2.0]]:
 			var vk: int = vk_spec[0]; var prio: float = vk_spec[1]
@@ -443,6 +461,7 @@ func apply_graphics_preset(preset: String) -> void:
 		main._sun_light.directional_shadow_max_distance = 72.0 if is_deck else 96.0
 	max_hearth_lights = 3 if is_deck else 6
 	max_streetlamp_lights = 3 if is_deck else 6
+	_last_light_tick = -1
 	if main.world_renderer != null:
 		main.world_renderer.invalidate_render_caches()
 	var vp := main.get_viewport()

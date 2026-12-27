@@ -100,10 +100,10 @@ func _build_speed_bay() -> void:
 		["2x", 2],
 		["4x", 4],
 	]
-	var x := 295.5
+	var x := 287.0
 	for sp in specs:
-		_speed_rects.append({"label": sp[0], "code": int(sp[1]), "rect": Rect2(x, 28.0, 31.0, 34.0)})
-		x += 34.0
+		_speed_rects.append({"label": sp[0], "code": int(sp[1]), "rect": Rect2(x, 28.0, 34.0, 34.0)})
+		x += 35.5
 
 
 func _on_mouse_exited() -> void:
@@ -374,12 +374,12 @@ func _draw() -> void:
 		var s_bd := AMBER if active else (CYAN if hovered else Color(0.30, 0.35, 0.42, 1.0))
 		_append_framed_box(pts, cols, r, s_bg, s_bd, 1.0, 2.0)
 
-	var led_x_by_code := {0: 329.0, 1: 363.0, 2: 397.0, 4: 431.0}
+	var led_x_by_code := {0: 322.5, 1: 358.0, 2: 393.5, 4: 429.0}
 	if led_x_by_code.has(_active_speed):
 		var lx: float = led_x_by_code[_active_speed]
 		var led_col := AMBER if _active_speed > 0 else (Color(0.34, 0.71, 0.91) if colorblind_mode else Color(1.0, 0.42, 0.24))
-		_append_quad(pts, cols, Rect2(lx + 1, 61, 29, 5.0), Color(led_col.r, led_col.g, led_col.b, 0.24))
-		_append_quad(pts, cols, Rect2(lx + 4, 62, 23, 3.0), led_col)
+		_append_quad(pts, cols, Rect2(lx + 1, 61, 32, 5.0), Color(led_col.r, led_col.g, led_col.b, 0.24))
+		_append_quad(pts, cols, Rect2(lx + 4, 62, 26, 3.0), led_col)
 
 	var slot_count := mini(4, forecast_temps.size())
 	var s_w := 284.0 / 4.0
@@ -466,4 +466,4 @@ func _draw() -> void:
 	var pause_alpha := 0.65 + 0.35 * sin(_pulse_t * 5.0)
 	var st_col := Color(AMBER.r, AMBER.g, AMBER.b, pause_alpha) if is_paused else Color(0.76, 0.84, 0.91)
 	var status_txt := "%s · %s" % [tr("UI_PAUSED"), clock_text] if is_paused else clock_text
-	draw_string(f_bold, Vector2(78, 66), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 116, 12, st_col)
+	draw_string(f_bold, Vector2(78, 66), status_txt, HORIZONTAL_ALIGNMENT_CENTER, 116, 10 if is_paused else 12, st_col)

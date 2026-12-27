@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque, skip_vertex_transform;
 
+uniform float sim_time = 0.0;
+
 varying vec4 v_data;
 
 void vertex() {
@@ -31,7 +33,7 @@ void fragment() {
 	if (selected) {
 		frame_col = vec3(0.72, 0.34, 0.02);
 	} else if (gelified) {
-		float pulse = 0.5 + 0.5 * sin(TIME * 6.0);
+		float pulse = 0.5 + 0.5 * sin(sim_time * 6.0);
 		frame_col = mix(vec3(0.02, 0.24, 0.58), vec3(0.18, 0.62, 0.85), pulse);
 	} else if (hostile) {
 		frame_col = vec3(0.55, 0.025, 0.02);

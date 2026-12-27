@@ -23,7 +23,7 @@ Both the Medium Tank and Trench Tank share a standardized modular winter-pattern
 | Articulated Kind ID | `partKind = 9` (`ARTICULATED_GLB_MAP[9]`) | `SimBridgeNode.cs (render/mount helpers)`, `main.gd` |
 | Host Vehicles & Mount | `veh_medium_tank` (**`Y = 0.87 m`**) & `veh_trench_tank` (**`Y = 0.84 m`**) · `scale = 0.82` | `SimBridgeNode.cs (render/mount helpers)` |
 | Aiming Behavior | Tracks nearest hostile even when stalled/gelified | `SimBridgeNode.cs (render/mount helpers)` |
-| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:85` |
+| M4 Tri Budget | `<= 8,000 tris` (`part_*` gate) | `verify_m4_headless.gd:91` |
 | Emissive Element | None (`project_emissive: false`, `has_emit=False`) | `hero_part_tank_turret.py` |
 
 ## 3D Build & Option A 5-View Projection Metrics

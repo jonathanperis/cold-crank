@@ -69,8 +69,8 @@ shader = ExtResource("3_snow")
 
 [sub_resource type="PlaneMesh" id="Mesh_ground"]
 size = Vector2(256, 256)
-subdivide_width = 63
-subdivide_depth = 63
+subdivide_width = 127
+subdivide_depth = 127
 
 [sub_resource type="ShaderMaterial" id="Mat_overlay"]
 shader = ExtResource("4_overlay")

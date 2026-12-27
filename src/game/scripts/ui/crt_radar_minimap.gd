@@ -69,8 +69,8 @@ func _overlay_color(fm: int) -> Color:
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(212, 244)
-	size = Vector2(212, 244)
+	custom_minimum_size = Vector2(212, 248)
+	size = Vector2(212, 248)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_bold_font = UiFonts.bold()
 	_cache_overlay_styleboxes()
@@ -102,8 +102,8 @@ func _cache_overlay_styleboxes() -> void:
 
 func _build_overlay_collar() -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(10, 7)
-	row.size = Vector2(192, 28)
+	row.position = Vector2(10, 6)
+	row.size = Vector2(192, 32)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 3)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,7 +120,7 @@ func _build_overlay_collar() -> void:
 		var btn := Button.new()
 		btn.text = "F%d" % fm
 		btn.tooltip_text = tr(tips[fm])
-		btn.custom_minimum_size = Vector2(36, 26)
+		btn.custom_minimum_size = Vector2(36, 32)
 		btn.focus_mode = Control.FOCUS_ALL
 		var fsb := StyleBoxFlat.new()
 		fsb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
@@ -191,7 +191,7 @@ func update_radar(p_cam_world: Vector2, p_blips: PackedVector3Array, p_overlay_m
 
 
 func _crt_center() -> Vector2:
-	return Vector2(106.0, 138.0)
+	return Vector2(106.0, 142.0)
 
 
 func _crt_radius() -> float:
@@ -275,14 +275,14 @@ func _draw_static_chrome(ci: CanvasItem) -> void:
 	ci.draw_rect(Rect2(5, 5, size.x - 10, size.y - 10), CAB_PLATE, false, 1.8)
 	ci.draw_line(Vector2(ch, 2), Vector2(size.x - ch, 2), BEZEL_HI * Color(1, 1, 1, 0.65), 1.4)
 	ci.draw_line(Vector2(2, ch), Vector2(2, size.y - ch), BEZEL_RIM * Color(1, 1, 1, 0.55), 1.2)
-	ci.draw_rect(Rect2(6, 36, size.x - 12, 6), Color(0.04, 0.05, 0.07, 1.0))
-	ci.draw_line(Vector2(6, 42), Vector2(size.x - 6, 42), BEZEL_RIM * Color(1, 1, 1, 0.42), 1.0)
+	ci.draw_rect(Rect2(6, 40, size.x - 12, 6), Color(0.04, 0.05, 0.07, 1.0))
+	ci.draw_line(Vector2(6, 46), Vector2(size.x - 6, 46), BEZEL_RIM * Color(1, 1, 1, 0.42), 1.0)
 
 	for rp in [
-		Vector2(16, 52), Vector2(size.x - 16, 52),
+		Vector2(16, 56), Vector2(size.x - 16, 56),
 		Vector2(16, size.y - 16), Vector2(size.x - 16, size.y - 16),
-		Vector2(106, 45),
-		Vector2(10, 138), Vector2(size.x - 10, 138),
+		Vector2(106, 49),
+		Vector2(10, 142), Vector2(size.x - 10, 142),
 	]:
 		_draw_rivet_on(ci, rp, 2.7)
 
@@ -334,8 +334,8 @@ func _draw() -> void:
 		var col: Color = _overlay_color(fm)
 		var is_on := (fm == active_overlay)
 		if is_on:
-			_append_quad(pts, cols, Rect2(lx - 12, 36.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
-		_append_quad(pts, cols, Rect2(lx - 10, 37.5, 20, 3.0), col if is_on else col * Color(0.35, 0.35, 0.35, 0.65))
+			_append_quad(pts, cols, Rect2(lx - 12, 40.5, 24, 5.0), Color(col.r, col.g, col.b, 0.25))
+		_append_quad(pts, cols, Rect2(lx - 10, 41.5, 20, 3.0), col if is_on else col * Color(0.35, 0.35, 0.35, 0.65))
 
 	var wedges := 20
 	var trail_rad := 0.92
@@ -373,10 +373,8 @@ func _draw() -> void:
 			pts.append_array([bp + Vector2(0, -4.4), bp + Vector2(4.0, 3.2), bp + Vector2(-4.0, 3.2)])
 			cols.append_array([hcol, hcol, hcol])
 		elif kind == 4:
-			# Radar-only unconfirmed contact echo: hollow diamond ring
-			var ecol := Color(0.34, 0.71, 0.91, 0.78 * hpulse) if colorblind_mode else Color(1.0, 0.42, 0.16, 0.62 * hpulse)
-			_append_diamond(pts, cols, bp, 6.8 * hpulse, ecol)
-			_append_diamond(pts, cols, bp, 3.6 * hpulse, BG_CRT_EDGE)
+			# Radar-only unconfirmed contact echo: drawn as a hollow cyan circle below (distinct from hollow ore diamond!)
+			pass
 		elif kind == 2:
 			# Chemical fire: bold cross (+)
 			var fcol := Color(0.90, 0.62, 0.0, 1.0) if colorblind_mode else Color(1.0, 0.62, 0.18, 0.98)
@@ -405,6 +403,18 @@ func _draw() -> void:
 			idx[ii] = ii
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
 
+	# Radar-only unconfirmed contact echoes as crisp hollow cyan circles
+	for b in blips:
+		if int(b.z) != 4:
+			continue
+		var rel_w := (Vector2(b.x, b.y) - cam_world) / radar_range
+		var rel := Vector2(rel_w.x * cy_cos - rel_w.y * cy_sin, rel_w.x * cy_sin + rel_w.y * cy_cos)
+		if rel.length() > 0.92:
+			continue
+		var bp := c + rel * rad
+		var ecol := Color(0.34, 0.71, 0.91, 0.85 * hpulse) if colorblind_mode else Color(0.28, 0.88, 0.96, 0.82 * hpulse)
+		draw_arc(bp, 6.2 * hpulse, 0.0, TAU, 16, ecol, 1.8)
+
 	# Sweep lead line + rotating N/E/S/W compass markers aligned with cam_yaw_rad
 	var card_r := rad - 11.0
 	for card in [["N", 0.0, -1.0, 1.0], ["E", 1.0, 0.0, 0.78], ["S", 0.0, 1.0, 0.78], ["W", -1.0, 0.0, 0.78]]:
@@ -427,6 +437,6 @@ func _draw() -> void:
 
 	if active_overlay > 0 and OVERLAY_KEYS.has(active_overlay):
 		var ocol: Color = _overlay_color(active_overlay)
-		draw_rect(Rect2(44, 219, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
-		draw_rect(Rect2(44, 219, 124, 18), ocol, false, 1.2)
-		draw_string(f_bold, Vector2(46, 232), tr(OVERLAY_KEYS[active_overlay]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, ocol.lightened(0.25))
+		draw_rect(Rect2(44, 223, 124, 18), Color(0.03, 0.04, 0.06, 0.94))
+		draw_rect(Rect2(44, 223, 124, 18), ocol, false, 1.2)
+		draw_string(f_bold, Vector2(46, 236), tr(OVERLAY_KEYS[active_overlay]), HORIZONTAL_ALIGNMENT_CENTER, 120, 12, ocol.lightened(0.25))

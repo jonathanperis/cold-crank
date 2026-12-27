@@ -6,7 +6,7 @@
 | **Asset ID** | `bld_canteen` (`VisualKind.BuildingCanteen = 25`) |
 | **Category / Tier** | Building · Tier 1 — Survival / Mess Hall |
 | **Review Status** | **Approved** (Option A 5-View + Integrated `Y = 0.880 m` 12-bolt `-X`/`+X` cantilevered bulkheads & sockets — Green-lit 2026-12-24) |
-| **Source Mesh** | [`src/game/assets/meshes/bld_canteen.glb`](../../../src/game/assets/meshes/bld_canteen.glb) (`4,422,896 bytes` / `4,319.2 KB` / `4.22 MB`, `10,624 tris`, `StudioHero_bld_canteen_optA`, `$0.00` fal.ai spend) |
+| **Source Mesh** | [`src/game/assets/meshes/bld_canteen.glb`](../../../src/game/assets/meshes/bld_canteen.glb) (`3,542,308 bytes` / `3,459.3 KB` / `3.38 MiB`, `10,624 tris`, `StudioHero_bld_canteen_optA`, `$0.00` fal.ai spend) |
 | **Projection Alignment** | Option A 5-View IoU: `front=0.9578` · `right=0.9871` · `back=0.9565` · `left=0.9881` · `top=0.9591` |
 | **Vertex Attributes** | `POSITION`, `NORMAL`, `TEXCOORD_0` (`UVMap`), `TEXCOORD_1` (`UVMap2` AO/wear), `TANGENT` (MikkTSpace), `COLOR_0` (`Col`) |
 | **Mesh Bounds** | `min=[-2.072, 0.000, -1.790]` · `max=[2.072, 2.772, 1.994]` · `size=[4.144, 2.772, 3.784] m` *(strictly grounded at `Y = 0.000`, inside `±2.15 × ±2.15 m` collision; `±2.060 m` flange mating faces + `12 mm` proud hex bolts)* |
