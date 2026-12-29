@@ -77,7 +77,6 @@ The following items depend on external hardware, licensing, or commercial accoun
 
 ## License
 
-Cold Crank uses a split license model (see [`LICENSE`](LICENSE) and [`CONTRIBUTING.md`](CONTRIBUTING.md)):
-- **Core engine source code:** Dual-licensed under [`MIT`](LICENSE-MIT) OR [`Apache-2.0`](LICENSE-APACHE) (at your option).
-- **Game assets, `tools/assets/` pipeline, audio, concept art, dossiers, and design lore:** Proprietary / **All Rights Reserved** with explicit permission for non-commercial modding, Steam Workshop, and streaming/content creation. See [`LICENSE-ASSETS`](LICENSE-ASSETS).
-- **Third-party notices:** Barlow Condensed (`src/game/assets/fonts/OFL.txt`), DejaVu Sans (`src/game/assets/fonts/DejaVu-LICENSE.txt`), and engine/runtime/compiler notices in [`docs/licenses/`](docs/licenses/) (`GODOT-LICENSE.txt`, `csharpc-THIRD-PARTY-NOTICES.md`, `dotnet-runtime-LICENSE.TXT`, `dotnet-runtime-THIRD-PARTY-NOTICES.TXT`, `roslyn-LICENSE.TXT`).
+**All Rights Reserved** — proprietary source code, tooling, assets, audio, and design lore, with explicit permission for non-commercial modding, Steam Workshop, and streaming/content creation. See [`LICENSE`](LICENSE) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+Third-party notices: Barlow Condensed (`src/game/assets/fonts/OFL.txt`), DejaVu Sans (`src/game/assets/fonts/DejaVu-LICENSE.txt`), and engine/runtime/compiler notices in [`docs/licenses/`](docs/licenses/) (`GODOT-LICENSE.txt`, `csharpc-THIRD-PARTY-NOTICES.md`, `dotnet-runtime-LICENSE.TXT`, `dotnet-runtime-THIRD-PARTY-NOTICES.TXT`, `roslyn-LICENSE.TXT`).
