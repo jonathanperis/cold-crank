@@ -1,75 +1,42 @@
-Cold Crank uses a commercial-ready dual licensing model by file category:
+Copyright (c) 2026 Jonathan Peris. All rights reserved.
 
-1. Core Engine Source Code — Dual-Licensed under MIT OR Apache-2.0
-----------------------------------------------------------------
-Unless otherwise stated, the simulation core, GDExtension bridge, Godot client
-scripts, shaders, scenes, build scripts, and non-asset tooling are dual-licensed
-under either of:
+This repository — including its source code, simulation core, GDExtension bridge,
+Godot client scripts, shaders, scenes, build and asset-pipeline tooling, 3D models,
+textures, UI artwork, concept art, dossiers, audio, localization files, and design
+lore for Cold Crank — is proprietary (All Rights Reserved). Public access to this
+repository is provided for viewing, reference, and the permitted community uses
+below.
 
-- Apache License, Version 2.0 (LICENSE-APACHE or http://www.apache.org/licenses/LICENSE-2.0)
-- MIT License (LICENSE-MIT or https://opensource.org/licenses/MIT)
+Unauthorized copying, modification, redistribution, resale, sublicensing, commercial
+use, or use to train machine-learning/AI models or build derivative games or
+products is prohibited without prior written permission from the copyright holder,
+except as explicitly permitted below:
 
-at your option.
+Permitted Uses:
+1. Modding & Steam Workshop: You may inspect, reference, modify, and share
+   non-commercial mods, localization packs, balance tweaks, and Steam Workshop
+   items intended exclusively for Cold Crank (requiring a legitimate copy of the
+   game). Do not redistribute standalone asset packs or engine code outside Cold
+   Crank.
+2. Streaming, Video & Press Coverage: You may capture, broadcast, review, and
+   monetize gameplay videos, livestreams, screenshots, and articles featuring
+   Cold Crank across YouTube, Twitch, Steam, social platforms, and press outlets.
+3. Attribution: Credit "Cold Crank by Jonathan Peris" when sharing mods, guides,
+   or community content.
 
-Scope:
-- ColdCrank.sln
-- Directory.Build.props
-- .config/
-- .github/
-- src/ColdCrank.*/
-- src/game/scripts/
-- src/game/shaders/
-- src/game/scenes/
-- src/game/project.godot
-- src/game/export_presets.cfg
-- tools/*.sh (excluding tools/assets/)
-- README.md
-- CONTRIBUTING.md
-- AGENTS.md
-- .agents/
-- docs/13-technical-architecture-ecs.md
+Note: Earlier revisions published prior to the repository adopting a single
+All Rights Reserved license remain governed by the license terms included with
+those specific commits.
 
-SPDX-License-Identifier: MIT OR Apache-2.0
-
-Contributions to the Core Engine Source Code are governed by CONTRIBUTING.md.
-
-2. Game Assets, Art Pipeline, Audio, Lore & Design — All Rights Reserved
-------------------------------------------------------------------------
-All original non-code creative works and the studio asset-production pipeline
-— including 3D meshes (.glb), PBR textures, UI artwork, concept art, turnaround
-sheets, asset dossiers, audio files (.wav), game design/lore documents, and
-scripts under tools/assets/ (including build_locales.py) — are Proprietary / All Rights Reserved by
-Jonathan Peris, with explicit permission granted for non-commercial Modding,
-Steam Workshop creation, and Streaming / Content Creation.
-
-See LICENSE-ASSETS for full terms and permitted uses.
-
-Scope:
-- src/game/assets/ (excluding third-party fonts noted below)
-- src/game/localization/strings.csv
-- src/game/localization/*.translation
-  (Note: English fallback defaults embedded in src/ColdCrank.Simulation/Data/LocalizationTable.cs
-   and key-identifier-only src/game/scripts/ui/sim_locale_keys.gd remain under Section 1 Core Engine Source Code.)
-- tools/assets/
-- docs/assets/
-- docs/concepts/
-- docs/01-*.md through docs/12-*.md
-
-SPDX-License-Identifier: LicenseRef-ColdCrank-AllRightsReserved-Modding
-
-3. Third-Party Notices
-----------------------
-- Barlow Condensed fonts (src/game/assets/fonts/BarlowCondensed-*.ttf) are
-  licensed under the SIL Open Font License, Version 1.1.
-  See src/game/assets/fonts/OFL.txt.
-- DejaVu Sans fonts (src/game/assets/fonts/DejaVuSans*.ttf) are licensed under
-  the Bitstream Vera / Arev / DejaVu license.
-  See src/game/assets/fonts/DejaVu-LICENSE.txt.
-- Godot Engine runtime / export template (4.7.2-stable) is licensed under the
-  MIT License. See docs/licenses/GODOT-LICENSE.txt.
-- csharpc AOT SDK (0.2.1-alpha), .NET Runtime, and Roslyn compiler notices are
-  archived under:
-  - docs/licenses/csharpc-THIRD-PARTY-NOTICES.md
-  - docs/licenses/dotnet-runtime-LICENSE.TXT
-  - docs/licenses/dotnet-runtime-THIRD-PARTY-NOTICES.TXT
-  - docs/licenses/roslyn-LICENSE.TXT
+Third-Party Notices:
+- Barlow Condensed fonts (src/game/assets/fonts/BarlowCondensed-*.ttf):
+  SIL Open Font License 1.1 (src/game/assets/fonts/OFL.txt).
+- DejaVu Sans fonts (src/game/assets/fonts/DejaVuSans*.ttf):
+  Bitstream Vera / Arev / DejaVu license (src/game/assets/fonts/DejaVu-LICENSE.txt).
+- Godot Engine runtime / export template:
+  MIT License (docs/licenses/GODOT-LICENSE.txt).
+- csharpc AOT SDK, .NET Runtime, and Roslyn compiler notices:
+  docs/licenses/csharpc-THIRD-PARTY-NOTICES.md,
+  docs/licenses/dotnet-runtime-LICENSE.TXT,
+  docs/licenses/dotnet-runtime-THIRD-PARTY-NOTICES.TXT,
+  docs/licenses/roslyn-LICENSE.TXT.

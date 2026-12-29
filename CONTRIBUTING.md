@@ -1,14 +1,13 @@
 # Contributing to Cold Crank
 
-Thanks for contributing! Cold Crank uses a split license model (see [`LICENSE`](LICENSE) and [`LICENSE-ASSETS`](LICENSE-ASSETS)).
+Thanks for contributing! Cold Crank is proprietary (**All Rights Reserved**, with modding and content-creation permissions — see [`LICENSE`](LICENSE)).
 
 ## Contributor License Agreement (CLA)
 
 By submitting a pull request, patch, issue attachment, or other contribution to this repository, you confirm that:
 
 1. You own the rights to your contribution (or have full permission from the copyright holder to submit it).
-2. For **Core Engine Source Code** (under `MIT OR Apache-2.0`), you grant Jonathan Peris and recipients a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license under MIT and Apache-2.0 to use, modify, distribute, and sublicense the contribution (including in commercial Steam releases).
-3. For **Game Assets, Docs, and `tools/assets/`** (under `LICENSE-ASSETS`), you grant Jonathan Peris a perpetual, worldwide, non-exclusive, sublicensable, royalty-free, irrevocable license to use, modify, distribute, and incorporate your contribution into Cold Crank and its commercial releases, while retaining your underlying copyright.
+2. You grant Jonathan Peris a perpetual, worldwide, non-exclusive, sublicensable, royalty-free, irrevocable license to use, modify, distribute, and incorporate your contribution into Cold Crank and its commercial releases, while retaining your underlying copyright.
 
 ## Development Workflow
 

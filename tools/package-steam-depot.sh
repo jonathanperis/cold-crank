@@ -105,7 +105,7 @@ cp -f "$LIB_PATH" "$STAGE_DIR/bin/$LIB_NAME"
 cp -f "$GDEXT_FILE" "$STAGE_DIR/bin/coldcrank.gdextension"
 
 # Copy & strictly verify all license & third-party font notices in the depot.
-for lf in LICENSE LICENSE-ASSETS LICENSE-MIT LICENSE-APACHE; do
+for lf in LICENSE; do
   if [[ ! -s "$ROOT/$lf" ]]; then
     echo "ERROR: required license file missing or empty: $ROOT/$lf" >&2
     exit 1
