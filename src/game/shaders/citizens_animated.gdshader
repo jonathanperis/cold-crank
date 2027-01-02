@@ -16,52 +16,57 @@ varying vec2 v_uv;
 varying vec2 v_uv2;
 
 void vertex() {
-	float phase = sim_time * 7.8 + INSTANCE_CUSTOM.b * 6.2831853;
 	float move_amp = INSTANCE_CUSTOM.a;
 	vec3 pos = VERTEX;
-	float s = sin(phase);
-	float bob = abs(s) * move_amp;
 
-	if (pos.y < 0.268) {
-		// Hip-pivot leg swing around y = 0.285 with smooth hem blend (zero coat/hip tearing)
-		float leg_w = smoothstep(0.268, 0.175, pos.y);
-		float side = pos.x >= 0.0 ? 1.0 : -1.0;
-		float ang = s * side * 0.34 * move_amp * leg_w;
-		float ca = cos(ang);
-		float sa = sin(ang);
-		float dy = pos.y - 0.285;
-		float dz = pos.z;
-		pos.y = 0.285 + dy * ca - dz * sa + max(0.0, s * side) * 0.020 * move_amp * leg_w;
-		pos.z = dy * sa + dz * ca;
-	} else {
-		// Natural stride bob, gentle lateral weight shift & forward stride lean
-		pos.y += bob * 0.015;
-		float h = pos.y - 0.268;
-		pos.x += s * 0.007 * move_amp;
-		pos.z += (blizzard_wind * 0.10 + 0.025 * move_amp) * h;
+	if (move_amp > 0.001) {
+		float phase = sim_time * 7.8 + INSTANCE_CUSTOM.b * 6.2831853;
+		float s = sin(phase);
+		float bob = abs(s) * move_amp;
 
-		// Subtle natural shoulder/torso counter-twist around Y
-		float tw = s * 0.075 * move_amp * smoothstep(0.28, 0.56, pos.y);
-		float ct = cos(tw);
-		float st = sin(tw);
-		float tx = pos.x * ct - pos.z * st;
-		float tz = pos.x * st + pos.z * ct;
-		pos.x = tx;
-		pos.z = tz;
-
-		// Shoulder-pivot arm swing protecting coat chest & right-hip tool pouch (|x| <= 0.136);
-		// disabled (arm_swing_scale = 0.0) for two-handed riflemen so steel barrels stay rigid.
-		if (arm_swing_scale > 0.01 && abs(pos.x) > 0.138 && pos.y < 0.56) {
-			float arm_w = smoothstep(0.138, 0.168, abs(pos.x)) * smoothstep(0.56, 0.44, pos.y);
-			float arm_side = pos.x >= 0.0 ? -1.0 : 1.0;
-			float aang = s * arm_side * 0.26 * move_amp * arm_w * arm_swing_scale;
-			float ca = cos(aang);
-			float sa = sin(aang);
-			float dy = pos.y - 0.545;
+		if (pos.y < 0.268) {
+			// Hip-pivot leg swing around y = 0.285 with smooth hem blend (zero coat/hip tearing)
+			float leg_w = smoothstep(0.268, 0.175, pos.y);
+			float side = pos.x >= 0.0 ? 1.0 : -1.0;
+			float ang = s * side * 0.34 * move_amp * leg_w;
+			float ca = cos(ang);
+			float sa = sin(ang);
+			float dy = pos.y - 0.285;
 			float dz = pos.z;
-			pos.y = 0.545 + dy * ca - dz * sa;
+			pos.y = 0.285 + dy * ca - dz * sa + max(0.0, s * side) * 0.020 * move_amp * leg_w;
 			pos.z = dy * sa + dz * ca;
+		} else {
+			// Natural stride bob, gentle lateral weight shift & forward stride lean
+			pos.y += bob * 0.015;
+			float h = pos.y - 0.268;
+			pos.x += s * 0.007 * move_amp;
+			pos.z += (blizzard_wind * 0.10 + 0.025 * move_amp) * h;
+
+			// Subtle natural shoulder/torso counter-twist around Y
+			float tw = s * 0.075 * move_amp * smoothstep(0.28, 0.56, pos.y);
+			float ct = cos(tw);
+			float st = sin(tw);
+			float tx = pos.x * ct - pos.z * st;
+			float tz = pos.x * st + pos.z * ct;
+			pos.x = tx;
+			pos.z = tz;
+
+			// Shoulder-pivot arm swing protecting coat chest & right-hip tool pouch (|x| <= 0.136);
+			// disabled (arm_swing_scale = 0.0) for two-handed riflemen so steel barrels stay rigid.
+			if (arm_swing_scale > 0.01 && abs(pos.x) > 0.138 && pos.y < 0.56) {
+				float arm_w = smoothstep(0.138, 0.168, abs(pos.x)) * smoothstep(0.56, 0.44, pos.y);
+				float arm_side = pos.x >= 0.0 ? -1.0 : 1.0;
+				float aang = s * arm_side * 0.26 * move_amp * arm_w * arm_swing_scale;
+				float ca = cos(aang);
+				float sa = sin(aang);
+				float dy = pos.y - 0.545;
+				float dz = pos.z;
+				pos.y = 0.545 + dy * ca - dz * sa;
+				pos.z = dy * sa + dz * ca;
+			}
 		}
+	} else if (pos.y >= 0.268 && blizzard_wind > 0.001) {
+		pos.z += blizzard_wind * 0.10 * (pos.y - 0.268);
 	}
 
 	VERTEX = pos;

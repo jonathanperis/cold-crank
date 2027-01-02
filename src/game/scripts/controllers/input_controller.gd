@@ -318,13 +318,12 @@ func handle_unhandled_input(event: InputEvent) -> void:
 				last_drag_tile = tile
 				if kind >= 100:
 					main.sim.place_road(tile.x, tile.y, kind - 100)
-					main.world_renderer.update_surface_texture(true)
+					# Coalesce surface + urban dressing rebuild to next _process frame (prevents high-Hz mouse stalls!)
+					main.world_renderer.surface_timer = 999.0
 					main.world_renderer.overlay_dirty = true
-					main.world_renderer.refresh_visuals()
 				elif kind == 22 or kind == 31:
 					main.sim.place_building(tile.x, tile.y, kind, rotation_step_45)
 					main.world_renderer.overlay_dirty = true
-					main.world_renderer.refresh_visuals()
 	elif event is InputEventMouseButton:
 		if hud.title_open or hud.system_open:
 			return
@@ -466,10 +465,19 @@ func finish_box_select(end_pos: Vector2) -> void:
 		clear_selection()
 
 
+var _last_sel_ring_ent: int = 0
+var _last_sel_ring_tick: int = -1
+
+
 func update_selection_ring_and_follow(delta: float) -> void:
 	if main._camera_rig != null:
 		main._camera_rig.input_blocked = _modals_blocking_gameplay()
 	if selected_entity_raw != 0:
+		var cur_tick: int = main.world_renderer.last_sim_tick
+		if selected_entity_raw == _last_sel_ring_ent and cur_tick == _last_sel_ring_tick and main.sim.get_speed() == 0 and follow_entity_raw != selected_entity_raw:
+			return
+		_last_sel_ring_ent = selected_entity_raw
+		_last_sel_ring_tick = cur_tick
 		var pos: PackedFloat32Array = main.sim.get_entity_world_pos(selected_entity_raw)
 		if pos.size() == 2:
 			var kind_sel: int = main.sim.get_entity_kind(selected_entity_raw)
@@ -480,6 +488,8 @@ func update_selection_ring_and_follow(delta: float) -> void:
 				main._camera_rig.position = main._camera_rig.position.lerp(Vector3(pos[0], 0.0, pos[1]), minf(1.0, delta * 6.0))
 		else:
 			clear_selection()
+	else:
+		_last_sel_ring_ent = 0
 
 
 func toggle_pause() -> void:

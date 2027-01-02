@@ -40,12 +40,19 @@ void vertex() {
 }
 
 void fragment() {
+	float life_fade = clamp(v_custom.a, 0.0, 1.0);
+	if (life_fade < 0.01) discard;
+	float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+	if (cam_dist >= 145.0) discard;
 	vec2 p = v_uv * 2.0 - 1.0;
 	// Strong diagonal wind shear matching arctic blizzard direction
 	p.x -= (p.y + 0.5) * 0.62;
 	float r = length(p * vec2(0.86, 0.96));
+	if (r > 1.25) discard;
+	float uv_mask = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x) * smoothstep(0.0, 0.12, v_uv.y) * smoothstep(1.0, 0.88, v_uv.y);
+	if (uv_mask < 0.005) discard;
+
 	float seed = v_custom.b * 17.3;
-	float life_fade = clamp(v_custom.a, 0.0, 1.0);
 	float tint_dark = clamp(v_custom.g, 0.0, 1.0);
 	float ember_glow = clamp(v_custom.r, 0.0, 1.0);
 
@@ -54,9 +61,8 @@ void fragment() {
 	float n3 = vnoise(p * 9.5 + vec2(sim_time * 0.65 - seed, -sim_time * 1.10));
 	float puff = (n1 * 0.50 + n2 * 0.32 + n3 * 0.18);
 
-	float uv_mask = smoothstep(0.0, 0.14, v_uv.x) * smoothstep(1.0, 0.86, v_uv.x) * smoothstep(0.0, 0.12, v_uv.y) * smoothstep(1.0, 0.88, v_uv.y);
 	float edge = smoothstep(0.92, 0.24, r + (puff - 0.5) * 0.58) * uv_mask;
-	float dist_fade = smoothstep(145.0, 42.0, length(v_world_pos - CAMERA_POSITION_WORLD));
+	float dist_fade = smoothstep(145.0, 42.0, cam_dist);
 
 	if (tint_dark < 0.40) {
 		// Delicate white-blue exhaust steam wisp (Boiler manifolds, Canteen, Greenhouse, Refinery vents)
@@ -73,7 +79,7 @@ void fragment() {
 		vec3 charcoal = vec3(0.14, 0.17, 0.21);
 		vec3 out_col = mix(soot, charcoal, clamp(puff * (1.0 - tint_dark * 0.42) + (1.0 - v_uv.y) * 0.10, 0.0, 1.0));
 		// Controlled manual far-distance atmospheric tint (~20%) without bleaching foreground soot
-		float far_mist = clamp((length(v_world_pos - CAMERA_POSITION_WORLD) - 36.0) / 95.0, 0.0, 0.22);
+		float far_mist = clamp((cam_dist - 36.0) / 95.0, 0.0, 0.22);
 		out_col = mix(out_col, vec3(0.32, 0.39, 0.45), far_mist);
 		if (ember_glow > 0.05) {
 			float mouth = smoothstep(0.36, 0.0, v_uv.y) * smoothstep(0.65, 0.10, abs(p.x + 0.12));

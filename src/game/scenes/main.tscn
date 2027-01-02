@@ -129,6 +129,7 @@ omni_range = 13.0
 omni_attenuation = 1.75
 
 [node name="GroundMesh" type="MeshInstance3D" parent="."]
+cast_shadow = 0
 material_override = SubResource("Mat_snow")
 mesh = SubResource("Mesh_ground")
 

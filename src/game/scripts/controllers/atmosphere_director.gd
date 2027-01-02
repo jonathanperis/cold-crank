@@ -298,7 +298,8 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 		main.urban_dressing.update_streetlamp_glow(day_blend, blizzard_factor)
 
 	var snow_int := lerpf(0.68, 1.0, blizzard_factor)
-	if absf(day_blend - _last_mat_day) > 0.005 or absf(blizzard_factor - _last_mat_blizz) > 0.005:
+	var blizz_changed := absf(blizzard_factor - _last_mat_blizz) > 0.005
+	if absf(day_blend - _last_mat_day) > 0.005 or blizz_changed:
 		_last_mat_day = day_blend
 		_last_mat_blizz = blizzard_factor
 		if wr.brutalist_mat != null:
@@ -310,14 +311,14 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 	var spd: int = main.sim.get_speed()
 	if spd > 0:
 		citizen_sim_time += delta * float(spd)
-	if wr.citizen_mat != null:
-		wr.citizen_mat.set_shader_parameter("sim_time", citizen_sim_time)
-		wr.citizen_mat.set_shader_parameter("blizzard_wind", blizzard_factor)
-	for m in wr.baked_citizen_mats:
-		m.set_shader_parameter("sim_time", citizen_sim_time)
-		m.set_shader_parameter("blizzard_wind", blizzard_factor)
-	if absf(citizen_sim_time - _last_mat_sim_time) > 0.016 or _last_mat_sim_time < 0.0:
+	if absf(citizen_sim_time - _last_mat_sim_time) > 0.016 or _last_mat_sim_time < 0.0 or blizz_changed:
 		_last_mat_sim_time = citizen_sim_time
+		if wr.citizen_mat != null:
+			wr.citizen_mat.set_shader_parameter("sim_time", citizen_sim_time)
+			wr.citizen_mat.set_shader_parameter("blizzard_wind", blizzard_factor)
+		for m in wr.baked_citizen_mats:
+			m.set_shader_parameter("sim_time", citizen_sim_time)
+			m.set_shader_parameter("blizzard_wind", blizzard_factor)
 		if wr.brutalist_mat != null:
 			wr.brutalist_mat.set_shader_parameter("sim_time", citizen_sim_time)
 		for m in wr.baked_brutalist_mats:
@@ -336,20 +337,28 @@ func update_lighting_and_atmosphere(delta: float, pulse_t: float) -> void:
 				usb_mat.set_shader_parameter("sim_time", citizen_sim_time)
 
 
+var _last_light_bld_rev: int = -1
+var _last_light_surf_rev: int = -1
+
+
 func force_material_refresh() -> void:
 	_last_mat_day = -1.0
 	_last_sky_day = -1.0
 	_last_mat_sim_time = -1.0
+	_last_light_tick = -1
+	_last_light_bld_rev = -1
+	_last_light_surf_rev = -1
 
 
 func update_audio_and_fire_lights(delta: float) -> void:
 	var spd_now: int = main.sim.get_speed()
+	var tier_now: int = main.sim.get_climate_tier()
 	if spd_now > 0:
 		_flicker_time += delta * float(spd_now)
 	if audio != null:
 		var eco_a: PackedFloat32Array = main.sim.get_economy_snapshot()
 		var raiders_live: bool = eco_a.size() >= 30 and eco_a[29] > 0.5
-		audio.set_state(main.sim.get_speed() == 0, main.sim.get_climate_tier(), raiders_live)
+		audio.set_state(spd_now == 0, tier_now, raiders_live)
 		if main._camera_rig != null:
 			audio.set_zoom(main._camera_rig.zoom_t)
 			audio.set_listener_world_pos(main._camera_rig.position)
@@ -370,76 +379,148 @@ func update_audio_and_fire_lights(delta: float) -> void:
 
 	var cpos: Vector3 = main._camera_rig.position if main._camera_rig != null else Vector3.ZERO
 	var cur_tick: int = main.sim.get_tick()
-	if main.sim.get_speed() == 0 and cur_tick == _last_light_tick and cpos.distance_squared_to(_last_light_rig_pos) < 0.25:
+	var cur_bld_rev: int = main.world_renderer.last_bld_rev
+	var cur_surf_rev: int = main.world_renderer.last_surf_rev
+	# Skip full light re-selection when tick, building/surface revisions, and camera focus are all unchanged!
+	if cur_tick == _last_light_tick and cur_bld_rev == _last_light_bld_rev and cur_surf_rev == _last_light_surf_rev and cpos.distance_squared_to(_last_light_rig_pos) < 0.25:
+		if spd_now > 0:
+			var flicker_base := lerpf(2.35, 0.72, day_blend)
+			for hi in range(hearth_lights.size()):
+				var hl := hearth_lights[hi]
+				if hl.visible:
+					hl.light_energy = flicker_base * (0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7))
 		return
 	_last_light_tick = cur_tick
+	_last_light_bld_rev = cur_bld_rev
+	_last_light_surf_rev = cur_surf_rev
 	_last_light_rig_pos = cpos
 	var cached: Dictionary = main.world_renderer.cached_arch_bufs
-	var h_cands: Array = []
-	for hk in [1, 26, 20, 2, 3, 4, 5, 25, 37]:
-		var buf: PackedFloat32Array = cached.get(hk, PackedFloat32Array())
-		for j in range(buf.size() / 16):
-			var o := j * 16
-			var state_code := buf[o + 12]
-			if state_code > 0.40 and state_code < 0.85:
-				continue
-			var local_z := Vector3(buf[o + 2], 0.0, buf[o + 10])
-			local_z = Vector3(0.0, 0.0, 1.0) if local_z.length_squared() < 0.01 else local_z.normalized()
-			var lp := Vector3(buf[o + 3], 1.05 if hk == 1 else 1.40, buf[o + 11]) + local_z * (2.15 if hk == 1 else 1.55)
-			h_cands.append([cpos.distance_squared_to(lp), lp, hk])
-	h_cands.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	var blizz := clampf(float(tier_now - 1) / 3.0, 0.0, 1.0)
+
+	# Zero-alloc top-K selection (eliminates 3x O(N log N) GDScript lambda sorts & temp Array churn!)
 	var hearth_cap := mini(hearth_lights.size(), max_hearth_lights)
+	var h_dist := PackedFloat32Array()
+	var h_pos := PackedVector3Array()
+	var h_kind := PackedInt32Array()
+	var h_found := 0
+	if hearth_cap > 0:
+		h_dist.resize(hearth_cap)
+		h_pos.resize(hearth_cap)
+		h_kind.resize(hearth_cap)
+		for i in range(hearth_cap): h_dist[i] = 1e30
+		for hk in [1, 26, 20, 2, 3, 4, 5, 25, 37]:
+			var buf: PackedFloat32Array = cached.get(hk, PackedFloat32Array())
+			for j in range(buf.size() / 16):
+				var o := j * 16
+				var state_code := buf[o + 12]
+				if state_code > 0.40 and state_code < 0.85:
+					continue
+				var bx := buf[o + 3]
+				var bz := buf[o + 11]
+				if h_found == hearth_cap:
+					var dx_b := bx - cpos.x
+					var dz_b := bz - cpos.z
+					var lb := sqrt(dx_b * dx_b + dz_b * dz_b) - 2.6
+					if lb > 0.0 and lb * lb > h_dist[hearth_cap - 1]:
+						continue
+				var local_z := Vector3(buf[o + 2], 0.0, buf[o + 10])
+				local_z = Vector3(0.0, 0.0, 1.0) if local_z.length_squared() < 0.01 else local_z.normalized()
+				var lp := Vector3(bx, 1.05 if hk == 1 else 1.40, bz) + local_z * (2.15 if hk == 1 else 1.55)
+				var dsq := cpos.distance_squared_to(lp)
+				if h_found < hearth_cap or dsq < h_dist[hearth_cap - 1]:
+					var ins := mini(h_found, hearth_cap - 1)
+					if h_found < hearth_cap: h_found += 1
+					while ins > 0 and dsq < h_dist[ins - 1]:
+						h_dist[ins] = h_dist[ins - 1]
+						h_pos[ins] = h_pos[ins - 1]
+						h_kind[ins] = h_kind[ins - 1]
+						ins -= 1
+					h_dist[ins] = dsq
+					h_pos[ins] = lp
+					h_kind[ins] = hk
+	var h_base_e := lerpf(2.35, 0.72, day_blend)
 	for hi in range(hearth_lights.size()):
 		var hl := hearth_lights[hi]
-		if hi < hearth_cap and hi < h_cands.size():
-			hl.position = h_cands[hi][1]
-			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if int(h_cands[hi][2]) == 4 else Color(1.0, 0.56, 0.18, 1.0)
-			hl.light_energy = lerpf(2.35, 0.72, day_blend) * (0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7))
+		if hi < h_found:
+			hl.position = h_pos[hi]
+			hl.light_color = Color(0.98, 0.84, 0.44, 1.0) if h_kind[hi] == 4 else Color(1.0, 0.56, 0.18, 1.0)
+			hl.light_energy = h_base_e * (0.94 + 0.06 * sin(_flicker_time * 5.0 + float(hi) * 1.7))
 			hl.visible = true
 		else:
 			hl.visible = false
 
 	if main._camera_rig != null and streetlamp_lights.size() > 0:
-		var tier_l: int = main.sim.get_climate_tier()
-		var blizz_l := clampf(float(tier_l - 1) / 3.0, 0.0, 1.0)
-		var candidates: Array = []
-		for bp in main.urban_dressing.streetlamp_bulb_positions:
-			candidates.append([cpos.distance_squared_to(bp), bp])
-		candidates.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 		var lamp_cap := mini(streetlamp_lights.size(), max_streetlamp_lights)
+		var l_dist := PackedFloat32Array()
+		var l_pos := PackedVector3Array()
+		var l_found := 0
+		if lamp_cap > 0:
+			l_dist.resize(lamp_cap)
+			l_pos.resize(lamp_cap)
+			for i in range(lamp_cap): l_dist[i] = 1e30
+			for bp in main.urban_dressing.streetlamp_bulb_positions:
+				var dsq := cpos.distance_squared_to(bp)
+				if l_found < lamp_cap or dsq < l_dist[lamp_cap - 1]:
+					var ins := mini(l_found, lamp_cap - 1)
+					if l_found < lamp_cap: l_found += 1
+					while ins > 0 and dsq < l_dist[ins - 1]:
+						l_dist[ins] = l_dist[ins - 1]
+						l_pos[ins] = l_pos[ins - 1]
+						ins -= 1
+					l_dist[ins] = dsq
+					l_pos[ins] = bp
+		var sl_e := lerpf(2.48, 0.18, day_blend) + blizz * 0.95
 		for si in range(streetlamp_lights.size()):
 			var sl := streetlamp_lights[si]
-			if si < lamp_cap and si < candidates.size():
-				sl.position = (candidates[si][1] as Vector3) + Vector3(0.0, -0.15, 0.0)
-				sl.light_energy = lerpf(2.48, 0.18, day_blend) + blizz_l * 0.95
+			if si < l_found:
+				sl.position = l_pos[si] + Vector3(0.0, -0.15, 0.0)
+				sl.light_energy = sl_e
 				sl.visible = true
 			else:
 				sl.visible = false
 
 	if headlight_spots.size() > 0:
-		var tier: int = main.sim.get_climate_tier()
-		var blizz := clampf(float(tier - 1) / 3.0, 0.0, 1.0)
 		var spot_energy := lerpf(6.3, 0.38, day_blend) + blizz * 1.8
-		var v_cands: Array = []
+		var v_cap := headlight_spots.size()
+		var v_dist := PackedFloat32Array()
+		var v_pos := PackedVector3Array()
+		var v_fwd := PackedVector3Array()
+		v_dist.resize(v_cap)
+		v_pos.resize(v_cap)
+		v_fwd.resize(v_cap)
+		for i in range(v_cap): v_dist[i] = 1e30
+		var v_found := 0
 		for vk_spec in [[30, 0.0], [48, 0.0], [50, 0.0], [46, 1.0], [39, 1.0], [49, 2.0]]:
-			var vk: int = vk_spec[0]; var prio: float = vk_spec[1]
+			var vk: int = vk_spec[0]; var prio_off: float = float(vk_spec[1]) * 400.0
 			var buf: PackedFloat32Array = cached.get(vk, PackedFloat32Array())
+			var is_train := (vk == 48 or vk == 50)
 			for vi in range(buf.size() / 16):
 				var o := vi * 16
 				if buf[o + 12] > 0.65 and buf[o + 12] < 0.85:
 					continue
+				var vx := buf[o + 3]
+				var vz := buf[o + 11]
+				var score := prio_off + (vx - cpos.x) * (vx - cpos.x) + (vz - cpos.z) * (vz - cpos.z) + cpos.y * cpos.y
+				if v_found == v_cap and score >= v_dist[v_cap - 1]:
+					continue
 				var fwd := Vector3(buf[o], 0.0, buf[o + 8]).normalized()
 				if fwd.length_squared() < 0.1: fwd = Vector3(1.0, 0.0, 0.0)
-				var is_train := (vk == 48 or vk == 50)
-				var pos := Vector3(buf[o + 3], 1.85 if is_train else 1.25, buf[o + 11]) + fwd * (3.4 if is_train else 1.25)
-				v_cands.append([prio * 400.0 + cpos.distance_squared_to(Vector3(buf[o + 3], 0.0, buf[o + 11])), pos, fwd])
-		v_cands.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
-		for hi_s in range(headlight_spots.size()):
-			var sp := headlight_spots[hi_s]
-			if hi_s < v_cands.size():
-				var pos: Vector3 = v_cands[hi_s][1]
-				sp.position = pos
-				sp.look_at(pos + (v_cands[hi_s][2] as Vector3) * 8.0 + Vector3(0.0, -1.65, 0.0), Vector3.UP)
+				var pos := Vector3(vx, 1.85 if is_train else 1.25, vz) + fwd * (3.4 if is_train else 1.25)
+				var ins := mini(v_found, v_cap - 1)
+				if v_found < v_cap: v_found += 1
+				while ins > 0 and score < v_dist[ins - 1]:
+					v_dist[ins] = v_dist[ins - 1]
+					v_pos[ins] = v_pos[ins - 1]
+					v_fwd[ins] = v_fwd[ins - 1]
+					ins -= 1
+				v_dist[ins] = score
+				v_pos[ins] = pos
+				v_fwd[ins] = fwd
+		for hi in range(v_cap):
+			var sp := headlight_spots[hi]
+			if hi < v_found:
+				sp.position = v_pos[hi]
+				sp.look_at(v_pos[hi] + v_fwd[hi] * 8.0 + Vector3(0.0, -1.65, 0.0), Vector3.UP)
 				sp.light_energy = spot_energy
 				sp.visible = true
 			else:

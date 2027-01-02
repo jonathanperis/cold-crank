@@ -45,18 +45,22 @@ void fragment() {
 		float alpha = base_vig;
 
 		if (frost_intensity > 0.01) {
-			vec2 cp = vec2((UV.x - 0.5) * aspect * 11.5 + 9.0, UV.y * 11.5);
-			float n = fbm(cp + vec2(sin(time_sec * 0.06) * 0.05, 0.0));
-			float ridge_a = 1.0 - abs(noise2d(cp * 3.8 + n * 1.4) * 2.0 - 1.0);
-			float ridge_b = 1.0 - abs(noise2d(cp * 7.6 - n * 1.2) * 2.0 - 1.0);
-			float needles = pow(clamp(ridge_a * 0.65 + ridge_b * 0.35, 0.0, 1.0), 2.4);
 			vec2 corner = abs(UV - 0.5) * 2.0;
 			float corner_bias = corner.x * corner.y * 0.24;
-			float edge = smoothstep(0.68, 1.16, dist + corner_bias + (n - 0.50) * 0.22);
-			float frost_a = clamp((edge * 0.24 + needles * edge * 0.62) * frost_intensity, 0.0, 0.48);
-			vec3 frost_col = mix(vec3(0.70, 0.86, 0.96), vec3(0.94, 0.99, 1.0), needles);
-			col = mix(col, frost_col, clamp(frost_a / max(0.001, alpha + frost_a), 0.0, 1.0));
-			alpha = clamp(alpha + frost_a * (1.0 - alpha * 0.45), 0.0, 0.50);
+			if (dist + corner_bias > 0.56) {
+				vec2 cp = vec2((UV.x - 0.5) * aspect * 11.5 + 9.0, UV.y * 11.5);
+				float n = fbm(cp + vec2(sin(time_sec * 0.06) * 0.05, 0.0));
+				float edge = smoothstep(0.68, 1.16, dist + corner_bias + (n - 0.50) * 0.22);
+				if (edge > 0.001) {
+					float ridge_a = 1.0 - abs(noise2d(cp * 3.8 + n * 1.4) * 2.0 - 1.0);
+					float ridge_b = 1.0 - abs(noise2d(cp * 7.6 - n * 1.2) * 2.0 - 1.0);
+					float needles = pow(clamp(ridge_a * 0.65 + ridge_b * 0.35, 0.0, 1.0), 2.4);
+					float frost_a = clamp((edge * 0.24 + needles * edge * 0.62) * frost_intensity, 0.0, 0.48);
+					vec3 frost_col = mix(vec3(0.70, 0.86, 0.96), vec3(0.94, 0.99, 1.0), needles);
+					col = mix(col, frost_col, clamp(frost_a / max(0.001, alpha + frost_a), 0.0, 1.0));
+					alpha = clamp(alpha + frost_a * (1.0 - alpha * 0.45), 0.0, 0.50);
+				}
+			}
 		}
 
 		COLOR = vec4(col, alpha);

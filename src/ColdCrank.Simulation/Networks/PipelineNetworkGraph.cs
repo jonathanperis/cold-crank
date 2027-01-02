@@ -1,6 +1,7 @@
 using ColdCrank.Simulation.Components;
 using ColdCrank.Simulation.Core;
 using ColdCrank.Simulation.Ecs;
+using ColdCrank.Simulation.World;
 
 namespace ColdCrank.Simulation.Networks;
 
@@ -53,6 +54,7 @@ public sealed class PipelineNetworkGraph
     private int[] _nodeValveCount = new int[64];
     private int[] _nodeValveList = new int[256];
     private int _nodeValveTotal;
+    private int[] _addResScratch = new int[64];
 
     private bool _topologyDirty = true;
     private bool _groupsDirty = true;
@@ -678,19 +680,30 @@ public sealed class PipelineNetworkGraph
 
         // Pass 5: Burn fuel per consumer, compute CountdownSeconds, and mark Fluid / Gelification / Starvation.
         bool freezingWeather = world.AmbientTempC <= -40f;
+        bool anyPipeVisM1 = false;
+        bool anyBldVisM1 = false;
         for (int i = 0; i < n; i++)
         {
             if (_nodeFactionOk[i] == 0) continue;
             EntityId e = pipeEntities[i];
             int g = _groupIdByNode[i];
+            ref BuildingComponent b = ref world.Buildings.GetRef(e);
+            FluidType prevFluid = pipeNodes[i].CurrentFluid;
+            byte prevGel = pipeNodes[i].IsGelified;
+            BuildingFlags prevFlags = b.Flags;
             FluidType fluid = _groupAdditive[g] != 0 ? FluidType.AdditiveDiesel : FluidType.CommonDiesel;
             pipeNodes[i].CurrentFluid = fluid;
-            bool m1HeatedProtected = pipeNodes[i].IsHeated != 0 && (world.Buildings.GetRef(e).Flags & BuildingFlags.StarvedOfFuel) == 0;
-            pipeNodes[i].IsGelified = (freezingWeather && fluid == FluidType.CommonDiesel && !m1HeatedProtected)
+            bool m1HeatedProtected = pipeNodes[i].IsHeated != 0 && (b.Flags & BuildingFlags.StarvedOfFuel) == 0;
+            byte nextGel = (freezingWeather && fluid == FluidType.CommonDiesel && !m1HeatedProtected)
                 ? (byte)1
                 : (byte)0;
+            pipeNodes[i].IsGelified = nextGel;
+            if (fluid != prevFluid || nextGel != prevGel)
+            {
+                anyPipeVisM1 = true;
+                anyBldVisM1 = true;
+            }
 
-            ref BuildingComponent b = ref world.Buildings.GetRef(e);
             if (!world.DieselReservoirs.Has(e))
             {
                 continue;
@@ -705,6 +718,7 @@ public sealed class PipelineNetworkGraph
                 float totalGroupFuel = _groupReserveVol[g] + _groupConsumerVol[g];
                 res.CountdownSeconds = groupDemand > 0.001f ? totalGroupFuel / groupDemand : 999f;
                 b.Flags &= ~BuildingFlags.StarvedOfFuel;
+                if (b.Flags != prevFlags) anyBldVisM1 = true;
                 continue;
             }
 
@@ -712,6 +726,7 @@ public sealed class PipelineNetworkGraph
             {
                 res.CountdownSeconds = 999f;
                 b.Flags &= ~BuildingFlags.StarvedOfFuel;
+                if (b.Flags != prevFlags) anyBldVisM1 = true;
                 continue;
             }
 
@@ -734,7 +749,10 @@ public sealed class PipelineNetworkGraph
             {
                 b.Flags &= ~BuildingFlags.StarvedOfFuel;
             }
+            if (b.Flags != prevFlags) anyBldVisM1 = true;
         }
+        if (anyPipeVisM1) world.MarkPipeRenderDirty();
+        if (anyBldVisM1) world.MarkBuildingRenderDirty();
     }
 
     private LogisticsPriority GetEffectivePriority(
@@ -802,55 +820,76 @@ public sealed class PipelineNetworkGraph
             RebuildGroups(world, pipeEntities, pipeNodes, respectGelified: true);
         }
 
+        // Pre-index player Additive reservoirs once in ascending node order (eliminates O(V * deg * N) scans in Pass 0.5a/0.5).
+        if (_addResScratch.Length < n)
+        {
+            int cap = _addResScratch.Length;
+            while (cap < n) cap *= 2;
+            _addResScratch = new int[cap];
+        }
+        int[] addRes = _addResScratch;
+        int addResCount = 0;
+        for (int s = 0; s < n; s++)
+        {
+            if (_nodeFactionOk[s] == 0) continue;
+            EntityId se = pipeEntities[s];
+            if (!world.DieselReservoirs.Has(se)) continue;
+            ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
+            if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
+            addRes[addResCount++] = s;
+        }
+
         // Pass 0.5a: Gelified open Additive valves self-purge when an adjacent non-gelified neighbor group
         // holds >= 2.0L physical AdditiveDiesel (prevents deadlock when a valve freezes before auto-injection).
         bool anyValveSelfPurged = false;
-        for (int i = 0; i < n; i++)
+        if (addResCount > 0)
         {
-            if (_nodeFactionOk[i] == 0 || _nodeIsValve[i] == 0 || pipeNodes[i].IsGelified == 0) continue;
-            EntityId ve = pipeEntities[i];
-            ref ValveComponent valve = ref world.Valves.GetRef(ve);
-            valve.SegmentId = _segIdByNode[i];
-            if (valve.IsOpen == 0 || valve.InjectedFluid != FluidType.AdditiveDiesel) continue;
-
-            int start = _valveAdjStart[i];
-            int end = start + _valveAdjCount[i];
-            for (int a = start; a < end; a++)
+            for (int i = 0; i < n; i++)
             {
-                int j = _valveAdjList[a];
-                if (_nodeFactionOk[j] == 0 || pipeNodes[j].IsGelified != 0) continue;
-                int nGroup = _groupIdByNode[j];
-                float avail = 0f;
-                for (int s = 0; s < n && avail < 2.0f; s++)
+                if (_nodeFactionOk[i] == 0 || _nodeIsValve[i] == 0 || pipeNodes[i].IsGelified == 0) continue;
+                EntityId ve = pipeEntities[i];
+                ref ValveComponent valve = ref world.Valves.GetRef(ve);
+                valve.SegmentId = _segIdByNode[i];
+                if (valve.IsOpen == 0 || valve.InjectedFluid != FluidType.AdditiveDiesel) continue;
+
+                int start = _valveAdjStart[i];
+                int end = start + _valveAdjCount[i];
+                for (int a = start; a < end; a++)
                 {
-                    if (_nodeFactionOk[s] == 0 || _groupIdByNode[s] != nGroup) continue;
-                    EntityId se = pipeEntities[s];
-                    if (!world.DieselReservoirs.Has(se)) continue;
-                    ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
-                    avail += sr.CurrentVolume;
-                }
-                if (avail >= 2.0f - FluidEps)
-                {
-                    float remaining = 2.0f;
-                    for (int s = 0; s < n && remaining > 0.0001f; s++)
+                    int j = _valveAdjList[a];
+                    if (_nodeFactionOk[j] == 0 || pipeNodes[j].IsGelified != 0) continue;
+                    int nGroup = _groupIdByNode[j];
+                    float avail = 0f;
+                    for (int k = 0; k < addResCount && avail < 2.0f; k++)
                     {
-                        if (_nodeFactionOk[s] == 0 || _groupIdByNode[s] != nGroup) continue;
-                        EntityId se = pipeEntities[s];
-                        if (!world.DieselReservoirs.Has(se)) continue;
-                        ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
-                        float pull = MathF.Min(remaining, sr.CurrentVolume);
-                        sr.CurrentVolume -= pull;
-                        remaining -= pull;
+                        int s = addRes[k];
+                        if (_groupIdByNode[s] != nGroup) continue;
+                        ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(pipeEntities[s]);
+                        if (sr.CurrentVolume <= FluidEps) continue;
+                        avail += sr.CurrentVolume;
                     }
-                    world.Economy.TotalDieselConsumed += (2.0f - remaining);
-                    pipeNodes[i].IsGelified = 0;
-                    pipeNodes[i].ThawProgress = 0f;
-                    pipeNodes[i].CurrentFluid = FluidType.AdditiveDiesel;
-                    world.MarkPipeRenderDirty();
-                    anyValveSelfPurged = true;
-                    break;
+                    if (avail >= 2.0f - FluidEps)
+                    {
+                        float remaining = 2.0f;
+                        for (int k = 0; k < addResCount && remaining > 0.0001f; k++)
+                        {
+                            int s = addRes[k];
+                            if (_groupIdByNode[s] != nGroup) continue;
+                            ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(pipeEntities[s]);
+                            if (sr.CurrentVolume <= FluidEps) continue;
+                            float pull = MathF.Min(remaining, sr.CurrentVolume);
+                            sr.CurrentVolume -= pull;
+                            remaining -= pull;
+                        }
+                        world.Economy.TotalDieselConsumed += (2.0f - remaining);
+                        pipeNodes[i].IsGelified = 0;
+                        pipeNodes[i].ThawProgress = 0f;
+                        pipeNodes[i].CurrentFluid = FluidType.AdditiveDiesel;
+                        world.MarkPipeRenderDirty();
+                        world.MarkBuildingRenderDirty();
+                        anyValveSelfPurged = true;
+                        break;
+                    }
                 }
             }
         }
@@ -881,27 +920,23 @@ public sealed class PipelineNetworkGraph
 
                 // Pre-sum connected Additive availability before mutating any tank!
                 float avail = 0f;
-                for (int s = 0; s < n && avail < 2.0f; s++)
+                for (int k = 0; k < addResCount && avail < 2.0f; k++)
                 {
-                    if (_nodeFactionOk[s] == 0) continue;
+                    int s = addRes[k];
                     if (_groupIdByNode[s] != vGroup && _segIdByNode[s] != valve.SegmentId) continue;
-                    EntityId se = pipeEntities[s];
-                    if (!world.DieselReservoirs.Has(se)) continue;
-                    ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                    if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
+                    ref readonly DieselReservoir sr = ref world.DieselReservoirs.GetRef(pipeEntities[s]);
+                    if (sr.CurrentVolume <= FluidEps) continue;
                     avail += sr.CurrentVolume;
                 }
                 if (avail >= 2.0f - FluidEps)
                 {
                     float remaining = 2.0f;
-                    for (int s = 0; s < n && remaining > 0.0001f; s++)
+                    for (int k = 0; k < addResCount && remaining > 0.0001f; k++)
                     {
-                        if (_nodeFactionOk[s] == 0) continue;
+                        int s = addRes[k];
                         if (_groupIdByNode[s] != vGroup && _segIdByNode[s] != valve.SegmentId) continue;
-                        EntityId se = pipeEntities[s];
-                        if (!world.DieselReservoirs.Has(se)) continue;
-                        ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(se);
-                        if (sr.Fluid != FluidType.AdditiveDiesel || sr.CurrentVolume <= FluidEps) continue;
+                        ref DieselReservoir sr = ref world.DieselReservoirs.GetRef(pipeEntities[s]);
+                        if (sr.CurrentVolume <= FluidEps) continue;
                         float pull = MathF.Min(remaining, sr.CurrentVolume);
                         sr.CurrentVolume -= pull;
                         remaining -= pull;
@@ -911,6 +946,7 @@ public sealed class PipelineNetworkGraph
                     pipeNodes[j].ThawProgress = 0f;
                     pipeNodes[j].CurrentFluid = FluidType.AdditiveDiesel;
                     world.MarkPipeRenderDirty();
+                    world.MarkBuildingRenderDirty();
                     anyPurged = true;
                 }
                 else
@@ -1210,6 +1246,9 @@ public sealed class PipelineNetworkGraph
         bool anyGelChanged = false;
         bool anyPipeVisChanged = false;
         bool anyBldVisChanged = false;
+        int lastTempCx = int.MinValue, lastTempCy = int.MinValue;
+        WorldChunk? lastTempChunk = null;
+        float ambientC = world.AmbientTempC;
         for (int i = 0; i < n; i++)
         {
             if (_nodeFactionOk[i] == 0) continue;
@@ -1228,9 +1267,25 @@ public sealed class PipelineNetworkGraph
                 fluid = FluidType.AdditiveDiesel;
             }
             pipeNodes[i].CurrentFluid = fluid;
-            if (fluid != prevFluid) anyPipeVisChanged = true;
+            if (fluid != prevFluid)
+            {
+                anyPipeVisChanged = true;
+                anyBldVisChanged = true;
+            }
 
-            float tileTemp = world.Chunks.GetTemperatureAt(_nodeX[i], _nodeY[i], world.AmbientTempC);
+            int nx = _nodeX[i];
+            int ny = _nodeY[i];
+            int tcx = nx >> 6;
+            int tcy = ny >> 6;
+            if (tcx != lastTempCx || tcy != lastTempCy)
+            {
+                lastTempCx = tcx;
+                lastTempCy = tcy;
+                world.Chunks.TryGetChunk(new ChunkCoord(tcx, tcy), out lastTempChunk);
+            }
+            float tileTemp = lastTempChunk != null
+                ? lastTempChunk.Thermal[((ny - (tcy * SimConstants.ChunkSize)) * SimConstants.ChunkSize) + (nx - (tcx * SimConstants.ChunkSize))]
+                : ambientC;
             bool isFurnaceProtected = b.DefId is (ushort)VisualKind.BuildingBoiler
                 or (ushort)VisualKind.BuildingRefinery
                 or (ushort)VisualKind.BuildingAdditiveRefinery
@@ -1292,6 +1347,7 @@ public sealed class PipelineNetworkGraph
                 float totalGroupFuel = _groupReserveVol[g] + _groupConsumerVol[g];
                 res.CountdownSeconds = groupDemand > 0.001f ? totalGroupFuel / groupDemand : 999f;
                 b.Flags &= ~BuildingFlags.StarvedOfFuel;
+                if (b.Flags != prevFlags) anyBldVisChanged = true;
                 continue;
             }
 
@@ -1299,6 +1355,7 @@ public sealed class PipelineNetworkGraph
             {
                 res.CountdownSeconds = 999f;
                 b.Flags &= ~BuildingFlags.StarvedOfFuel;
+                if (b.Flags != prevFlags) anyBldVisChanged = true;
                 continue;
             }
 
@@ -1346,15 +1403,7 @@ public sealed class PipelineNetworkGraph
             RebuildGroups(world, pipeEntities, world.PipeNodes.Data, respectGelified: world.IsM2Enabled);
             _cachedStateHash = stateHash;
         }
-        int srcIdx = -1;
-        for (int i = 0; i < n; i++)
-        {
-            if (pipeEntities[i].Raw == src.Raw)
-            {
-                srcIdx = i;
-                break;
-            }
-        }
+        int srcIdx = world.PipeNodes.TryGetDenseIndex(src);
         if (srcIdx < 0 || _nodeFactionOk[srcIdx] == 0) return false;
         int srcGroup = _groupIdByNode[srcIdx];
         for (int i = 0; i < n; i++)

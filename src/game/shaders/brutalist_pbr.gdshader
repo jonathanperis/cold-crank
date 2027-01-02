@@ -124,7 +124,7 @@ void fragment() {
 		if (is_gelified) hero_col = mix(hero_col, frost_col * 0.72, 0.34);
 
 		float dyn_snow = clamp(smoothstep(0.76, 0.96, v_world_normal.y) * max(0.0, snow_intensity - 0.52) * 1.15, 0.0, 0.58);
-		if (has_surface_tex > 0.5) {
+		if (dyn_snow > 0.001 && has_surface_tex > 0.5) {
 			vec2 s_rel = (v_world_pos.xz - surface_origin) / max(surface_span, 1.0);
 			if (s_rel.x >= 0.0 && s_rel.x <= 1.0 && s_rel.y >= 0.0 && s_rel.y <= 1.0) {
 				float temp_n = texture(surface_tex, s_rel).b;
@@ -138,8 +138,8 @@ void fragment() {
 		METALLIC = mix(hero_m, 0.01, dyn_snow);
 
 		vec3 em = vec3(0.0);
-		vec3 baked_em = (has_baked_emission > 0.5) ? max(texture(baked_emission_tex, v_uv).rgb, vec3(0.0)) : vec3(0.0);
 		if (has_baked_emission > 0.5 && !is_starved && !is_gelified) {
+			vec3 baked_em = max(texture(baked_emission_tex, v_uv).rgb, vec3(0.0));
 			float flick = 0.93 + 0.07 * sin(sim_time * 8.5 + var_seed * 19.0);
 			em += baked_em * mix(1.45, 0.95, day_blend) * flick;
 		}

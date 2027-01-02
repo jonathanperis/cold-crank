@@ -72,7 +72,11 @@ public static class ProductionAndThermalSystem
             if (hasHeat)
             {
                 gh.InertiaSeconds = MathF.Min(gh.MaxInertiaSeconds, gh.InertiaSeconds + (dt * 2f));
-                gh.IsFrozen = 0;
+                if (gh.IsFrozen != 0)
+                {
+                    gh.IsFrozen = 0;
+                    world.MarkBuildingRenderDirty();
+                }
 
                 float staffRatio = PipelineFluidSystem.GetStaffRatio(world, id);
                 if (staffRatio > 0.01f)
@@ -110,7 +114,11 @@ public static class ProductionAndThermalSystem
                 gh.InertiaSeconds = MathF.Max(0f, gh.InertiaSeconds - dt);
                 if (gh.InertiaSeconds <= 0.001f)
                 {
-                    gh.IsFrozen = 1;
+                    if (gh.IsFrozen == 0)
+                    {
+                        gh.IsFrozen = 1;
+                        world.MarkBuildingRenderDirty();
+                    }
                 }
 
                 world.Economy.PushAlert(

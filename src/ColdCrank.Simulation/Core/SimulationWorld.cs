@@ -91,7 +91,9 @@ public sealed class SimulationWorld
     public readonly PipelineNetworkGraph PipelineGraph = new();
     public readonly SpatialCollisionGrid CollisionGrid = new();
     public readonly NavigationGrid Navigation = new();
+    public readonly VisibilityRuntimeCache VisibilityCache = new();
     public int BuildingTopologyVersion { get; private set; }
+    public int SolidBuildingVersion { get; private set; }
     public int SurfaceCostVersion { get; private set; }
     public int NavTopologyVersion => BuildingTopologyVersion + SurfaceCostVersion;
     public int BuildingRenderVersion { get; private set; }
@@ -99,6 +101,91 @@ public sealed class SimulationWorld
     public int SurfaceRenderVersion { get; private set; }
     private bool _snapshotDirty = true;
     private bool _snowNavDirty;
+    private int _techUnlockCacheVer = -1;
+    private byte _techUnlockFlags;
+    private byte[] _workforceScratch = new byte[6 * 256];
+    internal Span<byte> GetWorkforceScratch(int sCount)
+    {
+        int need = sCount * 6;
+        if (_workforceScratch.Length < need)
+        {
+            int cap = _workforceScratch.Length;
+            while (cap < need) cap *= 2;
+            _workforceScratch = new byte[cap];
+        }
+        Span<byte> span = _workforceScratch.AsSpan(0, need);
+        span.Clear();
+        return span;
+    }
+
+    private EntityId[] _steelDropoffs = new EntityId[16];
+    private int _steelDropoffCount;
+    private int _steelDropoffVer = -1;
+    internal ReadOnlySpan<EntityId> GetSteelDropoffBuildings()
+    {
+        if (_steelDropoffVer == BuildingTopologyVersion)
+        {
+            return new ReadOnlySpan<EntityId>(_steelDropoffs, 0, _steelDropoffCount);
+        }
+        ReadOnlySpan<EntityId> bEntities = Buildings.Entities;
+        Span<BuildingComponent> buildings = Buildings.Data;
+        int n = 0;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            ref readonly BuildingComponent b = ref buildings[i];
+            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
+            if (b.DefId is not (
+                (ushort)VisualKind.BuildingExpeditionCore or
+                (ushort)VisualKind.BuildingTrainStation or
+                (ushort)VisualKind.BuildingAmmoFactory or
+                (ushort)VisualKind.BuildingDualFactory))
+            {
+                continue;
+            }
+            if (n == _steelDropoffs.Length) Array.Resize(ref _steelDropoffs, _steelDropoffs.Length * 2);
+            _steelDropoffs[n++] = bEntities[i];
+        }
+        _steelDropoffCount = n;
+        _steelDropoffVer = BuildingTopologyVersion;
+        return new ReadOnlySpan<EntityId>(_steelDropoffs, 0, _steelDropoffCount);
+    }
+
+    private int[] _thermalEmitterEx = new int[32];
+    private int[] _thermalEmitterEy = new int[32];
+    private int[] _thermalEmitterR = new int[32];
+    private float[] _thermalEmitterHeat = new float[32];
+
+    internal byte GetTechUnlockFlags()
+    {
+        if (_techUnlockCacheVer == BuildingTopologyVersion)
+        {
+            return _techUnlockFlags;
+        }
+        byte mask = 0;
+        ReadOnlySpan<EntityId> bEnts = Buildings.Entities;
+        Span<BuildingComponent> bData = Buildings.Data;
+        for (int i = 0; i < bEnts.Length; i++)
+        {
+            if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
+            switch ((VisualKind)bData[i].DefId)
+            {
+                case VisualKind.BuildingRefinery: mask |= 1 << 0; break;
+                case VisualKind.BuildingBoiler: mask |= 1 << 1; break;
+                case VisualKind.BuildingSteelFoundry: mask |= 1 << 2; break;
+                case VisualKind.BuildingChemicalPlant: mask |= 1 << 3; break;
+                case VisualKind.BuildingAdditiveRefinery: mask |= 1 << 4; break;
+                case VisualKind.BuildingDualFactory: mask |= 1 << 5; break;
+                case VisualKind.BuildingTechSchool:
+                case VisualKind.BuildingDrivingCenter:
+                case VisualKind.BuildingBarracks:
+                    mask |= 1 << 6;
+                    break;
+            }
+        }
+        _techUnlockFlags = mask;
+        _techUnlockCacheVer = BuildingTopologyVersion;
+        return mask;
+    }
 
     public void MarkBuildingRenderDirty() => BuildingRenderVersion++;
     public void MarkPipeRenderDirty() => PipeRenderVersion++;
@@ -165,16 +252,130 @@ public sealed class SimulationWorld
 
     public void FlushPendingDestroys()
     {
-        if (_pendingDestroy.Count == 0) return;
-        for (int i = 0; i < _pendingDestroy.Count; i++)
+        int count = _pendingDestroy.Count;
+        if (count == 0) return;
+        if (count == 1)
         {
-            EntityId id = _pendingDestroy[i];
+            EntityId id = _pendingDestroy[0];
+            _pendingDestroy.Clear();
             if (Entities.IsAlive(id))
             {
                 DestroyEntityAndComponents(id);
             }
+            return;
         }
+
+        // Batch-destroy: remove components first, then do ONE pass over cross-entity pools instead of O(K * C).
+        bool anyBuilding = false;
+        bool anyCitizen = false;
+        bool anyVehicleOrPipe = false;
+        for (int i = 0; i < count; i++)
+        {
+            EntityId id = _pendingDestroy[i];
+            if (!Entities.IsAlive(id))
+            {
+                _pendingDestroy[i] = EntityId.None;
+                continue;
+            }
+            RemoveEntityComponentsOnly(id, out bool wasBld, out bool wasCit, out bool wasVehOrPipe);
+            anyBuilding |= wasBld;
+            anyCitizen |= wasCit;
+            anyVehicleOrPipe |= wasVehOrPipe;
+            Entities.Destroy(id);
+        }
+
+        // Single-pass reference scrubbing using O(1) !Entities.IsAlive(refId) checks!
+        if (anyBuilding || anyVehicleOrPipe)
+        {
+            Span<CitizenRoutineComponent> rts = CitizenRoutines.Data;
+            ReadOnlySpan<EntityId> rtEnts = CitizenRoutines.Entities;
+            for (int i = 0; i < rts.Length; i++)
+            {
+                if (anyBuilding)
+                {
+                    if (rts[i].HomeEntity.IsValid && !Entities.IsAlive(rts[i].HomeEntity)) rts[i].HomeEntity = EntityId.None;
+                    if (rts[i].WorkplaceEntity.IsValid && !Entities.IsAlive(rts[i].WorkplaceEntity))
+                    {
+                        if (rts[i].Phase == RoutinePhase.Garrisoned)
+                        {
+                            rts[i].Phase = RoutinePhase.AtHome;
+                            EntityId ce = rtEnts[i];
+                            if (Transforms.Has(ce))
+                            {
+                                ref SimTransform2D ctr = ref Transforms.GetRef(ce);
+                                ctr.CurrX += 2.2f;
+                                ctr.PrevX = ctr.CurrX;
+                            }
+                        }
+                        else if (rts[i].Phase == RoutinePhase.Training)
+                        {
+                            rts[i].Phase = RoutinePhase.AtHome;
+                        }
+                        rts[i].WorkplaceEntity = EntityId.None;
+                    }
+                    if (rts[i].HospitalEntity.IsValid && !Entities.IsAlive(rts[i].HospitalEntity)) rts[i].HospitalEntity = EntityId.None;
+                }
+                if (rts[i].PurgeTargetEntity.IsValid && !Entities.IsAlive(rts[i].PurgeTargetEntity))
+                {
+                    rts[i].PurgeTargetEntity = EntityId.None;
+                    rts[i].PurgeProgress = 0f;
+                }
+                if (rts[i].HaulTargetEntity.IsValid && !Entities.IsAlive(rts[i].HaulTargetEntity))
+                {
+                    rts[i].HaulTargetEntity = EntityId.None;
+                }
+            }
+            if (anyBuilding)
+            {
+                for (int f = 0; f < FactionDiplomacy.Length; f++)
+                {
+                    if (FactionDiplomacy[f].OutpostEntity.IsValid && !Entities.IsAlive(FactionDiplomacy[f].OutpostEntity))
+                        FactionDiplomacy[f].OutpostEntity = EntityId.None;
+                }
+                if (NomadCampEntity.IsValid && !Entities.IsAlive(NomadCampEntity)) NomadCampEntity = EntityId.None;
+                if (QueuedTrainStationEntity.IsValid && !Entities.IsAlive(QueuedTrainStationEntity))
+                {
+                    QueuedTrainStationEntity = EntityId.None;
+                    QueuedTrainCount = 0;
+                    TrainBuildProgress = 0f;
+                }
+            }
+        }
+        if (anyCitizen || anyBuilding)
+        {
+            Span<VehicleComponent> vehs = Vehicles.Data;
+            for (int i = 0; i < vehs.Length; i++)
+            {
+                if (anyCitizen && vehs[i].DriverEntity.IsValid && !Entities.IsAlive(vehs[i].DriverEntity)) vehs[i].DriverEntity = EntityId.None;
+                if (anyBuilding && vehs[i].HomeGarage.IsValid && !Entities.IsAlive(vehs[i].HomeGarage)) vehs[i].HomeGarage = EntityId.None;
+            }
+        }
+        {
+            Span<CombatUnitComponent> cus = CombatUnits.Data;
+            for (int i = 0; i < cus.Length; i++)
+            {
+                if (cus[i].TargetEntity.IsValid && !Entities.IsAlive(cus[i].TargetEntity)) cus[i].TargetEntity = EntityId.None;
+            }
+        }
+        if (anyCitizen)
+        {
+            Span<TrainingCenterComponent> tcs = TrainingCenters.Data;
+            for (int i = 0; i < tcs.Length; i++)
+            {
+                if (tcs[i].TraineeEntity.IsValid && !Entities.IsAlive(tcs[i].TraineeEntity)) tcs[i].TraineeEntity = EntityId.None;
+            }
+        }
+        for (int ai = 0; ai < Economy.AlertCount; ai++)
+        {
+            uint raw = Economy.Alerts[ai].TargetEntityRaw;
+            if (raw != 0 && !Entities.IsAlive(new EntityId(raw))) Economy.Alerts[ai].TargetEntityRaw = 0;
+        }
+
         _pendingDestroy.Clear();
+        if (anyBuilding)
+        {
+            MarkAllCachesDirty();
+        }
     }
 
     internal void MarkRailIndexDirty()
@@ -182,15 +383,20 @@ public sealed class SimulationWorld
         _railDirty = true;
     }
 
-    internal void MarkAllCachesDirty()
+    internal void MarkAllCachesDirty(bool solidChanged = true)
     {
         BuildingTopologyVersion++;
         BuildingRenderVersion++;
         PipeRenderVersion++;
         _railDirty = true;
         PipelineGraph.MarkTopologyDirty();
-        CollisionGrid.InvalidateBuildings();
-        Navigation.Invalidate();
+        Chunks.MarkRoadIndexDirty();
+        if (solidChanged)
+        {
+            SolidBuildingVersion++;
+            CollisionGrid.InvalidateBuildings();
+            Navigation.Invalidate();
+        }
         _snapshotDirty = true;
     }
 
@@ -492,6 +698,11 @@ public sealed class SimulationWorld
                     {
                         break;
                     }
+                    (ChunkCoord bChunk, _, _) = ChunkManager.WorldToChunk(cmd.Arg0, cmd.Arg1);
+                    if (!Chunks.CanCreateChunk(bChunk))
+                    {
+                        break;
+                    }
                     if (IsM1Enabled)
                     {
                         if (!CanPlaceBuildingAt(cmd.Arg0, cmd.Arg1, defId))
@@ -508,6 +719,11 @@ public sealed class SimulationWorld
                 {
                     byte roadTier = cmd.Flag0;
                     if (roadTier == 0 || roadTier > 3)
+                    {
+                        break;
+                    }
+                    (ChunkCoord rChunk, _, _) = ChunkManager.WorldToChunk(cmd.Arg0, cmd.Arg1);
+                    if (!Chunks.CanCreateChunk(rChunk))
                     {
                         break;
                     }
@@ -575,6 +791,11 @@ public sealed class SimulationWorld
                     float x = BitConverter.Int32BitsToSingle(cmd.Arg0);
                     float y = BitConverter.Int32BitsToSingle(cmd.Arg1);
                     if (!SimMath.IsFiniteCoord(x) || !SimMath.IsFiniteCoord(y))
+                    {
+                        break;
+                    }
+                    (ChunkCoord cChunk, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
+                    if (!Chunks.CanCreateChunk(cChunk))
                     {
                         break;
                     }
@@ -672,6 +893,7 @@ public sealed class SimulationWorld
                     if (Rubbles.Has(re) && Buildings.Has(re) && Buildings.GetRef(re).FactionId == 0 && cmd.Flag0 <= 2)
                     {
                         Rubbles.GetRef(re).Destiny = (RuinDestiny)cmd.Flag0;
+                        BuildingRenderVersion++;
                     }
                     break;
                 }
@@ -891,14 +1113,11 @@ public sealed class SimulationWorld
         _snapshotDirty = true;
     }
 
-    public bool DestroyEntityAndComponents(EntityId id)
+    private void RemoveEntityComponentsOnly(EntityId id, out bool wasBuilding, out bool wasCitizen, out bool wasVehicleOrPipe)
     {
-        if (!id.IsValid)
-        {
-            return false;
-        }
-        bool wasBuilding = Buildings.Has(id);
-        bool wasCitizen = Citizens.Has(id);
+        wasBuilding = Buildings.Has(id);
+        wasCitizen = Citizens.Has(id);
+        wasVehicleOrPipe = Vehicles.Has(id) || PipeNodes.Has(id);
         if (wasCitizen && CitizenRoutines.Has(id))
         {
             ref readonly CitizenRoutineComponent deadRt = ref CitizenRoutines.GetRef(id);
@@ -960,10 +1179,21 @@ public sealed class SimulationWorld
         ArmoredTrains.Remove(id);
         Artilleries.Remove(id);
         DiplomaticConvoys.Remove(id);
-        // Scrub cross-entity references so v4 save validation & runtime loops never see dangling EntityIds.
+    }
+
+    public bool DestroyEntityAndComponents(EntityId id)
+    {
+        if (!id.IsValid)
+        {
+            return false;
+        }
+        bool wasSolid = Buildings.Has(id) && !IsLinearInfra(Buildings.GetRef(id).DefId) && Buildings.GetRef(id).DefId != (ushort)VisualKind.BuildingRuined;
+        RemoveEntityComponentsOnly(id, out bool wasBuilding, out bool wasCitizen, out bool wasVehicleOrPipe);
+        // Scrub cross-entity references (type-gated so destroying citizens/fires/convoys skips irrelevant O(C) scans).
         if (wasBuilding)
         {
             Span<CitizenRoutineComponent> rts = CitizenRoutines.Data;
+            ReadOnlySpan<EntityId> rtEnts = CitizenRoutines.Entities;
             for (int i = 0; i < rts.Length; i++)
             {
                 if (rts[i].HomeEntity == id) rts[i].HomeEntity = EntityId.None;
@@ -972,7 +1202,7 @@ public sealed class SimulationWorld
                     if (rts[i].Phase == RoutinePhase.Garrisoned)
                     {
                         rts[i].Phase = RoutinePhase.AtHome;
-                        EntityId ce = CitizenRoutines.Entities[i];
+                        EntityId ce = rtEnts[i];
                         if (Transforms.Has(ce))
                         {
                             ref SimTransform2D ctr = ref Transforms.GetRef(ce);
@@ -995,30 +1225,14 @@ public sealed class SimulationWorld
                 if (FactionDiplomacy[f].OutpostEntity == id) FactionDiplomacy[f].OutpostEntity = EntityId.None;
             }
             if (NomadCampEntity == id) NomadCampEntity = EntityId.None;
+            if (QueuedTrainStationEntity == id)
+            {
+                QueuedTrainStationEntity = EntityId.None;
+                QueuedTrainCount = 0;
+                TrainBuildProgress = 0f;
+            }
         }
-        Span<VehicleComponent> vehs = Vehicles.Data;
-        for (int i = 0; i < vehs.Length; i++)
-        {
-            if (vehs[i].DriverEntity == id) vehs[i].DriverEntity = EntityId.None;
-            if (wasBuilding && vehs[i].HomeGarage == id) vehs[i].HomeGarage = EntityId.None;
-        }
-        Span<CombatUnitComponent> cus = CombatUnits.Data;
-        for (int i = 0; i < cus.Length; i++)
-        {
-            if (cus[i].TargetEntity == id) cus[i].TargetEntity = EntityId.None;
-        }
-        Span<TrainingCenterComponent> tcs = TrainingCenters.Data;
-        for (int i = 0; i < tcs.Length; i++)
-        {
-            if (tcs[i].TraineeEntity == id) tcs[i].TraineeEntity = EntityId.None;
-        }
-        if (QueuedTrainStationEntity == id)
-        {
-            QueuedTrainStationEntity = EntityId.None;
-            QueuedTrainCount = 0;
-            TrainBuildProgress = 0f;
-        }
-        // Unconditionally scrub PurgeTargetEntity / HaulTargetEntity (fixes same-tick destroyed-vehicle save-brick!) and AlertEntry refs.
+        else if (wasVehicleOrPipe)
         {
             Span<CitizenRoutineComponent> allRts = CitizenRoutines.Data;
             for (int i = 0; i < allRts.Length; i++)
@@ -1026,14 +1240,36 @@ public sealed class SimulationWorld
                 if (allRts[i].PurgeTargetEntity == id) { allRts[i].PurgeTargetEntity = EntityId.None; allRts[i].PurgeProgress = 0f; }
                 if (allRts[i].HaulTargetEntity == id) allRts[i].HaulTargetEntity = EntityId.None;
             }
-            for (int ai = 0; ai < Economy.AlertCount; ai++)
+        }
+        if (wasCitizen || wasBuilding)
+        {
+            Span<VehicleComponent> vehs = Vehicles.Data;
+            for (int i = 0; i < vehs.Length; i++)
             {
-                if (Economy.Alerts[ai].TargetEntityRaw == id.Raw) Economy.Alerts[ai].TargetEntityRaw = 0;
+                if (wasCitizen && vehs[i].DriverEntity == id) vehs[i].DriverEntity = EntityId.None;
+                if (wasBuilding && vehs[i].HomeGarage == id) vehs[i].HomeGarage = EntityId.None;
             }
+        }
+        Span<CombatUnitComponent> cus = CombatUnits.Data;
+        for (int i = 0; i < cus.Length; i++)
+        {
+            if (cus[i].TargetEntity == id) cus[i].TargetEntity = EntityId.None;
+        }
+        if (wasCitizen)
+        {
+            Span<TrainingCenterComponent> tcs = TrainingCenters.Data;
+            for (int i = 0; i < tcs.Length; i++)
+            {
+                if (tcs[i].TraineeEntity == id) tcs[i].TraineeEntity = EntityId.None;
+            }
+        }
+        for (int ai = 0; ai < Economy.AlertCount; ai++)
+        {
+            if (Economy.Alerts[ai].TargetEntityRaw == id.Raw) Economy.Alerts[ai].TargetEntityRaw = 0;
         }
         if (wasBuilding)
         {
-            MarkAllCachesDirty();
+            MarkAllCachesDirty(solidChanged: wasSolid);
         }
         return Entities.Destroy(id);
     }
@@ -1290,7 +1526,7 @@ public sealed class SimulationWorld
         Buildings.Add(id, building);
 
         (ChunkCoord chunkCoord, _, _) = ChunkManager.WorldToChunk(tileX, tileY);
-        Chunks.GetOrCreateChunk(chunkCoord);
+        if (Chunks.CanCreateChunk(chunkCoord)) Chunks.GetOrCreateChunk(chunkCoord);
 
         if (defId == (ushort)VisualKind.BuildingBoiler)
         {
@@ -1316,7 +1552,8 @@ public sealed class SimulationWorld
             AttachM1BuildingComponents(id, tileX, tileY, (VisualKind)defId, isRebuild: zeroFreeResources, zeroFreeResources: zeroFreeResources);
         }
 
-        MarkAllCachesDirty();
+        bool isSolid = !IsLinearInfra(defId) && defId != (ushort)VisualKind.BuildingRuined;
+        MarkAllCachesDirty(solidChanged: isSolid);
         return id;
     }
 
@@ -1508,7 +1745,7 @@ public sealed class SimulationWorld
             Armor = ArmorClass.Armored,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
-        Chunks.GetOrCreateChunk(cc);
+        if (Chunks.CanCreateChunk(cc)) Chunks.GetOrCreateChunk(cc);
         return id;
     }
 
@@ -1525,7 +1762,7 @@ public sealed class SimulationWorld
             FactionId = 0, IsMilitarySelectable = 0, MaxHp = 110f, CurrentHp = 110f, Armor = ArmorClass.Armored,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
-        Chunks.GetOrCreateChunk(cc);
+        if (Chunks.CanCreateChunk(cc)) Chunks.GetOrCreateChunk(cc);
         return id;
     }
 
@@ -1544,7 +1781,7 @@ public sealed class SimulationWorld
             Armor = ArmorClass.Light,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
-        Chunks.GetOrCreateChunk(cc);
+        if (Chunks.CanCreateChunk(cc)) Chunks.GetOrCreateChunk(cc);
         return id;
     }
 
@@ -1812,7 +2049,7 @@ public sealed class SimulationWorld
             Faction = (RivalFactionId)factionId,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
-        Chunks.GetOrCreateChunk(cc);
+        if (Chunks.CanCreateChunk(cc)) Chunks.GetOrCreateChunk(cc);
         return id;
     }
 
@@ -1845,7 +2082,7 @@ public sealed class SimulationWorld
             Faction = (RivalFactionId)factionId,
         });
         (ChunkCoord cc, _, _) = ChunkManager.WorldToChunk((int)MathF.Floor(x), (int)MathF.Floor(y));
-        Chunks.GetOrCreateChunk(cc);
+        if (Chunks.CanCreateChunk(cc)) Chunks.GetOrCreateChunk(cc);
         return id;
     }
 
@@ -2768,6 +3005,7 @@ public sealed class SimulationWorld
         {
             chunk.Surface[idx].RoadTier = roadTier;
             BuildingRenderVersion++;
+            Chunks.MarkRoadIndexDirty();
         }
         if (roadTier == 3)
         {
@@ -3517,10 +3755,49 @@ public sealed class SimulationWorld
     private void UpdateThermalGrids()
     {
         IReadOnlyList<WorldChunk> chunks = Chunks.OrderedChunks;
+        int firstDirty = -1;
+        for (int c = 0; c < chunks.Count; c++)
+        {
+            if (chunks[c].DirtyThermal)
+            {
+                firstDirty = c;
+                break;
+            }
+        }
+        if (firstDirty < 0)
+        {
+            return;
+        }
+
+        // Precompute active emitter geometry once in exact 0..E-1 order (preserves bit-exact FP addition order).
         ReadOnlySpan<EntityId> emitterEntities = HeatEmitters.Entities;
         Span<HeatEmitterComponent> emitters = HeatEmitters.Data;
+        int activeCount = 0;
+        for (int e = 0; e < emitterEntities.Length; e++)
+        {
+            ref readonly HeatEmitterComponent emitter = ref emitters[e];
+            if (emitter.Active == 0 || emitter.RadiusTiles <= 0)
+            {
+                continue;
+            }
+            if (activeCount == _thermalEmitterEx.Length)
+            {
+                int newCap = _thermalEmitterEx.Length * 2;
+                Array.Resize(ref _thermalEmitterEx, newCap);
+                Array.Resize(ref _thermalEmitterEy, newCap);
+                Array.Resize(ref _thermalEmitterR, newCap);
+                Array.Resize(ref _thermalEmitterHeat, newCap);
+            }
+            ref readonly SimTransform2D tr = ref Transforms.GetRef(emitterEntities[e]);
+            _thermalEmitterEx[activeCount] = (int)MathF.Floor(tr.CurrX);
+            _thermalEmitterEy[activeCount] = (int)MathF.Floor(tr.CurrY);
+            _thermalEmitterR[activeCount] = emitter.RadiusTiles;
+            _thermalEmitterHeat[activeCount] = emitter.HeatOutput;
+            activeCount++;
+        }
 
-        for (int c = 0; c < chunks.Count; c++)
+        float ambient = AmbientTempC;
+        for (int c = firstDirty; c < chunks.Count; c++)
         {
             WorldChunk chunk = chunks[c];
             if (!chunk.DirtyThermal)
@@ -3529,29 +3806,18 @@ public sealed class SimulationWorld
             }
 
             float[] thermal = chunk.Thermal;
-            float ambient = AmbientTempC;
-            for (int i = 0; i < thermal.Length; i++)
-            {
-                thermal[i] = ambient;
-            }
+            Array.Fill(thermal, ambient);
 
             int originX = chunk.OriginTileX;
             int originY = chunk.OriginTileY;
             int maxTileX = originX + SimConstants.ChunkSize - 1;
             int maxTileY = originY + SimConstants.ChunkSize - 1;
 
-            for (int e = 0; e < emitterEntities.Length; e++)
+            for (int e = 0; e < activeCount; e++)
             {
-                ref readonly HeatEmitterComponent emitter = ref emitters[e];
-                if (emitter.Active == 0 || emitter.RadiusTiles <= 0)
-                {
-                    continue;
-                }
-
-                ref readonly SimTransform2D tr = ref Transforms.GetRef(emitterEntities[e]);
-                int ex = (int)MathF.Floor(tr.CurrX);
-                int ey = (int)MathF.Floor(tr.CurrY);
-                int r = emitter.RadiusTiles;
+                int ex = _thermalEmitterEx[e];
+                int ey = _thermalEmitterEy[e];
+                int r = _thermalEmitterR[e];
 
                 int minX = Math.Max(originX, ex - r);
                 int maxX = Math.Min(maxTileX, ex + r);
@@ -3565,6 +3831,7 @@ public sealed class SimulationWorld
 
                 int rSq = r * r;
                 float invRSq = 1f / rSq;
+                float heat = _thermalEmitterHeat[e];
                 for (int ty = minY; ty <= maxY; ty++)
                 {
                     int dy = ty - ey;
@@ -3580,7 +3847,7 @@ public sealed class SimulationWorld
                         }
 
                         float factor = 1f - (distSq * invRSq);
-                        thermal[rowOffset + (tx - originX)] += emitter.HeatOutput * factor;
+                        thermal[rowOffset + (tx - originX)] += heat * factor;
                     }
                 }
             }

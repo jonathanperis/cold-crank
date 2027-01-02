@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace ColdCrank.Simulation.Core;
 
 /// <summary>
@@ -22,48 +24,74 @@ public struct StateHasher
 
     public ulong Value => _initialized ? _hash : OffsetBasis;
 
-    public void MixByte(byte value)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ulong EnsureInit()
     {
         if (!_initialized)
         {
             _hash = OffsetBasis;
             _initialized = true;
         }
-
-        _hash ^= value;
-        _hash *= Prime;
+        return _hash;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void MixByte(byte value)
+    {
+        ulong h = EnsureInit();
+        h ^= value;
+        h *= Prime;
+        _hash = h;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixUInt16(ushort value)
     {
-        MixByte((byte)value);
-        MixByte((byte)(value >> 8));
+        ulong h = EnsureInit();
+        h = (h ^ (byte)value) * Prime;
+        h = (h ^ (byte)(value >> 8)) * Prime;
+        _hash = h;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixInt32(int value)
     {
         MixUInt32((uint)value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixUInt32(uint value)
     {
-        MixByte((byte)value);
-        MixByte((byte)(value >> 8));
-        MixByte((byte)(value >> 16));
-        MixByte((byte)(value >> 24));
+        ulong h = EnsureInit();
+        h = (h ^ (byte)value) * Prime;
+        h = (h ^ (byte)(value >> 8)) * Prime;
+        h = (h ^ (byte)(value >> 16)) * Prime;
+        h = (h ^ (byte)(value >> 24)) * Prime;
+        _hash = h;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixInt64(long value)
     {
         MixUInt64((ulong)value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixUInt64(ulong value)
     {
-        MixUInt32((uint)value);
-        MixUInt32((uint)(value >> 32));
+        ulong h = EnsureInit();
+        h = (h ^ (byte)value) * Prime;
+        h = (h ^ (byte)(value >> 8)) * Prime;
+        h = (h ^ (byte)(value >> 16)) * Prime;
+        h = (h ^ (byte)(value >> 24)) * Prime;
+        h = (h ^ (byte)(value >> 32)) * Prime;
+        h = (h ^ (byte)(value >> 40)) * Prime;
+        h = (h ^ (byte)(value >> 48)) * Prime;
+        h = (h ^ (byte)(value >> 56)) * Prime;
+        _hash = h;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void MixFloat(float value)
     {
         // Canonicalize -0.0f to +0.0f and avoid NaN payload divergence.

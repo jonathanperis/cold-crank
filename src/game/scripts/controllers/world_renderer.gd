@@ -23,6 +23,7 @@ var archetype_meshes: Dictionary = {}
 var citizen_shadows_mmi: MultiMeshInstance3D = null
 var _pipe_lod1_mat: ShaderMaterial = null
 var _pipe_shadow_proxy_mmi: MultiMeshInstance3D = null
+var _shadow_proxy_mat: StandardMaterial3D = null
 
 var brutalist_mat: ShaderMaterial = null
 var citizen_mat: ShaderMaterial = null
@@ -42,6 +43,12 @@ var ghost_default_mesh: Mesh = null
 var ghost_square_frame: MeshInstance3D = null
 var ghost_frame_mat: StandardMaterial3D = null
 var last_ghost_kind: int = -1
+var _last_ghost_tile: Vector2i = Vector2i(999999, 999999)
+var _last_ghost_valid_kind: int = -1
+var _last_ghost_bld_rev: int = -1
+var _last_ghost_tick: int = -1
+var _last_ghost_valid: bool = false
+var _last_ghost_ms: int = -1000
 
 var win_origin_x: int = -64
 var win_origin_y: int = -64
@@ -425,6 +432,9 @@ func _setup_archetype_glb_rig() -> void:
 	archetype_rig = Node3D.new()
 	archetype_rig.name = "ArchetypeMeshRig"
 	main.add_child(archetype_rig)
+	_shadow_proxy_mat = StandardMaterial3D.new()
+	_shadow_proxy_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_proxy_mat.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
 
 	for kind in main.ARCHETYPE_GLB_MAP.keys():
 		var stem: String = main.ARCHETYPE_GLB_MAP[kind]
@@ -466,6 +476,7 @@ func _setup_archetype_glb_rig() -> void:
 			var smmi := MultiMeshInstance3D.new()
 			smmi.name = "Arch_%d_%s_Shadow" % [kind, stem]
 			smmi.multimesh = smm
+			smmi.material_override = _shadow_proxy_mat
 			smmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			archetype_rig.add_child(smmi)
 			archetype_shadow_mmis[kind] = smmi
@@ -508,6 +519,7 @@ func _setup_archetype_glb_rig() -> void:
 			_pipe_shadow_proxy_mmi = MultiMeshInstance3D.new()
 			_pipe_shadow_proxy_mmi.name = "Part_4_pipe_Shadow"
 			_pipe_shadow_proxy_mmi.multimesh = psm
+			_pipe_shadow_proxy_mmi.material_override = _shadow_proxy_mat
 			_pipe_shadow_proxy_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			archetype_rig.add_child(_pipe_shadow_proxy_mmi)
 
@@ -750,13 +762,23 @@ func update_unit_status_bars() -> void:
 	var packed: PackedFloat32Array = main.sim.get_unit_status_bars_packed()
 	var n := packed.size() / 7
 	var mm := unit_status_bars_mmi.multimesh
+	if n == 0 and mm.instance_count == 0:
+		return
 	if mm.instance_count != n:
 		mm.instance_count = n
 	unit_status_bars_mmi.visible = n > 0
+	if n == 0:
+		return
+	var buf := PackedFloat32Array()
+	buf.resize(n * 16)
 	for i in range(n):
 		var o := i * 7
-		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(packed[o], packed[o + 1], packed[o + 2])))
-		mm.set_instance_custom_data(i, Color(packed[o + 3], packed[o + 4], packed[o + 5], packed[o + 6]))
+		var d := i * 16
+		buf[d] = 1.0; buf[d + 1] = 0.0; buf[d + 2] = 0.0; buf[d + 3] = packed[o]
+		buf[d + 4] = 0.0; buf[d + 5] = 1.0; buf[d + 6] = 0.0; buf[d + 7] = packed[o + 1]
+		buf[d + 8] = 0.0; buf[d + 9] = 0.0; buf[d + 10] = 1.0; buf[d + 11] = packed[o + 2]
+		buf[d + 12] = packed[o + 3]; buf[d + 13] = packed[o + 4]; buf[d + 14] = packed[o + 5]; buf[d + 15] = packed[o + 6]
+	mm.buffer = buf
 
 
 func update_combat_tracers(delta: float) -> void:
@@ -764,7 +786,10 @@ func update_combat_tracers(delta: float) -> void:
 		return
 	var evs: PackedFloat32Array = main.sim.drain_combat_vfx()
 	var n := evs.size() / 6
+	const MAX_ACTIVE_TRACERS := 192
 	for i in range(n):
+		if active_tracers.size() >= MAX_ACTIVE_TRACERS:
+			break
 		var o := i * 6
 		var ev_k := int(evs[o])
 		var dur := 0.75 if ev_k == 5 else (0.35 if ev_k >= 3 else 0.18)
@@ -773,6 +798,11 @@ func update_combat_tracers(delta: float) -> void:
 			"x1": evs[o + 3], "z1": evs[o + 4], "scale": evs[o + 5],
 			"life": dur, "max_life": dur,
 		})
+	if active_tracers.is_empty():
+		var mm_empty := tracer_mmi.multimesh
+		if mm_empty.instance_count != 0:
+			mm_empty.instance_count = 0
+		return
 	var keep: Array[Dictionary] = []
 	for tr_ev in active_tracers:
 		tr_ev["life"] = float(tr_ev["life"]) - delta
@@ -865,15 +895,19 @@ func _upload_lod_bucketed(
 		return
 
 	var cnt := buf.size() / 16
-	var buckets: Array[PackedFloat32Array] = []
-	var cursors: PackedInt32Array = PackedInt32Array()
-	cursors.resize(n_lods)
-	for _li in range(n_lods):
-		var ba := PackedFloat32Array()
-		ba.resize(cnt * 16)
-		buckets.append(ba)
+	# Use distinct local PackedFloat32Array variables (refcount == 1) to eliminate Godot 4 O(N^2) CoW deep-copy churn!
+	var b0 := PackedFloat32Array()
+	var b1 := PackedFloat32Array()
+	var b2 := PackedFloat32Array()
+	var c0 := 0
+	var c1 := 0
+	var c2 := 0
+	if cnt > 0:
+		b0.resize(cnt * 16)
+		if n_lods >= 2: b1.resize(cnt * 16)
+		if n_lods >= 3: b2.resize(cnt * 16)
 	var sh_bucket := PackedFloat32Array()
-	if shadow_proxy_mmi != null:
+	if shadow_proxy_mmi != null and cnt > 0:
 		sh_bucket.resize(cnt * 16)
 	var sh_cursor := 0
 	var focus_pos: Vector3 = main._camera_rig.global_position if main._camera_rig != null else cam_pos
@@ -906,17 +940,30 @@ func _upload_lod_bucketed(
 		elif n_lods == 2:
 			if dsq > d1_sq:
 				li = 1
-		var b := buckets[li]
-		var start := cursors[li] * 16
-		cursors[li] += 1
-		for k in range(16):
-			b[start + k] = buf[o + k]
-		buckets[li] = b
+		if li == 0:
+			var s0 := c0 * 16
+			c0 += 1
+			for k in range(16):
+				b0[s0 + k] = buf[o + k]
+		elif li == 1:
+			var s1 := c1 * 16
+			c1 += 1
+			for k in range(16):
+				b1[s1 + k] = buf[o + k]
+		else:
+			var s2 := c2 * 16
+			c2 += 1
+			for k in range(16):
+				b2[s2 + k] = buf[o + k]
 
-	for li in range(n_lods):
-		var b := buckets[li]
-		b.resize(cursors[li] * 16)
-		_apply_mm(mmi_list[li].multimesh, b)
+	b0.resize(c0 * 16)
+	_apply_mm(mmi_list[0].multimesh, b0)
+	if n_lods >= 2:
+		b1.resize(c1 * 16)
+		_apply_mm(mmi_list[1].multimesh, b1)
+	if n_lods >= 3:
+		b2.resize(c2 * 16)
+		_apply_mm(mmi_list[2].multimesh, b2)
 	if shadow_proxy_mmi != null:
 		sh_bucket.resize(sh_cursor * 16)
 		_apply_mm(shadow_proxy_mmi.multimesh, sh_bucket)
@@ -931,10 +978,11 @@ func refresh_visuals() -> void:
 		var pipe_rev := int(rev[1]) if rev.size() >= 5 else -1
 		var tick := int(rev[3]) if rev.size() >= 5 else -1
 		var spd := int(rev[4]) if rev.size() >= 5 else 1
-		var force_all := cached_arch_bufs.is_empty() or tick != last_sim_tick
+		# Never defeat bld_rev/pipe_rev gating with tick != last_sim_tick; static buildings & pipes only rebuild on rev changes!
+		var force_all := cached_arch_bufs.is_empty()
 		var bld_dirty := force_all or bld_rev != last_bld_rev
 		var pipe_dirty := bld_dirty or pipe_rev != last_pipe_rev or not cached_art_bufs.has(4)
-		var dyn_dirty := bld_dirty or spd > 0 or selection_dirty or not cached_art_bufs.has(6)
+		var dyn_dirty := bld_dirty or tick != last_sim_tick or spd > 0 or selection_dirty or not cached_art_bufs.has(6)
 
 		var cam: Camera3D = null
 		var cam_pos := Vector3.ZERO
@@ -952,7 +1000,11 @@ func refresh_visuals() -> void:
 					_last_cull_cam_fwd = fwd
 					_last_cull_vp_size = vp_sz
 					_last_cull_fov = cam.fov
-				planes = cam.get_frustum()
+				if cam_moved or bld_dirty or pipe_dirty or dyn_dirty:
+					planes = cam.get_frustum()
+
+		if not cam_moved and not bld_dirty and not pipe_dirty and not dyn_dirty:
+			return
 
 		var cit_shadow_pts: Array[Vector3] = []
 		var need_shadow_upload := false
@@ -962,10 +1014,11 @@ func refresh_visuals() -> void:
 			cached_art_bufs[4] = main.sim.get_articulated_multimesh_buffer(4)
 			pre_fetched_pipe = true
 		var pipe_span_keys: Dictionary = {}
-		var pbuf_pre: PackedFloat32Array = cached_art_bufs.get(4, PackedFloat32Array())
-		for pi in range(pbuf_pre.size() / 16):
-			var po := pi * 16
-			pipe_span_keys[Vector2i(int(roundf(pbuf_pre[po + 3] * 2.0)), int(roundf(pbuf_pre[po + 11] * 2.0)))] = true
+		if pipe_dirty or bld_dirty:
+			var pbuf_pre: PackedFloat32Array = cached_art_bufs.get(4, PackedFloat32Array())
+			for pi in range(pbuf_pre.size() / 16):
+				var po := pi * 16
+				pipe_span_keys[Vector2i(int(roundf(pbuf_pre[po + 3] * 2.0)), int(roundf(pbuf_pre[po + 11] * 2.0)))] = true
 
 		for kind in archetype_lod_mmis.keys():
 			var is_dyn: bool = kind in DYN_ARCH_KINDS
@@ -1004,10 +1057,19 @@ func refresh_visuals() -> void:
 
 		if need_shadow_upload and citizen_shadows_mmi != null and not _is_headless:
 			var smm := citizen_shadows_mmi.multimesh
-			if smm.instance_count != cit_shadow_pts.size():
-				smm.instance_count = cit_shadow_pts.size()
-			for si in range(cit_shadow_pts.size()):
-				smm.set_instance_transform(si, Transform3D(Basis.IDENTITY, cit_shadow_pts[si]))
+			var scnt := cit_shadow_pts.size()
+			if smm.instance_count != scnt:
+				smm.instance_count = scnt
+			if scnt > 0:
+				var sbuf := PackedFloat32Array()
+				sbuf.resize(scnt * 12)
+				for si in range(scnt):
+					var p: Vector3 = cit_shadow_pts[si]
+					var so := si * 12
+					sbuf[so] = 1.0; sbuf[so + 1] = 0.0; sbuf[so + 2] = 0.0; sbuf[so + 3] = p.x
+					sbuf[so + 4] = 0.0; sbuf[so + 5] = 1.0; sbuf[so + 6] = 0.0; sbuf[so + 7] = p.y
+					sbuf[so + 8] = 0.0; sbuf[so + 9] = 0.0; sbuf[so + 10] = 1.0; sbuf[so + 11] = p.z
+				smm.buffer = sbuf
 
 		for pk in articulated_mmis.keys():
 			var need_fetch := false
@@ -1162,13 +1224,21 @@ func update_ghost_preview() -> void:
 	main._ghost_preview.position = Vector3(float(tile.x) + 0.5, gy, float(tile.y) + 0.5)
 	main._ghost_preview.rotation = Vector3(0.0, -float(main.input_ctrl.rotation_step_45) * (PI / 4.0), 0.0)
 	var is_full_bld: bool = kind < 100 and not (kind in [22, 23, 31, 44])
-	var valid := false
-	if kind >= 100:
-		var eco: PackedFloat32Array = main.sim.get_economy_snapshot()
-		valid = eco.size() >= 1 and eco[0] >= float(item["cost"])
-	else:
-		var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, last_surface_bytes, win_origin_x, win_origin_y) >= 35
-		valid = (not on_road) and main.sim.can_place_building(tile.x, tile.y, kind)
+	var valid := _last_ghost_valid
+	var now_ms := Time.get_ticks_msec()
+	if tile != _last_ghost_tile or kind != _last_ghost_valid_kind or last_bld_rev != _last_ghost_bld_rev or last_sim_tick != _last_ghost_tick or (now_ms - _last_ghost_ms) >= 100:
+		_last_ghost_tile = tile
+		_last_ghost_valid_kind = kind
+		_last_ghost_bld_rev = last_bld_rev
+		_last_ghost_tick = last_sim_tick
+		_last_ghost_ms = now_ms
+		if kind >= 100:
+			var eco: PackedFloat32Array = main.sim.get_economy_snapshot()
+			valid = eco.size() >= 1 and eco[0] >= float(item["cost"])
+		else:
+			var on_road: bool = is_full_bld and main.urban_dressing.road_at_world(float(tile.x) + 0.5, float(tile.y) + 0.5, last_surface_bytes, win_origin_x, win_origin_y) >= 35
+			valid = (not on_road) and main.sim.can_place_building(tile.x, tile.y, kind)
+		_last_ghost_valid = valid
 	var c: Color = main.CYAN if valid else main.RED
 	if ghost_mat != null:
 		ghost_mat.albedo_color = Color(c.r, c.g, c.b, 0.48)

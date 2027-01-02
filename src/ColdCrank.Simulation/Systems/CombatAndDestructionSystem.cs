@@ -328,6 +328,7 @@ public static class CombatAndDestructionSystem
                     df.IsRetooling = 0;
                     df.RetoolProgress = 0f;
                     df.MilitaryMode = df.MilitaryMode == 0 ? (byte)1 : (byte)0;
+                    world.MarkBuildingRenderDirty();
                 }
                 continue;
             }
@@ -969,6 +970,8 @@ public static class CombatAndDestructionSystem
             if (world.CitizenRoutines.Has(cand) && world.CitizenRoutines.GetRef(cand).Phase == RoutinePhase.Garrisoned) continue;
             if (world.IsM5Enabled && !M5WarfareAndDiplomacySystem.AreFactionsHostile(world, myFaction, units[i].FactionId)) continue;
             ref readonly SimTransform2D ct = ref world.Transforms.GetRef(cand);
+            float dSq = ((ct.CurrX - x) * (ct.CurrX - x)) + ((ct.CurrY - y) * (ct.CurrY - y));
+            if (dSq > bestDistSq) continue;
             if (!VisibilityAndRadarSystem.IsTargetVisibleToFaction(world, myFaction, x, y, (int)MathF.Floor(ct.CurrX), (int)MathF.Floor(ct.CurrY)))
             {
                 continue;
@@ -977,12 +980,8 @@ public static class CombatAndDestructionSystem
             {
                 continue;
             }
-            float dSq = ((ct.CurrX - x) * (ct.CurrX - x)) + ((ct.CurrY - y) * (ct.CurrY - y));
-            if (dSq <= bestDistSq)
-            {
-                bestDistSq = dSq;
-                best = cand;
-            }
+            bestDistSq = dSq;
+            best = cand;
         }
         if (best.IsValid) return best;
 
@@ -1004,6 +1003,8 @@ public static class CombatAndDestructionSystem
                     continue;
                 }
                 ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+                float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
+                if (dSq > bestDistSq) continue;
                 if (!VisibilityAndRadarSystem.IsTargetVisibleToFaction(world, myFaction, x, y, (int)MathF.Floor(bt.CurrX), (int)MathF.Floor(bt.CurrY)))
                 {
                     continue;
@@ -1012,12 +1013,8 @@ public static class CombatAndDestructionSystem
                 {
                     continue;
                 }
-                float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
-                if (dSq <= bestDistSq)
-                {
-                    bestDistSq = dSq;
-                    best = bEntities[i];
-                }
+                bestDistSq = dSq;
+                best = bEntities[i];
             }
         }
         return best;

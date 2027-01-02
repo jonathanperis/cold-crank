@@ -18,7 +18,14 @@ public readonly struct ChunkCoord : IEquatable<ChunkCoord>, IComparable<ChunkCoo
     {
         unchecked
         {
-            return (X * 397) ^ Y;
+            // SplitMix avalanche defeats adversarial (k, k*397) collision floods in ChunkManager._map.
+            ulong u = ((ulong)(uint)X << 32) | (uint)Y;
+            u ^= u >> 30;
+            u *= 0xBF58476D1CE4E5B9UL;
+            u ^= u >> 27;
+            u *= 0x94D049BB133111EBUL;
+            u ^= u >> 31;
+            return (int)(u ^ (u >> 32));
         }
     }
 

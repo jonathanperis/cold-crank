@@ -34,6 +34,7 @@ public static class InfiniteFrontierSystem
             for (int dx = -1; dx <= 1; dx++)
             {
                 ChunkCoord coord = new(center.X + dx, center.Y + dy);
+                if (!world.Chunks.CanCreateChunk(coord)) continue;
                 WorldChunk ch = world.Chunks.GetOrCreateChunk(coord);
                 if (ch.IsPopulated != 0) continue;
 

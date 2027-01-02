@@ -240,6 +240,26 @@ func sync_achievements_local() -> void:
 
 
 var _was_paused_before_menu: bool = false
+var _ach_sync_accum: float = 0.0
+var _ironman_defeat_cleared: bool = false
+var _slot_meta_cache: Dictionary = {}
+var _slot_exists_cache: Dictionary = {}
+var _autosave_exists_cache: int = -1
+
+
+func invalidate_save_ui_cache() -> void:
+	_slot_meta_cache.clear()
+	_slot_exists_cache.clear()
+	_autosave_exists_cache = -1
+
+
+func has_slot_file(slot_idx: int) -> bool:
+	if _slot_exists_cache.has(slot_idx):
+		return bool(_slot_exists_cache[slot_idx])
+	var sp := "user://saves/slot_%d.ccsv" % slot_idx
+	var exists := FileAccess.file_exists(sp) or FileAccess.file_exists(sp + ".bak")
+	_slot_exists_cache[slot_idx] = exists
+	return exists
 
 
 func toggle_system_menu() -> void:
@@ -247,6 +267,8 @@ func toggle_system_menu() -> void:
 		return
 	var hud = main.hud_coord
 	hud.system_open = not hud.system_open
+	if hud.system_open:
+		invalidate_save_ui_cache()
 	if hud.system_overlay != null: hud.system_overlay.visible = hud.system_open
 	if hud.system_panel != null: hud.system_panel.visible = hud.system_open
 	if main.sim == null:
@@ -272,6 +294,7 @@ func clear_ironman_autosave() -> void:
 	for p in ["user://saves/autosave_0.ccsv", "user://saves/autosave_0.ccsv.bak", "user://saves/autosave_0.ccsv.tmp", "user://saves/autosave_0.meta.json", "user://saves/autosave_0.meta.json.bak", "user://saves/autosave_0.meta.json.tmp"]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	invalidate_save_ui_cache()
 
 
 func tick_autosave(delta: float) -> void:
@@ -280,11 +303,17 @@ func tick_autosave(delta: float) -> void:
 	if is_ironman() and main.sim.has_method("get_match_status"):
 		var ms: PackedFloat32Array = main.sim.get_match_status()
 		if ms.size() > 0 and int(ms[0]) == 2:
-			clear_ironman_autosave()
+			if not _ironman_defeat_cleared:
+				_ironman_defeat_cleared = true
+				clear_ironman_autosave()
 			return
+		_ironman_defeat_cleared = false
 	if main.sim.get_speed() <= 0:
 		return
-	sync_achievements_local()
+	_ach_sync_accum += delta
+	if _ach_sync_accum >= 1.0:
+		_ach_sync_accum = 0.0
+		sync_achievements_local()
 	_autosave_accum += delta
 	if _autosave_accum >= AUTOSAVE_INTERVAL_S:
 		_autosave_accum = 0.0
@@ -298,12 +327,17 @@ func tick_autosave(delta: float) -> void:
 func get_slot_meta_label(slot_idx: int) -> String:
 	if slot_idx < 1 or slot_idx > 3:
 		return ""
+	var cache_key := "%d_%s" % [slot_idx, TranslationServer.get_locale()]
+	if _slot_meta_cache.has(cache_key):
+		return str(_slot_meta_cache[cache_key])
 	var meta_path := "user://saves/slot_%d.meta.json" % slot_idx
 	var candidates: Array[String] = []
 	if FileAccess.file_exists(meta_path): candidates.append(meta_path)
 	if FileAccess.file_exists(meta_path + ".bak"): candidates.append(meta_path + ".bak")
 	if candidates.is_empty():
-		return tr("UI_SLOT_EMPTY") % slot_idx
+		var empty_lbl := tr("UI_SLOT_EMPTY") % slot_idx
+		_slot_meta_cache[cache_key] = empty_lbl
+		return empty_lbl
 	for read_p in candidates:
 		var fa := FileAccess.open(read_p, FileAccess.READ)
 		if fa == null:
@@ -315,13 +349,17 @@ func get_slot_meta_label(slot_idx: int) -> String:
 		fa.close()
 		if parsed is Dictionary:
 			var raw_seed := str(parsed.get("seed", "")).left(24).replace("\n", "").replace("\r", "")
-			return tr("UI_SLOT_META") % [
+			var lbl := tr("UI_SLOT_META") % [
 				slot_idx,
 				maxi(1, int(parsed.get("day", 1))),
 				maxi(0, int(parsed.get("bytes", 0)) / 1024),
 				raw_seed,
 			]
-	return tr("UI_SLOT_FALLBACK") % slot_idx
+			_slot_meta_cache[cache_key] = lbl
+			return lbl
+	var fb_lbl := tr("UI_SLOT_FALLBACK") % slot_idx
+	_slot_meta_cache[cache_key] = fb_lbl
+	return fb_lbl
 
 
 func _write_atomic_save(target_path: String, label: String) -> bool:
@@ -376,6 +414,7 @@ func _write_atomic_save(target_path: String, label: String) -> bool:
 		"unix_time": int(Time.get_unix_time_from_system()),
 	})
 	_write_atomic_text(meta_path, meta_json)
+	invalidate_save_ui_cache()
 	log_event("Saved %s (%d bytes)" % [label, bytes.size()])
 	return true
 
@@ -440,8 +479,10 @@ func _reset_client_session_state(reset_camera: bool, cam_pos: Vector3, show_game
 	main.input_ctrl.rotation_step_45 = 0
 	main.input_ctrl.local_alarm_on = false
 	main.input_ctrl.clear_selection()
-	if main.atmosphere != null and main.atmosphere.audio != null:
-		main.atmosphere.audio.clear_delayed_cues()
+	if main.atmosphere != null:
+		main.atmosphere.force_material_refresh()
+		if main.atmosphere.audio != null:
+			main.atmosphere.audio.clear_delayed_cues()
 	if reset_camera and main._camera_rig != null:
 		main._camera_rig.position = cam_pos
 	main.world_renderer.active_tracers.clear()
@@ -497,13 +538,18 @@ func load_slot(slot_idx: int) -> bool:
 
 
 func has_any_autosave() -> bool:
+	var cache_key := (2 if is_ironman() else 0) + (1 if (main != null and main.hud_coord != null and main.hud_coord.title_open) else 0)
+	if _autosave_exists_cache >= 0 and (_autosave_exists_cache >> 1) == cache_key:
+		return (_autosave_exists_cache & 1) == 1
 	var candidates: Array[String] = ["user://saves/autosave_0.ccsv"]
 	if not is_ironman() or (main != null and main.hud_coord != null and main.hud_coord.title_open):
 		for i in range(1, AUTOSAVE_SLOTS + 1):
 			candidates.append("user://saves/autosave_%d.ccsv" % i)
 	for p: String in candidates:
 		if FileAccess.file_exists(p) or FileAccess.file_exists(p + ".bak"):
+			_autosave_exists_cache = (cache_key << 1) | 1
 			return true
+	_autosave_exists_cache = (cache_key << 1)
 	return false
 
 
@@ -535,6 +581,7 @@ func load_latest_autosave() -> bool:
 
 
 func open_title_screen() -> void:
+	invalidate_save_ui_cache()
 	_reset_client_session_state(false, Vector3.ZERO, false)
 	var hud = main.hud_coord
 	if hud._title_fw_btn != null: hud._title_fw_btn.grab_focus()

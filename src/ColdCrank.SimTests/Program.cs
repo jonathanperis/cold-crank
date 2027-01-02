@@ -67,6 +67,7 @@ internal static class Program
             RunTest("Wave6HHardeningRegressions", TestWave6HHardeningRegressions);
             RunTest("Wave6JHardeningRegressions", TestWave6JHardeningRegressions);
             RunTest("Wave6LHardeningRegressions", TestWave6LHardeningRegressions);
+            RunTest("AdversarialSpeedAndBoundsHardening", TestAdversarialSpeedAndBoundsHardening);
 
         if (s_failedCount > 0)
         {
@@ -2786,5 +2787,109 @@ internal static class Program
         hw.DieselReservoirs.GetRef(hb).MaxVolume += 5f;
         ulong hashB = hw.ComputeStateHash();
         Assert(hashA != hashB, "ComputeStateHash must reflect DieselReservoir MaxVolume changes.");
+    }
+
+    private static void TestAdversarialSpeedAndBoundsHardening()
+    {
+        // 1. ChunkCoord hash avalanche defeats adversarial (k, k*397) collision floods
+        HashSet<int> hashes = new();
+        for (int k = 1; k <= 256; k++)
+        {
+            hashes.Add(new ChunkCoord(k, k * 397).GetHashCode());
+        }
+        Assert(hashes.Count >= 250, $"ChunkCoord hash must resist (k, k*397) collisions (unique={hashes.Count}/256).");
+
+        // 2. Hard 512-chunk cap prevents command/stream save-bricking
+        SimulationWorld cw = new(20260701UL, enableM1: true, enableM2: true, enableM3: true, enableM5: true, enableM8: true);
+        cw.Economy.Steel = 999999f;
+        for (int k = 0; k < 560; k++)
+        {
+            int tx = (k % 30) * 64 + 8;
+            int ty = (k / 30) * 64 + 8;
+            cw.EnqueueCommand(SimCommand.PlaceRoad(tx, ty, 1));
+        }
+        cw.StepRealTime(0.0);
+        Assert(cw.Chunks.ChunkCount <= ChunkManager.MaxChunks, $"ChunkManager must enforce <= {ChunkManager.MaxChunks} chunks, got {cw.Chunks.ChunkCount}.");
+        int extraStreamed = InfiniteFrontierSystem.StreamFrontierAround(cw, 9000, 9000);
+        Assert(extraStreamed == 0 && cw.Chunks.ChunkCount <= ChunkManager.MaxChunks, "StreamFrontierAround must not exceed MaxChunks.");
+        byte[] capSave = SimSaveSerializer.SaveToBytes(cw);
+        SimulationWorld capReload = SimSaveSerializer.LoadFromBytes(capSave);
+        Assert(capReload.ComputeStateHash() == cw.ComputeStateHash(), "512-chunk capped world must round-trip cleanly through save/load.");
+
+        // 3. Adversarial 600-citizen single-tile crowd pileup resolves safely with bounded O(C) separation and zero NaN/Inf
+        SimulationWorld pile = new(20260702UL, enableM1: true);
+        for (int i = 0; i < 600; i++)
+        {
+            EntityId c = pile.SpawnCitizen(0f, 0f, CitizenClass.Worker);
+            pile.CitizenRoutines.Add(c, new CitizenRoutineComponent { Phase = RoutinePhase.CommutingToWork });
+        }
+        pile.StepFixedTicks(3);
+        ReadOnlySpan<EntityId> pileEnts = pile.Citizens.Entities;
+        for (int i = 0; i < pileEnts.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref pile.Transforms.GetRef(pileEnts[i]);
+            Assert(float.IsFinite(tr.CurrX) && float.IsFinite(tr.CurrY), "Crowd separation must never emit NaN/Inf.");
+        }
+
+        // 4. Non-solid linear infra (pipes/rails) bumps BuildingTopologyVersion without bumping SolidBuildingVersion
+        SimulationWorld sw = new(20260703UL, enableM1: true);
+        sw.Economy.Steel = 1000f;
+        int solid0 = sw.SolidBuildingVersion;
+        int topo0 = sw.BuildingTopologyVersion;
+        sw.SpawnBuilding(4, 4, (ushort)VisualKind.BuildingPipe);
+        sw.SpawnBuilding(6, 4, (ushort)VisualKind.BuildingRailTrack);
+        Assert(sw.BuildingTopologyVersion > topo0 && sw.SolidBuildingVersion == solid0,
+            "Linear infra must not invalidate SolidBuildingVersion.");
+        sw.SpawnBuilding(14, 4, (ushort)VisualKind.BuildingHousing);
+        Assert(sw.SolidBuildingVersion == solid0 + 1, "Solid building must increment SolidBuildingVersion.");
+
+        // 5. Render-dirty transitions fire on Greenhouse freeze and DualFactory retool completion
+        SimulationWorld rw = new(20260704UL, enableM1: true, enableM2: true, enableM3: true);
+        EntityId gh = rw.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingGreenhouse);
+        rw.GreenhouseThermals.GetRef(gh).InertiaSeconds = 0.05f;
+        rw.EnqueueCommand(SimCommand.SetAmbientTemp(-35f));
+        int revBeforeFreeze = rw.BuildingRenderVersion;
+        rw.StepFixedTicks(3);
+        Assert(rw.GreenhouseThermals.GetRef(gh).IsFrozen != 0 && rw.BuildingRenderVersion > revBeforeFreeze,
+            "Greenhouse freeze transition must bump BuildingRenderVersion.");
+
+        EntityId df = rw.SpawnBuilding(10, 0, (ushort)VisualKind.BuildingDualFactory);
+        rw.DualFactories.GetRef(df).IsRetooling = 1;
+        rw.DualFactories.GetRef(df).RetoolProgress = 99.5f;
+        rw.Buildings.GetRef(df).Flags &= ~BuildingFlags.StarvedOfFuel;
+        int revBeforeRetool = rw.BuildingRenderVersion;
+        rw.StepFixedTicks(3);
+        Assert(rw.DualFactories.GetRef(df).IsRetooling == 0 && rw.BuildingRenderVersion > revBeforeRetool,
+            "DualFactory retool completion must bump BuildingRenderVersion.");
+
+        // 6. EntityRegistry rejects corrupt alive[i >= nextIndex] flags in v4 save (with valid CRC32)
+        SimulationWorld ew = new(20260705UL, enableM1: true);
+        ew.SpawnBuilding(0, 0, (ushort)VisualKind.BuildingBoiler);
+        byte[] validBytes = SimSaveSerializer.SaveToBytes(ew);
+        Assert(SimSaveSerializer.LoadFromBytes(validBytes).ComputeStateHash() == ew.ComputeStateHash(), "Baseline v4 save must load.");
+        // Header before EntityRegistry: magic(4) + ver(2) + feat(1) + seed(8) + tick(8) + speed(1) + accum(8) + ambient(4) + rng(8) = 44 bytes
+        int regOff = 44;
+        int regNext = BitConverter.ToInt32(validBytes, regOff);
+        int regAlive = BitConverter.ToInt32(validBytes, regOff + 4);
+        int regCap = BitConverter.ToInt32(validBytes, regOff + 8);
+        Assert(regNext > 1 && regNext < regCap, $"Expected room past nextIndex ({regNext} < {regCap}).");
+        byte[] forged = (byte[])validBytes.Clone();
+        // Flip alive[regNext] = 1 and bump aliveCount so header matches actualAlive, testing the i >= nextIndex guard specifically.
+        BitConverter.TryWriteBytes(forged.AsSpan(regOff + 4, 4), regAlive + 1);
+        int genOff = regOff + 12;
+        int aliveOff = genOff + (regCap * 2);
+        BitConverter.TryWriteBytes(forged.AsSpan(genOff + (regNext * 2), 2), (ushort)1);
+        forged[aliveOff + regNext] = 1;
+        uint crc = 0xFFFFFFFFu;
+        for (int bi = 0; bi < forged.Length - 4; bi++)
+        {
+            crc ^= forged[bi];
+            for (int bit = 0; bit < 8; bit++) crc = (crc & 1u) != 0 ? (0xEDB88320u ^ (crc >> 1)) : (crc >> 1);
+        }
+        BitConverter.TryWriteBytes(forged.AsSpan(forged.Length - 4, 4), ~crc);
+        bool rejectedOutOfRangeAlive = false;
+        try { _ = SimSaveSerializer.LoadFromBytes(forged); }
+        catch (InvalidDataException) { rejectedOutOfRangeAlive = true; }
+        Assert(rejectedOutOfRangeAlive, "EntityRegistry.LoadFrom must reject alive[i >= nextIndex] even with valid CRC32.");
     }
 }

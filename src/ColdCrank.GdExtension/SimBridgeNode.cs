@@ -43,10 +43,58 @@ internal sealed class SimBridgeState
     public int PipeBufRenderVer = -1;
     public int PipeBufNodeCount = -1;
 
-    // Smooth visual yaw/walk caches (client-only, NEVER mixed into ComputeStateHash())
-    public readonly Dictionary<uint, float> EntityYaw = new(128);
-    public readonly Dictionary<uint, float> EntityMoveAmp = new(128);
-    public readonly Dictionary<uint, float> TurretYaw = new(32);
+    // Reusable FFI scratch buffers (zero per-call heap allocations in hot bridge methods)
+    public byte[] SelectableScratch = new byte[512 * 12];
+    public readonly float[] RadarScratch = new float[256 * 4];
+    public readonly float[] StatusBarScratch = new float[256 * 7];
+    public readonly float[] DepositX = new float[32];
+    public readonly float[] DepositY = new float[32];
+    public readonly float[] DepositKind = new float[32];
+    public int DepositCount;
+    public int DepositChunkCount = -1;
+    public ulong DepositWorldSeed;
+
+    // Building VisualKind count histogram (rebuilt only on BuildingRenderVersion / count change)
+    public readonly int[] BldKindCounts = new int[64];
+    public int BldKindRev = -1;
+    public int BldKindTotal = -1;
+
+    // Smooth visual yaw/walk caches as flat EntityId.Index-indexed generation-tagged arrays (zero Dictionary hashing/pruning)
+    public uint[] EntityYawRaw = new uint[2048];
+    public float[] EntityYawVal = new float[2048];
+    public uint[] EntityAmpRaw = new uint[2048];
+    public float[] EntityAmpVal = new float[2048];
+    public uint[] TurretYawRaw = new uint[2048];
+    public float[] TurretYawVal = new float[2048];
+
+    public void EnsureVisualCacheCapacity(int idx)
+    {
+        if (idx < EntityYawRaw.Length) return;
+        int cap = EntityYawRaw.Length;
+        while (cap <= idx) cap *= 2;
+        Array.Resize(ref EntityYawRaw, cap);
+        Array.Resize(ref EntityYawVal, cap);
+        Array.Resize(ref EntityAmpRaw, cap);
+        Array.Resize(ref EntityAmpVal, cap);
+        Array.Resize(ref TurretYawRaw, cap);
+        Array.Resize(ref TurretYawVal, cap);
+    }
+
+    public void EnsureBldKindCounts(SimulationWorld world)
+    {
+        int total = world.Buildings.Count;
+        int rev = world.BuildingRenderVersion;
+        if (BldKindRev == rev && BldKindTotal == total) return;
+        Array.Clear(BldKindCounts, 0, BldKindCounts.Length);
+        Span<BuildingComponent> buildings = world.Buildings.Data;
+        for (int i = 0; i < total; i++)
+        {
+            ushort def = buildings[i].DefId;
+            if (def < (ushort)BldKindCounts.Length) BldKindCounts[def]++;
+        }
+        BldKindRev = rev;
+        BldKindTotal = total;
+    }
 
     public void ClearClientVisualCaches()
     {
@@ -57,9 +105,12 @@ internal sealed class SimBridgeState
         PipeBufTopoVer = -1;
         PipeBufRenderVer = -1;
         PipeBufNodeCount = -1;
-        EntityYaw.Clear();
-        EntityMoveAmp.Clear();
-        TurretYaw.Clear();
+        DepositChunkCount = -1;
+        BldKindRev = -1;
+        BldKindTotal = -1;
+        Array.Clear(EntityYawRaw, 0, EntityYawRaw.Length);
+        Array.Clear(EntityAmpRaw, 0, EntityAmpRaw.Length);
+        Array.Clear(TurretYawRaw, 0, TurretYawRaw.Length);
     }
 }
 
@@ -239,7 +290,6 @@ internal static unsafe class SimBridgeNode
         if (state.Faulted || !double.IsFinite(stepDt)) return;
         state.LastFrameDt = Math.Clamp((float)stepDt, 1f / 240f, 0.1f);
         state.FrameCounter++;
-        if ((state.FrameCounter % 120) == 0) PruneDeadVisualCaches(state);
         state.World.StepRealTime(stepDt);
     }
 
@@ -889,9 +939,9 @@ internal static unsafe class SimBridgeNode
         {
             if (slot >= 0 && slot < MaxInstances && s_slotGen[slot] == gen)
             {
-                s_slots[slot] = null;
                 uint next = (s_slotGen[slot] + 1u) & 0x7FFFFFu;
-                s_slotGen[slot] = next == 0 ? 1u : next;
+                Volatile.Write(ref s_slotGen[slot], next == 0 ? 1u : next);
+                Volatile.Write(ref s_slots[slot], null);
             }
         }
     }
@@ -950,7 +1000,8 @@ internal static unsafe class SimBridgeNode
                     GdApi.LogErrorLiteral("ColdCrankSimBridge: instance slot pool exhausted (MaxInstances=64).\0"u8);
                     return null;
                 }
-                s_slots[slot] = created;
+                Volatile.Write(ref s_slots[slot], created);
+                Volatile.Write(ref s_slotGen[slot], gen);
                 if (created.Platform.IsSteamActive) s_platformInstance ??= created.Platform;
             }
 
@@ -1007,13 +1058,13 @@ internal static unsafe class SimBridgeNode
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static SimBridgeState? GetState(void* instance)
     {
         if (!UnpackHandle(instance, out int slot, out uint gen)) return null;
-        lock (s_slotsLock)
-        {
-            return s_slotGen[slot] == gen ? s_slots[slot] : null;
-        }
+        if (Volatile.Read(ref s_slotGen[slot]) != gen) return null;
+        SimBridgeState? st = Volatile.Read(ref s_slots[slot]);
+        return Volatile.Read(ref s_slotGen[slot]) == gen ? st : null;
     }
 
     private static bool RequireInt(void** args, long argCount, int idx, GdCallError* rError, out long value)
@@ -1822,7 +1873,7 @@ internal static unsafe class SimBridgeNode
             {
                 GdPackedFloat32Array arr = default;
                 GdApi.PackedFloat32ArrayCtor(&arr, null);
-                try { FillRadarContactsPacked(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                try { FillRadarContactsPacked(state, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
                 finally { GdApi.PackedFloat32ArrayDtor(&arr); }
                 break;
             }
@@ -1830,7 +1881,7 @@ internal static unsafe class SimBridgeNode
             {
                 GdPackedFloat32Array arr = default;
                 GdApi.PackedFloat32ArrayCtor(&arr, null);
-                try { FillUnitStatusBarsPacked(state.World, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
+                try { FillUnitStatusBarsPacked(state, &arr); GdApi.VariantDestroy(rReturn); GdApi.VariantFromPackedFloat32Array(rReturn, &arr); }
                 finally { GdApi.PackedFloat32ArrayDtor(&arr); }
                 break;
             }
@@ -2491,11 +2542,11 @@ internal static unsafe class SimBridgeNode
                 break;
             case MethodGetRadarContactsPacked:
                 if (rRet == null) return;
-                FillRadarContactsPacked(state.World, (GdPackedFloat32Array*)rRet);
+                FillRadarContactsPacked(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetUnitStatusBarsPacked:
                 if (rRet == null) return;
-                FillUnitStatusBarsPacked(state.World, (GdPackedFloat32Array*)rRet);
+                FillUnitStatusBarsPacked(state, (GdPackedFloat32Array*)rRet);
                 break;
             case MethodGetSelectedUnitsSummary:
                 if (rRet == null) return;
@@ -4191,24 +4242,70 @@ internal static unsafe class SimBridgeNode
 
         SimulationWorld world = state.World;
         float ambient = world.AmbientTempC;
-        for (int y = 0; y < height; y++)
+        int normAmb = (int)(((ambient + 40f) / 70f) * 255f);
+        byte ambByte = (byte)(normAmb < 0 ? 0 : normAmb > 255 ? 255 : normAmb);
+
+        // Chunk-span horizontal sweep: 1 Dictionary lookup per 64 pixels instead of 2 per pixel (~128x fewer lookups!)
+        int y = 0;
+        while (y < height)
         {
-            int ty = minTileY + y;
-            nint row = (nint)y * width * 4;
-            for (int x = 0; x < width; x++)
+            int ty0 = minTileY + y;
+            int chy = ty0 >> 6;
+            int oy = chy * SimConstants.ChunkSize;
+            int ly0 = ty0 - oy;
+            int spanY = Math.Min(height - y, SimConstants.ChunkSize - ly0);
+
+            int x = 0;
+            while (x < width)
             {
-                int tx = minTileX + x;
-                SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
-                float temp = world.Chunks.GetTemperatureAt(tx, ty, ambient);
-                nint idx = row + ((nint)x * 4);
-                dst[idx] = cell.SnowDepth;
-                dst[idx + 1] = (byte)(cell.RoadTier > 3 ? 255 : cell.RoadTier * 85);
-                int normT = (int)(((temp + 40f) / 70f) * 255f);
-                dst[idx + 2] = (byte)(normT < 0 ? 0 : normT > 255 ? 255 : normT);
-                dst[idx + 3] = cell.FireIntensity > 0 ? (byte)255
-                    : cell.RubbleLevel > 0 ? (byte)140
-                    : cell.TerrainKind switch { 1 => (byte)18, 2 => (byte)22, 3 => (byte)38, 4 => (byte)52, _ => (byte)0 };
+                int tx0 = minTileX + x;
+                int chx = tx0 >> 6;
+                int ox = chx * SimConstants.ChunkSize;
+                int lx0 = tx0 - ox;
+                int spanX = Math.Min(width - x, SimConstants.ChunkSize - lx0);
+
+                if (world.Chunks.TryGetChunk(new ChunkCoord(chx, chy), out WorldChunk? ch) && ch != null)
+                {
+                    SurfaceCell[] surf = ch.Surface;
+                    float[] therm = ch.Thermal;
+                    for (int dy = 0; dy < spanY; dy++)
+                    {
+                        int cRow = (ly0 + dy) * SimConstants.ChunkSize + lx0;
+                        nint dRow = ((nint)(y + dy) * width + x) * 4;
+                        for (int dx = 0; dx < spanX; dx++)
+                        {
+                            int cIdx = cRow + dx;
+                            SurfaceCell cell = surf[cIdx];
+                            float temp = therm[cIdx];
+                            nint idx = dRow + ((nint)dx * 4);
+                            dst[idx] = cell.SnowDepth;
+                            dst[idx + 1] = (byte)(cell.RoadTier > 3 ? 255 : cell.RoadTier * 85);
+                            int normT = (int)(((temp + 40f) / 70f) * 255f);
+                            dst[idx + 2] = (byte)(normT < 0 ? 0 : normT > 255 ? 255 : normT);
+                            dst[idx + 3] = cell.FireIntensity > 0 ? (byte)255
+                                : cell.RubbleLevel > 0 ? (byte)140
+                                : cell.TerrainKind switch { 1 => (byte)18, 2 => (byte)22, 3 => (byte)38, 4 => (byte)52, _ => (byte)0 };
+                        }
+                    }
+                }
+                else
+                {
+                    for (int dy = 0; dy < spanY; dy++)
+                    {
+                        nint dRow = ((nint)(y + dy) * width + x) * 4;
+                        for (int dx = 0; dx < spanX; dx++)
+                        {
+                            nint idx = dRow + ((nint)dx * 4);
+                            dst[idx] = 0;
+                            dst[idx + 1] = 0;
+                            dst[idx + 2] = ambByte;
+                            dst[idx + 3] = 0;
+                        }
+                    }
+                }
+                x += spanX;
             }
+            y += spanY;
         }
     }
 
@@ -4239,16 +4336,47 @@ internal static unsafe class SimBridgeNode
 
         if (overlayMode == 1)
         {
-            for (int y = 0; y < height; y++)
+            byte* ambRgba = stackalloc byte[4];
+            WriteThermalColor(ambient, ambient, cb, ambRgba);
+            uint ambPacked = *(uint*)ambRgba;
+            int y = 0;
+            while (y < height)
             {
-                int ty = minTileY + y;
-                int row = y * width * 4;
-                for (int x = 0; x < width; x++)
+                int ty0 = minTileY + y;
+                int chy = ty0 >> 6;
+                int ly0 = ty0 - (chy * SimConstants.ChunkSize);
+                int spanY = Math.Min(height - y, SimConstants.ChunkSize - ly0);
+                int x = 0;
+                while (x < width)
                 {
-                    int tx = minTileX + x;
-                    float temp = world.Chunks.GetTemperatureAt(tx, ty, ambient);
-                    WriteThermalColor(temp, ambient, cb, dst + (nint)row + ((nint)x * 4));
+                    int tx0 = minTileX + x;
+                    int chx = tx0 >> 6;
+                    int lx0 = tx0 - (chx * SimConstants.ChunkSize);
+                    int spanX = Math.Min(width - x, SimConstants.ChunkSize - lx0);
+                    if (world.Chunks.TryGetChunk(new ChunkCoord(chx, chy), out WorldChunk? ch) && ch != null)
+                    {
+                        float[] therm = ch.Thermal;
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            int cRow = (ly0 + dy) * SimConstants.ChunkSize + lx0;
+                            nint dRow = ((nint)(y + dy) * width + x) * 4;
+                            for (int dx = 0; dx < spanX; dx++)
+                            {
+                                WriteThermalColor(therm[cRow + dx], ambient, cb, dst + dRow + ((nint)dx * 4));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            uint* dRow32 = (uint*)(dst + (((nint)(y + dy) * width + x) * 4));
+                            for (int dx = 0; dx < spanX; dx++) dRow32[dx] = ambPacked;
+                        }
+                    }
+                    x += spanX;
                 }
+                y += spanY;
             }
             return;
         }
@@ -4365,41 +4493,71 @@ internal static unsafe class SimBridgeNode
 
         if (overlayMode == 3)
         {
-            // F3: Mobility, Snow & Snowplow routes
-            for (int y = 0; y < height; y++)
+            // F3: Mobility, Snow & Snowplow routes (chunk-span sweep)
+            uint offRoadPacked = (uint)16 | ((uint)24 << 8) | ((uint)36 << 16) | ((uint)95 << 24);
+            int y = 0;
+            while (y < height)
             {
-                int ty = minTileY + y;
-                int row = y * width * 4;
-                for (int x = 0; x < width; x++)
+                int ty0 = minTileY + y;
+                int chy = ty0 >> 6;
+                int ly0 = ty0 - (chy * SimConstants.ChunkSize);
+                int spanY = Math.Min(height - y, SimConstants.ChunkSize - ly0);
+                int x = 0;
+                while (x < width)
                 {
-                    int tx = minTileX + x;
-                    SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
-                    int idx = row + (x * 4);
-                    if (cell.RoadTier == 0)
+                    int tx0 = minTileX + x;
+                    int chx = tx0 >> 6;
+                    int lx0 = tx0 - (chx * SimConstants.ChunkSize);
+                    int spanX = Math.Min(width - x, SimConstants.ChunkSize - lx0);
+                    if (world.Chunks.TryGetChunk(new ChunkCoord(chx, chy), out WorldChunk? ch) && ch != null)
                     {
-                        dst[idx] = 16; dst[idx + 1] = 24; dst[idx + 2] = 36; dst[idx + 3] = 95;
-                    }
-                    else if (cell.RoadTier == 3)
-                    {
-                        if (cb) { dst[idx] = 86; dst[idx + 1] = 180; dst[idx + 2] = 233; dst[idx + 3] = 225; }
-                        else { dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 225; }
-                    }
-                    else if (cell.SnowDepth < 20)
-                    {
-                        if (cb) { dst[idx] = 0; dst[idx + 1] = 158; dst[idx + 2] = 115; dst[idx + 3] = 225; }
-                        else { dst[idx] = 74; dst[idx + 1] = 196; dst[idx + 2] = 128; dst[idx + 3] = 225; }
-                    }
-                    else if (cell.SnowDepth < 90)
-                    {
-                        if (cb) { dst[idx] = 230; dst[idx + 1] = 159; dst[idx + 2] = 0; dst[idx + 3] = 230; }
-                        else { dst[idx] = 242; dst[idx + 1] = 185; dst[idx + 2] = 61; dst[idx + 3] = 230; }
+                        SurfaceCell[] surf = ch.Surface;
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            int cRow = (ly0 + dy) * SimConstants.ChunkSize + lx0;
+                            nint dRow = ((nint)(y + dy) * width + x) * 4;
+                            for (int dx = 0; dx < spanX; dx++)
+                            {
+                                SurfaceCell cell = surf[cRow + dx];
+                                nint idx = dRow + ((nint)dx * 4);
+                                if (cell.RoadTier == 0)
+                                {
+                                    *(uint*)(dst + idx) = offRoadPacked;
+                                }
+                                else if (cell.RoadTier == 3)
+                                {
+                                    if (cb) { dst[idx] = 86; dst[idx + 1] = 180; dst[idx + 2] = 233; dst[idx + 3] = 225; }
+                                    else { dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 225; }
+                                }
+                                else if (cell.SnowDepth < 20)
+                                {
+                                    if (cb) { dst[idx] = 0; dst[idx + 1] = 158; dst[idx + 2] = 115; dst[idx + 3] = 225; }
+                                    else { dst[idx] = 74; dst[idx + 1] = 196; dst[idx + 2] = 128; dst[idx + 3] = 225; }
+                                }
+                                else if (cell.SnowDepth < 90)
+                                {
+                                    if (cb) { dst[idx] = 230; dst[idx + 1] = 159; dst[idx + 2] = 0; dst[idx + 3] = 230; }
+                                    else { dst[idx] = 242; dst[idx + 1] = 185; dst[idx + 2] = 61; dst[idx + 3] = 230; }
+                                }
+                                else
+                                {
+                                    if (cb) { dst[idx] = 213; dst[idx + 1] = 94; dst[idx + 2] = 0; dst[idx + 3] = 235; }
+                                    else { dst[idx] = 217; dst[idx + 1] = 56; dst[idx + 2] = 41; dst[idx + 3] = 235; }
+                                }
+                            }
+                        }
                     }
                     else
                     {
-                        if (cb) { dst[idx] = 213; dst[idx + 1] = 94; dst[idx + 2] = 0; dst[idx + 3] = 235; }
-                        else { dst[idx] = 217; dst[idx + 1] = 56; dst[idx + 2] = 41; dst[idx + 3] = 235; }
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            uint* dRow32 = (uint*)(dst + (((nint)(y + dy) * width + x) * 4));
+                            for (int dx = 0; dx < spanX; dx++) dRow32[dx] = offRoadPacked;
+                        }
                     }
+                    x += spanX;
                 }
+                y += spanY;
             }
 
             // Highlight snowplow vehicles
@@ -4427,43 +4585,88 @@ internal static unsafe class SimBridgeNode
 
         if (overlayMode == 4)
         {
-            // F4: Optical Vision, Radar Coverage & Chemical Smoke
-            for (int y = 0; y < height; y++)
+            // F4: Optical Vision, Radar Coverage & Chemical Smoke (chunk-span sweep)
+            int y = 0;
+            while (y < height)
             {
-                int ty = minTileY + y;
-                int row = y * width * 4;
-                for (int x = 0; x < width; x++)
+                int ty0 = minTileY + y;
+                int chy = ty0 >> 6;
+                int ly0 = ty0 - (chy * SimConstants.ChunkSize);
+                int spanY = Math.Min(height - y, SimConstants.ChunkSize - ly0);
+                int x = 0;
+                while (x < width)
                 {
-                    int tx = minTileX + x;
-                    VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, tx, ty);
-                    int idx = row + (x * 4);
-                    if (vc.SmokeDensity > 128)
+                    int tx0 = minTileX + x;
+                    int chx = tx0 >> 6;
+                    int lx0 = tx0 - (chx * SimConstants.ChunkSize);
+                    int spanX = Math.Min(width - x, SimConstants.ChunkSize - lx0);
+                    if (world.Chunks.TryGetChunk(new ChunkCoord(chx, chy), out WorldChunk? ch) && ch != null)
                     {
-                        bool radarDot = vc.RadarMask > 0 && ((tx + ty) & 1) == 0;
-                        dst[idx] = radarDot ? (cb ? (byte)86 : (byte)63) : (byte)28;
-                        dst[idx + 1] = radarDot ? (cb ? (byte)180 : (byte)209) : (byte)24;
-                        dst[idx + 2] = radarDot ? (cb ? (byte)233 : (byte)232) : (byte)20;
-                        dst[idx + 3] = 235;
-                    }
-                    else if (vc.RadarMask > 0 && vc.OpticalMask > 0)
-                    {
-                        if (cb) { dst[idx] = 86; dst[idx + 1] = 180; dst[idx + 2] = 233; dst[idx + 3] = 170; }
-                        else { dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 170; }
-                    }
-                    else if (vc.RadarMask > 0)
-                    {
-                        dst[idx] = 32; dst[idx + 1] = 132; dst[idx + 2] = 186; dst[idx + 3] = 185;
-                    }
-                    else if (vc.OpticalMask > 0)
-                    {
-                        if (cb) { dst[idx] = 0; dst[idx + 1] = 158; dst[idx + 2] = 115; dst[idx + 3] = 130; }
-                        else { dst[idx] = 110; dst[idx + 1] = 196; dst[idx + 2] = 148; dst[idx + 3] = 130; }
+                        VisibilityCell[] vis = ch.Visibility;
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            int ty = ty0 + dy;
+                            int cRow = (ly0 + dy) * SimConstants.ChunkSize + lx0;
+                            nint dRow = ((nint)(y + dy) * width + x) * 4;
+                            for (int dx = 0; dx < spanX; dx++)
+                            {
+                                int tx = tx0 + dx;
+                                VisibilityCell vc = vis[cRow + dx];
+                                nint idx = dRow + ((nint)dx * 4);
+                                if (vc.SmokeDensity > 128)
+                                {
+                                    bool radarDot = vc.RadarMask > 0 && ((tx + ty) & 1) == 0;
+                                    dst[idx] = radarDot ? (cb ? (byte)86 : (byte)63) : (byte)28;
+                                    dst[idx + 1] = radarDot ? (cb ? (byte)180 : (byte)209) : (byte)24;
+                                    dst[idx + 2] = radarDot ? (cb ? (byte)233 : (byte)232) : (byte)20;
+                                    dst[idx + 3] = 235;
+                                }
+                                else if (vc.RadarMask > 0 && vc.OpticalMask > 0)
+                                {
+                                    if (cb) { dst[idx] = 86; dst[idx + 1] = 180; dst[idx + 2] = 233; dst[idx + 3] = 170; }
+                                    else { dst[idx] = 63; dst[idx + 1] = 209; dst[idx + 2] = 232; dst[idx + 3] = 170; }
+                                }
+                                else if (vc.RadarMask > 0)
+                                {
+                                    dst[idx] = 32; dst[idx + 1] = 132; dst[idx + 2] = 186; dst[idx + 3] = 185;
+                                }
+                                else if (vc.OpticalMask > 0)
+                                {
+                                    if (cb) { dst[idx] = 0; dst[idx + 1] = 158; dst[idx + 2] = 115; dst[idx + 3] = 130; }
+                                    else { dst[idx] = 110; dst[idx + 1] = 196; dst[idx + 2] = 148; dst[idx + 3] = 130; }
+                                }
+                                else
+                                {
+                                    dst[idx] = 12; dst[idx + 1] = 16; dst[idx + 2] = 24; dst[idx + 3] = 205;
+                                }
+                            }
+                        }
                     }
                     else
                     {
-                        dst[idx] = 12; dst[idx + 1] = 16; dst[idx + 2] = 24; dst[idx + 3] = 205;
+                        for (int dy = 0; dy < spanY; dy++)
+                        {
+                            int ty = ty0 + dy;
+                            nint dRow = ((nint)(y + dy) * width + x) * 4;
+                            for (int dx = 0; dx < spanX; dx++)
+                            {
+                                int tx = tx0 + dx;
+                                VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, tx, ty);
+                                nint idx = dRow + ((nint)dx * 4);
+                                if (vc.RadarMask > 0)
+                                {
+                                    dst[idx] = 32; dst[idx + 1] = 132; dst[idx + 2] = 186; dst[idx + 3] = 185;
+                                }
+                                else
+                                {
+                                    dst[idx] = 12; dst[idx + 1] = 16; dst[idx + 2] = 24; dst[idx + 3] = 205;
+                                }
+                            }
+                        }
                     }
+                    x += spanX;
                 }
+                y += spanY;
             }
 
             // Stamp crimson / vermilion blips for active hostile units
@@ -4706,41 +4909,30 @@ internal static unsafe class SimBridgeNode
         return 0.0f;
     }
 
-    private static void PruneDeadVisualCaches(SimBridgeState state)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothAngleIndexed(SimBridgeState state, uint[] rawArr, float[] valArr, EntityId id, float targetRad, float radPerSec = 10f, float dt = 1f / 60f)
     {
-        List<uint>? dead = null;
-        foreach (uint k in state.EntityYaw.Keys)
+        int idx = id.Index;
+        if (idx >= rawArr.Length)
         {
-            if (!state.World.Entities.IsAlive(new EntityId(k)))
-            {
-                dead ??= new List<uint>(16);
-                dead.Add(k);
-            }
+            bool isTurret = ReferenceEquals(rawArr, state.TurretYawRaw);
+            state.EnsureVisualCacheCapacity(idx);
+            rawArr = isTurret ? state.TurretYawRaw : state.EntityYawRaw;
+            valArr = isTurret ? state.TurretYawVal : state.EntityYawVal;
         }
-        if (dead != null)
+        if (rawArr[idx] != id.Raw)
         {
-            for (int i = 0; i < dead.Count; i++)
-            {
-                state.EntityYaw.Remove(dead[i]);
-                state.EntityMoveAmp.Remove(dead[i]);
-                state.TurretYaw.Remove(dead[i]);
-            }
-        }
-    }
-
-    private static float SmoothAngle(Dictionary<uint, float> cache, uint key, float targetRad, float radPerSec = 10f, float dt = 1f / 60f)
-    {
-        if (!cache.TryGetValue(key, out float cur))
-        {
-            cache[key] = targetRad;
+            rawArr[idx] = id.Raw;
+            valArr[idx] = targetRad;
             return targetRad;
         }
+        float cur = valArr[idx];
         float diff = targetRad - cur;
         while (diff > MathF.PI) diff -= MathF.PI * 2f;
         while (diff < -MathF.PI) diff += MathF.PI * 2f;
         float maxStep = radPerSec * dt;
         float next = MathF.Abs(diff) <= maxStep ? targetRad : cur + MathF.Sign(diff) * maxStep;
-        cache[key] = next;
+        valArr[idx] = next;
         return next;
     }
 
@@ -4806,7 +4998,14 @@ internal static unsafe class SimBridgeNode
             GdApi.ResizePackedByte(arr, 0);
             return;
         }
-        byte[] tmp = new byte[cap * 12];
+        int needBytes = cap * 12;
+        if (state.SelectableScratch.Length < needBytes)
+        {
+            int newCap = state.SelectableScratch.Length;
+            while (newCap < needBytes) newCap *= 2;
+            state.SelectableScratch = new byte[newCap];
+        }
+        byte[] tmp = state.SelectableScratch;
         int n = 0;
         float alpha = world.Clock.InterpolationAlpha;
         ReadOnlySpan<EntityId> ents = world.CombatUnits.Entities;
@@ -4871,6 +5070,7 @@ internal static unsafe class SimBridgeNode
         {
             ReadOnlySpan<EntityId> cEntities = world.Citizens.Entities;
             Span<CitizenComponent> cits = world.Citizens.Data;
+            float ampBlend = 1f - MathF.Exp(-14f * state.LastFrameDt);
             for (int i = 0; i < cEntities.Length; i++)
             {
                 EntityId cid = cEntities[i];
@@ -4890,17 +5090,19 @@ internal static unsafe class SimBridgeNode
                 float dx = tr.CurrX - tr.PrevX;
                 float dz = tr.CurrY - tr.PrevY;
                 float moveSq = (dx * dx) + (dz * dz);
-                float targetYaw = state.EntityYaw.TryGetValue(cid.Raw, out float prevYaw) ? prevYaw : 0f;
+                int cidx = cid.Index;
+                state.EnsureVisualCacheCapacity(cidx);
+                float targetYaw = state.EntityYawRaw[cidx] == cid.Raw ? state.EntityYawVal[cidx] : 0f;
                 if (moveSq > 0.0001f)
                 {
                     targetYaw = MathF.Atan2(dx, dz); // citizens face +Z; keep last heading when stopped!
                 }
-                float rotRad = SmoothAngle(state.EntityYaw, cid.Raw, targetYaw, 14f, state.LastFrameDt);
+                float rotRad = SmoothAngleIndexed(state, state.EntityYawRaw, state.EntityYawVal, cid, targetYaw, 14f, state.LastFrameDt);
                 float targetAmp = moveSq > 0.0001f ? Math.Clamp(MathF.Sqrt(moveSq) / 0.35f, 0.25f, 1.0f) : 0.0f;
-                float prevAmp = state.EntityMoveAmp.TryGetValue(cid.Raw, out float pa) ? pa : targetAmp;
-                float ampBlend = 1f - MathF.Exp(-14f * state.LastFrameDt);
+                float prevAmp = state.EntityAmpRaw[cidx] == cid.Raw ? state.EntityAmpVal[cidx] : targetAmp;
                 float moving = prevAmp + ((targetAmp - prevAmp) * ampBlend);
-                state.EntityMoveAmp[cid.Raw] = moving;
+                state.EntityAmpRaw[cidx] = cid.Raw;
+                state.EntityAmpVal[cidx] = moving;
                 float stateCode = cits[i].BodyTemp < 33f ? 1.0f : (cits[i].Class == CitizenClass.Engineer ? 0.25f : 0.0f);
                 float varSeed = (((uint)cid.Index * 2654435761u) & 255u) / 255f;
                 EmitDetail(state, ref count, px, 0.0f, pz, 0.88f, 0.88f, 0.88f, rotRad, stateCode, 0f, varSeed, moving);
@@ -4943,7 +5145,7 @@ internal static unsafe class SimBridgeNode
                 float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                 float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                 float targetRot = -tr.RotationStep45 * (MathF.PI / 4f);
-                float rotRad = SmoothAngle(state.EntityYaw, vid.Raw, targetRot, 8f, state.LastFrameDt);
+                float rotRad = SmoothAngleIndexed(state, state.EntityYawRaw, state.EntityYawVal, vid, targetRot, 8f, state.LastFrameDt);
                 bool gel = vehs[i].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                 float stateCode = gel ? 0.75f : (vehs[i].Active == 0 ? 0.50f : (vehs[i].FuelType == FluidType.AdditiveDiesel ? 0.25f : 0.0f));
                 float varSeed = (((uint)vid.Index * 2654435761u) & 255u) / 255f;
@@ -4956,7 +5158,16 @@ internal static unsafe class SimBridgeNode
             return;
         }
 
-        // 3. Sculpted Buildings (exact DefId match; custom.a encodes faction ID for roof markings!)
+        // 3. Sculpted Buildings (O(1) empty-kind skip via cached histogram; custom.a encodes faction ID for roof markings!)
+        if ((uint)visualKind < (uint)state.BldKindCounts.Length)
+        {
+            state.EnsureBldKindCounts(world);
+            if (state.BldKindCounts[visualKind] == 0)
+            {
+                GdApi.ResizePackedFloat32(arr, 0);
+                return;
+            }
+        }
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
         Span<BuildingComponent> buildings = world.Buildings.Data;
         for (int i = 0; i < bEntities.Length; i++)
@@ -5099,7 +5310,7 @@ internal static unsafe class SimBridgeNode
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
                     float aimTarget = AimAngleToNearestHostile(world, px, pz, wantFaction, baseRot);
-                    float aim = SmoothAngle(state.TurretYaw, vid.Raw, aimTarget, 7f, state.LastFrameDt);
+                    float aim = SmoothAngleIndexed(state, state.TurretYawRaw, state.TurretYawVal, vid, aimTarget, 7f, state.LastFrameDt);
                     float ty = partKind == 2 ? 0.88f : 0.90f;
                     float tsc = 0.78f;
                     float aftOffset = partKind == 2 ? -0.58f : -0.64f;
@@ -5549,7 +5760,7 @@ internal static unsafe class SimBridgeNode
                     float baseRot = -tr.RotationStep45 * (MathF.PI / 4f);
                     byte fId = (byte)mkData[i].Faction;
                     float aimTarget = AimAngleToNearestHostile(world, px, pz, fId, baseRot);
-                    float aim = SmoothAngle(state.TurretYaw, vid.Raw, aimTarget, 6f, state.LastFrameDt);
+                    float aim = SmoothAngleIndexed(state, state.TurretYawRaw, state.TurretYawVal, vid, aimTarget, 6f, state.LastFrameDt);
                     bool gel = world.Vehicles.GetRef(vid).EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified;
                     float ty = mkData[i].Kind == VisualKind.VehicleMediumTank ? 0.87f : 0.84f;
                     float mFacCode = fId switch { 1 => 0.33f, 2 => 0.66f, 3 => 1.0f, _ => 0.0f };
@@ -5577,7 +5788,8 @@ internal static unsafe class SimBridgeNode
                 }
                     float px = tr.PrevX + ((tr.CurrX - tr.PrevX) * alpha);
                     float pz = tr.PrevY + ((tr.CurrY - tr.PrevY) * alpha);
-                    float rot = state.EntityYaw.TryGetValue(vid.Raw, out float sYaw) ? sYaw : -tr.RotationStep45 * (MathF.PI / 4f);
+                    int vidx = vid.Index;
+                    float rot = (vidx < state.EntityYawRaw.Length && state.EntityYawRaw[vidx] == vid.Raw) ? state.EntityYawVal[vidx] : -tr.RotationStep45 * (MathF.PI / 4f);
                     float fx = MathF.Cos(rot);
                     float fz = -MathF.Sin(rot);
                     bool isRaider = world.CombatUnits.Has(vid) && world.CombatUnits.GetRef(vid).FactionId == 1;
@@ -5754,13 +5966,14 @@ internal static unsafe class SimBridgeNode
         return $"D{districtId} ({bCount} {LocalizationTable.Get("SIM_DIST_BLD")}) | {LocalizationTable.Get("SIM_DIST_PRIO")}: {prioStr} | {LocalizationTable.Get("SIM_DIST_RUIN")}: {ruinStr} | {LocalizationTable.Get("SIM_DIST_BLIZZ")}: {blizzStr} | {LocalizationTable.Get("SIM_DIST_SEC")}: {secStr}";
     }
 
-    private static void FillRadarContactsPacked(SimulationWorld world, GdPackedFloat32Array* arr)
+    private static void FillRadarContactsPacked(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         // Stride 4: [x, z, kind_code (0=friendly bld, 1=hostile, 2=fire, 3=player train), spotted_optically]
-        int maxContacts = 256;
-        int maxDeposits = 32;
-        int maxEntityContacts = maxContacts - maxDeposits;
-        float[] tmp = new float[maxContacts * 4];
+        SimulationWorld world = state.World;
+        const int maxContacts = 256;
+        const int maxDeposits = 32;
+        const int maxEntityContacts = maxContacts - maxDeposits;
+        float[] tmp = state.RadarScratch;
         int n = 0;
         ReadOnlySpan<EntityId> bEnts = world.Buildings.Entities;
         Span<BuildingComponent> bData = world.Buildings.Data;
@@ -5771,9 +5984,11 @@ internal static unsafe class SimBridgeNode
             if (b.DefId is not ((ushort)VisualKind.BuildingBoiler or (ushort)VisualKind.BuildingHousing or (ushort)VisualKind.BuildingRefinery or (ushort)VisualKind.BuildingGreenhouse or (ushort)VisualKind.BuildingHospital or (ushort)VisualKind.BuildingExpeditionCore or (ushort)VisualKind.BuildingOilWell or (ushort)VisualKind.BuildingSteelFoundry or (ushort)VisualKind.BuildingTrainStation or (ushort)VisualKind.BuildingRivalOutpost))
                 continue;
             ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEnts[i]);
-            if (b.FactionId != 0 && !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+            int tx = (int)MathF.Floor(tr.CurrX);
+            int ty = (int)MathF.Floor(tr.CurrY);
+            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, tx, ty);
+            if (b.FactionId != 0 && !(vc.RadarMask > 0 || (vc.OpticalMask > 0 && vc.SmokeDensity <= 128)))
                 continue;
-            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
             int o = n * 4;
             tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = b.FactionId != 0 ? 1f : 0f;
             tmp[o + 3] = (vc.OpticalMask > 0 && vc.SmokeDensity <= 128) ? 1f : 0f;
@@ -5786,13 +6001,15 @@ internal static unsafe class SimBridgeNode
             EntityId uid = uEnts[i];
             if (world.Buildings.Has(uid) || uData[i].CurrentHp <= 0f) continue;
             if (world.CitizenRoutines.Has(uid) && world.CitizenRoutines.GetRef(uid).Phase == RoutinePhase.Garrisoned) continue;
-            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
             bool hostile = uData[i].FactionId != 0;
             bool isTrain = !hostile && world.ArmoredTrains.Has(uid);
             if (!hostile && !isTrain) continue;
-            if (hostile && !VisibilityAndRadarSystem.IsTargetVisibleToPlayer(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY)))
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(uid);
+            int tx = (int)MathF.Floor(tr.CurrX);
+            int ty = (int)MathF.Floor(tr.CurrY);
+            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, tx, ty);
+            if (hostile && !(vc.RadarMask > 0 || (vc.OpticalMask > 0 && vc.SmokeDensity <= 128)))
                 continue;
-            VisibilityCell vc = VisibilityAndRadarSystem.GetVisibilityAt(world, (int)MathF.Floor(tr.CurrX), (int)MathF.Floor(tr.CurrY));
             int o = n * 4;
             tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = isTrain ? 3f : 1f;
             tmp[o + 3] = (vc.OpticalMask > 0 && vc.SmokeDensity <= 128) ? 1f : 0f;
@@ -5806,54 +6023,76 @@ internal static unsafe class SimBridgeNode
             tmp[o] = tr.CurrX; tmp[o + 1] = tr.CurrY; tmp[o + 2] = 2f; tmp[o + 3] = 1f;
             n++;
         }
-        // Resource deposit markers (kind: 5=Oil, 6=Ore, 7=Chem) in a dedicated up-to-32 centroid slice across ALL loaded chunks.
-        int depAdded = 0;
+        // Resource deposit markers cached by chunk count + seed (terrain deposits never move once generated).
         IReadOnlyList<WorldChunk> chunks = world.Chunks.OrderedChunks;
-        int[] sumX = new int[3], sumY = new int[3], sumN = new int[3];
-        for (int ci = 0; ci < chunks.Count && depAdded < maxDeposits; ci++)
+        if (state.DepositChunkCount != chunks.Count || state.DepositWorldSeed != world.Seed)
         {
-            WorldChunk ch = chunks[ci];
-            sumX[0] = sumX[1] = sumX[2] = 0;
-            sumY[0] = sumY[1] = sumY[2] = 0;
-            sumN[0] = sumN[1] = sumN[2] = 0;
-            for (int ly = 0; ly < SimConstants.ChunkSize; ly += 4)
+            int depAdded = 0;
+            int* sumX = stackalloc int[3];
+            int* sumY = stackalloc int[3];
+            int* sumN = stackalloc int[3];
+            for (int ci = 0; ci < chunks.Count && depAdded < maxDeposits; ci++)
             {
-                for (int lx = 0; lx < SimConstants.ChunkSize; lx += 4)
+                WorldChunk ch = chunks[ci];
+                sumX[0] = sumX[1] = sumX[2] = 0;
+                sumY[0] = sumY[1] = sumY[2] = 0;
+                sumN[0] = sumN[1] = sumN[2] = 0;
+                SurfaceCell[] surf = ch.Surface;
+                int ox = ch.Coord.X * SimConstants.ChunkSize;
+                int oy = ch.Coord.Y * SimConstants.ChunkSize;
+                for (int ly = 0; ly < SimConstants.ChunkSize; ly += 4)
                 {
-                    byte tk = ch.Surface[WorldChunk.CellIndex(lx, ly)].TerrainKind;
-                    if (tk is 2 or 3 or 4)
+                    int row = ly * SimConstants.ChunkSize;
+                    for (int lx = 0; lx < SimConstants.ChunkSize; lx += 4)
                     {
-                        int bi = tk - 2;
-                        sumX[bi] += ch.Coord.X * SimConstants.ChunkSize + lx;
-                        sumY[bi] += ch.Coord.Y * SimConstants.ChunkSize + ly;
-                        sumN[bi]++;
+                        byte tk = surf[row + lx].TerrainKind;
+                        if (tk is 2 or 3 or 4)
+                        {
+                            int bi = tk - 2;
+                            sumX[bi] += ox + lx;
+                            sumY[bi] += oy + ly;
+                            sumN[bi]++;
+                        }
                     }
                 }
+                for (int bi = 0; bi < 3 && depAdded < maxDeposits; bi++)
+                {
+                    if (sumN[bi] == 0) continue;
+                    state.DepositX[depAdded] = (float)sumX[bi] / sumN[bi];
+                    state.DepositY[depAdded] = (float)sumY[bi] / sumN[bi];
+                    state.DepositKind[depAdded] = 5f + bi;
+                    depAdded++;
+                }
             }
-            for (int bi = 0; bi < 3 && depAdded < maxDeposits && n < maxContacts; bi++)
-            {
-                if (sumN[bi] == 0) continue;
-                int o = n * 4;
-                tmp[o] = (float)sumX[bi] / sumN[bi];
-                tmp[o + 1] = (float)sumY[bi] / sumN[bi];
-                tmp[o + 2] = 5f + bi; // 5=Oil, 6=Ore, 7=Chem
-                tmp[o + 3] = 0f;
-                n++;
-                depAdded++;
-            }
+            state.DepositCount = depAdded;
+            state.DepositChunkCount = chunks.Count;
+            state.DepositWorldSeed = world.Seed;
+        }
+        for (int di = 0; di < state.DepositCount && n < maxContacts; di++)
+        {
+            int o = n * 4;
+            tmp[o] = state.DepositX[di];
+            tmp[o + 1] = state.DepositY[di];
+            tmp[o + 2] = state.DepositKind[di];
+            tmp[o + 3] = 0f;
+            n++;
         }
         if (!GdApi.ResizePackedFloat32(arr, n * 4)) return;
         if (n == 0) return;
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
         if (dst == null) return;
-        for (int i = 0; i < n * 4; i++) dst[i] = tmp[i];
+        fixed (float* src = tmp)
+        {
+            Buffer.MemoryCopy(src, dst, (long)n * 4L * sizeof(float), (long)n * 4L * sizeof(float));
+        }
     }
 
-    private static void FillUnitStatusBarsPacked(SimulationWorld world, GdPackedFloat32Array* arr)
+    private static void FillUnitStatusBarsPacked(SimBridgeState state, GdPackedFloat32Array* arr)
     {
         // Stride 7: [x, y, z, hp_frac, ammo_frac, fuel_frac, flags (bit0=selected, bit1=hostile, bit2=gelified)]
-        int maxBars = 256;
-        float[] tmp = new float[maxBars * 7];
+        SimulationWorld world = state.World;
+        const int maxBars = 256;
+        float[] tmp = state.StatusBarScratch;
         int n = 0;
         ReadOnlySpan<EntityId> uEnts = world.CombatUnits.Entities;
         Span<CombatUnitComponent> uData = world.CombatUnits.Data;
@@ -5909,7 +6148,10 @@ internal static unsafe class SimBridgeNode
         if (n == 0) return;
         float* dst = GdApi.PackedFloat32ArrayIndex(arr, 0);
         if (dst == null) return;
-        for (int i = 0; i < n * 7; i++) dst[i] = tmp[i];
+        fixed (float* src = tmp)
+        {
+            Buffer.MemoryCopy(src, dst, (long)n * 7L * sizeof(float), (long)n * 7L * sizeof(float));
+        }
     }
 
     private static string BuildSelectedUnitsSummary(SimulationWorld world)
