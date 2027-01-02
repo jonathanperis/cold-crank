@@ -64,25 +64,25 @@ public static class CitizenRoutineSystem
         bool anyGelifiedTarget = false;
         if (isM2)
         {
+            ReadOnlySpan<EntityId> pEnts = world.PipeNodes.Entities;
             Span<PipeNodeComponent> pNodes = world.PipeNodes.Data;
             for (int pi = 0; pi < pNodes.Length; pi++)
             {
-                if (pNodes[pi].IsGelified != 0)
-                {
-                    anyGelifiedTarget = true;
-                    break;
-                }
+                if (pNodes[pi].IsGelified == 0) continue;
+                if (world.Buildings.Has(pEnts[pi]) && world.Buildings.GetRef(pEnts[pi]).FactionId != 0) continue;
+                anyGelifiedTarget = true;
+                break;
             }
             if (!anyGelifiedTarget)
             {
+                ReadOnlySpan<EntityId> vEnts = world.Vehicles.Entities;
                 Span<VehicleComponent> vehs = world.Vehicles.Data;
                 for (int vi = 0; vi < vehs.Length; vi++)
                 {
-                    if (vehs[vi].EngineState is ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)
-                    {
-                        anyGelifiedTarget = true;
-                        break;
-                    }
+                    if (vehs[vi].EngineState is not (ColdCrankState.ColdCrankStalled or ColdCrankState.Gelified)) continue;
+                    if (world.CombatUnits.Has(vEnts[vi]) && world.CombatUnits.GetRef(vEnts[vi]).FactionId != 0) continue;
+                    anyGelifiedTarget = true;
+                    break;
                 }
             }
         }
@@ -152,11 +152,10 @@ public static class CitizenRoutineSystem
                 continue;
             }
 
-            // Sample local surface, road tier, snow depth, and temperature.
+            // Sample local surface, road tier, snow depth, and temperature in one fused chunk lookup.
             int tx = (int)MathF.Floor(tr.CurrX);
             int ty = (int)MathF.Floor(tr.CurrY);
-            SurfaceCell cell = world.Chunks.GetSurfaceAt(tx, ty);
-            float localTemp = world.Chunks.GetTemperatureAt(tx, ty, world.AmbientTempC);
+            world.Chunks.GetSurfaceAndTempAt(tx, ty, world.AmbientTempC, out SurfaceCell cell, out float localTemp);
             if (cell.RoadTier == 3) // Heated corridor protects walking citizens.
             {
                 localTemp += 14f;
@@ -738,12 +737,13 @@ public static class CitizenRoutineSystem
             return;
         }
 
-        Span<byte> dayW = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
-        Span<byte> nightW = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
-        Span<byte> dayD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
-        Span<byte> nightD = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
-        Span<byte> dayE = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
-        Span<byte> nightE = sCount <= 128 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> scratch = world.GetWorkforceScratch(sCount);
+        Span<byte> dayW = scratch.Slice(0, sCount);
+        Span<byte> nightW = scratch.Slice(sCount, sCount);
+        Span<byte> dayD = scratch.Slice(sCount * 2, sCount);
+        Span<byte> nightD = scratch.Slice(sCount * 3, sCount);
+        Span<byte> dayE = scratch.Slice(sCount * 4, sCount);
+        Span<byte> nightE = scratch.Slice(sCount * 5, sCount);
 
         for (int i = 0; i < cEntities.Length; i++)
         {
@@ -1100,23 +1100,12 @@ public static class CitizenRoutineSystem
     {
         EntityId best = EntityId.None;
         float bestDistSq = float.MaxValue;
-        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-        Span<BuildingComponent> buildings = world.Buildings.Data;
-        for (int i = 0; i < bEntities.Length; i++)
+        ReadOnlySpan<EntityId> dropoffs = world.GetSteelDropoffBuildings();
+        for (int i = 0; i < dropoffs.Length; i++)
         {
-            ref readonly BuildingComponent b = ref buildings[i];
-            if (b.FactionId != 0 || b.DefId == (ushort)VisualKind.BuildingRuined) continue;
-            if (b.DefId is not (
-                (ushort)VisualKind.BuildingExpeditionCore or
-                (ushort)VisualKind.BuildingTrainStation or
-                (ushort)VisualKind.BuildingAmmoFactory or
-                (ushort)VisualKind.BuildingDualFactory))
-            {
-                continue;
-            }
-            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(bEntities[i]);
+            ref readonly SimTransform2D bt = ref world.Transforms.GetRef(dropoffs[i]);
             float dSq = ((bt.CurrX - x) * (bt.CurrX - x)) + ((bt.CurrY - y) * (bt.CurrY - y));
-            if (dSq < bestDistSq) { bestDistSq = dSq; best = bEntities[i]; }
+            if (dSq < bestDistSq) { bestDistSq = dSq; best = dropoffs[i]; }
         }
         return best.IsValid ? best : fallbackHome;
     }
@@ -1218,6 +1207,8 @@ public static class CitizenRoutineSystem
                 pn.IsGelified = 0;
                 pn.ThawProgress = 100f; // Thermal purge grace window prevents same-tick instant re-gelification.
                 world.PipelineGraph.MarkGroupsDirty();
+                world.MarkPipeRenderDirty();
+                world.MarkBuildingRenderDirty();
             }
             if (world.Vehicles.Has(tgt))
             {

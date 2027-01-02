@@ -173,6 +173,8 @@ func _refresh_overlay_btns() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_pulse_t += delta
 	sweep_angle = fmod(sweep_angle + delta * 1.45, TAU)
 	_redraw_accum += delta

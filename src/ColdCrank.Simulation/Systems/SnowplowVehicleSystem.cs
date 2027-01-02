@@ -15,6 +15,8 @@ public static class SnowplowVehicleSystem
         int gelifiedVehicles = 0;
         uint firstStalledVehicleRaw = 0;
         ThermalTier tier = ClimateState.ClassifyTemp(world.AmbientTempC);
+        bool anySnowyRoadChecked = false;
+        bool anySnowyRoadExists = true;
 
         for (int i = 0; i < vEntities.Length; i++)
         {
@@ -154,14 +156,21 @@ public static class SnowplowVehicleSystem
             }
             else if (v.HasTarget == 0 || GetSnowAt(world, v.TargetX, v.TargetY) < 8)
             {
-                if (TryFindSnowiestRoad(world, tr.CurrX, tr.CurrY, out int tx, out int ty))
+                bool anyCandidate = false;
+                if (anySnowyRoadExists && TryFindSnowiestRoad(world, tr.CurrX, tr.CurrY, out int tx, out int ty, out anyCandidate))
                 {
                     v.TargetX = tx + 0.5f;
                     v.TargetY = ty + 0.5f;
                     v.HasTarget = 1;
+                    anySnowyRoadChecked = true;
                 }
                 else
                 {
+                    if (anySnowyRoadExists && !anySnowyRoadChecked)
+                    {
+                        anySnowyRoadChecked = true;
+                        anySnowyRoadExists = anyCandidate;
+                    }
                     v.HasTarget = 0;
                 }
             }
@@ -215,23 +224,17 @@ public static class SnowplowVehicleSystem
             }
         }
 
-        // Recompute average road snow depth deterministically every 5 ticks.
+        // Recompute average road snow depth deterministically every 5 ticks (using cached road index).
         if ((world.Clock.Tick % 5) == 0)
         {
             float sum = 0f;
-            int roadTiles = 0;
             IReadOnlyList<WorldChunk> chunks = world.Chunks.OrderedChunks;
-            for (int c = 0; c < chunks.Count; c++)
+            ReadOnlySpan<PlowableRoadTile> roads = world.Chunks.GetPlowableRoadTiles();
+            int roadTiles = roads.Length;
+            for (int r = 0; r < roadTiles; r++)
             {
-                SurfaceCell[] surface = chunks[c].Surface;
-                for (int i = 0; i < surface.Length; i++)
-                {
-                    if (surface[i].RoadTier > 0 && surface[i].RoadTier < 3)
-                    {
-                        sum += surface[i].SnowDepth;
-                        roadTiles++;
-                    }
-                }
+                ref readonly PlowableRoadTile rt = ref roads[r];
+                sum += chunks[rt.ChunkIndex].Surface[rt.CellIndex].SnowDepth;
             }
 
             world.Economy.AvgRoadSnowDepth = roadTiles > 0 ? sum / roadTiles : 0f;
@@ -247,48 +250,40 @@ public static class SnowplowVehicleSystem
         return world.Chunks.GetSurfaceAt((int)MathF.Floor(x), (int)MathF.Floor(y)).SnowDepth;
     }
 
-    private static bool TryFindSnowiestRoad(SimulationWorld world, float fromX, float fromY, out int bestX, out int bestY)
+    private static bool TryFindSnowiestRoad(SimulationWorld world, float fromX, float fromY, out int bestX, out int bestY, out bool anyCandidate)
     {
         bestX = 0;
         bestY = 0;
+        anyCandidate = false;
         float bestScore = -1f;
 
         IReadOnlyList<WorldChunk> chunks = world.Chunks.OrderedChunks;
-        for (int c = 0; c < chunks.Count; c++)
+        ReadOnlySpan<PlowableRoadTile> roads = world.Chunks.GetPlowableRoadTiles();
+        for (int r = 0; r < roads.Length; r++)
         {
-            WorldChunk chunk = chunks[c];
-            int ox = chunk.OriginTileX;
-            int oy = chunk.OriginTileY;
-            SurfaceCell[] surface = chunk.Surface;
-
-            for (int ly = 0; ly < SimConstants.ChunkSize; ly++)
+            ref readonly PlowableRoadTile rt = ref roads[r];
+            byte snow = chunks[rt.ChunkIndex].Surface[rt.CellIndex].SnowDepth;
+            if (snow < 16)
             {
-                int row = ly * SimConstants.ChunkSize;
-                for (int lx = 0; lx < SimConstants.ChunkSize; lx++)
-                {
-                    SurfaceCell cell = surface[row + lx];
-                    if (cell.RoadTier == 0 || cell.RoadTier == 3 || cell.SnowDepth < 16)
-                    {
-                        continue;
-                    }
+                continue;
+            }
 
-                    int wx = ox + lx;
-                    int wy = oy + ly;
-                    if (SpatialCollisionSystem.IsPointBlockedByBuilding(world, wx + 0.5f, wy + 0.5f, 0.30f))
-                    {
-                        continue;
-                    }
-                    float dx = wx - fromX;
-                    float dy = wy - fromY;
-                    float dist = MathF.Sqrt((dx * dx) + (dy * dy));
-                    float score = cell.SnowDepth - (dist * 0.65f);
-                    if (score > bestScore)
-                    {
-                        bestScore = score;
-                        bestX = wx;
-                        bestY = wy;
-                    }
-                }
+            int wx = rt.WorldX;
+            int wy = rt.WorldY;
+            if (SpatialCollisionSystem.IsPointBlockedByBuilding(world, wx + 0.5f, wy + 0.5f, 0.30f))
+            {
+                continue;
+            }
+            anyCandidate = true;
+            float dx = wx - fromX;
+            float dy = wy - fromY;
+            float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+            float score = snow - (dist * 0.65f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestX = wx;
+                bestY = wy;
             }
         }
 

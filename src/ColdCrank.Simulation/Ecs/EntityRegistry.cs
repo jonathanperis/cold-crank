@@ -188,9 +188,9 @@ public sealed class EntityRegistry
             alive[i] = flag != 0;
             if (alive[i])
             {
-                if (i == 0)
+                if (i == 0 || i >= nextIndex)
                 {
-                    throw new InvalidDataException("Entity slot 0 cannot be alive.");
+                    throw new InvalidDataException($"Entity slot {i} cannot be alive (nextIndex={nextIndex}).");
                 }
                 if (generations[i] < 1)
                 {
@@ -209,7 +209,7 @@ public sealed class EntityRegistry
         {
             throw new InvalidDataException($"Invalid EntityRegistry freeCount: {freeCount} (cap={cap}).");
         }
-        if (r.BaseStream.Length - r.BaseStream.Position < (long)freeCount * 4L)
+        if (endPos - r.BaseStream.Position < (long)freeCount * 4L)
         {
             throw new InvalidDataException($"Truncated EntityRegistry free list for freeCount={freeCount}.");
         }

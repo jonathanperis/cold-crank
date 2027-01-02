@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace ColdCrank.Simulation.Ecs;
 
 /// <summary>
@@ -25,21 +27,24 @@ public sealed class ComponentPool<T> where T : unmanaged
     public ReadOnlySpan<EntityId> Entities => new(_denseEntities, 0, _count);
     public Span<T> Data => new(_denseData, 0, _count);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Has(EntityId entity)
     {
         return TryGetDenseIndex(entity) >= 0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int TryGetDenseIndex(EntityId entity)
     {
         int index = entity.Index;
-        if (index <= 0 || index >= _sparse.Length)
+        int[] sparse = _sparse;
+        if ((uint)(index - 1) >= (uint)(sparse.Length - 1))
         {
             return -1;
         }
 
-        int denseIdx = _sparse[index];
-        return denseIdx >= 0 && denseIdx < _count && _denseEntities[denseIdx].Raw == entity.Raw ? denseIdx : -1;
+        int denseIdx = sparse[index];
+        return (uint)denseIdx < (uint)_count && _denseEntities[denseIdx].Raw == entity.Raw ? denseIdx : -1;
     }
 
     public void Add(EntityId entity, in T value)
@@ -71,13 +76,13 @@ public sealed class ComponentPool<T> where T : unmanaged
 
     public bool Remove(EntityId entity)
     {
-        if (!Has(entity))
+        int removeSlot = TryGetDenseIndex(entity);
+        if (removeSlot < 0)
         {
             return false;
         }
 
         int index = entity.Index;
-        int removeSlot = _sparse[index];
         int lastSlot = --_count;
 
         if (removeSlot != lastSlot)
@@ -94,14 +99,22 @@ public sealed class ComponentPool<T> where T : unmanaged
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref T GetRef(EntityId entity)
     {
-        if (!Has(entity))
+        int denseIdx = TryGetDenseIndex(entity);
+        if (denseIdx < 0)
         {
-            throw new InvalidOperationException($"Entity {entity} does not hold component.");
+            ThrowMissing(entity);
         }
 
-        return ref _denseData[_sparse[entity.Index]];
+        return ref _denseData[denseIdx];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowMissing(EntityId entity)
+    {
+        throw new InvalidOperationException($"Entity {entity} does not hold component.");
     }
 
     private void EnsureSparseCapacity(int required)

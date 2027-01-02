@@ -341,6 +341,7 @@ public static class PipelineFluidSystem
                     pNodes[i].ThawProgress = 0f;
                     world.PipelineGraph.MarkGroupsDirty();
                     world.MarkPipeRenderDirty();
+                    world.MarkBuildingRenderDirty();
                 }
             }
         }

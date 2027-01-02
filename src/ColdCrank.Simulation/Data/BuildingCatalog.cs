@@ -80,33 +80,12 @@ public static class BuildingCatalog
         }
         BuildingDef def = Get((VisualKind)defId);
         if (def.TechTier <= 1) return true;
-
-        bool hasRefinery = false, hasBoiler = false, hasFoundry = false, hasChem = false, hasSchool = false, hasAdditiveRef = false, hasDualFactory = false;
-        ReadOnlySpan<Ecs.EntityId> bEnts = world.Buildings.Entities;
-        Span<BuildingComponent> bData = world.Buildings.Data;
-        for (int i = 0; i < bEnts.Length; i++)
-        {
-            if (bData[i].FactionId != 0 || bData[i].DefId == (ushort)VisualKind.BuildingRuined) continue;
-            switch ((VisualKind)bData[i].DefId)
-            {
-                case VisualKind.BuildingRefinery: hasRefinery = true; break;
-                case VisualKind.BuildingBoiler: hasBoiler = true; break;
-                case VisualKind.BuildingSteelFoundry: hasFoundry = true; break;
-                case VisualKind.BuildingChemicalPlant: hasChem = true; break;
-                case VisualKind.BuildingAdditiveRefinery: hasAdditiveRef = true; break;
-                case VisualKind.BuildingDualFactory: hasDualFactory = true; break;
-                case VisualKind.BuildingTechSchool:
-                case VisualKind.BuildingDrivingCenter:
-                case VisualKind.BuildingBarracks:
-                    hasSchool = true;
-                    break;
-            }
-        }
+        byte mask = world.GetTechUnlockFlags();
         if (def.TechTier == 2)
         {
-            return hasRefinery && hasBoiler && hasFoundry;
+            return (mask & 0b0000_0111) == 0b0000_0111;
         }
-        return hasChem && hasAdditiveRef && hasDualFactory && hasSchool;
+        return (mask & 0b0111_1000) == 0b0111_1000;
     }
 
     public static bool IsPlayerBuildable(ushort defId) =>

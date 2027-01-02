@@ -124,25 +124,11 @@ void fragment() {
 		spec = mix(spec, 0.40, warmth * 0.38);
 
 		if (road_tier > 0.16 || road_blend > 0.01) {
-			vec2 tile_uv = fract(world_pos.xz);
 			float r_e = texture(surface_tex, clamp(rel + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
 			float r_w = texture(surface_tex, clamp(rel + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0))).g;
 			float r_n = texture(surface_tex, clamp(rel + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0))).g;
 			float r_s = texture(surface_tex, clamp(rel + vec2(0.0, inv_span), vec2(0.0), vec2(1.0))).g;
 			float road_soft = (surf_g_lin * 2.0 + r_e + r_w + r_n + r_s) / 6.0;
-			float rs_e = textureLod(surface_tex, clamp(rel_snap + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
-			float rs_w = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
-			float rs_n = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
-			float rs_s = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
-			bool b_e = rs_e > 0.78;
-			bool b_w = rs_w > 0.78;
-			bool b_n = rs_n > 0.78;
-			bool b_s = rs_s > 0.78;
-			float straight_curb_d = 1.0;
-			if (!b_e) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.x);
-			if (!b_w) straight_curb_d = min(straight_curb_d, tile_uv.x);
-			if (!b_n) straight_curb_d = min(straight_curb_d, tile_uv.y);
-			if (!b_s) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.y);
 			float heated_mask = smoothstep(0.70, 0.90, surf_g_lin) * (road_tier > 0.78 ? 1.0 : smoothstep(0.72, 0.88, road_soft));
 			snow_normal_mask = mix(1.0, 0.15, max(heated_mask, road_blend));
 
@@ -170,7 +156,17 @@ void fragment() {
 			}
 
 			if (road_tier > 0.78) {
-				// Heated promenade: dark wet slate with weathered ironstone curbs feathered by wind-blown snow drifts.
+				// Heated promenade: only sample snapped curb neighbors when actually on a heated road tile (saves 4 textureLod/px on normal roads!).
+				vec2 tile_uv = fract(world_pos.xz);
+				float rs_e = textureLod(surface_tex, clamp(rel_snap + vec2(inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				float rs_w = textureLod(surface_tex, clamp(rel_snap + vec2(-inv_span, 0.0), vec2(0.0), vec2(1.0)), 0.0).g;
+				float rs_n = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, -inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
+				float rs_s = textureLod(surface_tex, clamp(rel_snap + vec2(0.0, inv_span), vec2(0.0), vec2(1.0)), 0.0).g;
+				float straight_curb_d = 1.0;
+				if (rs_e <= 0.78) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.x);
+				if (rs_w <= 0.78) straight_curb_d = min(straight_curb_d, tile_uv.x);
+				if (rs_n <= 0.78) straight_curb_d = min(straight_curb_d, tile_uv.y);
+				if (rs_s <= 0.78) straight_curb_d = min(straight_curb_d, 1.0 - tile_uv.y);
 				vec3 rdet_cool = rdet.rgb * vec3(0.68, 0.80, 1.04);
 				vec3 heated_slate = mix(vec3(0.13, 0.17, 0.23) * (0.88 + 0.18 * vnoise(world_pos.xz * 2.2)), rdet_cool * 0.88, has_road_detail * 0.42);
 				heated_slate = mix(heated_slate, vec3(0.07, 0.09, 0.13), ruts * 0.68);

@@ -23,9 +23,8 @@ public sealed class SpatialCollisionGrid
     private const int CitTableSize = 16384; // 1x1 tile cells (>= CitizenMinPairDist = 0.52)
     private const int CitTableMask = CitTableSize - 1;
 
-    // Solid building cache (rebuilt lazily when NavTopologyVersion or Buildings.Count changes)
-    private int _builtNavVersion = -1;
-    private int _builtBldCount = -1;
+    // Solid building cache (rebuilt lazily when SolidBuildingVersion changes)
+    private int _builtSolidVersion = -1;
     internal int SolidCount;
     internal EntityId[] SolidEnt = new EntityId[256];
     internal ushort[] SolidDef = new ushort[256];
@@ -33,6 +32,22 @@ public sealed class SpatialCollisionGrid
     internal float[] SolidCz = new float[256];
     internal float[] SolidHw = new float[256];
     internal float[] SolidHd = new float[256];
+
+    // All-building 8x8 tile spatial hash for O(1) CheckPlacement (rebuilt lazily on BuildingTopologyVersion)
+    private const int AllBldCellShift = 3; // 8x8 tile cells (>= max clearance 5 & max combined half-extent 6.5)
+    private const int AllBldTableSize = 2048;
+    private const int AllBldTableMask = AllBldTableSize - 1;
+    private int _builtAllBldVersion = -1;
+    private int _builtAllBldCount = -1;
+    internal readonly int[] AllBldHead = new int[AllBldTableSize];
+    private readonly int[] _allBldDirty = new int[AllBldTableSize];
+    private int _allBldDirtyCount;
+    internal int[] AllBldNext = new int[256];
+    internal int[] AllBldTileX = new int[256];
+    internal int[] AllBldTileY = new int[256];
+    internal ushort[] AllBldDef = new ushort[256];
+    internal float[] AllBldCx = new float[256];
+    internal float[] AllBldCz = new float[256];
 
     internal readonly int[] BldHead = new int[BldTableSize];
     private readonly int[] _bldDirty = new int[BldTableSize];
@@ -65,27 +80,79 @@ public sealed class SpatialCollisionGrid
     public SpatialCollisionGrid()
     {
         Array.Fill(BldHead, -1);
+        Array.Fill(AllBldHead, -1);
         Array.Fill(VehHead, -1);
         Array.Fill(CitHead, -1);
     }
 
     public void InvalidateBuildings()
     {
-        _builtNavVersion = -1;
-        _builtBldCount = -1;
+        _builtSolidVersion = -1;
+        _builtAllBldVersion = -1;
+        _builtAllBldCount = -1;
     }
 
     internal static int HashBld(int cx, int cz) => ((cx * 73856093) ^ (cz * 19349663)) & BldTableMask;
+    internal static int HashAllBld(int cx, int cz) => ((cx * 73856093) ^ (cz * 19349663)) & AllBldTableMask;
     internal static int HashVeh(int cx, int cz) => ((cx * 73856093) ^ (cz * 19349663)) & VehTableMask;
     internal static int HashCit(int cx, int cz) => ((cx * 73856093) ^ (cz * 19349663)) & CitTableMask;
 
-    internal void EnsureSolidBuildings(SimulationWorld world)
+    internal void EnsureAllBuildings(SimulationWorld world)
     {
         ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-        if (_builtNavVersion == world.BuildingTopologyVersion && _builtBldCount == bEntities.Length)
+        if (_builtAllBldVersion == world.BuildingTopologyVersion && _builtAllBldCount == bEntities.Length)
         {
             return;
         }
+
+        for (int i = 0; i < _allBldDirtyCount; i++)
+        {
+            AllBldHead[_allBldDirty[i]] = -1;
+        }
+        _allBldDirtyCount = 0;
+
+        if (bEntities.Length > AllBldNext.Length)
+        {
+            int cap = AllBldNext.Length;
+            while (cap < bEntities.Length) cap *= 2;
+            AllBldNext = new int[cap];
+            AllBldTileX = new int[cap];
+            AllBldTileY = new int[cap];
+            AllBldDef = new ushort[cap];
+            AllBldCx = new float[cap];
+            AllBldCz = new float[cap];
+        }
+
+        Span<BuildingComponent> bData = world.Buildings.Data;
+        for (int i = 0; i < bEntities.Length; i++)
+        {
+            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(bEntities[i]);
+            int tx = (int)MathF.Floor(tr.CurrX);
+            int ty = (int)MathF.Floor(tr.CurrY);
+            AllBldTileX[i] = tx;
+            AllBldTileY[i] = ty;
+            AllBldDef[i] = bData[i].DefId;
+            AllBldCx[i] = tr.CurrX + 0.5f;
+            AllBldCz[i] = tr.CurrY + 0.5f;
+
+            int h = HashAllBld(tx >> AllBldCellShift, ty >> AllBldCellShift);
+            int head = AllBldHead[h];
+            if (head == -1) _allBldDirty[_allBldDirtyCount++] = h;
+            AllBldNext[i] = head;
+            AllBldHead[h] = i;
+        }
+
+        _builtAllBldVersion = world.BuildingTopologyVersion;
+        _builtAllBldCount = bEntities.Length;
+    }
+
+    internal void EnsureSolidBuildings(SimulationWorld world)
+    {
+        if (_builtSolidVersion == world.SolidBuildingVersion)
+        {
+            return;
+        }
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
 
         for (int i = 0; i < _bldDirtyCount; i++)
         {
@@ -164,8 +231,7 @@ public sealed class SpatialCollisionGrid
         }
 
         SolidCount = sc;
-        _builtNavVersion = world.BuildingTopologyVersion;
-        _builtBldCount = bEntities.Length;
+        _builtSolidVersion = world.SolidBuildingVersion;
     }
 
     internal void RebuildVehicles(SimulationWorld world, ReadOnlySpan<EntityId> vEntities)
@@ -451,38 +517,47 @@ public static class SpatialCollisionSystem
             }
         }
 
-        // 1. Building-vs-Building Square AABB + minimum grid clearance check
-        ReadOnlySpan<EntityId> entities = world.Buildings.Entities;
-        Span<BuildingComponent> bData = world.Buildings.Data;
-        for (int i = 0; i < entities.Length; i++)
+        // 1. Building-vs-Building Square AABB + minimum grid clearance check (O(1) via 8x8 spatial hash)
+        SpatialCollisionGrid grid = world.CollisionGrid;
+        grid.EnsureAllBuildings(world);
+        int cellX = tileX >> 3;
+        int cellY = tileY >> 3;
+        for (int oz = -1; oz <= 1; oz++)
         {
-            ref readonly SimTransform2D tr = ref world.Transforms.GetRef(entities[i]);
-            ushort otherDef = bData[i].DefId;
-            bool bLin = IsLinearInfra(otherDef);
-            bool railPair = (defId == (ushort)VisualKind.BuildingRailTrack || otherDef == (ushort)VisualKind.BuildingRailTrack)
-                && (defId is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation)
-                && (otherDef is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation);
-            long dx = Math.Abs((long)(int)MathF.Floor(tr.CurrX) - tileX);
-            long dy = Math.Abs((long)(int)MathF.Floor(tr.CurrY) - tileY);
-            if (railPair)
+            for (int ox = -1; ox <= 1; ox++)
             {
-                if (defId == otherDef && dx == 0 && dy == 0) return PlacementError.BlockedSpace;
-                continue;
-            }
-            int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 5;
-            if (Math.Max(dx, dy) <= minClearance)
-            {
-                return PlacementError.BlockedSpace;
-            }
-
-            if (!aLin && !bLin && otherDef != (ushort)VisualKind.BuildingRailTrack)
-            {
-                GetBuildingHalfExtents(otherDef, out float hwB, out float hdB);
-                float bx = tr.CurrX + 0.5f;
-                float bz = tr.CurrY + 0.5f;
-                if (MathF.Abs(bx - cxA) < (hwA + hwB + 0.50f) && MathF.Abs(bz - czA) < (hdA + hdB + 0.50f))
+                int idx = grid.AllBldHead[SpatialCollisionGrid.HashAllBld(cellX + ox, cellY + oz)];
+                while (idx != -1)
                 {
-                    return PlacementError.BlockedSpace;
+                    ushort otherDef = grid.AllBldDef[idx];
+                    bool bLin = IsLinearInfra(otherDef);
+                    bool railPair = (defId == (ushort)VisualKind.BuildingRailTrack || otherDef == (ushort)VisualKind.BuildingRailTrack)
+                        && (defId is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation)
+                        && (otherDef is (ushort)VisualKind.BuildingRailTrack or (ushort)VisualKind.BuildingTrainStation);
+                    long dx = Math.Abs((long)grid.AllBldTileX[idx] - tileX);
+                    long dy = Math.Abs((long)grid.AllBldTileY[idx] - tileY);
+                    if (railPair)
+                    {
+                        if (defId == otherDef && dx == 0 && dy == 0) return PlacementError.BlockedSpace;
+                    }
+                    else
+                    {
+                        int minClearance = (aLin && bLin) ? 1 : (aLin || bLin) ? 2 : 5;
+                        if (Math.Max(dx, dy) <= minClearance)
+                        {
+                            return PlacementError.BlockedSpace;
+                        }
+
+                        if (!aLin && !bLin && otherDef != (ushort)VisualKind.BuildingRailTrack)
+                        {
+                            GetBuildingHalfExtents(otherDef, out float hwB, out float hdB);
+                            if (MathF.Abs(grid.AllBldCx[idx] - cxA) < (hwA + hwB + 0.50f) && MathF.Abs(grid.AllBldCz[idx] - czA) < (hdA + hdB + 0.50f))
+                            {
+                                return PlacementError.BlockedSpace;
+                            }
+                        }
+                    }
+                    idx = grid.AllBldNext[idx];
                 }
             }
         }
@@ -663,6 +738,7 @@ public static class SpatialCollisionSystem
         for (int pass = 0; pass < 2; pass++)
         {
             if (pass > 0) grid.RebuildVehicles(world, vEntities);
+            bool anyOverlap = false;
             for (int i = 0; i < vEntities.Length; i++)
             {
                 if (grid.VehMobile[i] == 0) continue;
@@ -688,6 +764,7 @@ public static class SpatialCollisionSystem
                                 float distSq = (ddx * ddx) + (ddz * ddz);
                                 if (distSq < minDist * minDist)
                                 {
+                                    anyOverlap = true;
                                     float nx, nz, overlap;
                                     if (distSq > 0.0001f)
                                     {
@@ -714,6 +791,7 @@ public static class SpatialCollisionSystem
                     }
                 }
             }
+            if (!anyOverlap) break;
         }
 
         // Pass 2b: Lightweight solid-building clamp so Pass 2 never pushes a vehicle back inside a building AABB
@@ -980,6 +1058,8 @@ public static class SpatialCollisionSystem
         }
 
         // Rebuild citizen buckets after building/vehicle deflection, then 3c outdoor crowd separation in O(C)!
+        // Hard per-citizen neighbor check cap (32) bounds adversarial single-tile crowd pileups to O(C).
+        const int maxCrowdChecksPerCitizen = 32;
         grid.RebuildCitizens(world, cEntities);
         for (int ok = 0; ok < grid.OutdoorCount; ok++)
         {
@@ -987,16 +1067,18 @@ public static class SpatialCollisionSystem
             ref SimTransform2D trA = ref world.Transforms.GetRef(cEntities[i]);
             int cx = (int)MathF.Floor(trA.CurrX);
             int cz = (int)MathF.Floor(trA.CurrY);
+            int checkedNeighbors = 0;
 
-            for (int dz = -1; dz <= 1; dz++)
+            for (int dz = -1; dz <= 1 && checkedNeighbors < maxCrowdChecksPerCitizen; dz++)
             {
-                for (int dx = -1; dx <= 1; dx++)
+                for (int dx = -1; dx <= 1 && checkedNeighbors < maxCrowdChecksPerCitizen; dx++)
                 {
                     int j = grid.CitHead[SpatialCollisionGrid.HashCit(cx + dx, cz + dz)];
-                    while (j != -1)
+                    while (j != -1 && checkedNeighbors < maxCrowdChecksPerCitizen)
                     {
                         if (j > i)
                         {
+                            checkedNeighbors++;
                             ref SimTransform2D trB = ref world.Transforms.GetRef(cEntities[j]);
                             float ddx = trB.CurrX - trA.CurrX;
                             float ddz = trB.CurrY - trA.CurrY;

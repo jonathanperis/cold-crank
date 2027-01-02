@@ -175,9 +175,10 @@ public static class HospitalAndTrainingSystem
                     world.CitizenProfiles.GetRef(cid).PushThought(CitizenThoughtKind.HospitalizedRecovery, world.Clock.Tick);
                 }
             }
-            else if (hadOperational)
+            else
             {
-                anyFullWarning = true;
+                if (hadOperational) anyFullWarning = true;
+                break; // No open heated hospital beds remain anywhere this tick.
             }
         }
 
@@ -192,6 +193,7 @@ public static class HospitalAndTrainingSystem
     {
         ReadOnlySpan<EntityId> tEntities = world.TrainingCenters.Entities;
         Span<TrainingCenterComponent> centers = world.TrainingCenters.Data;
+        bool noTraineeAvailable = false;
 
         for (int i = 0; i < tEntities.Length; i++)
         {
@@ -211,6 +213,7 @@ public static class HospitalAndTrainingSystem
                     ref CitizenRoutineComponent trt = ref world.CitizenRoutines.GetRef(tc.TraineeEntity);
                     trt.WorkplaceEntity = EntityId.None;
                     trt.Phase = RoutinePhase.AtHome;
+                    noTraineeAvailable = false;
                 }
                 tc.TraineeEntity = EntityId.None;
                 tc.Progress = 0f;
@@ -244,7 +247,7 @@ public static class HospitalAndTrainingSystem
                 int curCount = tc.TargetClass == CitizenClass.Engineer ? world.Economy.EngineerCount
                     : tc.TargetClass == CitizenClass.Soldier ? world.Economy.SoldierCount
                     : world.Economy.DriverCount;
-                if (curCount < maxCap)
+                if (curCount < maxCap && !noTraineeAvailable)
                 {
                     tc.TraineeEntity = FindAvailableWorkerTrainee(world);
                     if (tc.TraineeEntity.IsValid)
@@ -252,6 +255,10 @@ public static class HospitalAndTrainingSystem
                         ref CitizenRoutineComponent rt = ref world.CitizenRoutines.GetRef(tc.TraineeEntity);
                         rt.WorkplaceEntity = tid;
                         rt.Phase = RoutinePhase.Training;
+                    }
+                    else
+                    {
+                        noTraineeAvailable = true;
                     }
                 }
             }

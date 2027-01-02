@@ -1431,15 +1431,18 @@ func tick_hud(delta: float) -> void:
 			_modal_status_timer -= delta
 			if _modal_status_timer <= 0.0:
 				modal_status_lbl.visible = false
-	if main.sim == null or main.sim.get_speed() > 0:
+	var hud_running: bool = main.sim == null or main.sim.get_speed() > 0
+	if hud_running:
 		alert_pulse_t += delta
-	for ai in range(alert_wrappers.size()):
-		var aw: Control = alert_wrappers[ai]
-		if aw.visible:
-			var p := 0.84 + 0.16 * sin(alert_pulse_t * 5.2 + float(ai) * 1.1)
-			aw.modulate = Color(1.0, 0.94 + 0.06 * p, 0.94 + 0.06 * p, p)
-	if voices_led != null and voices_btn != null and voices_btn.visible:
-		voices_led.modulate.a = 0.55 + 0.45 * sin(alert_pulse_t * 4.2)
+		for ai in range(alert_wrappers.size()):
+			var aw: Control = alert_wrappers[ai]
+			if aw.visible:
+				var p := 0.84 + 0.16 * sin(alert_pulse_t * 5.2 + float(ai) * 1.1)
+				aw.modulate = Color(1.0, 0.94 + 0.06 * p, 0.94 + 0.06 * p, p)
+		if voices_led != null and voices_btn != null and voices_btn.visible:
+			voices_led.modulate.a = 0.55 + 0.45 * sin(alert_pulse_t * 4.2)
+	if title_open:
+		return
 	hud_timer += delta
 	if hud_timer >= 0.10:
 		hud_timer = 0.0
@@ -1745,8 +1748,7 @@ func refresh_hud() -> void:
 			for sb in _slot_save_btns:
 				sb.disabled = ironman
 			for si in range(_slot_load_btns.size()):
-				var sp := "user://saves/slot_%d.ccsv" % (si + 1)
-				var has_slot := FileAccess.file_exists(sp) or FileAccess.file_exists(sp + ".bak")
+				var has_slot: bool = main.session_ctrl.has_slot_file(si + 1)
 				_slot_load_btns[si].disabled = ironman or (not has_slot)
 			if _autosave_load_btn != null:
 				var has_auto: bool = main.session_ctrl.has_any_autosave()

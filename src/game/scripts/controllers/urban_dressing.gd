@@ -436,38 +436,55 @@ func rebuild_streetlamps(bytes: PackedByteArray, _surf_rev: int, origin_x: int, 
 func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary, bld_rev: int, origin_x: int, origin_y: int) -> void:
 	if fort_barricade_mmi == null:
 		return
+	var all_bld_kinds := [1, 2, 3, 4, 5, 6, 7, 20, 21, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 43, 45]
+	var total_blds := 0
+	for k in all_bld_kinds:
+		var buf_sz: PackedFloat32Array = cached_arch_bufs.get(k, PackedFloat32Array())
+		total_blds += buf_sz.size() / 16
+	# Check signature BEFORE allocating arrays or scanning building positions!
+	var sig := "%d_%d_%d_%d" % [total_blds, bld_rev, origin_x, origin_y]
+	if sig == _last_dressing_sig:
+		return
+	_last_dressing_sig = sig
+
 	var mil_kinds := [7, 34, 35, 45]
 	var heavy_ind_kinds := [3, 26, 28, 36, 37]
-	var all_bld_kinds := [1, 2, 3, 4, 5, 6, 7, 20, 21, 24, 25, 26, 27, 28, 29, 32, 33, 34, 35, 36, 37, 38, 43, 45]
-	var b_positions: Array[Vector2] = []
 	var b_records: Array[Vector3] = []
 	var b_fwds: Array[Vector2] = []
+	# 8x8m spatial hash eliminates O(N^2) building-vs-building distance checks on 16m pan crossings!
+	var b_grid: Dictionary = {}
 	for k in all_bld_kinds:
 		var buf: PackedFloat32Array = cached_arch_bufs.get(k, PackedFloat32Array())
 		var cnt := buf.size() / 16
 		for i in range(cnt):
 			var o := i * 16
-			b_positions.append(Vector2(buf[o + 3], buf[o + 11]))
-			b_records.append(Vector3(buf[o + 3], buf[o + 11], float(k)))
-			var fvec := Vector2(buf[o + 2], buf[o + 10])
-			b_fwds.append(fvec.normalized() if fvec.length_squared() > 0.01 else Vector2(0.0, 1.0))
-	var sig := "%d_%d_%d_%d" % [b_records.size(), bld_rev, origin_x, origin_y]
-	if sig == _last_dressing_sig:
-		return
-	_last_dressing_sig = sig
+			var bx := buf[o + 3]
+			var bz := buf[o + 11]
+			var pos2 := Vector2(bx, bz)
+			var gk := Vector2i(int(floorf(bx * 0.125)), int(floorf(bz * 0.125)))
+			if b_grid.has(gk):
+				(b_grid[gk] as Array).append(pos2)
+			else:
+				b_grid[gk] = [pos2]
+			if absf(bx - (origin_x + 64.0)) <= 58.0 and absf(bz - (origin_y + 64.0)) <= 58.0:
+				b_records.append(Vector3(bx, bz, float(k)))
+				var fvec := Vector2(buf[o + 2], buf[o + 10])
+				b_fwds.append(fvec.normalized() if fvec.length_squared() > 0.01 else Vector2(0.0, 1.0))
 
 	var fort_xfs: Array[Transform3D] = []
 	var prop_xfs: Array[Transform3D] = []
 	var rubble_xfs: Array[Transform3D] = []
 	var sides := [[Vector2(0.0, -1.0), 0.0], [Vector2(0.0, 1.0), PI], [Vector2(-1.0, 0.0), PI * 0.5], [Vector2(1.0, 0.0), -PI * 0.5]]
+	const CLEAR_C_SQ := 3.45 * 3.45
+	const CLEAR_T_SQ := 2.35 * 2.35
 	for rec_i in range(b_records.size()):
 		var rec := b_records[rec_i]
 		var cx: float = rec.x; var cz: float = rec.y; var k := int(rec.z)
 		var bfwd := b_fwds[rec_i]
-		if absf(cx - (origin_x + 64.0)) > 58.0 or absf(cz - (origin_y + 64.0)) > 58.0:
-			continue
 		var placed_w := 0; var placed_p := 0; var placed_r := 0
 		var is_mil := mil_kinds.has(k); var is_ruin := (k == 38); var is_heavy_ind := heavy_ind_kinds.has(k)
+		var gcx := int(floorf(cx * 0.125))
+		var gcz := int(floorf(cz * 0.125))
 		for s in sides:
 			var nrm: Vector2 = s[0]
 			if k == 1 and nrm.dot(bfwd) > 0.7:
@@ -476,13 +493,22 @@ func rebuild_urban_dressing(bytes: PackedByteArray, cached_arch_bufs: Dictionary
 			var wx := cx + nrm.x * 2.25; var wz := cz + nrm.y * 2.25
 			if road_at_world(wx, wz, bytes, origin_x, origin_y) >= 35 or road_at_world(wx + tan.x * 1.45, wz + tan.y * 1.45, bytes, origin_x, origin_y) >= 35 or road_at_world(wx - tan.x * 1.45, wz - tan.y * 1.45, bytes, origin_x, origin_y) >= 35:
 				continue
+			var p_c := Vector2(wx, wz)
+			var p_p := Vector2(wx + tan.x * 1.45, wz + tan.y * 1.45)
+			var p_m := Vector2(wx - tan.x * 1.45, wz - tan.y * 1.45)
 			var clear := true
-			for op in b_positions:
-				if absf(op.x - cx) < 0.1 and absf(op.y - cz) < 0.1:
-					continue
-				if op.distance_to(Vector2(wx, wz)) < 3.45 or op.distance_to(Vector2(wx + tan.x * 1.45, wz + tan.y * 1.45)) < 2.35 or op.distance_to(Vector2(wx - tan.x * 1.45, wz - tan.y * 1.45)) < 2.35:
-					clear = false
-					break
+			for goz in range(-1, 2):
+				if not clear: break
+				for gox in range(-1, 2):
+					var cell_list = b_grid.get(Vector2i(gcx + gox, gcz + goz), null)
+					if cell_list == null: continue
+					for op in cell_list:
+						if absf(op.x - cx) < 0.1 and absf(op.y - cz) < 0.1:
+							continue
+						if op.distance_squared_to(p_c) < CLEAR_C_SQ or op.distance_squared_to(p_p) < CLEAR_T_SQ or op.distance_squared_to(p_m) < CLEAR_T_SQ:
+							clear = false
+							break
+					if not clear: break
 			if not clear:
 				continue
 			var used_side := false

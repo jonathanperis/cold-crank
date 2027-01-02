@@ -1,12 +1,33 @@
+using System.Runtime.CompilerServices;
 using ColdCrank.Simulation.Core;
 
 namespace ColdCrank.Simulation.World;
 
+public readonly struct PlowableRoadTile
+{
+    public readonly int ChunkIndex;
+    public readonly int CellIndex;
+    public readonly int WorldX;
+    public readonly int WorldY;
+
+    public PlowableRoadTile(int chunkIndex, int cellIndex, int worldX, int worldY)
+    {
+        ChunkIndex = chunkIndex;
+        CellIndex = cellIndex;
+        WorldX = worldX;
+        WorldY = worldY;
+    }
+}
+
 public sealed class ChunkManager
 {
+    public const int MaxChunks = 512;
     private readonly ulong _worldSeed;
     private readonly Dictionary<ChunkCoord, WorldChunk> _map = new();
     private readonly List<WorldChunk> _orderedChunks = new();
+    private PlowableRoadTile[] _plowableRoads = [];
+    private int _plowableRoadCount;
+    private bool _roadIndexDirty = true;
 
     public ChunkManager(ulong worldSeed)
     {
@@ -46,6 +67,11 @@ public sealed class ChunkManager
     public bool TryGetChunk(ChunkCoord coord, out WorldChunk? chunk)
     {
         return _map.TryGetValue(coord, out chunk);
+    }
+
+    public bool CanCreateChunk(ChunkCoord coord)
+    {
+        return _map.ContainsKey(coord) || _orderedChunks.Count < MaxChunks;
     }
 
     public void ComputeChunkDeposits(ChunkCoord coord, out WorldZone zone, out ushort oil, out ushort ore, out ushort chem)
@@ -223,8 +249,15 @@ public sealed class ChunkManager
         {
             for (int cx = minCx; cx <= maxCx; cx++)
             {
-                WorldChunk chunk = GetOrCreateChunk(new ChunkCoord(cx, cy));
-                chunk.DirtyThermal = true;
+                ChunkCoord coord = new(cx, cy);
+                if (TryGetChunk(coord, out WorldChunk? existing) && existing != null)
+                {
+                    existing.DirtyThermal = true;
+                }
+                else if (CanCreateChunk(coord))
+                {
+                    GetOrCreateChunk(coord).DirtyThermal = true;
+                }
             }
         }
     }
@@ -237,6 +270,50 @@ public sealed class ChunkManager
         }
     }
 
+    public void MarkRoadIndexDirty()
+    {
+        _roadIndexDirty = true;
+    }
+
+    public ReadOnlySpan<PlowableRoadTile> GetPlowableRoadTiles()
+    {
+        if (_roadIndexDirty)
+        {
+            RebuildPlowableRoadIndex();
+        }
+        return new ReadOnlySpan<PlowableRoadTile>(_plowableRoads, 0, _plowableRoadCount);
+    }
+
+    private void RebuildPlowableRoadIndex()
+    {
+        int count = 0;
+        for (int c = 0; c < _orderedChunks.Count; c++)
+        {
+            WorldChunk chunk = _orderedChunks[c];
+            int ox = chunk.OriginTileX;
+            int oy = chunk.OriginTileY;
+            SurfaceCell[] surface = chunk.Surface;
+            for (int ly = 0; ly < SimConstants.ChunkSize; ly++)
+            {
+                int row = ly * SimConstants.ChunkSize;
+                for (int lx = 0; lx < SimConstants.ChunkSize; lx++)
+                {
+                    byte rt = surface[row + lx].RoadTier;
+                    if (rt == 0 || rt == 3) continue;
+                    if (count == _plowableRoads.Length)
+                    {
+                        int nextCap = _plowableRoads.Length == 0 ? 256 : _plowableRoads.Length * 2;
+                        Array.Resize(ref _plowableRoads, nextCap);
+                    }
+                    _plowableRoads[count++] = new PlowableRoadTile(c, row + lx, ox + lx, oy + ly);
+                }
+            }
+        }
+        _plowableRoadCount = count;
+        _roadIndexDirty = false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float GetTemperatureAt(int tileX, int tileY, float fallbackAmbient)
     {
         (ChunkCoord coord, int lx, int ly) = WorldToChunk(tileX, tileY);
@@ -248,6 +325,7 @@ public sealed class ChunkManager
         return fallbackAmbient;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public SurfaceCell GetSurfaceAt(int tileX, int tileY)
     {
         (ChunkCoord coord, int lx, int ly) = WorldToChunk(tileX, tileY);
@@ -257,6 +335,22 @@ public sealed class ChunkManager
         }
 
         return default;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void GetSurfaceAndTempAt(int tileX, int tileY, float fallbackAmbient, out SurfaceCell cell, out float temp)
+    {
+        (ChunkCoord coord, int lx, int ly) = WorldToChunk(tileX, tileY);
+        if (_map.TryGetValue(coord, out WorldChunk? chunk))
+        {
+            int idx = WorldChunk.CellIndex(lx, ly);
+            cell = chunk.Surface[idx];
+            temp = chunk.Thermal[idx];
+            return;
+        }
+
+        cell = default;
+        temp = fallbackAmbient;
     }
 
     public bool HasAnyDirtyThermal()
@@ -274,12 +368,22 @@ public sealed class ChunkManager
 
     private void InsertOrdered(WorldChunk chunk)
     {
-        int insertAt = _orderedChunks.Count;
-        while (insertAt > 0 && _orderedChunks[insertAt - 1].Coord.CompareTo(chunk.Coord) > 0)
+        int lo = 0;
+        int hi = _orderedChunks.Count;
+        while (lo < hi)
         {
-            insertAt--;
+            int mid = lo + ((hi - lo) >> 1);
+            if (_orderedChunks[mid].Coord.CompareTo(chunk.Coord) < 0)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
         }
 
-        _orderedChunks.Insert(insertAt, chunk);
+        _orderedChunks.Insert(lo, chunk);
+        _roadIndexDirty = true;
     }
 }

@@ -375,7 +375,8 @@ func trigger_cue_3d(cue_kind: int, world_x: float, world_z: float, intensity: fl
 		return
 	if cue_kind == 11:
 		if dist > 26.0:
-			_delayed_cues.append({"kind": cue_kind, "x": world_x, "z": world_z, "intensity": intensity, "t": minf(0.32, (dist - 26.0) / 340.0)})
+			if _delayed_cues.size() < 32:
+				_delayed_cues.append({"kind": cue_kind, "x": world_x, "z": world_z, "intensity": intensity, "t": minf(0.32, (dist - 26.0) / 340.0)})
 			return
 	_play_3d_now(cue_kind, world_x, world_z, intensity)
 
@@ -449,15 +450,15 @@ func _process(delta: float) -> void:
 		if _pause_lpf_sfx != null: _pause_lpf_sfx.cutoff_hz = _cur_lpf_hz
 		if _pause_lpf_mus != null: _pause_lpf_mus.cutoff_hz = _cur_lpf_hz
 
-	# Smooth crossfade across 4 bar-aligned adaptive industrial OST stems (no calm mud during combat/whiteout).
-	var target_calm := 1.0 if (_climate_tier <= 1 and not _combat_active) else 0.0
-	var target_blizz := 0.85 if (_climate_tier >= 2 and _climate_tier <= 3 and not _combat_active) else 0.0
-	var target_combat := (0.58 if _climate_tier >= 4 else 0.90) if _combat_active else 0.0
-	var target_whiteout := (0.60 if _combat_active else 1.0) if _climate_tier >= 4 else 0.0
-	var targets := {"calm": target_calm, "blizzard": target_blizz, "combat": target_combat, "whiteout": target_whiteout}
+	# Smooth crossfade across 4 bar-aligned adaptive industrial OST stems (zero per-frame Dictionary alloc!).
+	var pause_mult := 0.45 if _paused else 1.0
+	var tgt_calm := (1.0 if (_climate_tier <= 1 and not _combat_active) else 0.0) * pause_mult
+	var tgt_blizz := (0.85 if (_climate_tier >= 2 and _climate_tier <= 3 and not _combat_active) else 0.0) * pause_mult
+	var tgt_combat := ((0.58 if _climate_tier >= 4 else 0.90) if _combat_active else 0.0) * pause_mult
+	var tgt_whiteout := ((0.60 if _combat_active else 1.0) if _climate_tier >= 4 else 0.0) * pause_mult
 	for stem in _ost_players.keys():
 		var cur_g := float(_ost_gains.get(stem, 0.0))
-		var tgt_g := float(targets.get(stem, 0.0)) * (0.45 if _paused else 1.0)
+		var tgt_g := tgt_calm if stem == "calm" else (tgt_blizz if stem == "blizzard" else (tgt_combat if stem == "combat" else tgt_whiteout))
 		if absf(cur_g - tgt_g) > 0.0005:
 			var next_g := lerpf(cur_g, tgt_g, minf(1.0, delta * 1.4))
 			if absf(next_g - tgt_g) < 0.002:
@@ -475,7 +476,7 @@ func _process(delta: float) -> void:
 
 func _apply_ambience_mix() -> void:
 	_mix_dirty = false
-	var master_idx := AudioServer.get_bus_index(BUS_MASTER)
+	var master_idx := _master_bus_idx if _master_bus_idx >= 0 else AudioServer.get_bus_index(BUS_MASTER)
 	if master_idx >= 0 and master_idx < AudioServer.bus_count:
 		var muted := _master_db <= -47.9
 		AudioServer.set_bus_mute(master_idx, muted)

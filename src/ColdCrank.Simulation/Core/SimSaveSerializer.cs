@@ -216,15 +216,12 @@ public static class SimSaveSerializer
         }
 
         w.Flush();
-        byte[] payload = ms.ToArray();
-        uint crc = ComputeCrc32(payload);
-        byte[] withCrc = new byte[payload.Length + 4];
-        Buffer.BlockCopy(payload, 0, withCrc, 0, payload.Length);
-        withCrc[payload.Length] = (byte)(crc & 0xFF);
-        withCrc[payload.Length + 1] = (byte)((crc >> 8) & 0xFF);
-        withCrc[payload.Length + 2] = (byte)((crc >> 16) & 0xFF);
-        withCrc[payload.Length + 3] = (byte)((crc >> 24) & 0xFF);
-        return withCrc;
+        int bodyLen = (int)ms.Length;
+        byte[] rawBuf = ms.GetBuffer();
+        uint crc = ComputeCrc32(rawBuf.AsSpan(0, bodyLen));
+        w.Write(crc);
+        w.Flush();
+        return ms.ToArray();
     }
 
     public static SimulationWorld LoadFromBytes(byte[] data)
@@ -283,17 +280,30 @@ public static class SimSaveSerializer
         throw new InvalidDataException($"Unsupported save version {ver}.");
     }
 
+    private static readonly uint[] Crc32Table = BuildCrc32Table();
+
+    private static uint[] BuildCrc32Table()
+    {
+        uint[] table = new uint[256];
+        for (uint i = 0; i < 256; i++)
+        {
+            uint c = i;
+            for (int b = 0; b < 8; b++)
+            {
+                c = (c & 1u) != 0 ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            }
+            table[i] = c;
+        }
+        return table;
+    }
+
     private static uint ComputeCrc32(ReadOnlySpan<byte> data)
     {
         uint crc = 0xFFFFFFFFU;
+        uint[] table = Crc32Table;
         for (int i = 0; i < data.Length; i++)
         {
-            crc ^= data[i];
-            for (int b = 0; b < 8; b++)
-            {
-                uint mask = (uint)-(int)(crc & 1U);
-                crc = (crc >> 1) ^ (0xEDB88320U & mask);
-            }
+            crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
         }
         return ~crc;
     }
@@ -1619,10 +1629,7 @@ public static class SimSaveSerializer
                 lit++;
             }
             w.Write((byte)(lit - 1));
-            for (int k = 0; k < lit; k++)
-            {
-                w.Write(src[i + k]);
-            }
+            w.Write(src.Slice(i, lit));
             i += lit;
         }
     }
@@ -1640,10 +1647,8 @@ public static class SimSaveSerializer
                 int count = tag + 1;
                 if (pos + count > len) throw new InvalidDataException("RLE byte literal overflow.");
                 EnsureRemainingBytes(r, count);
-                for (int k = 0; k < count; k++)
-                {
-                    dst[pos + k] = r.ReadByte();
-                }
+                int read = r.Read(dst.Slice(pos, count));
+                if (read != count) throw new InvalidDataException("RLE byte literal EOF.");
                 pos += count;
             }
             else if (tag <= 0xFE)

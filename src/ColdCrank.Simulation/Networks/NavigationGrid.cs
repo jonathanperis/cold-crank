@@ -20,7 +20,8 @@ public sealed class NavigationGrid
     private const int MaxFlowFields = 512;
     private const int FlowLookupSize = 2048;
     private const int FlowLookupMask = FlowLookupSize - 1;
-    private const int MaxAStarCache = 64;
+    private const int MaxAStarCache = 1024;
+    private const int AStarCacheMask = MaxAStarCache - 1;
     private const int MaxAStarExpansions = 512;
 
     // 8-direction offsets (0=none, 1..8=E,NE,N,NW,W,SW,S,SE)
@@ -33,8 +34,18 @@ public sealed class NavigationGrid
     private long[] _blockerKeys = new long[16384];
     private byte[] _blockerFlags = new byte[16384];
     private int _blockerCount;
-    private int _builtBldVersion = -1;
-    private int _builtBldCount = -1;
+    private int _builtSolidVersion = -1;
+
+    // Solid building AABB list for O(SolidBuildings) window stamping into _costGrid (avoids 9,409 hash probes per flow field)
+    private int[] _solidMinX = new int[256];
+    private int[] _solidMaxX = new int[256];
+    private int[] _solidMinY = new int[256];
+    private int[] _solidMaxY = new int[256];
+    private byte[] _solidMask = new byte[256];
+    private int _solidRectCount;
+
+    // Pre-sampled 97x97 tile cost scratch for Dijkstra flow field (4 chunk lookups instead of ~150k dictionary lookups!)
+    private readonly short[] _costGrid = new short[WindowCells];
 
     private struct FlowFieldEntry
     {
@@ -61,7 +72,6 @@ public sealed class NavigationGrid
     }
 
     private readonly AStarCacheEntry[] _astarCache = new AStarCacheEntry[MaxAStarCache];
-    private int _astarCursor;
 
     // Reusable flat scratch buffers for Dijkstra & A*
     private readonly int[] _gScore = new int[WindowCells];
@@ -78,6 +88,10 @@ public sealed class NavigationGrid
     private readonly int[] _heapStamp = new int[WindowCells];
     private int _heapSize;
 
+    // Fast packed-ulong hole-sift min-heap for GetOrBuildFlowField (key = ((ulong)cost << 32) | (uint)cell).
+    private readonly ulong[] _flowHeapKey = new ulong[WindowCells];
+    private int _flowHeapSize;
+
     public NavigationGrid()
     {
         Array.Fill(_blockerFlags, (byte)0);
@@ -85,8 +99,7 @@ public sealed class NavigationGrid
 
     public void Invalidate()
     {
-        _builtBldVersion = -1;
-        _builtBldCount = -1;
+        _builtSolidVersion = -1;
         for (int i = 0; i < MaxFlowFields; i++) _flowCache[i].Valid = 0;
         Array.Clear(_flowLookup, 0, FlowLookupSize);
         _flowLookupVer = -1;
@@ -139,14 +152,15 @@ public sealed class NavigationGrid
 
     private void EnsureBlockers(SimulationWorld world)
     {
-        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
-        if (_builtBldVersion == world.BuildingTopologyVersion && _builtBldCount == bEntities.Length)
+        if (_builtSolidVersion == world.SolidBuildingVersion)
         {
             return;
         }
 
+        ReadOnlySpan<EntityId> bEntities = world.Buildings.Entities;
         Array.Clear(_blockerFlags, 0, _blockerFlags.Length);
         _blockerCount = 0;
+        _solidRectCount = 0;
         Span<BuildingComponent> bData = world.Buildings.Data;
 
         for (int bi = 0; bi < bEntities.Length; bi++)
@@ -173,6 +187,22 @@ public sealed class NavigationGrid
             int maxY = (int)MathF.Floor(bz + hd - 0.15f);
             byte mask = defId == (ushort)VisualKind.BuildingTrainStation ? (byte)1 : (byte)3;
 
+            if (_solidRectCount == _solidMinX.Length)
+            {
+                int newCap = _solidMinX.Length * 2;
+                Array.Resize(ref _solidMinX, newCap);
+                Array.Resize(ref _solidMaxX, newCap);
+                Array.Resize(ref _solidMinY, newCap);
+                Array.Resize(ref _solidMaxY, newCap);
+                Array.Resize(ref _solidMask, newCap);
+            }
+            _solidMinX[_solidRectCount] = minX;
+            _solidMaxX[_solidRectCount] = maxX;
+            _solidMinY[_solidRectCount] = minY;
+            _solidMaxY[_solidRectCount] = maxY;
+            _solidMask[_solidRectCount] = mask;
+            _solidRectCount++;
+
             for (int y = minY; y <= maxY; y++)
             {
                 for (int x = minX; x <= maxX; x++)
@@ -182,8 +212,7 @@ public sealed class NavigationGrid
             }
         }
 
-        _builtBldVersion = world.BuildingTopologyVersion;
-        _builtBldCount = bEntities.Length;
+        _builtSolidVersion = world.SolidBuildingVersion;
     }
 
     private void SetBlockerFlag(int x, int y, byte mask)
@@ -507,9 +536,164 @@ public sealed class NavigationGrid
         dirY = dy / dist;
     }
 
+    private void PopulateCitizenCostGrid(SimulationWorld world, int ox, int oy, int gx, int gy)
+    {
+        // Default cost for unloaded chunks: RoadTier=0, SnowDepth=0, RubbleLevel=0 -> 22.
+        Array.Fill(_costGrid, (short)22);
+
+        int maxWx = ox + WindowSize - 1;
+        int maxWy = oy + WindowSize - 1;
+        int minCx = ox >> 6;
+        int maxCx = maxWx >> 6;
+        int minCy = oy >> 6;
+        int maxCy = maxWy >> 6;
+
+        for (int cy = minCy; cy <= maxCy; cy++)
+        {
+            int cOy = cy * SimConstants.ChunkSize;
+            int yStart = Math.Max(oy, cOy);
+            int yEnd = Math.Min(maxWy, cOy + SimConstants.ChunkSize - 1);
+            for (int cx = minCx; cx <= maxCx; cx++)
+            {
+                if (!world.Chunks.TryGetChunk(new ChunkCoord(cx, cy), out WorldChunk? ch) || ch == null)
+                {
+                    continue;
+                }
+                int cOx = cx * SimConstants.ChunkSize;
+                int xStart = Math.Max(ox, cOx);
+                int xEnd = Math.Min(maxWx, cOx + SimConstants.ChunkSize - 1);
+                SurfaceCell[] surface = ch.Surface;
+
+                for (int wy = yStart; wy <= yEnd; wy++)
+                {
+                    int cRow = (wy - cOy) * SimConstants.ChunkSize;
+                    int gRow = (wy - oy) * WindowSize;
+                    for (int wx = xStart; wx <= xEnd; wx++)
+                    {
+                        SurfaceCell cell = surface[cRow + (wx - cOx)];
+                        if (cell.TerrainKind == 1)
+                        {
+                            _costGrid[gRow + (wx - ox)] = -1;
+                            continue;
+                        }
+                        int cost = cell.RoadTier switch
+                        {
+                            3 => 6,
+                            2 => 11,
+                            1 => 14,
+                            _ => 22,
+                        };
+                        cost += (cell.SnowDepth >> 4) * 2;
+                        if (cell.RubbleLevel >= 120)
+                        {
+                            cost += 18;
+                        }
+                        _costGrid[gRow + (wx - ox)] = (short)cost;
+                    }
+                }
+            }
+        }
+
+        // Stamp citizen-blocking solid building footprints (bit 1), skipping the 5x5 goal exemption zone.
+        int gMinX = gx - 2, gMaxX = gx + 2;
+        int gMinY = gy - 2, gMaxY = gy + 2;
+        for (int i = 0; i < _solidRectCount; i++)
+        {
+            if ((_solidMask[i] & 1) == 0) continue;
+            int bx0 = _solidMinX[i];
+            int bx1 = _solidMaxX[i];
+            if (bx1 < ox || bx0 > maxWx) continue;
+            int by0 = _solidMinY[i];
+            int by1 = _solidMaxY[i];
+            if (by1 < oy || by0 > maxWy) continue;
+
+            if (bx0 < ox) bx0 = ox;
+            if (bx1 > maxWx) bx1 = maxWx;
+            if (by0 < oy) by0 = oy;
+            if (by1 > maxWy) by1 = maxWy;
+
+            for (int wy = by0; wy <= by1; wy++)
+            {
+                bool yInGoal = wy >= gMinY && wy <= gMaxY;
+                int gRow = (wy - oy) * WindowSize;
+                for (int wx = bx0; wx <= bx1; wx++)
+                {
+                    if (yInGoal && wx >= gMinX && wx <= gMaxX) continue;
+                    _costGrid[gRow + (wx - ox)] = -1;
+                }
+            }
+        }
+    }
+
+    private void FlowHeapInsert(int cost, int cell)
+    {
+        ulong key = ((ulong)(uint)cost << 32) | (uint)cell;
+        int[] heapPos = _heapPos;
+        ulong[] heapKey = _flowHeapKey;
+        int pos = _flowHeapSize++;
+        while (pos > 0)
+        {
+            int p = (pos - 1) >> 1;
+            ulong pKey = heapKey[p];
+            if (key >= pKey) break;
+            heapKey[pos] = pKey;
+            heapPos[(int)(uint)pKey] = pos;
+            pos = p;
+        }
+        heapKey[pos] = key;
+        heapPos[cell] = pos;
+    }
+
+    private void FlowHeapDecreaseKey(int cost, int cell)
+    {
+        ulong key = ((ulong)(uint)cost << 32) | (uint)cell;
+        int[] heapPos = _heapPos;
+        ulong[] heapKey = _flowHeapKey;
+        int pos = heapPos[cell];
+        while (pos > 0)
+        {
+            int p = (pos - 1) >> 1;
+            ulong pKey = heapKey[p];
+            if (key >= pKey) break;
+            heapKey[pos] = pKey;
+            heapPos[(int)(uint)pKey] = pos;
+            pos = p;
+        }
+        heapKey[pos] = key;
+        heapPos[cell] = pos;
+    }
+
+    private ulong FlowHeapPop()
+    {
+        ulong[] heapKey = _flowHeapKey;
+        int[] heapPos = _heapPos;
+        ulong top = heapKey[0];
+        heapPos[(int)(uint)top] = -1;
+        int last = --_flowHeapSize;
+        if (last <= 0) return top;
+
+        ulong lastKey = heapKey[last];
+        int i = 0;
+        int half = last >> 1;
+        while (i < half)
+        {
+            int l = (i << 1) + 1;
+            int r = l + 1;
+            int best = (r < last && heapKey[r] < heapKey[l]) ? r : l;
+            ulong bestKey = heapKey[best];
+            if (lastKey <= bestKey) break;
+            heapKey[i] = bestKey;
+            heapPos[(int)(uint)bestKey] = i;
+            i = best;
+        }
+        heapKey[i] = lastKey;
+        heapPos[(int)(uint)lastKey] = i;
+        return top;
+    }
+
     private int GetOrBuildFlowField(SimulationWorld world, int gx, int gy)
     {
-        long ver = ((long)world.BuildingTopologyVersion << 32) | (uint)world.SurfaceCostVersion;
+        long ver = ((long)world.SolidBuildingVersion << 32) | (uint)world.SurfaceCostVersion;
         if (_flowLookupVer != ver)
         {
             Array.Clear(_flowLookup, 0, FlowLookupSize);
@@ -554,61 +738,132 @@ public sealed class NavigationGrid
         byte[] dirs = _flowCache[oldestSlot].Dirs;
         Array.Clear(dirs, 0, WindowCells);
 
-        int stamp = NextStamp();
-        _heapSize = 0;
-        int goalLocal = (WindowRadius * WindowSize) + WindowRadius;
-        _gScore[goalLocal] = 0;
-        _openStamp[goalLocal] = stamp;
-        HeapPushOrDecrease(0, goalLocal, goalLocal, stamp);
-
         int ox = gx - WindowRadius;
         int oy = gy - WindowRadius;
+        PopulateCitizenCostGrid(world, ox, oy, gx, gy);
 
-        while (_heapSize > 0)
+        int stamp = NextStamp();
+        _flowHeapSize = 0;
+        int goalLocal = (WindowRadius * WindowSize) + WindowRadius;
+        int[] gScore = _gScore;
+        int[] openStamp = _openStamp;
+        int[] closedStamp = _closedStamp;
+        gScore[goalLocal] = 0;
+        openStamp[goalLocal] = stamp;
+        FlowHeapInsert(0, goalLocal);
+
+        short[] costGrid = _costGrid;
+        while (_flowHeapSize > 0)
         {
-            HeapPop(out int curCost, out _, out int curIdx);
-            if (_closedStamp[curIdx] == stamp) continue;
-            _closedStamp[curIdx] = stamp;
+            ulong top = FlowHeapPop();
+            int curCost = (int)(top >> 32);
+            int curIdx = (int)(uint)top;
+            closedStamp[curIdx] = stamp;
 
             int cy = curIdx / WindowSize;
             int cx = curIdx - (cy * WindowSize);
-            int wx = ox + cx;
-            int wy = oy + cy;
 
-            for (int d = 1; d <= 8; d++)
+            // Exact d=1..8 order (E, NE, N, NW, W, SW, S, SE) unrolled with split Insert/DecreaseKey (zero _heapStamp traffic).
+            bool canE = cx + 1 < WindowSize;
+            bool canW = cx > 0;
+            bool canN = cy > 0;
+            bool canS = cy + 1 < WindowSize;
+
+            int costE = canE ? costGrid[curIdx + 1] : -1;
+            int costN = canN ? costGrid[curIdx - WindowSize] : -1;
+            int costW = canW ? costGrid[curIdx - 1] : -1;
+            int costS = canS ? costGrid[curIdx + WindowSize] : -1;
+
+            // d=1: E (+1, 0), backDir=5
+            if (costE >= 0)
             {
-                int nx = cx + DirX[d];
-                int ny = cy + DirY[d];
-                if ((uint)nx >= WindowSize || (uint)ny >= WindowSize) continue;
-
-                int nIdx = (ny * WindowSize) + nx;
-                if (_closedStamp[nIdx] == stamp) continue;
-
-                int nwx = ox + nx;
-                int nwy = oy + ny;
-                int stepCost = GetTileMoveCost(world, nwx, nwy, isVehicle: false, avoidRubble: false, gx, gy);
-                if (stepCost < 0) continue;
-
-                if (DirX[d] != 0 && DirY[d] != 0)
+                int nIdx = curIdx + 1;
+                if (closedStamp[nIdx] != stamp)
                 {
-                    int c1 = GetTileMoveCost(world, nwx, wy, isVehicle: false, avoidRubble: false, gx, gy);
-                    int c2 = GetTileMoveCost(world, wx, nwy, isVehicle: false, avoidRubble: false, gx, gy);
-                    if (c1 < 0 || c2 < 0) continue;
-                    stepCost = (stepCost * 14) / 10;
+                    int nc = curCost + costE;
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 5; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 5; FlowHeapDecreaseKey(nc, nIdx); }
                 }
-
-                int newCost = curCost + stepCost;
-                if (_openStamp[nIdx] != stamp || newCost < _gScore[nIdx])
+            }
+            // d=2: NE (+1, -1), backDir=6
+            if (costE >= 0 && costN >= 0)
+            {
+                int nIdx = curIdx - WindowSize + 1;
+                int sc = costGrid[nIdx];
+                if (sc >= 0 && closedStamp[nIdx] != stamp)
                 {
-                    _openStamp[nIdx] = stamp;
-                    _gScore[nIdx] = newCost;
-                    byte backDir = d switch
-                    {
-                        1 => 5, 2 => 6, 3 => 7, 4 => 8,
-                        5 => 1, 6 => 2, 7 => 3, _ => 4,
-                    };
-                    dirs[nIdx] = backDir;
-                    HeapPushOrDecrease(newCost, nIdx, nIdx, stamp);
+                    int nc = curCost + ((sc * 14) / 10);
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 6; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 6; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=3: N (0, -1), backDir=7
+            if (costN >= 0)
+            {
+                int nIdx = curIdx - WindowSize;
+                if (closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + costN;
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 7; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 7; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=4: NW (-1, -1), backDir=8
+            if (costW >= 0 && costN >= 0)
+            {
+                int nIdx = curIdx - WindowSize - 1;
+                int sc = costGrid[nIdx];
+                if (sc >= 0 && closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + ((sc * 14) / 10);
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 8; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 8; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=5: W (-1, 0), backDir=1
+            if (costW >= 0)
+            {
+                int nIdx = curIdx - 1;
+                if (closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + costW;
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 1; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 1; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=6: SW (-1, +1), backDir=2
+            if (costW >= 0 && costS >= 0)
+            {
+                int nIdx = curIdx + WindowSize - 1;
+                int sc = costGrid[nIdx];
+                if (sc >= 0 && closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + ((sc * 14) / 10);
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 2; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 2; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=7: S (0, +1), backDir=3
+            if (costS >= 0)
+            {
+                int nIdx = curIdx + WindowSize;
+                if (closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + costS;
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 3; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 3; FlowHeapDecreaseKey(nc, nIdx); }
+                }
+            }
+            // d=8: SE (+1, +1), backDir=4
+            if (costE >= 0 && costS >= 0)
+            {
+                int nIdx = curIdx + WindowSize + 1;
+                int sc = costGrid[nIdx];
+                if (sc >= 0 && closedStamp[nIdx] != stamp)
+                {
+                    int nc = curCost + ((sc * 14) / 10);
+                    if (openStamp[nIdx] != stamp) { openStamp[nIdx] = stamp; gScore[nIdx] = nc; dirs[nIdx] = 4; FlowHeapInsert(nc, nIdx); }
+                    else if (nc < gScore[nIdx]) { gScore[nIdx] = nc; dirs[nIdx] = 4; FlowHeapDecreaseKey(nc, nIdx); }
                 }
             }
         }
@@ -683,33 +938,37 @@ public sealed class NavigationGrid
             return;
         }
 
-        long ver = ((long)world.BuildingTopologyVersion << 32) | (uint)world.SurfaceCostVersion;
+        long ver = ((long)world.SolidBuildingVersion << 32) | (uint)world.SurfaceCostVersion;
         byte ar = avoidRubble ? (byte)1 : (byte)0;
 
-        for (int i = 0; i < MaxAStarCache; i++)
+        ulong ah = ((ulong)(uint)sx * 0x9E3779B185EBCA87UL)
+                 ^ ((ulong)(uint)sy * 0xC2B2AE3D27D4EB4FUL)
+                 ^ ((ulong)(uint)gx * 0x165667B19E3779F9UL)
+                 ^ ((ulong)(uint)gy * 0x85EBCA77C2B2AE63UL)
+                 ^ ar;
+        ah ^= ah >> 33;
+        int aSlot = (int)(ah & AStarCacheMask);
+
+        ref AStarCacheEntry ce = ref _astarCache[aSlot];
+        if (ce.Valid != 0 && ce.Sx == sx && ce.Sy == sy && ce.Gx == gx && ce.Gy == gy && ce.AvoidRubble == ar && ce.Version == ver)
         {
-            ref readonly AStarCacheEntry ce = ref _astarCache[i];
-            if (ce.Valid != 0 && ce.Sx == sx && ce.Sy == sy && ce.Gx == gx && ce.Gy == gy && ce.AvoidRubble == ar && ce.Version == ver)
+            if (ce.Dir is >= 1 and <= 8)
             {
-                if (ce.Dir is >= 1 and <= 8)
-                {
-                    dirX = DirNormX[ce.Dir];
-                    dirY = DirNormY[ce.Dir];
-                    return;
-                }
-                dirX = dx / dist;
-                dirY = dy / dist;
+                dirX = DirNormX[ce.Dir];
+                dirY = DirNormY[ce.Dir];
                 return;
             }
+            dirX = dx / dist;
+            dirY = dy / dist;
+            return;
         }
 
         byte bestDir = RunBoundedAStar(world, sx, sy, gx, gy, avoidRubble);
-        _astarCache[_astarCursor] = new AStarCacheEntry
+        ce = new AStarCacheEntry
         {
             Sx = sx, Sy = sy, Gx = gx, Gy = gy,
             AvoidRubble = ar, Version = ver, Dir = bestDir, Valid = 1,
         };
-        _astarCursor = (_astarCursor + 1) % MaxAStarCache;
 
         if (bestDir is >= 1 and <= 8)
         {
@@ -720,6 +979,55 @@ public sealed class NavigationGrid
 
         dirX = dx / dist;
         dirY = dy / dist;
+    }
+
+    private int GetVehicleTileMoveCostCached(
+        SimulationWorld world, int tx, int ty, bool avoidRubble, int goalX, int goalY, int startX, int startY,
+        ref int lastCx, ref int lastCy, ref WorldChunk? lastChunk)
+    {
+        bool isStartOrGoal = (Math.Abs(tx - goalX) <= 2 && Math.Abs(ty - goalY) <= 2) ||
+                             (Math.Abs(tx - startX) <= 2 && Math.Abs(ty - startY) <= 2);
+        if (!isStartOrGoal)
+        {
+            if ((GetBlockerFlag(tx, ty) & 2) != 0)
+            {
+                return -1;
+            }
+        }
+
+        int cx = tx >> 6;
+        int cy = ty >> 6;
+        if (cx != lastCx || cy != lastCy)
+        {
+            lastCx = cx;
+            lastCy = cy;
+            world.Chunks.TryGetChunk(new ChunkCoord(cx, cy), out lastChunk);
+        }
+        SurfaceCell cell = lastChunk != null
+            ? lastChunk.Surface[((ty - (cy * SimConstants.ChunkSize)) * SimConstants.ChunkSize) + (tx - (cx * SimConstants.ChunkSize))]
+            : default;
+        if (cell.TerrainKind == 1)
+        {
+            return -1;
+        }
+        if (avoidRubble && cell.RubbleLevel >= 120 && !isStartOrGoal)
+        {
+            return -1;
+        }
+
+        int cost = cell.RoadTier switch
+        {
+            3 => 6,
+            2 => 11,
+            1 => 14,
+            _ => 22,
+        };
+        cost += (cell.SnowDepth >> 4) * 2;
+        if (!avoidRubble && cell.RubbleLevel >= 120)
+        {
+            cost += 18;
+        }
+        return cost;
     }
 
     private byte RunBoundedAStar(SimulationWorld world, int sx, int sy, int gx, int gy, bool avoidRubble)
@@ -741,6 +1049,9 @@ public sealed class NavigationGrid
         int bestVisited = startIdx;
         int bestH = startH;
         int expansions = 0;
+        int lastCx = int.MinValue;
+        int lastCy = int.MinValue;
+        WorldChunk? lastChunk = null;
 
         while (_heapSize > 0 && expansions < MaxAStarExpansions)
         {
@@ -777,13 +1088,13 @@ public sealed class NavigationGrid
 
                 int nwx = ox + nx;
                 int nwy = oy + ny;
-                int stepCost = GetTileMoveCost(world, nwx, nwy, isVehicle: true, avoidRubble: avoidRubble, gx, gy, sx, sy);
+                int stepCost = GetVehicleTileMoveCostCached(world, nwx, nwy, avoidRubble, gx, gy, sx, sy, ref lastCx, ref lastCy, ref lastChunk);
                 if (stepCost < 0) continue;
 
                 if (DirX[d] != 0 && DirY[d] != 0)
                 {
-                    int c1 = GetTileMoveCost(world, nwx, wy, isVehicle: true, avoidRubble: avoidRubble, gx, gy, sx, sy);
-                    int c2 = GetTileMoveCost(world, wx, nwy, isVehicle: true, avoidRubble: avoidRubble, gx, gy, sx, sy);
+                    int c1 = GetVehicleTileMoveCostCached(world, nwx, wy, avoidRubble, gx, gy, sx, sy, ref lastCx, ref lastCy, ref lastChunk);
+                    int c2 = GetVehicleTileMoveCostCached(world, wx, nwy, avoidRubble, gx, gy, sx, sy, ref lastCx, ref lastCy, ref lastChunk);
                     if (c1 < 0 || c2 < 0) continue;
                     stepCost = (stepCost * 14) / 10;
                 }
